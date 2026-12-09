@@ -514,11 +514,29 @@ export async function updateAvatar(avatarUrl) {
 }
 
 /**
- * Безпека: змінити пароль (потрібен поточний). Помилка поточного — у полі currentPassword.
- * Усі ІНШІ пристрої акаунта виходять (власник 2026-12-08) → { signedOut } — скільки.
+ * Скільки днів цьому пристрою ще чекати, щоб змінювати пароль і виходити з інших пристроїв (0 — можна; власник 2026-12-09:
+ * «только при условии что устройство … уже 7 дней привязанно»). Немає зв’язку — null.
  */
-export async function changePassword({ currentPassword, newPassword }) {
-  const result = await asCurrent('/api/auth/password', { currentPassword, newPassword, device: deviceForServer() })
+export async function deviceDaysLeft() {
+  try {
+    const { daysLeft } = await asCurrent('/api/auth/device', { device: deviceForServer() })
+    return typeof daysLeft === 'number' ? daysLeft : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Безпека: змінити пароль (власник 2026-12-09: «нажымаес сменить пароль код на почту мы вводим и вписываем новый пароль 2 раза»).
+ * Крок 1 — код на пошту акаунта → { needCode, ticket, email, resendIn }.
+ */
+export async function startPasswordChange() {
+  return asCurrent('/api/auth/password/start', { device: deviceForServer() })
+}
+
+/** Крок 2 — код і новий пароль. Усі ІНШІ пристрої акаунта виходять (власник 2026-12-08) → { signedOut } — скільки. */
+export async function changePassword({ ticket, code, newPassword }) {
+  const result = await asCurrent('/api/auth/password', { ticket, code, newPassword, device: deviceForServer() })
   refreshSessions()
   return result
 }
@@ -575,15 +593,15 @@ export function getSessionsSnapshot() {
 }
 const EMPTY = []
 
-/** Вийти з вибраного пристрою (не поточного). Потрібен пароль. */
-export async function revokeSession(sessionId, password) {
-  await asCurrent('/api/auth/sessions/revoke', { sessionId, password })
+/** Вийти з вибраного пристрою (не поточного). Лише з пристрою, відомого 7 днів (без пароля). */
+export async function revokeSession(sessionId) {
+  await asCurrent('/api/auth/sessions/revoke', { sessionId, device: deviceForServer() })
   await refreshSessions()
 }
 
-/** Вийти на всіх пристроях, крім поточного. Потрібен пароль. */
-export async function revokeOtherSessions(password) {
-  await asCurrent('/api/auth/sessions/revoke', { all: true, password })
+/** Вийти на всіх пристроях, крім поточного. Лише з пристрою, відомого 7 днів (без пароля). */
+export async function revokeOtherSessions() {
+  await asCurrent('/api/auth/sessions/revoke', { all: true, device: deviceForServer() })
   await refreshSessions()
 }
 

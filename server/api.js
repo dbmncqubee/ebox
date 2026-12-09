@@ -240,7 +240,8 @@ export async function handleApi(req, res, url) {
     // нова пошта: код на нову адресу → лише тоді змінюється (власник 2026-12-08)
     if (route === 'POST /api/auth/email/start') return send(res, 200, await emailAuth.startEmailChange(who, await readBody(req, SMALL_BODY), clientIp(req))), true
     if (route === 'POST /api/auth/email/confirm') return send(res, 200, await emailAuth.confirmEmailChange(who, await readBody(req, SMALL_BODY))), true
-    if (route === 'POST /api/auth/password') return send(res, 200, await auth.changePassword(who, await body(SMALL_BODY))), true
+    if (route === 'POST /api/auth/password/start') return send(res, 200, await emailAuth.startPasswordChange(who, await readBody(req, SMALL_BODY), clientIp(req))), true
+    if (route === 'POST /api/auth/password') return send(res, 200, await emailAuth.changePassword(who, await body(SMALL_BODY))), true
     if (route === 'GET /api/auth/sessions') return send(res, 200, await auth.listSessions(who)), true
     if (route === 'POST /api/auth/device') return send(res, 200, await auth.trustDevice(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/auth/sessions/revoke') return send(res, 200, await auth.revokeSession(who, await body(SMALL_BODY))), true

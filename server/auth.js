@@ -139,10 +139,48 @@ async function rememberDevice(client, userId, device) {
   )
 }
 
-/** POST /api/auth/device — пристрій, на якому вже увійшли (сеанс дійсний), запам’ятати як відомий. */
+/**
+ * Змінити пароль чи вийти з інших пристроїв — лише з пристрою, відомого щонайменше 7 днів (власник 2026-12-09: «пароль можно
+ * сменить или отвязать устройство только при условии что устройство … уже 7 дней привязанно»). Відновлення пароля посиланням
+ * з пошти («Забули пароль?») — без цього правила.
+ */
+// DEVICE_TRUST_DAYS у середовищі — лише для локальної перевірки (scripts/dev-api-local.mjs); на сервері не задаємо
+const trustDaysEnv = Number(process.env.DEVICE_TRUST_DAYS)
+export const DEVICE_TRUST_DAYS = process.env.DEVICE_TRUST_DAYS && Number.isFinite(trustDaysEnv) ? trustDaysEnv : 7
+
+/** Скільки днів ще чекати цьому пристрою (0 — можна). Невідомий пристрій — усі 7. */
+export async function deviceDaysLeft(userId, device) {
+  const hash = deviceSecretHash(device)
+  const row = hash
+    ? (
+        await pool.query(
+          'SELECT EXTRACT(EPOCH FROM now() - created_at) / 86400 AS days FROM trusted_devices WHERE user_id = $1 AND secret_hash = $2',
+          [userId, hash]
+        )
+      ).rows[0]
+    : null
+  if (!row) return Math.ceil(DEVICE_TRUST_DAYS)
+  // вік рахує сама база (її годинник), не годинник сервера
+  const days = Number(row.days)
+  return Math.max(0, Math.ceil(DEVICE_TRUST_DAYS - days))
+}
+
+/** Пристрій ще не відомий 7 днів → 403 DEVICE_TOO_NEW (скільки днів — у тексті). */
+export async function requireSeasonedDevice(user, device) {
+  const daysLeft = await deviceDaysLeft(user.id, device)
+  if (daysLeft > 0) {
+    throw new ApiError(
+      403,
+      `Змінити пароль чи вийти з інших пристроїв можна з пристрою, на якому ви входите щонайменше 7 днів. Тут — через ${daysLeft} дн.`,
+      { code: 'DEVICE_TOO_NEW' }
+    )
+  }
+}
+
+/** POST /api/auth/device — пристрій, на якому вже увійшли (сеанс дійсний), запам’ятати як відомий. → { ok, daysLeft }. */
 export async function trustDevice(who, body) {
   await rememberDevice(pool, who.user.id, body?.device)
-  return { ok: true }
+  return { ok: true, daysLeft: await deviceDaysLeft(who.user.id, body?.device) }
 }
 
 export async function createSession(client, userId, device) {
@@ -327,16 +365,13 @@ export async function updateProfile({ user }, body) {
 }
 
 /**
- * Новий пароль у «Безпеці». Усі ІНШІ пристрої виходять і стають невідомими (там знову потрібен код з пошти) — власник
- * 2026-12-08: «выход со всех устройств только при смене пароля или его восстановления» → «Да, автоматически». Цей лишається.
- * → { ok, signedOut } — скільки пристроїв вийшло.
+ * Новий пароль (після коду з пошти — server/email-auth.js changePassword). Усі ІНШІ пристрої виходять і стають невідомими
+ * (там знову потрібен код з пошти) — власник 2026-12-08: «Да, автоматически». Цей лишається. → { ok, signedOut }.
  */
-export async function changePassword({ user, sessionId }, body) {
-  await confirmPassword(user, body.currentPassword, 'currentPassword')
-  validatePassword(body.newPassword, 'newPassword')
-  await pool.query('UPDATE users SET password_hash = $2 WHERE id = $1', [user.id, await hashPassword(body.newPassword)])
+export async function setNewPassword({ user, sessionId }, newPassword, device) {
+  await pool.query('UPDATE users SET password_hash = $2 WHERE id = $1', [user.id, await hashPassword(newPassword)])
   const signedOut = (await pool.query('DELETE FROM sessions WHERE user_id = $1 AND id <> $2', [user.id, sessionId])).rowCount
-  await pool.query('DELETE FROM trusted_devices WHERE user_id = $1 AND secret_hash <> $2', [user.id, deviceSecretHash(body.device)])
+  await pool.query('DELETE FROM trusted_devices WHERE user_id = $1 AND secret_hash <> $2', [user.id, deviceSecretHash(device)])
   return { ok: true, signedOut }
 }
 
@@ -354,8 +389,9 @@ export async function listSessions({ user, sessionId }) {
   }
 }
 
+/** Вийти з пристрою чи з усіх інших — без пароля, але лише з пристрою, відомого 7 днів (власник 2026-12-09). */
 export async function revokeSession({ user, sessionId }, body) {
-  await confirmPassword(user, body.password)
+  await requireSeasonedDevice(user, body?.device)
   if (body.all) {
     await pool.query('DELETE FROM sessions WHERE user_id = $1 AND id <> $2', [user.id, sessionId])
   } else {

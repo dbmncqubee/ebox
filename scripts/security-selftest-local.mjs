@@ -95,10 +95,10 @@ try {
   const otherLogin = await api('/api/auth/login', { body: { email: 'other@security.test', password: 'Passw0rd!' } })
   check('інший акаунт з тієї ж адреси входить', other.status === 200 && otherLogin.status === 200)
 
-  // підбір пароля зі сеансу (зміна пароля; пошта з 2026-12-08 змінюється кодом із листа, не паролем)
-  const pw = []
-  for (let i = 0; i < 6; i += 1) pw.push((await api('/api/auth/password', { token, body: { currentPassword: 'nope-nope', newPassword: 'Whatever-123' } })).status)
-  check('зміна пароля: 5 неправильних паролів — 400, далі — 429', pw.slice(0, 5).every((s) => s === 400) && pw[5] === 429, pw.join(','))
+  // зміна пароля й вихід з інших пристроїв — без пароля (код з пошти), лише з пристрою, відомого 7 днів (власник 2026-12-09)
+  check('зміна пароля з нового пристрою — 403', (await api('/api/auth/password', { token, body: { ticket: 'x', code: '123456', newPassword: 'Whatever-123', device: laterDevice } })).status === 403)
+  check('код для зміни пароля з нового пристрою — 403', (await api('/api/auth/password/start', { token, body: { device: laterDevice } })).status === 403)
+  check('вийти з інших з нового пристрою — 403', (await api('/api/auth/sessions/revoke', { token, body: { all: true, device: laterDevice } })).status === 403)
 
   // --- токен лише в заголовку; квиток для «живого» каналу ---
   check('токен у адресі не приймається', (await eventsStatus(`token=${encodeURIComponent(token)}`)) === 401)

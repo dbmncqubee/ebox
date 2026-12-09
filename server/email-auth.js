@@ -10,14 +10,14 @@
  */
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 
-import { ApiError, createSession, deviceSecretHash, hashPassword, toAccount, validatePassword } from './auth.js'
+import { ApiError, createSession, deviceSecretHash, hashPassword, requireSeasonedDevice, setNewPassword, toAccount, validatePassword } from './auth.js'
 import { pool } from './db.js'
 import { recordSuccess } from './login-guard.js'
-import { activateLetter, appUrl, emailChangedLetter, emailChangeLetter, loginLetter, resetLetter } from './mail-templates.js'
+import { activateLetter, appUrl, emailChangedLetter, emailChangeLetter, loginLetter, passwordLetter, resetLetter } from './mail-templates.js'
 import { devEcho, enqueueMail, mailBudget } from './outbox.js'
 
 const MIN = 60 * 1000
-const LIFETIME = { activate: 30 * MIN, login: 10 * MIN, email_change: 30 * MIN }
+const LIFETIME = { activate: 30 * MIN, login: 10 * MIN, email_change: 30 * MIN, password: 10 * MIN }
 const RESET_MS = 30 * MIN
 const UNDO_MS = 7 * 24 * 60 * MIN
 const RESEND_MS = 60 * 1000
@@ -40,11 +40,12 @@ const linkGone = () => new ApiError(410, 'Посилання вже викори
 function letterFor(purpose, code, user, device) {
   if (purpose === 'activate') return activateLetter({ code })
   if (purpose === 'login') return loginLetter({ code, device: clean(device?.deviceName, 80) })
+  if (purpose === 'password') return passwordLetter({ code, name: nameOf(user) })
   return emailChangeLetter({ code, name: nameOf(user) })
 }
 
 /**
- * Новий код для дії (activate | login | email_change) → { needCode: true, purpose, ticket, email, resendIn }.
+ * Новий код для дії (activate | login | email_change | password) → { needCode: true, purpose, ticket, email, resendIn }.
  * Попередній незавершений код тієї ж дії цієї людини перестає діяти. Лист — у черзі (server/outbox.js).
  */
 export async function issueCode({ user, purpose, email, device, ip }) {
@@ -137,6 +138,26 @@ export async function resendCode(body, ip) {
   const { subject, html, text } = letterFor(row.purpose, code, user, body?.device)
   await enqueueMail({ to: row.email, kind: row.purpose, subject, html, text, dropAfterMs: LIFETIME[row.purpose] })
   return { ok: true, resendIn: RESEND_MS / 1000, ...(devEcho() ? { devCode: code } : {}) }
+}
+
+/* ---------- зміна пароля (власник 2026-12-09: «нажымаес сменить пароль код на почту мы вводим и вписываем новый пароль 2 раза») ---------- */
+
+/** POST /api/auth/password/start { device } (з входу) → код на пошту акаунта. Лише з пристрою, відомого 7 днів. */
+export async function startPasswordChange({ user }, body, ip) {
+  await requireSeasonedDevice(user, body?.device)
+  return issueCode({ user, purpose: 'password', email: user.email, device: body?.device, ip })
+}
+
+/**
+ * POST /api/auth/password { ticket, code, newPassword, device } (з входу) → { ok, signedOut }. Код — з того ж пристрою;
+ * пароль перевіряємо ДО коду (поганий пароль не з’їдає спробу).
+ */
+export async function changePassword(who, body) {
+  await requireSeasonedDevice(who.user, body?.device)
+  validatePassword(body?.newPassword, 'newPassword')
+  const row = await takeCode(body, ['password'])
+  if (row.user_id !== who.user.id || (row.device_hash && row.device_hash !== deviceSecretHash(body?.device))) throw codeGone()
+  return setNewPassword(who, body.newPassword, body.device)
 }
 
 /* ---------- нова пошта ---------- */

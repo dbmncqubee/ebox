@@ -189,9 +189,27 @@ try {
   check('колишній відомий пристрій — знову код', pcAfter.json?.needCode === true && pcAfter.json.purpose === 'login')
   check('старий пароль не діє', (await api('/api/auth/login', { body: { email: 'half@mail.test', password: 'Second-1234', device: TABLET } })).status === 401)
 
-  // 7. зміна пароля в «Безпеці»: інші пристрої виходять
-  const change = await api('/api/auth/password', { token: tokenPC, body: { currentPassword: PASS, newPassword: 'NewPass-123', device: PC } })
+  // 7. зміна пароля в «Безпеці» (власник 2026-12-09): код на пошту → новий пароль; лише з пристрою, відомого 7 днів
+  await db.query("UPDATE mail_outbox SET created_at = now() - interval '2 days' WHERE to_email = $1", [EMAIL]) // ліміт листів — не про це
+  const young = await api('/api/auth/password/start', { token: tokenPC, body: { device: PC } })
+  check('пристрій молодший за 7 днів — 403 DEVICE_TOO_NEW', young.status === 403 && young.json?.code === 'DEVICE_TOO_NEW' && /через 7 дн/.test(young.json?.error ?? ''), JSON.stringify(young.json))
+  check('і вийти з інших — теж ні', (await api('/api/auth/sessions/revoke', { token: tokenPC, body: { all: true, device: PC } })).status === 403)
+  check('скільки днів чекати — /api/auth/device', (await api('/api/auth/device', { token: tokenPC, body: { device: PC } })).json?.daysLeft === 7)
+  await db.query("UPDATE trusted_devices SET created_at = now() - interval '8 days'")
+  check('через 7 днів — 0', (await api('/api/auth/device', { token: tokenPC, body: { device: PC } })).json?.daysLeft === 0)
+  check('чужий пристрій (той самий сеанс, інший секрет) — ні', (await api('/api/auth/password/start', { token: tokenPC, body: { device: device('stranger') } })).status === 403)
+  const mailsBefore = mails.filter((m) => m.to === EMAIL).length
+  const pwStart = await api('/api/auth/password/start', { token: tokenPC, body: { device: PC } })
+  check('«Змінити пароль» — код на пошту акаунта', pwStart.json?.needCode && pwStart.json.purpose === 'password' && pwStart.json.email === EMAIL, JSON.stringify(pwStart.json))
+  const pwMail = await mailTo(EMAIL, mailsBefore + 1)
+  check('лист «Код для зміни пароля»', /^Код для зміни пароля EBox: \d{6}$/.test(pwMail?.subject ?? ''), pwMail?.subject)
+  const weak = await api('/api/auth/password', { token: tokenPC, body: { ticket: pwStart.json.ticket, code: codeOf(pwMail), newPassword: 'short', device: PC } })
+  check('слабкий пароль — помилка поля, код не згорів', weak.status === 400 && weak.json?.field === 'newPassword')
+  const pwWrong = await api('/api/auth/password', { token: tokenPC, body: { ticket: pwStart.json.ticket, code: '000000' === codeOf(pwMail) ? '111111' : '000000', newPassword: 'NewPass-123', device: PC } })
+  check('неправильний код — 400 WRONG_CODE', pwWrong.status === 400 && pwWrong.json?.code === 'WRONG_CODE')
+  const change = await api('/api/auth/password', { token: tokenPC, body: { ticket: pwStart.json.ticket, code: codeOf(pwMail), newPassword: 'NewPass-123', device: PC } })
   check('зміна пароля — 1 інший пристрій вийшов', change.status === 200 && change.json?.signedOut >= 1, JSON.stringify(change.json))
+  check('код одноразовий', (await api('/api/auth/password', { token: tokenPC, body: { ticket: pwStart.json.ticket, code: codeOf(pwMail), newPassword: 'NewPass-456', device: PC } })).status === 410)
   check('телефон вийшов', (await api('/api/me', { token: tokenPhone })).status === 401)
   check('цей пристрій лишився', (await api('/api/me', { token: tokenPC })).status === 200)
   check('цей і далі відомий — вхід без коду', Boolean((await api('/api/auth/login', { body: { email: EMAIL, password: 'NewPass-123', device: PC } })).json?.token))

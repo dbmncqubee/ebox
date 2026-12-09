@@ -2,9 +2,8 @@
  * Листи EBox (власник 2026-12-08; вигляд — макети .design-preview/email-2026-12-08, «letter-*»): простий HTML із таблиць і
  * вбудованих стилів (поштові програми не читають CSS сайту) + звичайний текст. Значок — картинка public/mail-icon.png (той самий
  * «Бриз» з білою «E», з favicon.svg; літера, зібрана стилями, у Gmail з’їжджала — власник 2026-12-09: «почему иконка такая кривая?»).
- * Шрифт — JetBrains Mono, як у всій програмі (власник 2026-12-09: «ввезде … шрифт jetbrains mono также и в сообщениях на почту»),
- * файли — public/fonts. Gmail чужих шрифтів не вантажить і показує запасний моноширинний; Apple Mail, iPhone, Outlook для Mac,
- * Thunderbird — JetBrains Mono.
+ * Шрифт — Inter, як у всій програмі (власник 2026-12-09: «такой шрифт везде использовать как тут», також у листах), файли —
+ * public/fonts. Gmail чужих шрифтів не вантажить і показує запасний системний; Apple Mail, iPhone, Outlook для Mac, Thunderbird — Inter.
  * Кожна функція → { subject, html, text }.
  */
 const esc = (value) =>
@@ -17,13 +16,13 @@ const FOOTER = 'EBox — каса й облік товару · ebox.org.ua. Л�
 
 /** Спільна «рамка» листа. code — великий код; button — { label, href }. */
 function letter({ title, text, code, button, after }) {
-  const font = "'JetBrains Mono','JetBrains Mono Variable',ui-monospace,'Cascadia Mono',Consolas,Menlo,'Courier New',monospace"
+  const font = "'Inter','Inter Variable',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif"
   const fonts = `${appUrl()}/fonts`
   const html = `<!doctype html>
 <html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
 <style>
-@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:100 800;font-display:swap;src:url(${fonts}/jetbrains-mono-cyrillic-wght-normal.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
-@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:100 800;font-display:swap;src:url(${fonts}/jetbrains-mono-latin-wght-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Inter';font-style:normal;font-weight:100 900;font-display:swap;src:url(${fonts}/inter-cyrillic-wght-normal.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:'Inter';font-style:normal;font-weight:100 900;font-display:swap;src:url(${fonts}/inter-latin-wght-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 </style></head>
 <body style="margin:0;padding:0;background:#f4f4f5">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f5"><tr><td align="center" style="padding:24px 12px">
@@ -88,6 +87,19 @@ export function emailChangeLetter({ code, name }) {
       text: `Цю адресу вказали як нову пошту акаунта EBox${name ? ` «${name}»` : ''}. Щоб підтвердити, введіть код:`,
       code,
       after: 'Код діє 30 хвилин. Якщо це не ви — ігноруйте лист, пошта не зміниться.',
+    }),
+  }
+}
+
+/** Код для зміни пароля в «Безпеці» (власник 2026-12-09). */
+export function passwordLetter({ code, name }) {
+  return {
+    subject: `Код для зміни пароля EBox: ${code}`,
+    ...letter({
+      title: 'Зміна пароля',
+      text: `Хтось хоче змінити пароль акаунта EBox${name ? ` «${name}»` : ''}. Якщо це ви — введіть код:`,
+      code,
+      after: 'Код діє 10 хвилин. Якщо це не ви — нічого не робіть, пароль не зміниться.',
     }),
   }
 }

@@ -62,10 +62,9 @@ export const loginSchema = z.object({
 /** Налаштування → «Профіль»: ім’я та пошта. */
 export const profileSchema = z.object({ ...nameFields, email: emailField })
 
-/** Налаштування → «Безпека»: зміна пароля. */
+/** Налаштування → «Безпека»: зміна пароля після коду з пошти — новий пароль двічі. */
 export const changePasswordSchema = z
   .object({
-    currentPassword: z.string().min(1, 'Введіть поточний пароль'),
     newPassword: newPasswordField,
     confirmPassword: z.string().min(1, 'Повторіть новий пароль'),
   })
@@ -75,17 +74,6 @@ export const changePasswordSchema = z
     when: ({ value }) =>
       typeof value?.newPassword === 'string' && typeof value?.confirmPassword === 'string',
   })
-  .refine((data) => data.newPassword !== data.currentPassword, {
-    message: 'Новий пароль має відрізнятися від поточного',
-    path: ['newPassword'],
-    when: ({ value }) =>
-      typeof value?.newPassword === 'string' && typeof value?.currentPassword === 'string',
-  })
-
-/** Підтвердження дії паролем (вихід з пристрою). */
-export const passwordConfirmSchema = z.object({
-  password: z.string().min(1, 'Введіть пароль'),
-})
 
 /** «Новий працівник» (components/networks/staff-controls.jsx): ПІБ і пошта людини — їх вписує власник. */
 export const staffInviteSchema = z.object({ ...nameFields, email: emailField })
