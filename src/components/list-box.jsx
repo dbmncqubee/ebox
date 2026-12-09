@@ -109,7 +109,7 @@ export function ListRow({ icon, iconTone, title, description, end, as: Tag = 'di
  *     з відступом 28px;
  *   кнопки (SettingRow з RowActions: «Перевірити звук» → «Знайдено» / «Не знайдено») — так само: назва ліворуч, кнопки праворуч;
  *     вузько (до 576px) — кнопки під назвою, порівну на всю ширину;
- *   «Зберегти» (ActionRow) — під полями ліворуч; на телефоні — у нижній панелі вікна.
+ *   «Зберегти» (ActionRow) — під полями праворуч; на телефоні — у нижній панелі вікна.
  * Назва й ПОЛЕ ВВЕДЕННЯ поруч — ніколи (власник 2026-12-09: «не нравится что оно в ряд идет текст и поле»).
  * У СПИСКУ (ListBox: рядки про когось чи щось — пристрій, принтер) — рядок «назва ліворуч, кнопка праворуч», полів там немає.
  */
@@ -266,7 +266,7 @@ export function RowActions({ className, children }) {
 }
 
 /**
- * Дія форми — ОСТАННЬОЮ: кнопки («Зберегти», «Скасувати») під полями ліворуч — там, де закінчили читати; праворуч від них — стан
+ * Дія форми — ОСТАННЬОЮ: кнопки («Зберегти», «Скасувати») під полями праворуч (власник 2026-12-09); ліворуч від них — стан
  * («Збережено»). На телефоні (до 640px) з form — id форми — кнопки прикріплені внизу вікна, у нижній панелі (DialogFooter), як
  * «Додати» в «Новому товарі» (власник 2026-12-07: «кнопка сохранить должна быть внизу везде прикреплена на телефоне»); стан
  * лишається під полями. form — бо кнопки вже поза <form>.
@@ -289,12 +289,13 @@ export function ActionRow({ status, form, children }) {
       </>
     )
   }
+  // кнопки — у правому краю під полями, стан — ліворуч від них (власник 2026-12-09: «кнопки … всегда справа а не слева»)
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <div className="flex gap-3 max-sm:w-full max-sm:[&>*]:flex-1">{children}</div>
+    <div className="flex flex-wrap items-center justify-end gap-3">
       <p role="status" className="min-w-0 flex-1 text-sm text-muted-foreground empty:hidden">
         {status}
       </p>
+      <div className="flex gap-3 max-sm:w-full max-sm:[&>*]:flex-1">{children}</div>
     </div>
   )
 }
@@ -312,7 +313,8 @@ export function NoteRow({ icon: Icon, tone, className, children }) {
 
 /**
  * Перемикач: назва й сіре пояснення ліворуч, ПРАВОРУЧ — перемикач; натискається весь рядок. У формі — рядок на всю ширину форми,
- * перемикач у правому краю; children — що відкривається під ним, коли увімкнено (поле, сегменти, дні), з відступом 28px.
+ * перемикач у правому краю; children — що відкривається під ним, коли увімкнено (поле, сегменти, дні), рівно під ним, без зсуву
+ * (власник 2026-12-09: «елемент не сразу снизу а сдвинут вправо исправь везде»).
  */
 export function SwitchRow({ id, label, description, checked, onChange, disabled, icon, iconTone, children }) {
   const inForm = useContext(FormContext)
@@ -332,15 +334,15 @@ export function SwitchRow({ id, label, description, checked, onChange, disabled,
     return (
       <div className="flex min-w-0 flex-col gap-6">
         {row}
-        {/* те, що відкриває перемикач, — під ним з відступом 28px, одне під одним */}
-        {children && <div className="flex min-w-0 flex-col gap-6 @[36rem]/form:pl-7">{children}</div>}
+        {/* те, що відкриває перемикач, — рівно під ним, одне під одним */}
+        {children && <div className="flex min-w-0 flex-col gap-6">{children}</div>}
       </div>
     )
   }
   return (
     <div className="@container flex min-w-0 flex-col gap-1 py-3">
       {row}
-      {children && <div className="flex min-w-0 flex-col @xl:pl-7">{children}</div>}
+      {children && <div className="flex min-w-0 flex-col">{children}</div>}
     </div>
   )
 }

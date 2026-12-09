@@ -5,7 +5,7 @@ import { Building2, Clock, CreditCard, Ellipsis, PackageOpen, Store, Trash2, Use
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { SummaryList, SummaryRow, SummarySwitchRow } from '@/components/summary'
 import { StoreCashSection, StoreTaxSection } from '@/components/networks/cash-registers'
-import { ExciseLicensesSection, LicenseForm, LicenseMenu, licenseTitle, licensesStatus } from '@/components/networks/excise-licenses'
+import { LicenseForm, LicenseMenu, licenseBlocks, licenseTitle, licensesStatus } from '@/components/networks/excise-licenses'
 import { LinkedLocationsTab } from '@/components/networks/linked-locations-tab'
 import { STORE, WAREHOUSE } from '@/components/networks/location-dialogs'
 import { pointEdit } from '@/components/networks/network-actions'
@@ -106,8 +106,9 @@ function partsOf(network, kind, item) {
       key: 'excise',
       title: 'Підакцизні товари',
       icon: Wine,
-      blocks: () => [{ title: 'Ліцензії', content: <ExciseLicensesSection network={network} store={item} canEdit={Boolean(network.access?.isOwner)} /> }],
-      // сторінка однієї ліцензії (…/excise/:id, «new» — нова): шлях «… › Підакцизні товари › Алкоголь»
+      // угорі «Додати ліцензію», під ним список (як «Організації» з ключами)
+      blocks: () => licenseBlocks(network, item, Boolean(network.access?.isOwner)),
+      // сторінка однієї ліцензії (…/excise/:id): шлях «… › Підакцизні товари › Алкоголь»
       sub: (subKey) => {
         const title = licenseTitle(item, subKey)
         if (!title || !network.access?.isOwner) return null

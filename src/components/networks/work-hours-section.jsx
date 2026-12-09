@@ -61,7 +61,7 @@ export function NetworkHoursSection({ network }) {
         checked={Boolean(days)}
         onChange={(on) => save(on ? presetDays('everyday', DEFAULT_TIME) : null)}
       >
-        {/* дні й час — під перемикачем, з відступом (як у налаштуваннях Claude, 2026-12-04) */}
+        {/* дні й час — рівно під перемикачем, без зсуву (власник 2026-12-09) */}
         {days && <ScheduleEditor id={`network-hours-${network.id}`} label="Магазини й склади" days={days} onChange={save} />}
       </SwitchRow>
       <SaveError error={error} />
@@ -103,9 +103,9 @@ export function PointHoursSection({ network, kind, item }) {
           />
         }
       />
-      {/* дні й час — з відступом під вибором (як у налаштуваннях Claude, 2026-12-04) */}
+      {/* дні й час — рівно під вибором, без зсуву (власник 2026-12-09) */}
       {hours.kind === 'own' && (
-        <div className="flex flex-col @xl:pl-7">
+        <div className="flex flex-col">
           <ScheduleEditor id={`point-hours-${item.id}`} label={item.name} days={hours.days} onChange={(days) => save({ days })} />
         </div>
       )}

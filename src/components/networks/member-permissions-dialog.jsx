@@ -442,7 +442,7 @@ function MemberHoursPanel({ network, name, places, hours, legacyAny, onChange })
                   }
                 />
                 {own && (
-                  <div className="flex flex-col pb-3 @xl:pl-7">
+                  <div className="flex flex-col pb-3">
                     <ScheduleEditor id={`member-hours-${item.id}`} label={`${name}, ${item.name}`} days={own} onChange={(days) => set(item.id, days)} />
                   </div>
                 )}
@@ -714,7 +714,7 @@ function SectionRow({ section, values, canGive, onChange, others, extra, alert }
         <Switch id={`${id}-on`} aria-label={section.label} checked={on} disabled={givable.length === 0} onCheckedChange={toggle} />
       </div>
       {more && open && (
-        <div id={`${id}-rules`} className="flex flex-col gap-3 pt-1 pb-3 pl-7">
+        <div id={`${id}-rules`} className="flex flex-col gap-3 pt-1 pb-3">
           {extra}
           <ul className="flex flex-col divide-y">
             {rules.map((rule) => {

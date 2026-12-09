@@ -66,8 +66,8 @@ export function TerminalDialog({ title, saved = null, taken = new Map(), open, o
     setChecking(true)
     setCheck(null)
     try {
-      await pingTerminal(draft)
-      setCheck({ ok: true, text: 'Термінал відповідає' })
+      const reply = await pingTerminal(draft)
+      setCheck({ ok: true, text: reply?.terminalId ? `Термінал відповідає · TID ${reply.terminalId}` : 'Термінал відповідає', raw: reply?.raw ?? '' })
     } catch (err) {
       setCheck({ ok: false, text: err?.message || 'Термінал не відповідає' })
     } finally {
@@ -244,6 +244,8 @@ export function TerminalDialog({ title, saved = null, taken = new Map(), open, o
               </span>
             )}
           </div>
+          {/* тимчасово (2026-12-09): що саме відповідає термінал — шукаємо в ній TID, щоб впізнавати термінал не за IP */}
+          {check?.raw && <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">Відповідь термінала: <span className="font-mono">{check.raw}</span></p>}
           {!reachable && (
             <p className="text-sm text-muted-foreground">
               Оновіть програму EBox, щоб перевірити зв’язок із терміналом.

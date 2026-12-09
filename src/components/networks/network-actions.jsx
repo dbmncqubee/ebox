@@ -105,8 +105,8 @@ export function TitleForm({ edit, onDone }) {
           )}
         </FormField>
       ))}
-      {/* як у вікнах: другорядна ліворуч, головна — остання праворуч; між кнопками 12px */}
-      <div className="flex gap-3">
+      {/* як у вікнах: у правому краю, другорядна ліворуч, головна — остання; між кнопками 12px */}
+      <div className="flex justify-end gap-3">
         <Button type="button" variant="secondary" disabled={busy} onClick={onDone}>
           Скасувати
         </Button>

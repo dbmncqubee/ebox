@@ -76,6 +76,20 @@ const check = (name, ok, extra) => {
   check('пошук: уже доданий термінал не пінгуємо, лише позначаємо', r.result.found.length === 1 && r.result.found[0].takenBy === 'Каса 1' && r.pings === 0, r)
   r = await run([[T, '192.168.7.30'], [T, '192.168.7.30']], (host) => (host === T ? 'ok' : 'drop'))
   check('пошук: чужий пристрій з відкритим портом у список не потрапляє', r.result.found.length === 1 && r.result.found[0].terminal.host === T, r)
+  // «Перевірити зв’язок» повертає відповідь термінала: TID, якщо він його називає, і відповідь цілком
+  {
+    const reply = (params) => {
+      const fake = fakeBridge([[T]], () => 'ok')
+      fake.bridge.send = async (id) => setTimeout(() => fake.bridge._msg?.({ id, text: JSON.stringify({ method: 'PingDevice', step: 0, params, error: false }) + NUL }), 5)
+      fake.bridge.onMessage = (fn) => ((fake.bridge._msg = fn), () => {})
+      globalThis.window = { ebox: { desktop: {}, terminal: fake.bridge } }
+      return import('../src/lib/terminal.js').then(({ pingTerminal }) => pingTerminal({ connection: 'network', host: T, port: 2000 }))
+    }
+    let p = await reply({ terminalId: 'S1A23456', code: '00' })
+    check('зв’язок: термінал назвав TID — бачимо його', p.terminalId === 'S1A23456' && p.raw.includes('"code":"00"'), p)
+    p = await reply({})
+    check('зв’язок: TID не назвав — відповідь цілком для перевірки', p.terminalId === '' && p.raw.includes('"params":{}'), p)
+  }
   delete globalThis.window
 }
 

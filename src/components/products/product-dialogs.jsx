@@ -483,7 +483,7 @@ function TaxFields({ formId, form, network, store, onLeave }) {
                 className="font-medium text-gs-blue underline-offset-4 hover:underline"
                 onClick={() => {
                   onLeave?.()
-                  navigate(`${pointPartPath(network.id, 'stores', store.id, 'excise')}/new`)
+                  navigate(pointPartPath(network.id, 'stores', store.id, 'excise'))
                 }}
               >
                 Додати ліцензію

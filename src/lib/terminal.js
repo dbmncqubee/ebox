@@ -274,7 +274,9 @@ export function runTerminal(terminal, kind, { amount, rrn, onStage, waitMs } = {
     if (message.method !== request.method) return
     if (kind === 'ping') {
       if (message.error === true || message.error === 'true') finish(settle.reject, unavailable(`${declineText(message)}. ${CONNECT_HINT}`))
-      else finish(settle.resolve, true)
+      // відповідь цілком (params, без службових полів) — щоб знайти в ній номер термінала від банку (TID): ним, а не IP,
+      // термінал і впізнаватимемо (власник 2026-12-09: «если другой тид даже не подключаться к этому терминалу»)
+      else finish(settle.resolve, replyInfo(message))
       return
     }
     if (approved(message)) finish(settle.resolve, cardInfoOf(message.params, amount))
@@ -361,7 +363,18 @@ export async function checkTerminalStatus(terminal) {
   }
 }
 
-/** Перевірити зв’язок (кнопка «Перевірити зв’язок»): true або TerminalError. */
+/**
+ * TID з відповіді PingDevice — якщо термінал його називає (поле з «terminal» / «tid» у назві, 8 знаків). Яке саме поле —
+ * перевіряємо на справжньому терміналі (опис протоколу банк дає лише інтеграторам); raw — відповідь цілком для перевірки.
+ */
+function replyInfo(message) {
+  const params = message?.params && typeof message.params === 'object' ? message.params : {}
+  const key = Object.keys(params).find((k) => /^(terminal(id)?|tid)$/i.test(k) && /^[A-Za-z0-9]{6,10}$/.test(text(params[k])))
+  const { method: _m, step: _s, ...rest } = message ?? {}
+  return { terminalId: key ? text(params[key]) : '', raw: JSON.stringify(rest) }
+}
+
+/** Перевірити зв’язок (кнопка «Перевірити зв’язок»): { terminalId, raw } або TerminalError. */
 export function pingTerminal(terminal, { waitMs } = {}) {
   return runTerminal(terminal, 'ping', { waitMs }).done
 }
