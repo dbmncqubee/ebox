@@ -6,12 +6,13 @@ import { Input } from '@/components/ui/input'
 import { Pill, PillRow } from '@/components/pill'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { vatKey } from '@/lib/vat'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { addCurrency, can } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
 import { importProducts, setImportedPhotos } from '@/lib/products'
 import { ensureGroups } from '@/lib/product-groups'
-import { exportProductsXlsx, parseProductsFiles, productsTemplate } from '@/lib/products-excel'
+import { downloadTemplateArchive, exportProductsXlsx, parseProductsFiles, productsTemplate } from '@/lib/products-excel'
+import { ImportColumns } from '@/components/products/import-columns'
 import { TemplatePreview } from '@/components/template-preview'
 import { fetchPhotoByUrl, shrinkToThumb, storePhoto } from '@/lib/photos'
 import { photoThreads, prepareProductPhoto } from '@/lib/image'
@@ -51,7 +52,8 @@ export function ProductsExcelButton({ excel }) {
           <ChevronDown aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-56">
+      {/* меню — за шириною пунктів, без підпису внизу (власник 2026-12-09: «сделай это окно меньше а текст снизу удали») */}
+      <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={onExport}>
           <Download aria-hidden="true" />
           Вивантажити в Excel
@@ -67,13 +69,6 @@ export function ProductsExcelButton({ excel }) {
             <FileDown aria-hidden="true" />
             Шаблон для заповнення
           </DropdownMenuItem>
-        )}
-        {canImport && (
-          <>
-            <DropdownMenuSeparator />
-            {/* переїзд (рішення власника 2026-11-30): стовпці інших програм впізнаються самі */}
-            <DropdownMenuLabel className="h-auto py-1 whitespace-normal">Підходять і файли з Poster, Checkbox, Prom, Horoshop, 1С — стовпці впізнаємо самі</DropdownMenuLabel>
-          </>
         )}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -117,10 +112,18 @@ export function useProductsExcel({ network, store, products, showPurchase }) {
   const onTemplate = () => setTemplateOpen(true)
 
   // таблиця (.xlsx / .xls / .csv), архів .zip (таблиця + фото) або таблиця разом із фото; лише фото — до наявних товарів
-  const onFile = async (event) => {
+  const onFile = (event) => {
     const files = Array.from(event.target.files ?? [])
     event.target.value = '' // той самий файл можна вибрати ще раз
     if (!files.length) return
+    lastFiles.current = files
+    readFiles(files, null)
+  }
+  // людина виправила, що в якому стовпці (вікно завантаження, «Стовпці файлу») — той самий файл читаємо ще раз так
+  const lastFiles = useRef(null)
+  const remap = (columns) => lastFiles.current && readFiles(lastFiles.current, columns)
+
+  const readFiles = async (files, columns) => {
     // підпис — назва таблиці (не першого фото) і скільки фото поруч: «Інструменти.csv · 45 фото»
     const sheet = files.find((file) => !file.type.startsWith('image/')) ?? null
     const pics = files.length - (sheet ? 1 : 0)
@@ -132,13 +135,15 @@ export function useProductsExcel({ network, store, products, showPurchase }) {
     reading.current = controller
     const id = ++fileCounter.current
     setError('')
-    setPreview({ id, loading: true, stage: 'read', items: [], errors: [], total: 0, done: 0, fileName: names })
+    // виправили стовпці — вибір стовпців видно й поки файл читається ще раз
+    setPreview((prev) => ({ id, loading: true, stage: 'read', items: [], errors: [], total: 0, done: 0, fileName: names, ...(columns ? { columns: prev?.columns, source: prev?.source } : {}) }))
     try {
       const parsed = await parseProductsFiles(
         files,
         { network, products, showPurchase },
         {
           signal: controller.signal,
+          columns,
           // переривне оновлення: поки таблиця перемальовується, прокрутка й кнопки відповідають (власник 2026-12-04)
           onProgress: (part) => startTransition(() => setPreview((prev) => (prev?.id === id ? { ...prev, ...part } : prev))),
         }
@@ -171,12 +176,15 @@ export function useProductsExcel({ network, store, products, showPurchase }) {
         doneText="Заповніть його в Excel і натисніть «Завантажити з Excel»."
         open={templateOpen}
         onOpenChange={setTemplateOpen}
+        onArchive={downloadTemplateArchive}
       />
       <ImportDialog
         network={network}
         store={store}
         preview={preview}
         readError={error}
+        showPurchase={showPurchase}
+        onRemap={remap}
         onOpenChange={(open) => {
           if (open) return
           reading.current?.abort()
@@ -557,7 +565,9 @@ function untilSent() {
 
 const BACKGROUND_TEXT = 'Спершу в «Товари» з’являться товари, фото — слідом. Хід — кнопка з колом поруч із синхронізацією; коли все буде готово, прийде сповіщення.'
 
-function ImportDialog({ network, store, preview, readError, onOpenChange }) {
+function ImportDialog({ network, store, preview, readError, showPurchase, onRemap, onOpenChange }) {
+  // підсторінка «Стовпці файлу» (макет «Б»)
+  const [columnsOpen, setColumnsOpen] = useState(false)
   // іде завантаження з Excel (це чи попереднє вікно) — нове не почати, на кнопці — поступ
   const busy = useBackgroundTasks().some((task) => task.kind === EXCEL_TASK)
   const [error, setError] = useState('')
@@ -589,6 +599,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
   // вікно закрили — звільняємо прочитані фото; результат фонового завантаження — лише сповіщенням
   useEffect(() => {
     if (open) return
+    setColumnsOpen(false)
     releaseSourceUrls()
     if (importWatcher) importWatcher.onDone = null
   }, [open])
@@ -772,6 +783,9 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
           <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           {readError}
         </p>
+      ) : columnsOpen && preview?.columns?.length ? (
+        // підсторінка «Стовпці файлу» — замість таблиці рядків, шлях угорі веде назад
+        <ImportColumns open columns={preview.columns} source={preview.source} showPurchase={showPurchase} disabled={busy || loading} onRemap={onRemap} onOpen={setColumnsOpen} />
       ) : (
         <>
           {/* підсумок — смугою з тонкими розділювачами (як у налаштуваннях), на телефоні — по три в ряд */}
@@ -794,6 +808,11 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
               </div>
             ))}
           </dl>
+
+          {/* що куди лягло з файлу — рядок-зведення, відкриває підсторінку «Стовпці файлу» */}
+          {preview?.columns?.length > 0 && (
+            <ImportColumns columns={preview.columns} source={preview.source} showPurchase={showPurchase} disabled={busy || loading} onRemap={onRemap} onOpen={setColumnsOpen} />
+          )}
 
           {existing.length > 0 && (
             // рядок налаштувань: назва й опис ліворуч, вибір праворуч (на телефоні — під описом)

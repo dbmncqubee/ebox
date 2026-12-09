@@ -28,30 +28,8 @@ import { MAX_PRODUCT_PHOTOS, MAX_SPECS, normalizeSpecs, sortSpecs } from '@/lib/
 import { photoBlobs } from '@/lib/photos'
 import { makeZip, readZip } from '@/lib/zip'
 import { abortError, download, readSheetRows, saveXlsx, writeXlsx } from '@/lib/xlsx-file'
-
-/** Стовпці файлу: key — поле, header — назва в першому рядку, aliases — інші назви при завантаженні. */
-const COLUMNS = [
-  { key: 'id', header: 'ID', aliases: ['id товару'] },
-  // переїзд з інших програм (рішення власника 2026-11-30): назви стовпців Poster, Checkbox, Prom, Horoshop, Rozetka, 1С/BAS і російською
-  { key: 'sku', header: 'Артикул', aliases: ['sku', 'артикул товару', 'артикул виробника', 'артикул продавця', 'код постачальника', 'vendor code', 'article', 'артикул (sku)', 'артикул товара'] },
-  { key: 'code', header: 'Штрихкод', aliases: ['код товару', 'код', 'штрих-код', 'штрих код', 'штрихкоди', 'штрихкод товару', 'ean', 'ean-13', 'ean13', 'gtin', 'upc', 'barcode', 'barcodes', 'code', 'штрихкод (ean)', 'штрих-код товара'] },
-  { key: 'name', header: 'Назва', aliases: ['назва товару', 'name', 'найменування', 'найменування товару', 'назва позиції', 'назва (укр)', 'назва товару (укр)', 'товар', 'product', 'product name', 'title', 'название', 'наименование', 'название товара', 'наименование товара'] },
-  // шлях групи «Напої / Пиво» (lib/discounts); яких груп немає — створюються
-  { key: 'group', header: 'Група', aliases: ['група товарів', 'групи', 'категорія', 'категорія товару', 'назва групи', 'розділ', 'category', 'group', 'категория', 'группа', 'раздел'] },
-  { key: 'unit', header: 'Одиниця', aliases: ['одиниця виміру', 'од.', 'од', 'од. виміру', 'unit', 'ед. изм.', 'ед.изм.', 'единица измерения', 'ед. измерения'] },
-  { key: 'purchasePrice', header: 'Ціна закупівлі', aliases: ['закупівля', 'собівартість', 'ціна закупки', 'закупівельна ціна', 'вхідна ціна', 'purchase price', 'cost', 'cost price', 'себестоимость', 'закупочная цена', 'цена закупки'], purchase: true },
-  { key: 'purchaseCurrency', header: 'Валюта закупівлі', aliases: ['purchase currency'], purchase: true },
-  { key: 'salePrice', header: 'Ціна продажу', aliases: ['ціна', 'роздрібна ціна', 'ціна роздрібна', 'ціна з пдв', 'price', 'sale price', 'retail price', 'цена', 'цена продажи', 'розничная цена'] },
-  { key: 'saleCurrency', header: 'Валюта продажу', aliases: ['валюта', 'currency', 'sale currency'] },
-  { key: 'quantity', header: 'Кількість', aliases: ['кількість (тут)', 'залишок', 'залишки', 'залишок на складі', 'кількість на складі', 'quantity', 'qty', 'stock', 'in stock', 'остаток', 'остатки', 'количество'] },
-  { key: 'minStock', header: 'Мінімальний залишок', aliases: ['мінімальний залишок (тут)', 'мін. залишок', 'min stock', 'минимальный остаток', 'мин. остаток'] },
-  // лише для мережі-платника ПДВ (lib/vat.js): 20, 7, 14, 0 або «Без ПДВ»
-  { key: 'vat', header: 'Ставка ПДВ', aliases: ['пдв', 'ставка пдв, %', 'пдв, %', 'vat', 'ндс', 'ставка ндс'], vat: true },
-  // назви файлів фото (з .zip) або посилання, через «;» — головне перше
-  // характеристики товару (вкладка «Характеристики»): «Назва: значення; Назва: значення»
-  { key: 'specs', header: 'Характеристики', aliases: ['характеристики товару', 'властивості', 'параметри', 'specs', 'specifications'], specs: true },
-  { key: 'photos', header: 'Фото', aliases: ['фото товару', 'зображення', 'картинка', 'картинки', 'посилання зображення', 'посилання на зображення', 'image', 'images', 'image url', 'photo', 'photos', 'picture', 'изображение', 'изображения'], photo: true },
-]
+// стовпці файлу ↔ поля (і впізнавання стовпців Checkbox, Prom, 1С…) — lib/products-columns
+import { COLUMNS, detectColumns, isBarcode, unitKeyOf } from '@/lib/products-columns'
 
 /**
  * Характеристики → текст клітинки, за абеткою (lib/products sortSpecs): «Вага: 1300 г; Розміри / Довжина: 51 мм;
@@ -83,12 +61,6 @@ function parseSpecsCell(raw) {
 }
 
 const norm = (text) => String(text ?? '').trim().toLocaleLowerCase('uk').replace(/\s+/g, ' ')
-/** Назва стовпця без одиниць і «_» (Prom: «Назва_позиції», «Ціна, грн», «Залишок (шт)») — лише для заголовків. */
-const normHeader = (text) =>
-  norm(String(text ?? '').replace(/_/g, ' ')).replace(/\s*[,(]\s*(грн|uah|₴|шт|од|%)\.?\s*\)?$/u, '').trim()
-const headerKey = new Map(COLUMNS.flatMap((c) => [[normHeader(c.header), c.key], ...c.aliases.map((a) => [normHeader(a), c.key])]))
-const headerOf = (h) => headerKey.get(normHeader(h)) ?? null
-
 const fileDate = () => {
   const d = new Date()
   const pad = (n) => String(n).padStart(2, '0')
@@ -176,6 +148,41 @@ export async function exportProductsXlsx({ network, store, products, showPurchas
   return { count: products.length, photos: files.length - 1, missing }
 }
 
+/** Картинка-приклад для архіву шаблону: світлий квадрат з назвою файлу (JPEG / PNG). */
+async function sampleImage(text, type) {
+  const size = 480
+  const canvas = typeof OffscreenCanvas === 'undefined' ? Object.assign(document.createElement('canvas'), { width: size, height: size }) : new OffscreenCanvas(size, size)
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#e8f0ff'
+  ctx.fillRect(0, 0, size, size)
+  ctx.fillStyle = '#2457e6'
+  ctx.font = '600 30px Inter, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.fillText(text, size / 2, size / 2)
+  const blob = canvas.convertToBlob ? await canvas.convertToBlob({ type, quality: 0.85 }) : await new Promise((resolve) => canvas.toBlob(resolve, type, 0.85))
+  return new Uint8Array(await blob.arrayBuffer())
+}
+
+/**
+ * «Приклад архіву .zip» у вікні шаблону: рівно те, що на схемі (template.archive) — «товари.xlsx» (стовпці шаблону, рядок 2 —
+ * молоко зі шляхами фото в «Фото», рядок 3 — кефір без «Фото», його фото названо артикулом) і папка «фото/» з картинками.
+ * Розпакували, поклали свої товари й фото, стиснули назад — і «Завантажити з Excel».
+ */
+export async function downloadTemplateArchive(template) {
+  const { archive, columns } = template
+  const kefir = { sku: 'KF-1', code: '', name: 'Кефір 1% 900 г', salePrice: 39, purchasePrice: 30, quantity: 12, photos: '' }
+  const rows = [columns.map((c) => c.header), columns.map((c) => c.sample ?? ''), columns.map((c) => (c.key in kefir ? kefir[c.key] : (c.sample ?? '')))]
+  const files = [{ name: archive.table, data: await writeXlsx({ rows, sheet: template.sheet, widths: 'auto' }) }]
+  for (const f of archive.files) {
+    const type = /\.png$/i.test(f.name) ? 'image/png' : 'image/jpeg'
+    files.push({ name: `${archive.folder}/${f.name}`, data: await sampleImage(f.name, type) })
+  }
+  download(await makeZip(files), archive.zip)
+}
+
+/** Папка з фото в архіві шаблону (інша назва теж підійде — фото шукаємо за назвою файлу). */
+const PHOTO_FOLDER = 'фото'
+
 /**
  * Шаблон для заповнення: ті самі стовпці, що й у вивантаженні (без ID), і один рядок-приклад.
  */
@@ -193,7 +200,7 @@ const HINTS = {
   quantity: 'Скільки є зараз у цьому магазині чи складі. Можна порожньо',
   minStock: 'Менше цього — товар закінчується. Можна порожньо',
   vat: '20, 7, 14, 0 або «Без ПДВ»',
-  photos: 'Назва файлу фото з архіву .zip або посилання; кілька — через «;». Можна порожньо',
+  photos: 'Шлях до фото в архіві .zip — «фото/4820000000017.jpg» — або посилання https://…; кілька — через «;», головне перше. Порожньо — шукаємо в архіві фото, назване штрихкодом чи артикулом',
   specs: `«Назва: значення», кілька — через «;»: «Бренд: Bosch; Вага: 1,2 кг». Розділ — перед назвою через « / »: «Розміри / Ширина: 42 мм». До ${MAX_SPECS}. Порожньо — без характеристик`,
 }
 
@@ -201,8 +208,8 @@ const HINTS = {
 export function productsTemplate({ network, showPurchase, vatPayer = false }) {
   const columns = COLUMNS.filter((c) => c.key !== 'id' && (showPurchase || !c.purchase) && (vatPayer || !c.vat))
   const sample = {
-    sku: '4820000000017',
-    code: '',
+    sku: 'MLK-25',
+    code: '4820000000017',
     name: 'Молоко 2,5% 900 г',
     group: groupsOf(network)[0]?.name ?? 'Молочне',
     unit: 'шт',
@@ -214,24 +221,38 @@ export function productsTemplate({ network, showPurchase, vatPayer = false }) {
     minStock: 5,
     vat: 20,
     specs: 'Виробник: Галичина; Склад / Жирність: 2,5 %',
-    photos: '4820000000017.jpg',
+    // шлях фото в архіві .zip — так, як лежить файл (власник 2026-12-09: «в примеру четко указать имена файлов и пути»)
+    photos: `${PHOTO_FOLDER}/4820000000017.jpg; ${PHOTO_FOLDER}/4820000000017-2.jpg`,
   }
   return {
     title: 'Шаблон товарів',
     sheet: 'Товари',
     fileName: 'Шаблон товарів EBox.xlsx',
     columns: columns.map((c) => ({ key: c.key, header: c.header, sample: sample[c.key] ?? '', hint: HINTS[c.key] ?? '', required: c.key === 'name' })),
+    // як скласти архів з фото (components/template-archive.jsx) — точні імена, як їх шукає завантаження (collectFiles,
+    // photosFromCell, photosByKey): таблиця — будь-де в архіві; фото — за шляхом у «Фото» або за назвою файлу = штрихкод /
+    // артикул («-2» — ще одне)
+    archive: {
+      zip: 'товари.zip',
+      table: 'товари.xlsx',
+      folder: PHOTO_FOLDER,
+      sample: { code: sample.code, name: sample.name, photos: sample.photos },
+      files: [
+        { name: '4820000000017.jpg', row: 2, note: 'головне фото молока (рядок 2)' },
+        { name: '4820000000017-2.jpg', row: 2, note: 'друге фото того ж товару' },
+        { name: 'KF-1.png', row: 3, note: 'фото товару з артикулом KF-1' },
+      ],
+      rules: [
+        `Фото — у папці «${PHOTO_FOLDER}» поруч із таблицею, а в стовпці «Фото» — шлях: «${PHOTO_FOLDER}/4820000000017.jpg».`,
+        'Стовпець «Фото» можна не заповнювати: тоді назвіть фото штрихкодом або артикулом товару — «4820000000017.jpg», «KF-1.png».',
+        'Кілька фото одного товару — «-2», «-3»: «4820000000017-2.jpg». Головне — без номера.',
+        'Фото .jpg, .png, .webp. Посилання https://… теж можна — тоді архів не потрібен, досить таблиці.',
+      ],
+    },
   }
 }
 
-const unitKey = (raw) => {
-  const text = norm(raw)
-  if (!text) return null
-  for (const [key, unit] of Object.entries(UNITS)) {
-    if (text === key || text === norm(unit.short) || text === norm(unit.label) || text === norm(unit.short) + '.') return key
-  }
-  return undefined
-}
+const unitKey = (raw) => unitKeyOf(raw, UNITS)
 
 // знаки поширених валют → код
 const SIGNS = { $: 'USD', '€': 'EUR', '£': 'GBP', 'ZŁ': 'PLN', '¥': 'JPY', '₿': 'BTC' }
@@ -326,7 +347,8 @@ function photosByKey(images, keys) {
 function photosFromCell(text, images) {
   const tokens = String(text)
     .split(/[;\n]+/)
-    .flatMap((part) => (isUrl(part.trim()) ? [part] : part.split(',')))
+    // посилання через кому чи пробіл (Prom: «https://…/1.jpg, https://…/2.jpg») — кожне окремо
+    .flatMap((part) => (isUrl(part.trim()) ? part.split(/[,\s]+(?=https?:\/\/)/i) : part.split(',')))
     .map((t) => t.trim())
     .filter(Boolean)
   const sources = []
@@ -352,8 +374,10 @@ function photosFromCell(text, images) {
  *   errors   — [{ row, message, name?, sku?, code? }] (рядки з помилкою не завантажуються; повтор артикулу чи коду
  *              в тому ж файлі — теж помилка, щоб не вийшло двох однакових товарів)
  *   warnings — [текст] (фото не знайдено — товар завантажиться без нових фото)
+ *   columns  — що куди лягло: [{ index, header, key, sure, note, sample }] (lib/products-columns detectColumns); source — звідки файл
+ * columns (параметр) — { номер стовпця: поле | null }: людина виправила у вікні — читаємо файл ще раз так.
  */
-export async function parseProductsFiles(files, ctx, { onProgress, signal } = {}) {
+export async function parseProductsFiles(files, ctx, { onProgress, signal, columns = null } = {}) {
   onProgress?.({ stage: 'read' })
   const { table, images } = await collectFiles(files)
   if (signal?.aborted) throw abortError()
@@ -361,7 +385,7 @@ export async function parseProductsFiles(files, ctx, { onProgress, signal } = {}
     if (!images.size) throw new Error('Не знайдено таблиці (.xlsx, .xls, .csv) чи фото')
     return photosOnly(images, ctx)
   }
-  const parsed = await parseProductsFile(table, ctx, images, { onProgress, signal })
+  const parsed = await parseProductsFile(table, ctx, images, { onProgress, signal, columns })
   return { ...parsed, tableName: table.name }
 }
 
@@ -423,17 +447,17 @@ function photosOnly(images, { network, products }) {
   }
 }
 
-async function parseProductsFile(file, { network, products, showPurchase }, images = new Map(), { onProgress, signal } = {}) {
+async function parseProductsFile(file, { network, products, showPurchase }, images = new Map(), { onProgress, signal, columns: override = null } = {}) {
   const rows = await readSheetRows(file, signal)
   if (signal?.aborted) throw abortError()
   onProgress?.({ stage: 'rows', items: [], errors: [], done: 0, total: Math.max(0, rows.length - 1) })
   if (rows.length === 0) throw new Error('Файл порожній')
-  // рядок заголовків — перший із «Назва» / «Артикул» / «Штрихкод» / «ID» серед перших 15 (вивантаження інших програм
-  // часто мають над таблицею назву звіту, дату, магазин)
-  const KEYS = ['name', 'id', 'sku', 'code']
-  const headerAt = rows.slice(0, 15).findIndex((r) => r.map(headerOf).some((k) => KEYS.includes(k)))
+  // рядок заголовків і що в якому стовпці (наш шаблон, Checkbox, Prom, 1С…; «Код» — за вмістом) — lib/products-columns;
+  // override — людина виправила у вікні завантаження
+  const detected = detectColumns(rows, { override })
+  const { headerAt } = detected
   if (headerAt === -1) throw new Error('Не знайдено стовпців «Назва», «Артикул», «Штрихкод» або «ID» у перших рядках')
-  const header = rows[headerAt].map(headerOf)
+  const header = rows[headerAt].map((_, i) => detected.columns.find((c) => c.index === i)?.key ?? null)
   const has = (key) => header.includes(key) && (showPurchase || !COLUMNS.find((c) => c.key === key)?.purchase)
 
   const inNetwork = products.filter((p) => p.networkId === network.id)
@@ -494,7 +518,10 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
     const problems = []
     const id = String(get('id') ?? '').trim() || null
     const sku = String(get('sku') ?? '').trim()
-    const code = String(get('code') ?? '').trim()
+    // кілька штрихкодів в одній клітинці (Checkbox, 1С: «4820…17, 4820…24») — перший
+    const codeCell = String(get('code') ?? '').trim()
+    const codeParts = codeCell.split(/[,;\s]+/).filter(Boolean)
+    const code = codeParts.length > 1 && codeParts.every(isBarcode) ? codeParts[0] : codeCell
     // ID → штрихкод (унікальний) → артикул, лише якщо він в одного товару
     const exact = (id && byId.get(id)) || (code && byCode.get(lower(code))) || (sku && bySku.get(lower(sku))) || null
     // навхрест: код постачальника в одному файлі — «Артикул», а в EBox він записаний у «Штрихкод» (чи навпаки).
@@ -518,6 +545,10 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
       const key = unitKey(get('unit'))
       if (key === undefined) problems.push(`невідома одиниця «${get('unit')}» (можна: ${Object.values(UNITS).map((u) => u.short).join(', ')})`)
       else if (key) unit = key
+    } else if (header.includes('weighed')) {
+      // «Ваговий товар» (Checkbox, Poster): так — кілограми; ні — як був (новий — штуки)
+      const raw = String(get('weighed') ?? '').trim().toLocaleLowerCase('uk')
+      if (['true', 'так', 'да', 'yes', '1', '+', 'ваговий', 'весовой'].includes(raw)) unit = 'kg'
     }
 
     const money = (key) => {
@@ -626,6 +657,9 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
     errors,
     warnings,
     total: rows.length - 1,
+    // що куди лягло (вікно завантаження: «Стовпці файлу», можна виправити) і звідки файл
+    columns: detected.columns,
+    source: detected.source,
     newCurrencies: [...newCurrencies].filter((code) => used.has(code)),
     photoCount: items.reduce((sum, i) => sum + (i.photoSources?.length ?? 0), 0),
   }

@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Download, Loader2 } from 'lucide-react'
+import { Download, FileArchive, Loader2 } from 'lucide-react'
 
 import { FullscreenView } from '@/components/fullscreen-view'
 import { IconBox } from '@/components/list-box'
+import { TemplateArchive } from '@/components/template-archive'
 import { Button } from '@/components/ui/button'
 import { columnLetter, writeTemplateXlsx } from '@/lib/excel-template'
 import { showNotice } from '@/lib/notices'
@@ -23,9 +24,24 @@ const EDGE = cn('h-10 bg-gs-a100 px-3 text-center text-xs font-semibold text-mut
  *   нижня панель — «Завантажити шаблон» (файл .xlsx у «Завантаження»; після — сповіщення і вікно закривається).
  * template — lib/excel-template ({ title, sheet, fileName, columns }); what — «товар» / «покупець» (для пояснення);
  * doneText — текст сповіщення після завантаження.
+ * template.archive (товари) — ще й схема архіву .zip з фото (components/template-archive) і кнопка «Приклад архіву .zip»
+ * (onArchive — завантажити архів-приклад).
  */
-export function TemplatePreview({ template, what, doneText, open, onOpenChange }) {
+export function TemplatePreview({ template, what, doneText, open, onOpenChange, onArchive }) {
   const [busy, setBusy] = useState(false)
+  const [zipping, setZipping] = useState(false)
+  const archive = template?.archive
+  const downloadArchive = async () => {
+    setZipping(true)
+    try {
+      await onArchive(template)
+      showNotice({ title: `Приклад ${archive.zip} завантажено`, text: 'Розпакуйте, замініть приклад своїми товарами й фото, стисніть назад у .zip і натисніть «Завантажити з Excel».' })
+    } catch (err) {
+      showNotice({ title: 'Не вдалося створити архів', text: err?.message || 'Спробуйте ще раз.' })
+    } finally {
+      setZipping(false)
+    }
+  }
   const columns = template?.columns ?? []
 
   const download = async () => {
@@ -48,10 +64,18 @@ export function TemplatePreview({ template, what, doneText, open, onOpenChange }
       title={template?.title ?? 'Шаблон'}
       caption="Excel"
       footer={
-        <Button type="button" className="max-sm:flex-1" disabled={busy || !template} onClick={download}>
-          {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Download aria-hidden="true" />}
-          {busy ? 'Створюємо…' : 'Завантажити шаблон'}
-        </Button>
+        <>
+          {archive && onArchive && (
+            <Button type="button" variant="secondary" className="max-sm:flex-1" disabled={zipping} onClick={downloadArchive}>
+              {zipping ? <Loader2 className="animate-spin" aria-hidden="true" /> : <FileArchive aria-hidden="true" />}
+              {zipping ? 'Створюємо…' : 'Приклад архіву .zip'}
+            </Button>
+          )}
+          <Button type="button" className="max-sm:flex-1" disabled={busy || !template} onClick={download}>
+            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Download aria-hidden="true" />}
+            {busy ? 'Створюємо…' : 'Завантажити шаблон'}
+          </Button>
+        </>
       }
     >
       <div className="flex flex-col gap-3">
@@ -121,6 +145,8 @@ export function TemplatePreview({ template, what, doneText, open, onOpenChange }
             ))}
           </ul>
         </section>
+
+        {archive && <TemplateArchive archive={archive} />}
       </div>
     </FullscreenView>
   )
