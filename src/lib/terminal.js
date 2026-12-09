@@ -233,16 +233,53 @@ function declineText(message) {
  * Відмова — TerminalError: 'declined' (банк чи касир на терміналі) або 'unavailable' (немає зв’язку; midway — сума вже
  * була на терміналі, тож оплата МОГЛА пройти — повторювати лише перевіривши чек термінала).
  */
+/**
+ * Хто шукає термінал, якого немає за звичною адресою, і запам’ятовує його номер від банку (lib/device-terminals.js):
+ *   relocate(terminal, { force }) → той самий термінал за новою адресою або null;
+ *   learn(terminal, { tid, pingTid }) — термінал відповів: запам’ятати TID і адресу.
+ * Власник 2026-12-09: у магазині дві мережі Wi-Fi, термінал і комп’ютер переходять з однієї на іншу — IP змінюється,
+ * а за старим може опинитися інший термінал. Тому термінал впізнаємо за TID, а адресу програма знаходить сама.
+ */
+const hooks = { relocate: null, learn: null }
+export function setTerminalHooks({ relocate = null, learn = null } = {}) {
+  hooks.relocate = relocate
+  hooks.learn = learn
+}
+const canRelocate = (terminal) => Boolean(hooks.relocate) && terminal?.connection === 'network' && Boolean(terminal.id)
+const learnTerminal = (terminal, info) => {
+  try {
+    if (terminal?.id) hooks.learn?.(terminal, info)
+  } catch {
+    // не записалось (немає місця) — запам’ятаємо наступного разу
+  }
+}
+/** Інший термінал: обидва TID відомі й різні. */
+export const otherTid = (terminal, tid) => Boolean(terminal?.tid) && Boolean(tid) && tid !== terminal.tid
+
+/**
+ * Який зі знайдених у мережі (findTerminals → found) — наш термінал, що змінив адресу: той самий TID; якщо TID невідомий
+ * чи термінал його не називає — лише коли вільний термінал один-єдиний (кілька — не вгадуємо). → елемент found або null.
+ */
+export function movedTerminalIn(terminal, found = []) {
+  const free = found.filter((f) => f.terminal?.connection === 'network' && !f.takenBy && !otherTid(terminal, f.terminalId))
+  const sure = terminal?.tid ? free.filter((f) => f.terminalId === terminal.tid) : []
+  if (sure.length === 1) return sure[0]
+  return free.length === 1 ? free[0] : null
+}
+
 export function runTerminal(terminal, kind, { amount, rrn, onStage, waitMs } = {}) {
   const moneyOp = kind !== 'ping'
+  let current = terminal // термінал знайшовся за новою адресою — далі вже з нею
   if (moneyOp) {
     activeOps++
-    activeKeys.add(statusKey(terminal))
+    activeKeys.add(statusKey(current))
   }
   let link = null
   let sent = false
   let finished = false
   let wantInterrupt = false
+  let relocated = false
+  let verifying = false
   let settle
   const done = new Promise((resolve, reject) => {
     settle = { resolve, reject }
@@ -256,12 +293,58 @@ export function runTerminal(terminal, kind, { amount, rrn, onStage, waitMs } = {
     link?.close()
     if (moneyOp) {
       activeOps--
-      activeKeys.delete(statusKey(terminal))
+      activeKeys.delete(statusKey(current))
       // оплата / повернення теж кажуть, чи термінал на зв’язку: відповів (навіть відмовою) — так; немає зв’язку — ні
-      if (fn === settle.resolve || value?.code === 'declined') setStatus(terminal, { state: 'ok' })
-      else if (value?.code === 'unavailable') setStatus(terminal, { state: 'down', message: value.message })
+      if (fn === settle.resolve || value?.code === 'declined') setStatus(current, { state: 'ok' })
+      else if (value?.code === 'unavailable') setStatus(current, { state: 'down', message: value.message })
+      if (fn === settle.resolve) learnTerminal(current, { tid: value?.terminalId })
     }
     fn(value)
+  }
+
+  /**
+   * Суми на терміналі ще немає, а зв’язку за цією адресою нема (чи там інший термінал) — один раз шукаємо наш термінал
+   * у мережі цього комп’ютера й пробуємо вже з ним. Не знайшли — звичайне «Термінал не відповідає».
+   */
+  const failEarly = async (error) => {
+    if (finished) return
+    clearTimeout(timer)
+    if (!moneyOp || relocated || wantInterrupt || error?.busy || !canRelocate(current)) return finish(settle.reject, error)
+    relocated = true
+    link?.close()
+    link = null
+    verifying = false
+    onStage?.('relocating')
+    let next = null
+    try {
+      next = await hooks.relocate(current, { force: true })
+    } catch {
+      next = null
+    }
+    if (finished) return
+    if (!next) return finish(settle.reject, error)
+    activeKeys.delete(statusKey(current))
+    current = next
+    activeKeys.add(statusKey(current))
+    attempt()
+  }
+
+  const sendRequest = async () => {
+    clearTimeout(timer)
+    try {
+      await link.send(request)
+    } catch (err) {
+      failEarly(unavailable(cleanIpc(err?.message) || 'Не вдалося передати запит на термінал'))
+      return
+    }
+    if (finished) return
+    sent = true
+    onStage?.(wantInterrupt ? 'cancelling' : 'waiting')
+    if (wantInterrupt) link.send(INTERRUPT)
+    timer = setTimeout(
+      () => finish(settle.reject, unavailable('Термінал не відповів вчасно', kind !== 'ping')),
+      waitMs ?? WAIT_MS[kind]
+    )
   }
 
   const onObject = (message) => {
@@ -271,11 +354,20 @@ export function runTerminal(terminal, kind, { amount, rrn, onStage, waitMs } = {
       if (/busy/i.test(type)) finish(settle.reject, new TerminalError('Термінал зайнятий іншою операцією. Завершіть її на терміналі й повторіть.', { busy: true }))
       return // інші службові повідомлення (стан термінала) — не відповідь
     }
+    // перед сумою — чи це наш термінал (якщо він називає TID на PingDevice): інший TID — суму туди НЕ надсилаємо
+    if (verifying && message.method === 'PingDevice') {
+      verifying = false
+      const { terminalId } = replyInfo(message)
+      if (message.error === true || message.error === 'true') failEarly(unavailable(`${declineText(message)}. ${CONNECT_HINT}`))
+      else if (otherTid(current, terminalId)) failEarly(unavailable(`За адресою ${current.host} інший термінал (TID ${terminalId}), а не ваш (TID ${current.tid}).`))
+      else sendRequest()
+      return
+    }
     if (message.method !== request.method) return
     if (kind === 'ping') {
       if (message.error === true || message.error === 'true') finish(settle.reject, unavailable(`${declineText(message)}. ${CONNECT_HINT}`))
       // відповідь цілком (params, без службових полів) — щоб знайти в ній номер термінала від банку (TID): ним, а не IP,
-      // термінал і впізнаватимемо (власник 2026-12-09: «если другой тид даже не подключаться к этому терминалу»)
+      // термінал і впізнаємо (власник 2026-12-09: «если другой тид даже не подключаться к этому терминалу»)
       else finish(settle.resolve, replyInfo(message))
       return
     }
@@ -283,35 +375,38 @@ export function runTerminal(terminal, kind, { amount, rrn, onStage, waitMs } = {
     else finish(settle.reject, new TerminalError(declineText(message), { code: 'declined' }))
   }
 
-  ;(async () => {
+  const attempt = async () => {
     onStage?.('connecting')
+    let opened
     try {
-      link = await openLink(terminal, {
+      opened = await openLink(current, {
         onObject,
-        onClosed: (reason) => finish(settle.reject, unavailable(reason, sent && kind !== 'ping')),
+        onClosed: (reason) => (sent ? finish(settle.reject, unavailable(reason, kind !== 'ping')) : failEarly(unavailable(reason))),
       })
     } catch (err) {
-      finish(settle.reject, err instanceof TerminalError ? err : unavailable(err?.message || 'Немає з’єднання з терміналом'))
+      failEarly(err instanceof TerminalError ? err : unavailable(err?.message || 'Немає з’єднання з терміналом'))
       return
     }
     if (finished) {
-      link.close()
+      opened.close()
       return
     }
-    try {
-      await link.send(request)
-    } catch (err) {
-      finish(settle.reject, unavailable(cleanIpc(err?.message) || 'Не вдалося передати запит на термінал'))
+    link = opened
+    // TID відомий і термінал називає його на PingDevice — спершу перевіряємо, що за адресою саме він
+    if (moneyOp && current.tid && current.pingTid === true) {
+      verifying = true
+      try {
+        await link.send(requestOf('ping'))
+      } catch (err) {
+        failEarly(unavailable(cleanIpc(err?.message) || 'Не вдалося з’єднатися з терміналом'))
+        return
+      }
+      timer = setTimeout(() => failEarly(unavailable('Термінал не відповів вчасно')), WAIT_MS.ping)
       return
     }
-    sent = true
-    onStage?.(wantInterrupt ? 'cancelling' : 'waiting')
-    if (wantInterrupt) link.send(INTERRUPT)
-    timer = setTimeout(
-      () => finish(settle.reject, unavailable('Термінал не відповів вчасно', kind !== 'ping')),
-      waitMs ?? WAIT_MS[kind]
-    )
-  })()
+    sendRequest()
+  }
+  attempt()
 
   return {
     done,
@@ -356,10 +451,16 @@ export async function checkTerminalStatus(terminal) {
   const previous = terminalStatusOf(terminal)
   setStatus(terminal, { state: 'checking', previous: previous?.state ?? null })
   try {
-    await pingTerminal(terminal, { waitMs: STATUS_PING_MS })
+    const reply = await pingTerminal(terminal, { waitMs: STATUS_PING_MS })
+    // за адресою відповів інший термінал (Wi-Fi роздав цей IP іншому) — наш шукаємо далі
+    if (otherTid(terminal, reply?.terminalId)) throw unavailable(`За адресою ${terminal.host} інший термінал (TID ${reply.terminalId}).`)
     setStatus(terminal, { state: 'ok' })
+    learnTerminal(terminal, { tid: reply?.terminalId, pingTid: Boolean(reply?.terminalId) })
   } catch (err) {
-    setStatus(terminal, { state: 'down', message: err?.message || 'Термінал не відповідає' })
+    // немає за звичною адресою — пошукати в мережі (комп’ютер і термінал могли перейти на інший Wi-Fi магазину)
+    const moved = !err?.busy && canRelocate(terminal) ? await hooks.relocate(terminal, { force: false }).catch(() => null) : null
+    if (moved) setStatus(moved, { state: 'ok' })
+    if (!moved || statusKey(moved) !== statusKey(terminal)) setStatus(terminal, { state: 'down', message: err?.message || 'Термінал не відповідає' })
   }
 }
 
@@ -404,13 +505,14 @@ export function terminalScanLevel() {
  * Термінал, якого давно ніхто не чіпав (Wi-Fi спить, комп’ютер ще не знає його адреси), на перший запит відповідає пізніше, ніж чекає обхід
  * (0,6 с на адресу), і знаходився лише з другого натискання (власник 2026-12-03). Тому шукаємо двічі самі: перший
  * обхід будить термінал, другий — бачить; відкритий порт, який не відповів на PingDevice, питаємо ще раз.
- * → { found: [{ terminal, takenBy? }], subnets: ['192.168.1.0/24'], level }.
+ * lanOnly — лише мережа, без драйвера USB (пошук термінала, що змінив адресу).
+ * → { found: [{ terminal, takenBy?, terminalId? }], subnets: ['192.168.1.0/24'], level }.
  */
-export async function findTerminals({ taken = new Map() } = {}) {
+export async function findTerminals({ taken = new Map(), lanOnly = false } = {}) {
   const level = terminalScanLevel()
   const usb = { connection: 'usb', port: TERMINAL_PORT.usb }
   const usbCheck =
-    level !== 'none'
+    level !== 'none' && !lanOnly
       ? pingTerminal(usb, { waitMs: FIND_PING_MS }).then(
           () => [{ terminal: usb }],
           () => []
@@ -424,11 +526,12 @@ export async function findTerminals({ taken = new Map() } = {}) {
           await pause(FIND_RETRY_PAUSE_MS)
           const second = (await scan().catch(() => null)) ?? {}
           const hosts = [...new Set([...(first.hosts ?? []), ...(second.hosts ?? [])])].sort(byAddress).slice(0, FIND_MAX_HOSTS)
+          // відповідь — { terminalId } (TID, якщо термінал його називає) або null
           const ping = (host) => pingTerminal({ connection: 'network', host, port: TERMINAL_PORT.network }, { waitMs: FIND_PING_MS }).then(
-            () => true,
-            () => false
+            (reply) => reply ?? {},
+            () => null
           )
-          const answered = new Map(await Promise.all(hosts.map(async (host) => [host, taken.has(host) || (await ping(host))])))
+          const answered = new Map(await Promise.all(hosts.map(async (host) => [host, taken.has(host) ? {} : await ping(host)])))
           // жоден не відповів — ще раз тих, у кого порт відкритий (термінал щойно прокинувся)
           if (hosts.length && ![...answered.values()].some(Boolean)) {
             await pause(FIND_RETRY_PAUSE_MS)
@@ -438,7 +541,8 @@ export async function findTerminals({ taken = new Map() } = {}) {
             .filter((host) => answered.get(host))
             .map((host) => {
               const terminal = { connection: 'network', host, port: TERMINAL_PORT.network }
-              return taken.has(host) ? { terminal, takenBy: taken.get(host) } : { terminal }
+              const tid = answered.get(host)?.terminalId
+              return taken.has(host) ? { terminal, takenBy: taken.get(host) } : { terminal, ...(tid ? { terminalId: tid } : {}) }
             })
           return { subnets: first.subnets ?? second.subnets ?? [], found }
         })()

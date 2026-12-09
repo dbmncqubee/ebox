@@ -261,6 +261,12 @@ function TerminalPayView({ view, inline = false, onInterrupt, onRetry, onManual,
     text = `Телефон не бачить терміналів магазину. Перевірте, що телефон у Wi-Fi магазину, а на комп’ютері каси відкрита EBox. Або ${refund ? 'поверніть суму' : 'наберіть суму'} на терміналі самі.`
   }
   if (view.stage === 'connecting') text = 'З’єднуємося з терміналом…'
+  // за звичною адресою термінала немає — програма шукає його в мережі (інший Wi-Fi магазину), впізнає за номером від банку
+  if (view.stage === 'relocating') {
+    icon = ScanSearch
+    title = 'Шукаємо термінал'
+    text = 'За звичною адресою його немає — шукаємо в мережі магазину…'
+  }
   if (view.stage === 'cancelling') text = 'Скасовуємо на терміналі… Якщо він і далі чекає картку — натисніть на ньому червону кнопку.'
   if (unavailable) {
     icon = TriangleAlert

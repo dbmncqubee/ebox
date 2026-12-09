@@ -3,8 +3,10 @@
  * «Термінали»), а до каси прив’язують у налаштуваннях магазину («Магазини» → магазин → «Каса» → «Термінал») — на тому
  * комп’ютері, де він під’єднаний. На касі термінал не вибирають: кнопка з карткою лише показує його стан.
  * Лише програма для Windows; список лежить на цьому комп’ютері й не синхронізується:
- *   ebox.terminals.device — [{ id, name, connection: 'network' | 'usb', host?, port, checkedAt? }] (name — «Каса біля входу»;
- *   не ввели — «Термінал N»).
+ *   ebox.terminals.device — [{ id, name, connection: 'network' | 'usb', host?, port, checkedAt?, tid?, pingTid?, hosts? }]
+ *   (name — «Каса біля входу»; не ввели — «Термінал N»). tid — номер термінала від банку: за ним, а не за IP, термінал і
+ *   впізнаємо (pingTid — називає його на PingDevice, тож перевіряємо ще ДО суми); hosts — останні адреси, де він відповідав
+ *   (власник 2026-12-09: у магазині дві мережі Wi-Fi — термінал переходить з однієї на іншу й отримує інший IP).
  * Прив’язка — у касі мережі (kasa.terminal, lib/kasy-core.js): { deviceId, deviceName, terminalId, name, connection, host?, port } —
  * за нею цей комп’ютер платить сам, а телефони й сервер знають, через який комп’ютер платити (lib/terminal-remote.js,
  * server/terminals.js). Один термінал можна прив’язати до кількох кас (термінал на прилавку один, а кас — кілька).
@@ -16,7 +18,8 @@ import { thisDevice } from '@/lib/auth'
 import { allKasy } from '@/lib/kasy-core'
 import { getNetworksSnapshot, subscribe as subscribeNetworks } from '@/lib/networks'
 import { patchKasa } from '@/lib/prro'
-import { pingTerminal, terminalsHere } from '@/lib/terminal'
+import { showNotice } from '@/lib/notices'
+import { findTerminals, movedTerminalIn, otherTid, pingTerminal, setTerminalHooks, terminalsHere } from '@/lib/terminal'
 
 const LIST_KEY = 'ebox.terminals.device'
 const CHOICE_KEY = 'ebox.terminals.choice' // старий вибір на касі — лише для перенесення
@@ -138,6 +141,24 @@ function syncKasy(id, terminal) {
   }
 }
 
+const KNOWN_HOSTS = 4
+
+/**
+ * TID і відомі адреси при збереженні. Той самий термінал (та сама адреса чи той самий TID) — зберігаємо, що знали;
+ * адресу вручну змінили без перевірки зв’язку — це може бути вже інший термінал: TID програма дізнається знову.
+ */
+function withIdentity(terminal, old) {
+  const { tid: newTid = '', pingTid: newPing = false, hosts: newHosts = [], ...rest } = terminal
+  const same = Boolean(old) && old.connection === rest.connection && (old.host === rest.host || (Boolean(newTid) && newTid === old.tid))
+  const tid = newTid || (same ? old.tid ?? '' : '')
+  const pingTid = newTid ? newPing === true : same && old.pingTid === true
+  const hosts =
+    rest.connection === 'network'
+      ? [rest.host, ...newHosts, ...(same ? [old.host, ...(old.hosts ?? [])] : [])].filter((h, i, all) => h && all.indexOf(h) === i).slice(0, KNOWN_HOSTS)
+      : []
+  return { ...rest, ...(tid ? { tid } : {}), ...(pingTid ? { pingTid: true } : {}), ...(hosts.length > 1 ? { hosts } : {}) }
+}
+
 /** Додати / змінити термінал цього комп’ютера → його id. */
 export function saveDeviceTerminal(terminal, id = null) {
   // термінал під’єднують лише в установленій програмі для Windows (рішення власника 2026-12-02)
@@ -147,7 +168,7 @@ export function saveDeviceTerminal(terminal, id = null) {
   if (twin) throw new Error('Цей термінал уже додано на цьому комп’ютері.')
   const nextId = id ?? crypto.randomUUID()
   const name = String(terminal.name ?? '').trim().slice(0, 60) || freeName(list.filter((t) => t.id !== id))
-  const saved = { ...terminal, name, id: nextId }
+  const saved = { ...withIdentity(terminal, id ? list.find((t) => t.id === id) : null), name, id: nextId }
   if (id) syncKasy(id, saved) // спершу — поки старий запис ще знаходить свої каси
   write(LIST_KEY, id ? list.map((t) => (t.id === id ? saved : t)) : [...list, saved])
   emit()
@@ -222,11 +243,79 @@ async function moveOld(networks) {
   }
 }
 
+/* ---------- термінал змінив адресу (інший Wi-Fi магазину) ---------- */
+
+const RELOCATE_EVERY_MS = 2 * 60 * 1000 // фонова перевірка шукає не частіше: термінал просто вимкнули — мережу не обходимо щоразу
+const KNOWN_PING_MS = 3000
+const lastSearch = new Map() // id термінала → коли шукали
+const searching = new Map() // id термінала → пошук, що йде
+
+const recordOf = (terminal) => getDeviceTerminalsSnapshot().list.find((t) => t.id === terminal?.id) ?? null
+
+/** Термінал відповів за новою адресою — запам’ятати її (і прив’язки кас) і сказати касиру. */
+function moveTo(record, host, tid) {
+  if (host === record.host) return tid && !record.tid ? { ...record, tid } : record
+  const next = { ...record, host, hosts: [host, record.host, ...(record.hosts ?? [])], ...(tid ? { tid } : {}) }
+  try {
+    saveDeviceTerminal(next, record.id)
+  } catch {
+    return null // за цією адресою вже інший термінал цього комп’ютера
+  }
+  showNotice({ title: 'Термінал знайдено за новою адресою', text: `${record.name}: ${record.host} → ${host}. Далі програма працює з нею сама.` })
+  return recordOf(record) ?? { ...next, id: record.id }
+}
+
+/**
+ * Знайти наш термінал, якого немає за звичною адресою: спершу адреси, де він уже бував (друга мережа Wi-Fi), далі — мережі
+ * цього комп’ютера. Наш — той самий TID; якщо TID термінал не називає (чи ще не відомий) — лише коли вільний термінал у
+ * мережі один-єдиний: кілька — не вгадуємо (каса скаже «Термінал не відповідає», адресу виберуть у налаштуваннях).
+ * force — під час оплати (фонова перевірка шукає не частіше ніж раз на 2 хв). → термінал за новою адресою або null.
+ */
+function relocate(terminal, { force = false } = {}) {
+  const record = recordOf(terminal)
+  if (!record || record.connection !== 'network') return Promise.resolve(null)
+  if (searching.has(record.id)) return searching.get(record.id)
+  if (!force && Date.now() - (lastSearch.get(record.id) ?? 0) < RELOCATE_EVERY_MS) return Promise.resolve(null)
+  lastSearch.set(record.id, Date.now())
+  const ours = (tid) => !otherTid(record, tid)
+  const job = (async () => {
+    // інші термінали цього комп’ютера — не чіпаємо (там може йти оплата)
+    const taken = new Map(getDeviceTerminalsSnapshot().list.filter((t) => t.id !== record.id && t.connection === 'network').map((t) => [t.host, t.name]))
+    for (const host of (record.hosts ?? []).filter((h) => h !== record.host && !taken.has(h))) {
+      const reply = await pingTerminal({ connection: 'network', host, port: record.port }, { waitMs: KNOWN_PING_MS }).catch(() => null)
+      if (reply && ours(reply.terminalId)) return moveTo(record, host, reply.terminalId)
+    }
+    const { found } = await findTerminals({ taken, lanOnly: true })
+    const pick = movedTerminalIn(record, found)
+    return pick ? moveTo(record, pick.terminal.host, pick.terminalId) : null
+  })()
+    .catch(() => null)
+    .finally(() => searching.delete(record.id))
+  searching.set(record.id, job)
+  return job
+}
+
+/** Термінал відповів (перевірка зв’язку чи оплата): запам’ятати TID і адресу. Оплата пройшла на терміналі з іншим TID — сказати. */
+function learn(terminal, { tid = '', pingTid = false } = {}) {
+  const record = recordOf(terminal)
+  if (!record) return
+  if (otherTid(record, tid)) {
+    showNotice({ title: 'Оплата пройшла на іншому терміналі', text: `Термінал відповів з номером ${tid}, а прив’язано ${record.tid}. Перевірте адресу термінала в налаштуваннях.` })
+    return
+  }
+  const hosts = record.connection === 'network' ? [record.host, ...(record.hosts ?? [])].filter((h, i, all) => h && all.indexOf(h) === i).slice(0, KNOWN_HOSTS) : []
+  const next = { ...record, ...(tid ? { tid } : {}), ...(pingTid ? { pingTid: true } : {}), ...(hosts.length > 1 ? { hosts } : {}) }
+  if (JSON.stringify(next) === JSON.stringify(record)) return
+  write(LIST_KEY, getDeviceTerminalsSnapshot().list.map((t) => (t.id === record.id ? next : t)))
+  emit()
+}
+
 let started = false
 /** Запустити (boot.jsx): лише програма для Windows; переносить старі термінали кас, щойно є дані мереж. */
 export function startDeviceTerminals() {
   if (started || !terminalsHere() || typeof window === 'undefined' || !window.ebox?.terminal) return
   started = true
+  setTerminalHooks({ relocate, learn })
   const tryMove = () => {
     if (read(MOVED_KEY, false) && !localStorage.getItem(CHOICE_KEY)) return
     const networks = getNetworksSnapshot()

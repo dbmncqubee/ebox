@@ -4,7 +4,7 @@
  * Перевіряє: пошук (та сама мережа / інша / чужий магазин), права, одна операція — одне списання (повтор, двічі взяти,
  * запізно взяти, скасувати, зайнятий термінал), результат, чужі люди.
  * Спершу — «Знайти автоматично» (src/lib/terminal.js findTerminals) на несправжньому мосту програми: термінал, що спить,
- * знаходиться з першого натискання (два обходи, повторний PingDevice).
+ * знаходиться з першого натискання (два обходи, повторний PingDevice); термінал змінив адресу — знаходимо за TID, інший TID суму не отримує.
  */
 import { seedMembers } from './selftest-members.mjs'
 import { spawn } from 'node:child_process'
@@ -89,6 +89,73 @@ const check = (name, ok, extra) => {
     check('зв’язок: термінал назвав TID — бачимо його', p.terminalId === 'S1A23456' && p.raw.includes('"code":"00"'), p)
     p = await reply({})
     check('зв’язок: TID не назвав — відповідь цілком для перевірки', p.terminalId === '' && p.raw.includes('"params":{}'), p)
+  }
+  // термінал змінив адресу (власник 2026-12-09: дві мережі Wi-Fi, IP термінала змінюється) — впізнаємо за TID
+  {
+    /** Мережа: host → { tid, pingTid } (термінал) або нічого (адреса не відповідає). sent — що отримала кожна адреса. */
+    const lan = (terminals) => {
+      const messages = new Set()
+      const links = new Map()
+      const sent = []
+      return {
+        sent,
+        bridge: {
+          open: async ({ id, host }) => {
+            if (!terminals[host]) throw new Error('Немає з’єднання')
+            links.set(id, host)
+          },
+          send: async (id, text) => {
+            const host = links.get(id)
+            const t = terminals[host]
+            const req = JSON.parse(text.replace(NUL, ''))
+            sent.push(`${host} ${req.method}`)
+            const params =
+              req.method === 'PingDevice' ? (t.pingTid ? { terminalId: t.tid } : {}) : { terminalId: t.tid, responseCode: '0000', rrn: '77' }
+            setTimeout(() => messages.forEach((fn) => fn({ id, text: JSON.stringify({ method: req.method, step: 0, params, error: false }) + NUL })), 5)
+          },
+          close: async () => {},
+          onMessage: (fn) => (messages.add(fn), () => messages.delete(fn)),
+          onClosed: () => () => {},
+        },
+      }
+    }
+    const OLD = '192.168.0.50'
+    const NEW = '192.168.1.23'
+    const pay = async (terminals, saved, relocateTo) => {
+      const net = lan(terminals)
+      globalThis.window = { ebox: { desktop: {}, terminal: net.bridge } }
+      const mod = await import('../src/lib/terminal.js')
+      const learned = []
+      const stages = []
+      mod.setTerminalHooks({
+        relocate: async (t) => (relocateTo ? { ...t, host: relocateTo } : null),
+        learn: (t, info) => learned.push({ host: t.host, ...info }),
+      })
+      const result = await mod
+        .runTerminal({ id: 't1', connection: 'network', port: 2000, host: OLD, ...saved }, 'purchase', { amount: 10, onStage: (s) => stages.push(s) })
+        .done.then((card) => ({ card }), (error) => ({ error }))
+      mod.setTerminalHooks({})
+      return { ...result, sent: net.sent, learned, stages }
+    }
+    let r = await pay({ [NEW]: { tid: 'S1A23456' } }, {}, NEW)
+    check('нова адреса: за старою нічого — знайшли й оплатили там', r.card?.rrn === '77' && r.sent.join() === `${NEW} Purchase` && r.stages.includes('relocating'), r)
+    check('нова адреса: TID з оплати запам’ятовано', r.learned[0]?.host === NEW && r.learned[0]?.tid === 'S1A23456', r.learned)
+    r = await pay({ [OLD]: { tid: 'S9OTHER1', pingTid: true }, [NEW]: { tid: 'S1A23456', pingTid: true } }, { tid: 'S1A23456', pingTid: true }, NEW)
+    check('інший TID за старою адресою — суму туди НЕ надіслано, оплата на нашому', r.card?.rrn === '77' && !r.sent.includes(`${OLD} Purchase`) && r.sent.includes(`${NEW} Purchase`), r.sent)
+    r = await pay({ [OLD]: { tid: 'S1A23456', pingTid: true } }, { tid: 'S1A23456', pingTid: true }, null)
+    check('свій TID — перевірили й оплатили без пошуку', r.card?.rrn === '77' && r.sent.join() === `${OLD} PingDevice,${OLD} Purchase` && !r.stages.includes('relocating'), r)
+    r = await pay({}, { tid: 'S1A23456' }, null)
+    check('не знайшли — «не відповідає», суми на терміналі не було', r.error?.code === 'unavailable' && !r.error.midway && r.sent.length === 0, r)
+    const { movedTerminalIn } = await import('../src/lib/terminal.js')
+    const at = (host, terminalId, takenBy) => ({ terminal: { connection: 'network', host, port: 2000 }, ...(terminalId ? { terminalId } : {}), ...(takenBy ? { takenBy } : {}) })
+    let m = movedTerminalIn({ tid: 'A1111111' }, [at('1.2.3.4', 'B2222222'), at('1.2.3.5', 'A1111111')])
+    check('вибір: кілька терміналів — наш за TID', m?.terminal.host === '1.2.3.5', m)
+    m = movedTerminalIn({}, [at('1.2.3.4'), at('1.2.3.5', '', 'Каса 2')])
+    check('вибір: TID невідомий, вільний один — він', m?.terminal.host === '1.2.3.4', m)
+    m = movedTerminalIn({}, [at('1.2.3.4'), at('1.2.3.5')])
+    check('вибір: TID невідомий, вільних два — не вгадуємо', m === null, m)
+    m = movedTerminalIn({ tid: 'A1111111' }, [at('1.2.3.4', 'B2222222')])
+    check('вибір: єдиний знайдений з іншим TID — не наш', m === null, m)
   }
   delete globalThis.window
 }

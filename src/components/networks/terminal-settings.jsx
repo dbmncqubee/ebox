@@ -67,7 +67,7 @@ export function TerminalDialog({ title, saved = null, taken = new Map(), open, o
     setCheck(null)
     try {
       const reply = await pingTerminal(draft)
-      setCheck({ ok: true, text: reply?.terminalId ? `Термінал відповідає · TID ${reply.terminalId}` : 'Термінал відповідає', raw: reply?.raw ?? '' })
+      setCheck({ ok: true, text: reply?.terminalId ? `Термінал відповідає · TID ${reply.terminalId}` : 'Термінал відповідає', raw: reply?.raw ?? '', tid: reply?.terminalId ?? '' })
     } catch (err) {
       setCheck({ ok: false, text: err?.message || 'Термінал не відповідає' })
     } finally {
@@ -75,14 +75,14 @@ export function TerminalDialog({ title, saved = null, taken = new Map(), open, o
     }
   }
 
-  const pick = (terminal) => {
+  const pick = (terminal, tid = '') => {
     setConnection(terminal.connection)
     if (terminal.connection === 'network') {
       setHost(terminal.host)
       setPort(String(terminal.port))
     }
     setTouched(false)
-    setCheck({ ok: true, text: 'Термінал відповідає' })
+    setCheck({ ok: true, text: tid ? `Термінал відповідає · TID ${tid}` : 'Термінал відповідає', tid })
   }
 
   const isPicked = (terminal) =>
@@ -97,7 +97,7 @@ export function TerminalDialog({ title, saved = null, taken = new Map(), open, o
       const result = await findTerminals({ taken })
       setSearch(result)
       const free = result.found.filter((item) => !item.takenBy)
-      if (free.length === 1) pick(free[0].terminal)
+      if (free.length === 1) pick(free[0].terminal, free[0].terminalId)
     } catch {
       setSearch({ found: [], subnets: [], level: 'full' })
     } finally {
@@ -111,7 +111,7 @@ export function TerminalDialog({ title, saved = null, taken = new Map(), open, o
     setBusy(true)
     setError('')
     try {
-      await onSave({ ...draft, name: name.trim(), ...(check?.ok ? { checkedAt: new Date().toISOString() } : {}) })
+      await onSave({ ...draft, name: name.trim(), ...(check?.ok ? { checkedAt: new Date().toISOString() } : {}), ...(check?.ok && check.tid ? { tid: check.tid, pingTid: true } : {}) })
       onOpenChange(false)
     } catch (err) {
       setError(err?.message || 'Не вдалося зберегти. Спробуйте ще раз.')
@@ -307,7 +307,7 @@ function FoundTerminals({ search, isPicked, onPick }) {
   return (
     <div className="flex flex-col gap-3">
       <div role="radiogroup" aria-label="Знайдені термінали" className={cn("flex flex-col gap-1 rounded-md p-1", SEGMENT_TRACK)}>
-        {found.map(({ terminal, takenBy }) => {
+        {found.map(({ terminal, takenBy, terminalId }) => {
           const picked = !takenBy && isPicked(terminal)
           const Icon = terminal.connection === 'usb' ? Usb : Wifi
           return (
@@ -317,7 +317,7 @@ function FoundTerminals({ search, isPicked, onPick }) {
               role="radio"
               aria-checked={picked}
               disabled={Boolean(takenBy)}
-              onClick={() => onPick(terminal)}
+              onClick={() => onPick(terminal, terminalId)}
               className={cn(
                 'flex min-h-12 items-center gap-2 rounded-sm px-3 py-2 text-left font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50',
                 picked && SEGMENT_ACTIVE
