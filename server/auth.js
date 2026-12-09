@@ -53,6 +53,7 @@ async function scryptSlot(fn) {
 // Параметри — у самому рядку геша (scrypt$N$r$p$сіль$геш); старі «scrypt$сіль$геш» — 2^14/8/1, після входу переписуються
 const COST = { N: 2 ** 15, r: 8, p: 3 }
 const MAXMEM = 96 * 1024 * 1024
+const AVATAR_MAX_CHARS = 300_000 // data-URL фото профілю (256×256 — це ≈20–40 КБ, з великим запасом)
 
 export async function hashPassword(password) {
   const salt = randomBytes(16)
@@ -357,7 +358,9 @@ export async function updateProfile({ user }, body) {
   if (body.avatarUrl !== undefined) {
     const avatar = String(body.avatarUrl ?? '')
     if (avatar && !/^data:image\/(png|jpeg|webp|gif);base64,/.test(avatar)) throw new ApiError(400, 'Фото — PNG, JPG, WebP або GIF')
-    profile.avatarUrl = avatar.slice(0, 7_000_000)
+    // фото профілю — 256×256 (lib/image.js), ≈20–40 КБ; старе замінюється одразу (воно лише в профілі)
+    if (avatar.length > AVATAR_MAX_CHARS) throw new ApiError(413, 'Фото профілю завелике — виберіть інше', { code: 'PHOTO_TOO_BIG' })
+    profile.avatarUrl = avatar
   }
   // пошта тут не змінюється: лише кодом на нову адресу (server/email-auth.js startEmailChange / confirmEmailChange)
   const { rows } = await pool.query('UPDATE users SET profile = $2 WHERE id = $1 RETURNING *', [user.id, JSON.stringify(profile)])

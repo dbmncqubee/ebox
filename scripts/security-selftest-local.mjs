@@ -123,7 +123,10 @@ try {
   check('крива адреса — не падаємо', bad && bad.status < 500 && (await fetch(`${base}/api/health`)).ok, String(bad?.status))
   check('проксі ДПС: лише POST', (await fetch(`${base}/dps-fs/doc`)).status === 404)
   check('проксі ДПС: лише /doc і /cmd', (await fetch(`${base}/dps-fs/admin`, { method: 'POST', body: 'x' })).status === 404)
-  const big = await fetch(`${base}/dps-fs/doc`, { method: 'POST', body: Buffer.alloc(1024 * 1024 + 10) }).catch(() => null)
+  // аудит безпеки 2026-12-09: проксі ДПС — лише з входом (інакше будь-хто слав би в ДПС з адреси нашого сервера)
+  check('проксі ДПС: без входу — 401', (await fetch(`${base}/dps-fs/doc`, { method: 'POST', body: 'x' })).status === 401)
+  check('проксі ДПС: з чужим токеном — 401', (await fetch(`${base}/dps-fs/cmd`, { method: 'POST', body: 'x', headers: { Authorization: 'Bearer nope' } })).status === 401)
+  const big = await fetch(`${base}/dps-fs/doc`, { method: 'POST', body: Buffer.alloc(1024 * 1024 + 10), headers: { Authorization: `Bearer ${token}` } }).catch(() => null)
   check('проксі ДПС: тіло понад 1 МБ — 413', big?.status === 413, String(big?.status))
   check('чек: короткий / вигаданий id — 404', (await api('/api/public/receipt/abc')).status === 404 && (await api('/api/public/receipt/AAAAAAAAAAAAAAAAAAAAAA')).status === 404)
 

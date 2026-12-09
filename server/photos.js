@@ -2,7 +2,7 @@
  * Фото товарів — окремими файлами (рішення власника 2026-11-18), а не data-URL у записі товару:
  * записи легкі, синхронізація швидка, сховище браузера не переповнюється.
  *
- *   POST /api/photos          — тіло: стиснене фото (WebP чи JPEG до 1 МБ — EBox сам робить WebP до 800px) → { id } (sha256).
+ *   POST /api/photos          — тіло: стиснене фото (WebP чи JPEG до 400 КБ — EBox сам робить WebP до 800px) → { id } (sha256).
  *                               Те саме фото вдруге — той самий id, нічого не дублюється.
  *   GET  /api/photos/<id>     — фото (без входу: адреса — 64 знаки sha256, вгадати неможливо; кешується назавжди,
  *                               бо вміст за id не змінюється). Так <img> працює і на сайті, і в програмі для Windows.
@@ -16,11 +16,10 @@
  *   POST /api/photos/restore/missing — з тим самим ключем: { ids } → { missing }.
  * У товарі (lib/photos.js на пристрої) фото — рядок «ph:<id>»; старі data-URL переводяться у файли автоматично.
  *
- * Видалення (рішення власника 2026-11-18; 2026-12-04: «если товар удаляется не нужно фото держать на сервере»):
- * видалили товар або прибрали фото з товару — фото, якого більше немає в ЖОДНОМУ товарі, позначається unused_since
- * (server/sync.js → markUnused) і стирається з сервера через годину (sweepPhotos — кожні 15 хвилин). Година — на
- * випадок, коли товар повертають; знову з’явилося в товарі — позначка знімається (markUsed). А якщо фото вже стерто,
- * а пристрій, який був без інтернету, ще має його в товарі, — він відправить його знову (POST /api/photos/missing).
+ * Видалення (рішення власника 2026-11-18; 2026-12-04: «если товар удаляется не нужно фото держать на сервере»; 2026-12-09:
+ * «удаленный товар сразу удалять его фото»): видалили товар або прибрали фото з товару — фото, якого більше немає в ЖОДНОМУ
+ * товарі, стирається з сервера одразу, у тій самій транзакції (server/sync.js → dropUnused). А якщо пристрій, який був без
+ * інтернету, ще має його в товарі, — він відправить його знову (POST /api/photos/missing).
  * Фото, завантажене, але так і не додане до товару (перервали завантаження з Excel), стирається через добу.
  */
 import { createHash } from 'node:crypto'
@@ -31,10 +30,16 @@ import net from 'node:net'
 
 import { ApiError } from './auth.js'
 import { pool } from './db.js'
+import { overLimit } from './login-guard.js'
 
 export const PHOTO_MAX = 3 * 1024 * 1024
-// фото товару з EBox: WebP до 800px з якістю 0,7 — зазвичай 30–120 КБ; 1 МБ — із запасом і для старих JPEG до 800px
-const UPLOAD_MAX = 1024 * 1024
+// фото товару з EBox: WebP до 800px з якістю 0,7 — зазвичай 30–120 КБ; більше 350 КБ EBox сам перестискає (lib/image.js,
+// lib/photo-worker.js). 400 КБ — межа (аудит безпеки 2026-12-09, власник: «размер сам подбери оптимальный но маленький»)
+export const UPLOAD_MAX = 400 * 1024
+// фото в одному товарі (власник 2026-12-09: «не больше 8 фото на 1 товар»); кількість товарів не обмежена
+export const PRODUCT_PHOTOS_MAX = 8
+// завантажень фото однієї людини за годину: імпорт тисяч товарів з Excel іде далі наступної години (пристрій повторить сам)
+const UPLOADS_PER_HOUR = 3000
 const FETCH_MAX = 10 * 1024 * 1024
 const FETCH_TIMEOUT = 15000
 const ID_RE = /^[0-9a-f]{64}$/
@@ -79,6 +84,10 @@ export async function savePhoto(who, buf) {
     throw new ApiError(415, 'Фото має бути стиснене EBox (WebP чи JPEG). Додайте його в товар ще раз', { code: 'PHOTO_NOT_COMPRESSED' })
   }
   if (buf.length > UPLOAD_MAX) throw new ApiError(413, 'Фото не стиснене — додайте його в товар ще раз', { code: 'PHOTO_TOO_BIG' })
+  // 429 — пристрій лишає фото в черзі й надішле пізніше (lib/photos.js uploadOne → 'later')
+  if (overLimit(`photo-up:${who.user.id}`, UPLOADS_PER_HOUR, 60 * 60 * 1000)) {
+    throw new ApiError(429, 'Забагато фото за годину — решту надішлемо пізніше', { code: 'TOO_MANY_REQUESTS' })
+  }
   const id = createHash('sha256').update(buf).digest('hex')
   await pool.query(
     'INSERT INTO photos (id, mime, bytes, size, owner_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING',
@@ -281,10 +290,23 @@ export function droppedPhotos(oldData, newData) {
 // фото немає в жодному (не видаленому) товарі
 const UNUSED = `NOT EXISTS (SELECT 1 FROM records r WHERE r.collection = 'products' AND NOT r.deleted AND r.data->'photos' ? ('ph:' || photos.id))`
 
-/** У тій самій транзакції, що й зміна товару: фото без жодного товару — «не потрібне з цього часу». */
-export async function markUnused(client, ids) {
+/** У тій самій транзакції, що й зміна товару: фото без жодного товару — стерти одразу. */
+export async function dropUnused(client, ids) {
   if (!ids.length) return
-  await client.query(`UPDATE photos SET unused_since = now() WHERE id = ANY($1) AND unused_since IS NULL AND ${UNUSED}`, [ids])
+  await client.query(`DELETE FROM photos WHERE id = ANY($1) AND ${UNUSED}`, [ids])
+}
+
+/**
+ * Більше 8 фото в товарі — ні. Старий товар, у якому їх уже більше (до 2026-12-09), лишається як є: додати не можна,
+ * прибрати — можна.
+ */
+export function checkPhotoCount(old, data) {
+  const count = Array.isArray(data?.photos) ? data.photos.length : 0
+  const before = Array.isArray(old?.photos) ? old.photos.length : 0
+  if (count > PRODUCT_PHOTOS_MAX && count > before) {
+    // FORBIDDEN — пристрій отримає товар, як він є на сервері, і покаже відмову (server/sync.js)
+    throw new ApiError(403, `У товарі може бути до ${PRODUCT_PHOTOS_MAX} фото`, { code: 'FORBIDDEN' })
+  }
 }
 
 /** Фото знову в товарі — позначку знімаємо. */

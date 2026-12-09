@@ -244,9 +244,9 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/members/request/answer') return send(res, 200, await members.answerAccessRequest(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/auth/logout') return send(res, 200, (await auth.logout(who), { ok: true })), true
     if (route === 'POST /api/auth/profile') return send(res, 200, await auth.updateProfile(who, await body())), true
-    // нова пошта: код на нову адресу → лише тоді змінюється (власник 2026-12-08)
+    // нова пошта: код на теперішню пошту (власник 2026-12-09), потім на нову → лише тоді змінюється
     if (route === 'POST /api/auth/email/start') return send(res, 200, await emailAuth.startEmailChange(who, await readBody(req, SMALL_BODY), clientIp(req))), true
-    if (route === 'POST /api/auth/email/confirm') return send(res, 200, await emailAuth.confirmEmailChange(who, await readBody(req, SMALL_BODY))), true
+    if (route === 'POST /api/auth/email/confirm') return send(res, 200, await emailAuth.confirmEmailChange(who, await readBody(req, SMALL_BODY), clientIp(req))), true
     if (route === 'POST /api/auth/password/start') return send(res, 200, await emailAuth.startPasswordChange(who, await readBody(req, SMALL_BODY), clientIp(req))), true
     if (route === 'POST /api/auth/password') return send(res, 200, await emailAuth.changePassword(who, await body(SMALL_BODY))), true
     if (route === 'GET /api/auth/sessions') return send(res, 200, await auth.listSessions(who)), true

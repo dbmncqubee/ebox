@@ -110,7 +110,7 @@ const check = (name, ok, extra) => {
             const req = JSON.parse(text.replace(NUL, ''))
             sent.push(`${host} ${req.method}`)
             const params =
-              req.method === 'PingDevice' ? (t.pingTid ? { terminalId: t.tid } : {}) : { terminalId: t.tid, responseCode: '0000', rrn: '77' }
+              req.method === 'PingDevice' ? (t.pingTid ? { terminalId: t.tid } : {}) : t.reply ?? { terminalId: t.tid, responseCode: '0000', rrn: '77' }
             setTimeout(() => messages.forEach((fn) => fn({ id, text: JSON.stringify({ method: req.method, step: 0, params, error: false }) + NUL })), 5)
           },
           close: async () => {},
@@ -156,6 +156,19 @@ const check = (name, ok, extra) => {
     check('вибір: TID невідомий, вільних два — не вгадуємо', m === null, m)
     m = movedTerminalIn({ tid: 'A1111111' }, [at('1.2.3.4', 'B2222222')])
     check('вибір: єдиний знайдений з іншим TID — не наш', m === null, m)
+    // аудит безпеки 2026-12-09: «оплачено» лише з явним доказом, сума — та сама
+    const { approved, otherAmount } = await import('../src/lib/terminal.js')
+    const ok = (params, error = false) => approved({ method: 'Purchase', params, error })
+    check('порожня відповідь — не оплата', !ok(undefined) && !ok({}) && !ok({ terminalId: 'S1A23456' }))
+    check('код 0000 без RRN і коду авторизації — не оплата', !ok({ responseCode: '0000' }))
+    check('код 0000 з RRN — оплата; 00 з кодом авторизації — оплата', ok({ responseCode: '0000', rrn: '1' }) && ok({ responseCode: '00', approvalCode: 'A1' }))
+    check('без коду — лише RRN і код авторизації разом', !ok({ rrn: '1' }) && ok({ rrn: '1', approvalCode: 'A1' }))
+    check('помилка чи інший код — не оплата', !ok({ responseCode: '0000', rrn: '1' }, true) && !ok({ responseCode: '0051', rrn: '1' }))
+    check('сума: та сама (і «10,00») — так; інша — ні; без суми — не перевіряємо', !otherAmount({ amount: '10.00' }, 10) && !otherAmount({ amount: '10,00' }, 10) && otherAmount({ amount: '1.00' }, 10) && !otherAmount({}, 10))
+    r = await pay({ [OLD]: { tid: 'S1A23456', reply: { terminalId: 'S1A23456' } } }, {}, null)
+    check('підробка «оплачено» без коду й RRN — відмова', r.error?.code === 'declined' && !r.card, r)
+    r = await pay({ [OLD]: { tid: 'S1A23456', reply: { terminalId: 'S1A23456', responseCode: '0000', rrn: '77', amount: '1.00' } } }, {}, null)
+    check('термінал назвав іншу суму — не оплата, «перевірте чек термінала»', r.error?.code === 'unavailable' && r.error.midway && !r.card, r)
   }
   delete globalThis.window
 }

@@ -3,7 +3,8 @@
  *   - реєстрація — код активації (30 хв); акаунт не діє, поки код не введено;
  *   - вхід — код лише з НОВОГО пристрою (10 хв); відомий пристрій (trusted_devices) і відкритий сеанс коду не питають;
  *   - «Забули пароль?» — посилання (30 хв, одноразове) → новий пароль; усі ІНШІ пристрої виходять і стають невідомими;
- *   - нова пошта — код на НОВУ адресу (30 хв); на стару — лист «Пошту змінено» з «Це був не я — повернути пошту» (7 днів).
+ *   - нова пошта — спершу код на ТЕПЕРІШНЮ пошту (аудит безпеки 2026-12-09, власник: «просто код на старую почту»), далі код
+ *     на НОВУ адресу (по 30 хв); на стару — лист «Пошту змінено» з «Це був не я — повернути пошту» (7 днів).
  * Код — 6 цифр; 5 неправильних — код згорає (надіслати новий). «Надіслати ще раз» — не частіше раз на 60 с і до 5 разів.
  * Листів на адресу — до 5 за годину й 20 за добу, з IP — 30 за годину (server/outbox.js mailBudget).
  * Коди й токени — лише в листі (у журнали не пишемо); у базі — геші. Токени посилань — у #фрагменті адреси (у журнали не потрапляють).
@@ -13,11 +14,11 @@ import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 
 import { ApiError, createSession, deviceSecretHash, hashPassword, requireSeasonedDevice, setNewPassword, toAccount, validatePassword } from './auth.js'
 import { pool } from './db.js'
 import { recordSuccess } from './login-guard.js'
-import { activateLetter, appUrl, emailChangedLetter, emailChangeLetter, loginLetter, passwordLetter, resetLetter } from './mail-templates.js'
+import { activateLetter, appUrl, emailChangedLetter, emailChangeLetter, emailOldLetter, loginLetter, passwordLetter, resetLetter } from './mail-templates.js'
 import { devEcho, enqueueMail, mailBudget } from './outbox.js'
 
 const MIN = 60 * 1000
-const LIFETIME = { activate: 30 * MIN, login: 10 * MIN, email_change: 30 * MIN, password: 10 * MIN }
+const LIFETIME = { activate: 30 * MIN, login: 10 * MIN, email_old: 30 * MIN, email_change: 30 * MIN, password: 10 * MIN }
 const RESET_MS = 30 * MIN
 const UNDO_MS = 7 * 24 * 60 * MIN
 const RESEND_MS = 60 * 1000
@@ -37,28 +38,30 @@ const tooManyMails = () => new ApiError(429, 'Забагато листів на
 const codeGone = () => new ApiError(410, 'Код більше не діє. Почніть спочатку.', { code: 'CODE_GONE' })
 const linkGone = () => new ApiError(410, 'Посилання вже використано або воно застаріло.', { code: 'LINK_EXPIRED' })
 
-function letterFor(purpose, code, user, device) {
+function letterFor(purpose, code, user, device, target) {
   if (purpose === 'activate') return activateLetter({ code })
+  if (purpose === 'email_old') return emailOldLetter({ code, name: nameOf(user), newEmail: clean(target, 200) })
   if (purpose === 'login') return loginLetter({ code, device: clean(device?.deviceName, 80) })
   if (purpose === 'password') return passwordLetter({ code, name: nameOf(user) })
   return emailChangeLetter({ code, name: nameOf(user) })
 }
 
 /**
- * Новий код для дії (activate | login | email_change | password) → { needCode: true, purpose, ticket, email, resendIn }.
+ * Новий код для дії (activate | login | email_old | email_change | password) → { needCode: true, purpose, ticket, email, resendIn }.
+ * target — нова пошта (для email_old: код іде на теперішню, а змінити хочуть на target).
  * Попередній незавершений код тієї ж дії цієї людини перестає діяти. Лист — у черзі (server/outbox.js).
  */
-export async function issueCode({ user, purpose, email, device, ip }) {
+export async function issueCode({ user, purpose, email, device, ip, target = null }) {
   if (await mailBudget(email, ip)) throw tooManyMails()
   await pool.query('DELETE FROM email_codes WHERE user_id = $1 AND purpose = $2 AND used_at IS NULL', [user.id, purpose])
   const ticket = randomBytes(24).toString('base64url')
   const code = newCode()
   await pool.query(
-    `INSERT INTO email_codes (ticket_hash, user_id, purpose, code_hash, email, device_hash, expires_at)
-     VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(secs => $7))`,
-    [sha256(ticket), user.id, purpose, codeHash(ticket, code), email, deviceSecretHash(device), LIFETIME[purpose] / 1000]
+    `INSERT INTO email_codes (ticket_hash, user_id, purpose, code_hash, email, device_hash, expires_at, target)
+     VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(secs => $7), $8)`,
+    [sha256(ticket), user.id, purpose, codeHash(ticket, code), email, deviceSecretHash(device), LIFETIME[purpose] / 1000, target]
   )
-  const { subject, html, text } = letterFor(purpose, code, user, device)
+  const { subject, html, text } = letterFor(purpose, code, user, device, target)
   await enqueueMail({ to: email, kind: purpose, subject, html, text, dropAfterMs: LIFETIME[purpose] })
   return { needCode: true, purpose, ticket, email, resendIn: RESEND_MS / 1000, ...(devEcho() ? { devCode: code } : {}) }
 }
@@ -135,7 +138,7 @@ export async function resendCode(body, ip) {
     [row.ticket_hash, codeHash(ticket, code), LIFETIME[row.purpose] / 1000]
   )
   if (!updated.rowCount) throw codeGone()
-  const { subject, html, text } = letterFor(row.purpose, code, user, body?.device)
+  const { subject, html, text } = letterFor(row.purpose, code, user, body?.device, row.target)
   await enqueueMail({ to: row.email, kind: row.purpose, subject, html, text, dropAfterMs: LIFETIME[row.purpose] })
   return { ok: true, resendIn: RESEND_MS / 1000, ...(devEcho() ? { devCode: code } : {}) }
 }
@@ -162,24 +165,35 @@ export async function changePassword(who, body) {
 
 /* ---------- нова пошта ---------- */
 
-/** POST /api/auth/email/start { email } (з входу) → код на нову пошту. Пошта ще не змінюється. */
+const emailTakenError = () => new ApiError(409, 'Користувач із такою поштою вже зареєстрований', { code: 'EMAIL_TAKEN', field: 'email' })
+
+/**
+ * POST /api/auth/email/start { email } (з входу) → код на ТЕПЕРІШНЮ пошту (аудит безпеки 2026-12-09: з одним лише входом —
+ * напр. токеном з чужого комп’ютера — пошту не змінити, а з нею й пароль через «Забули пароль?»). Пошта ще не змінюється.
+ */
 export async function startEmailChange({ user }, body, ip) {
   const email = normalizeEmail(body?.email)
   if (!EMAIL_RE.test(email) || email.length > 200) throw new ApiError(400, 'Перевірте пошту', { code: 'BAD_EMAIL', field: 'email' })
   if (email === user.email) throw new ApiError(400, 'Це вже ваша пошта', { code: 'SAME_EMAIL', field: 'email' })
-  if ((await pool.query('SELECT 1 FROM users WHERE email = $1 AND email_verified_at IS NOT NULL', [email])).rowCount) {
-    throw new ApiError(409, 'Користувач із такою поштою вже зареєстрований', { code: 'EMAIL_TAKEN', field: 'email' })
-  }
-  return issueCode({ user, purpose: 'email_change', email, ip })
+  if ((await pool.query('SELECT 1 FROM users WHERE email = $1 AND email_verified_at IS NOT NULL', [email])).rowCount) throw emailTakenError()
+  return issueCode({ user, purpose: 'email_old', email: user.email, target: email, ip })
 }
 
 /**
- * POST /api/auth/email/confirm { ticket, code } (з входу) → { user }. Пошта змінюється лише тепер; нікого не виводить
- * (власник 2026-12-08). На стару — лист «Пошту змінено» з кнопкою «Це був не я» (7 днів).
+ * POST /api/auth/email/confirm { ticket, code } (з входу):
+ *   код з ТЕПЕРІШНЬОЇ пошти → { needCode, purpose: 'email_change', ticket, email } — далі код на нову;
+ *   код з НОВОЇ пошти → { user }. Пошта змінюється лише тепер; нікого не виводить (власник 2026-12-08).
+ *   На стару — лист «Пошту змінено» з кнопкою «Це був не я» (7 днів).
  */
-export async function confirmEmailChange({ user }, body) {
-  const row = await takeCode(body, ['email_change'])
+export async function confirmEmailChange({ user }, body, ip) {
+  const row = await takeCode(body, ['email_old', 'email_change'])
   if (row.user_id !== user.id) throw codeGone()
+  if (row.purpose === 'email_old') {
+    // код прийшов на пошту, що була в акаунті тоді; її вже змінили — код не діє
+    if (row.email !== user.email || !row.target) throw codeGone()
+    if ((await pool.query('SELECT 1 FROM users WHERE email = $1 AND email_verified_at IS NOT NULL', [row.target])).rowCount) throw emailTakenError()
+    return issueCode({ user, purpose: 'email_change', email: row.target, ip })
+  }
   const undo = randomBytes(24).toString('base64url')
   const client = await pool.connect()
   let updated
@@ -298,6 +312,9 @@ export async function resetInfo(body) {
  */
 export async function resetPassword(body) {
   validatePassword(body?.password)
+  // спершу посилання (мить), потім пароль (scrypt — навмисно повільний): вигадані посилання не займають чергу scrypt, у якій
+  // чекає й вхід усіх людей (аудит безпеки 2026-12-09)
+  await resetLink(pool, body?.token)
   const passwordHash = await hashPassword(body.password)
   const client = await pool.connect()
   try {

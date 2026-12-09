@@ -43,13 +43,13 @@ const jpg = (text) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buff
 const a = (await photos.savePhoto(who, jpg('a'))).id
 const b = (await photos.savePhoto(who, jpg('b'))).id
 const c = (await photos.savePhoto(who, jpg('c'))).id
-// на сервері — лише стиснені: WebP чи JPEG до 1 МБ (EBox сам робить WebP до 800px); PNG / GIF / завеликий — ні
+// на сервері — лише стиснені: WebP чи JPEG до 400 КБ (EBox сам робить WebP до 800px); PNG / GIF / завеликий — ні
 const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('png-test-bytes')])
 const webp = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8 test')])
 const refused = (buf) => photos.savePhoto(who, buf).then(() => null, (err) => err.status)
 check('PNG не приймається (415): спершу стиснути в EBox', (await refused(png)) === 415)
 check('GIF не приймається (415)', (await refused(Buffer.from('GIF89a-test-bytes'))) === 415)
-check('JPEG більше 1 МБ не приймається (413)', (await refused(Buffer.concat([jpg('big'), Buffer.alloc(1024 * 1024)]))) === 413)
+check('JPEG більше 400 КБ не приймається (413)', (await refused(Buffer.concat([jpg('big'), Buffer.alloc(400 * 1024)]))) === 413)
 check('WebP приймається', /^[0-9a-f]{64}$/.test((await photos.savePhoto(who, webp)).id))
 await pool.query('DELETE FROM photos WHERE mime = $1', ['image/webp'])
 const state = async (id) => (await pool.query('SELECT unused_since FROM photos WHERE id = $1', [id])).rows[0]
@@ -62,23 +62,31 @@ let r = await sync.push(who, { ops: [put('p1', [a, b]), put('p2', [b])] })
 check('товари з фото збережено', r.applied.length === 2)
 check('фото в товарах — не позначені', !(await state(a)).unused_since && !(await state(b)).unused_since)
 
+// власник 2026-12-09: «удаленный товар сразу удалять его фото»
 r = await sync.push(who, { ops: [del('p1')] })
-check('видалили товар → фото A позначене непотрібним', Boolean((await state(a)).unused_since))
-check('фото B ще в іншому товарі → не позначене', !(await state(b)).unused_since)
-
-r = await sync.push(who, { ops: [put('p2', [])] })
-check('прибрали фото з товару → B позначене', Boolean((await state(b)).unused_since))
-
+check('видалили товар → фото A стерто одразу', !(await state(a)))
+check('фото B ще в іншому товарі → лишилося', Boolean(await state(b)))
+r = await sync.push(who, { ops: [put('p3', [b]), put('p2', [])] })
+check('прибрали фото з товару, а воно є в іншому → лишилося', Boolean(await state(b)))
+r = await sync.push(who, { ops: [put('p3', [])] })
+check('прибрали з останнього товару → B стерто одразу', !(await state(b)))
+await photos.savePhoto(who, jpg('b')) // B потрібне далі
 r = await sync.push(who, { ops: [put('p3', [b])] })
-check('B знову в товарі → позначку знято', !(await state(b)).unused_since)
-
-check('одразу не стирається (година на «повернули товар»)', (await photos.sweepPhotos()) === 0 && Boolean(await state(a)) && Boolean(await state(c)))
-await pool.query("UPDATE photos SET unused_since = now() - interval '61 minutes' WHERE id = $1", [a])
+check('C (ще не додане до товару, менше доби) — лишилося', (await photos.sweepPhotos()) === 0 && Boolean(await state(c)))
 await pool.query("UPDATE photos SET created_at = now() - interval '2 days' WHERE id = $1", [b])
-check('через годину: A (товар видалено) стерто; C (ще не додане до товару, менше доби) — лишилося', (await photos.sweepPhotos()) === 1 && !(await state(a)) && Boolean(await state(c)))
 await pool.query("UPDATE photos SET created_at = now() - interval '25 hours' WHERE id = $1", [c])
 check('через добу: C (так і не додане до товару) стерто', (await photos.sweepPhotos()) === 1 && !(await state(c)))
 check('B у товарі — лишилося, хоч і старе', Boolean(await state(b)))
+
+// до 8 фото в товарі (власник 2026-12-09); старий товар, де їх уже більше, — не ламається
+const refs = (n) => Array.from({ length: n }, (_, i) => createHash('sha256').update('many-' + i).digest('hex'))
+r = await sync.push(who, { ops: [put('p8', refs(8))] })
+check('8 фото в товарі — так', r.applied.length === 1 && r.rejected.length === 0, r.rejected)
+r = await sync.push(who, { ops: [put('p8', refs(9))] })
+check('9 фото — ні (пристрій отримує товар із сервера)', r.rejected[0]?.code === 'FORBIDDEN' && r.rejected[0].record?.data?.photos?.length === 8, r.rejected)
+const ten = { photos: refs(10) }
+const allows = (old, next) => { try { photos.checkPhotoCount(old, { photos: next }); return true } catch { return false } }
+check('старий товар з 10 фото: як є і менше — так, більше — ні', allows(ten, refs(10)) && allows(ten, refs(9)) && !allows(ten, refs(11)) && !allows(null, refs(9)))
 
 // ---------- фото, якого на сервері немає, а в товарі є ----------
 const sha = (buf) => createHash('sha256').update(buf).digest('hex')

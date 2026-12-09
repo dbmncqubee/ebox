@@ -857,7 +857,7 @@ async function uploadOne(id, token) {
     throw new ApiError(OFFLINE_MESSAGE, { code: 'OFFLINE', offline: true })
   }
   closeBody(res) // відповідь { id } не потрібна: id фото — sha256 його вмісту
-  // 400 — не фото, 413 / 415 — не стиснене (сервер бере лише WebP / JPEG до 1 МБ): повтор нічого не змінить
+  // 400 — не фото, 413 / 415 — не стиснене (сервер бере лише WebP / JPEG до 400 КБ): повтор нічого не змінить
   if (res.ok || res.status === 400 || res.status === 413 || res.status === 415) {
     await idb('pending', 'readwrite', (s) => s.delete(id))
     pendingIds.delete(id)

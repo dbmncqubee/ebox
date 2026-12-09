@@ -102,7 +102,9 @@ export async function fileToProductPhoto(file) {
   context.fillRect(0, 0, width, height)
   context.imageSmoothingQuality = 'high'
   context.drawImage(image, 0, 0, width, height)
-  return photoDataUrl(canvas, 0.8, PRODUCT_PHOTO_QUALITY)
+  const url = photoDataUrl(canvas, 0.8, PRODUCT_PHOTO_QUALITY)
+  // сервер бере фото до 400 КБ (server/photos.js): більше 350 КБ (data-URL ≈ 4/3 байтів) — з меншою якістю
+  return url.length * 0.75 > 350 * 1024 ? photoDataUrl(canvas, 0.5, 0.5) : url
 }
 
 /* ---------- багато фото одразу (Excel / архів): фонові потоки ---------- */

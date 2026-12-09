@@ -50,8 +50,9 @@ await pool.query("UPDATE users SET created_at = now() - interval '5 minutes'")
 
 const iso = (msAgo) => new Date(Date.now() - msAgo).toISOString()
 const sale = (id, extra = {}) => ({ id, type: 'sale', total: 10, lines: [], sellerId: owner.id, customer: { name: 'Анна', phone: '0671234567' }, createdAt: iso(60_000), ...extra })
-const put = (collection, id, data, deleted = false) =>
-  pool.query("INSERT INTO records (collection, id, scopes, data, deleted, seq) VALUES ($1, $2, $3, $4, $5, nextval('change_seq'))", [collection, id, ['net:n1'], JSON.stringify(data), deleted])
+// зміни каси веде сервер (runtime: 'server'); device: true — стара зміна з пристрою (не рахується, аудит безпеки 2026-12-09)
+const put = (collection, id, data, deleted = false, device = false) =>
+  pool.query("INSERT INTO records (collection, id, scopes, data, deleted, seq) VALUES ($1, $2, $3, $4, $5, nextval('change_seq'))", [collection, id, ['net:n1'], JSON.stringify(device ? data : { runtime: 'server', ...data }), deleted])
 
 // відкрита зміна (справжня): 2 продажі, повернення й чек із зіпсованою датою — рахуються лише 2 продажі
 await put('shifts', 'reg1', { id: 'sh1', mode: 'production', openedAt: iso(120_000), receipts: [sale('r1'), sale('r2'), { ...sale('r3'), type: 'return' }, sale('r4', { createdAt: 'зіпсовано' })] })
@@ -63,11 +64,13 @@ await put('shifts', 'reg2', { ...closed, closedAt: null })
 await put('shifts', 'reg3', { id: 'sh3', mode: 'test', openedAt: iso(60_000), receipts: [sale('r6'), sale('r7')] })
 await put('shiftsHistory', 'sh4', { id: 'sh4', mode: 'production', openedAt: iso(60_000), closedAt: iso(30_000), receipts: [sale('r8')] }, true)
 await put('shiftsHistory', 'sh5', { id: 'sh5', mode: 'production', openedAt: 'зіпсовано', closedAt: iso(30_000), receipts: [] })
+// зміна, надіслана пристроєм (не серверна) — вигадані «продажі» не накручують цифри
+await put('shifts', 'regX', { id: 'shX', mode: 'production', openedAt: iso(60_000), receipts: [sale('x1'), sale('x2'), sale('x3')] }, false, true)
 
 const s = await fresh()
 check('користувачі — лише підтверджені', s.users === 1, s.users)
 check('днів у середньому — 1 (база молодша за 30 днів)', s.days === 1, s.days)
-check('продажі: без тестового режиму, повернень, видалених і зіпсованих', s.sales === 3 && s.salesPerDay === 3, { sales: s.sales, perDay: s.salesPerDay })
+check('продажі: без тестового режиму, повернень, видалених, зіпсованих і надісланих пристроєм', s.sales === 3 && s.salesPerDay === 3, { sales: s.sales, perDay: s.salesPerDay })
 check('зміни: одна зміна — один раз, без тестових', s.shifts === 2 && s.shiftsPerDay === 2, { shifts: s.shifts, perDay: s.shiftsPerDay })
 check('зараз відкрито — 1 (закрита зміна не рахується)', s.openNow === 1, s.openNow)
 const today = s.daily.at(-1)

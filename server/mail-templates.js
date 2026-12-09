@@ -91,6 +91,19 @@ export function emailChangeLetter({ code, name }) {
   }
 }
 
+/** Зміна пошти, крок 1 — код на ТЕПЕРІШНЮ пошту (аудит безпеки 2026-12-09: самого входу замало, щоб забрати акаунт). */
+export function emailOldLetter({ code, name, newEmail }) {
+  return {
+    subject: `Код для зміни пошти EBox: ${code}`,
+    ...letter({
+      title: 'Зміна пошти',
+      text: `Хтось хоче змінити пошту акаунта EBox${name ? ` «${name}»` : ''} на ${newEmail}. Якщо це ви — введіть код:`,
+      code,
+      after: 'Код діє 30 хвилин. Якщо це не ви — не вводьте код і змініть пароль: хтось має доступ до вашого акаунта.',
+    }),
+  }
+}
+
 /** Код для зміни пароля в «Безпеці» (власник 2026-12-09). */
 export function passwordLetter({ code, name }) {
   return {

@@ -495,16 +495,18 @@ export async function updateProfile({ lastName, firstName, middleName = '' }) {
   saveAccount(user)
 }
 
-/** Нова пошта: код на неї → { needCode, ticket, email, resendIn }. Пошта ще не змінюється. Помилки — поле 'email'. */
+/** Нова пошта: спершу код на ТЕПЕРІШНЮ пошту → { needCode, purpose: 'email_old', ticket, email, resendIn }. Помилки — поле 'email'. */
 export async function startEmailChange(email) {
   return asCurrent('/api/auth/email/start', { email: normalizeEmail(email) })
 }
 
-/** Код з нової пошти → пошту змінено (ніхто не виходить; на стару — лист «Це був не я»). */
+/** Код з теперішньої пошти → код на нову; код з нової пошти → пошту змінено (ніхто не виходить; на стару — лист «Це був не я»). */
 export async function confirmEmailChange(ticket, code) {
-  const { user } = await asCurrent('/api/auth/email/confirm', { ticket, code })
-  saveAccount(user)
-  return user
+  // код з теперішньої пошти (аудит безпеки 2026-12-09) → { challenge }: далі код на нову
+  const result = await asCurrent('/api/auth/email/confirm', { ticket, code })
+  if (result?.needCode) return { challenge: result }
+  saveAccount(result.user)
+  return { user: result.user }
 }
 
 /** Фото профілю: data-URL квадратного зображення або '' — прибрати фото. */

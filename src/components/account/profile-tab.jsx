@@ -91,7 +91,10 @@ export function ProfileTab({ user }) {
   }
 
   const onConfirmed = async (code) => {
-    const updated = await confirmEmailChange(challenge.ticket, code)
+    const result = await confirmEmailChange(challenge.ticket, code)
+    // код з теперішньої пошти — далі код на нову (те саме вікно, наступний крок)
+    if (result.challenge) return setChallenge(result.challenge)
+    const updated = result.user
     setChallenge(null)
     setEmailEditing(false)
     reset({ ...getValues(), email: updated.email })
@@ -137,7 +140,7 @@ export function ProfileTab({ user }) {
                       error={errors.email?.message}
                       hint={
                         emailEditing
-                          ? 'Після «Зберегти» надішлемо код на нову пошту — вона зміниться, коли введете його'
+                          ? 'Після «Зберегти» надішлемо код на теперішню пошту, потім — на нову'
                           : 'Сюди приходять коди входу й посилання для відновлення пароля'
                       }
                     >
@@ -203,7 +206,7 @@ export function ProfileTab({ user }) {
       <Dialog open={Boolean(challenge)} onOpenChange={(open) => !open && setChallenge(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Підтвердіть нову пошту</DialogTitle>
+            <DialogTitle>{challenge?.purpose === 'email_old' ? 'Підтвердіть, що це ви' : 'Підтвердіть нову пошту'}</DialogTitle>
           </DialogHeader>
           {challenge && (
             <EmailCodeForm
@@ -212,7 +215,11 @@ export function ProfileTab({ user }) {
               submit={false}
               className="max-sm:my-auto"
               challenge={challenge}
-              lead={`Пошта зміниться, щойно введете код; до того лишається ${user.email}. Код надіслали на`}
+              lead={
+                challenge.purpose === 'email_old'
+                  ? 'Щоб змінити пошту, введіть код. Його надіслали на теперішню пошту'
+                  : `Пошта зміниться, щойно введете код; до того лишається ${user.email}. Код надіслали на`
+              }
               onVerify={onConfirmed}
               onResend={() => resendEmailCode(challenge.ticket)}
               onReady={setCodeReady}

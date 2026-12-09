@@ -36,6 +36,8 @@ const apiRaw = async (path, { token, body } = {}) => {
 // реєстрація й вхід з нового пристрою чекають код із пошти (server/email-auth.js): у перевірці сервер віддає код сам
 // (MAIL_DEV_ECHO=1, лише без ключів пошти й не на Railway) — і ми одразу його вводимо
 const api = async (path, opts = {}) => {
+  // між запрошеннями однієї людини — 30 с (server/members.js); перевірка не чекає: попередні запрошення «старіють» на хвилину
+  if (path === '/api/members/invite') await db.query("UPDATE invites SET created_at = created_at - interval '1 minute'")
   const r = await apiRaw(path, opts)
   if (!r.json?.needCode || !r.json.devCode) return r
   return apiRaw('/api/auth/verify', { ...opts, token: undefined, body: { ticket: r.json.ticket, code: r.json.devCode, device: opts.body?.device } })

@@ -654,8 +654,10 @@ export function guardPut(access, collection, old, data) {
   if (access.owner && collection === 'networks' && old) data = { ...data, staffAccess: keepPaused(old.staffAccess, data.staffAccess) }
   if (access.owner && collection === 'networks' && !old) data = { ...data, fops: undefined, sellers: undefined }
   if (collection === 'stockDocs') checkLivePlaces(access.network, old, data)
-  if (access.owner) return collection === 'networks' ? checkKasy(old, withoutPartial(restoreHidden(collection, old, data))) : withoutPartial(restoreHidden(collection, old, data))
+  // запис не переходить в іншу мережу — і від власника (аудит безпеки 2026-12-09): access тут — права в НОВІЙ мережі, тож
+  // учасник мережі А, що має свою мережу Б, «переносив» товар чи покупця з А в Б як власник — з цінами закупівлі й повз правила А
   if (old && old.networkId !== undefined && data.networkId !== old.networkId) throw forbidden()
+  if (access.owner) return collection === 'networks' ? checkKasy(old, withoutPartial(restoreHidden(collection, old, data))) : withoutPartial(restoreHidden(collection, old, data))
   switch (collection) {
     case 'networks':
       return checkKasy(old, withoutPartial(mergeNetwork(access, old, data)))

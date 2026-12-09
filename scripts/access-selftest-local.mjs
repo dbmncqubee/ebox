@@ -378,6 +378,15 @@ try {
   check('«Каси»: магазин ГО й режим каси змінює', afterAdmin.prro.units[0].storeId === 's1' && afterAdmin.prro.units[0].registrars[0].mode === 'test', afterAdmin.prro)
   check('…а РНОКПП, назву, касирів і каси ДПС — ні', afterAdmin.prro.tin === '1234567890' && afterAdmin.prro.orgName === 'ФОП Власник' && afterAdmin.prro.cashiers[0].id === 'k1' && afterAdmin.prro.units[0].registrars.length === 1, afterAdmin.prro)
   check('…і «від імені організації» (ключ власника) не призначає', afterAdmin.cashRegisters[0].cashierId === null, afterAdmin.cashRegisters)
+
+  /* ---------- аудит безпеки 2026-12-09: учасник зі своєю мережею не «переносить» записи чужої мережі в свою ---------- */
+  const moving = find(await pull(keeper), 'products', 'p1')
+  check('комірник бачить товар мережі', Boolean(moving), moving)
+  check('комірник: своя мережа', passes(await push(keeper, put('networks', { id: 'nk', ownerId: id(keeper), name: 'Моя', named: true, currencies: [], stores: [], warehouses: [], links: [] }))))
+  check('…товар чужої мережі в свою — ні', fails(await push(keeper, put('products', { ...moving, networkId: 'nk' }))))
+  check('…і лише одне поле networkId — ні', fails(await push(keeper, { type: 'put', collection: 'products', id: 'p1', data: { networkId: 'nk' }, fields: ['networkId'] })))
+  const stays = find(await pull(owner), 'products', 'p1')
+  check('…товар лишився в мережі з ціною закупівлі, у «своїй» його немає', stays?.networkId === 'n1' && !(await pull(keeper)).records.some((r) => r.collection === 'products' && r.data?.networkId === 'nk'), stays)
 } finally {
   server.kill()
   await dbServer.stop().catch(() => {})

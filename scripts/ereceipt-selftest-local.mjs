@@ -40,7 +40,7 @@ const net = {
   prro: { source: 'dps', units: [{ id: 'u1', storeId: 's1', name: 'Маркет', address: 'вул. Садова, 1', registrars: [{ id: 'reg1', fiscalNumber: '4000000099', name: 'Каса 1' }] }], subject: { name: 'ФОП Тест', taxId: '1234567890' } },
 }
 const sale = { id: 'r1', publicId: 'AbCdEfGhIjKlMnOpQrStUv', type: 'sale', number: 7, total: 25.9, lines: [{ name: 'Хліб', price: 32.37, quantity: 1, discount: 6.47, cost: 11.5 }], sellerId: owner.id, customer: { id: 'c1', name: 'Анна Коваль', phone: '0671234567' }, createdAt: new Date().toISOString() }
-const shift = { id: 'sh1', networkId: nid, storeId: 's1', registrarId: 'reg1', mode: 'test', receipts: [sale], service: [] }
+const shift = { id: 'sh1', runtime: 'server', networkId: nid, storeId: 's1', registrarId: 'reg1', mode: 'test', receipts: [sale], service: [] }
 let op = 0
 await sync.push(who, { ops: [{ opId: `o${op++}`, type: 'put', collection: 'networks', id: nid, data: net }] })
 const saveShift = (collection, id, data) => // зміни каси пише лише сервер (server/cash.js) — у тесті кладемо прямо в базу
@@ -63,6 +63,10 @@ check('чек знайдено (закрита зміна)', (await publicReceip
 const err = async (id) => publicReceiptById(id).then(() => null, (e) => e.status)
 check('чужий id — 404', (await err('ZZZZZZZZZZZZZZZZZZZZZZ')) === 404)
 check('неправильний id — 404', (await err("x' OR 1=1 --")) === 404)
+// аудит безпеки 2026-12-09: «чек» у зміні, яку надіслав пристрій (не сервер), — не показуємо
+const fake = { ...sale, id: 'f1', publicId: 'FakeFakeFakeFakeFake12', total: 99999 }
+await saveShift('shiftsHistory', 'shF', { ...shift, id: 'shF', runtime: undefined, receipts: [fake], closedAt: new Date().toISOString() })
+check('чек зі зміни від пристрою — 404', (await err(fake.publicId)) === 404)
 
 await pool.end()
 await server.stop()

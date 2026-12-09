@@ -14,7 +14,7 @@ import { ApiError, toPublic } from './auth.js'
 import { clientIp } from './login-guard.js'
 import { nextSeq, pool, ssl } from './db.js'
 import { createJournal } from './journal.js'
-import { droppedPhotos, markUnused, markUsed, photoIds } from './photos.js'
+import { checkPhotoCount, droppedPhotos, dropUnused, markUsed, photoIds } from './photos.js'
 import { applyMoves, currentStock, docMoves } from './stock.js'
 import { normalizeRules } from '../src/lib/rules.js'
 
@@ -444,7 +444,7 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
     await markDeleted(client, { collection, id, seq: await nextSeq(client), userId: user.id })
     rows.set(rowKey, { ...existing, deleted: true })
     // фото видаленого товару, яких немає в інших товарах, — стерти з сервера (server/photos.js)
-    if (collection === 'products' && !existing.deleted) await markUnused(client, droppedPhotos(existing.data, null))
+    if (collection === 'products' && !existing.deleted) await dropUnused(client, droppedPhotos(existing.data, null))
     if (!existing.deleted) await journal?.add(client, { collection, networkId: networkIdOf(collection, id, existing.data), old: existing.data, now: null })
     oldScopes.forEach((s) => touched.add(s))
     return
@@ -504,6 +504,7 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
     }
   }
 
+  if (collection === 'products') checkPhotoCount(old, data)
   // номер зміни — у тому самому запиті (nextval), а не окремим запитом
   await upsertRecord(client, { collection, id, scopes, data, seq: null, userId: user.id })
   rows.set(rowKey, { scopes, data, deleted: false })
@@ -516,8 +517,8 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
     }
   }
   if (collection === 'products') {
-    // прибрали фото з товару — стерти, якщо його немає в інших; фото знову в товарі — не стирати
-    await markUnused(client, droppedPhotos(existing && !existing.deleted ? existing.data : null, data))
+    // прибрали фото з товару — стерти одразу, якщо його немає в інших; фото знову в товарі — не стирати
+    await dropUnused(client, droppedPhotos(existing && !existing.deleted ? existing.data : null, data))
     await markUsed(client, photoIds(data.photos))
   }
   await journal?.add(client, { collection, networkId: networkIdOf(collection, id, data), old: existing && !existing.deleted ? existing.data : null, now: data })

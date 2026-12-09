@@ -10,6 +10,8 @@
  *
  * «У середньому за день» — за останні 30 днів, а якщо база молодша (очищалась 2026-12-04 і 2026-12-08) — від першого акаунта:
  * ділимо на повні й неповні календарні дні періоду (days), а не лише на дні, коли були продажі, — щоб не прикрашати.
+ * Лише зміни, які веде сам сервер (runtime = server; з пристроїв такі не приймаються — server/access.js guardPut): «продажі»,
+ * надіслані пристроєм, не накручують цифри (аудит безпеки 2026-12-09).
  * Тестовий режим ДПС (mode 'test') — не справжні продажі, не рахуються; рахуються 'production' (фіскальні) і 'off' (без ПРРО).
  * Кеш — 2 хвилини: головну відкривають часто, а рахунок іде по всіх змінах.
  */
@@ -42,7 +44,7 @@ const SHIFTS_CTE = `
   s AS (
     SELECT DISTINCT ON (data->>'id') data, collection FROM records
     WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND jsonb_typeof(data) = 'object'
-      AND data->>'mode' = ANY($2) AND (data->>'closedAt' IS NULL OR data->>'closedAt' >= $1)
+      AND data->>'runtime' = 'server' AND data->>'mode' = ANY($2) AND (data->>'closedAt' IS NULL OR data->>'closedAt' >= $1)
     ORDER BY data->>'id', (collection = 'shiftsHistory') DESC
   ),
   opened AS (SELECT data->>'openedAt' AS at FROM s WHERE data->>'openedAt' >= $1 AND data->>'openedAt' ~ '${ISO}'),

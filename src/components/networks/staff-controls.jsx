@@ -252,14 +252,16 @@ function SentDialog({ sent, onOpenChange }) {
 
 /**
  * Кнопки панелі запрошеного («Працівники», макет inv-panel): «Надіслати лист ще раз» (нове посилання на 7 днів, старе більше не
- * діє; не частіше раз на хвилину) → «Скасувати запрошення». Лист не пішов (пошта не працює) — ще «Показати посилання» (QR).
+ * діє; не частіше раз на хвилину) → «Скасувати запрошення». Пошту не налаштовано (розробка) — ще «Показати посилання» (QR).
  */
 export function InviteActions({ network, invite, onChanged, onCancelled }) {
   const [busy, setBusy] = useState('')
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
   const [link, setLink] = useState(null)
-  const failed = invite.mail === 'off' || invite.mail === 'failed'
+  // посилання показуємо лише коли пошту не налаштовано (аудит безпеки 2026-12-09, власник: «только приглашение на почту оставить»);
+  // лист не пішов — «Надіслати лист ще раз»
+  const failed = invite.mail === 'off'
   const run = async (kind, fn) => {
     setBusy(kind)
     setError('')

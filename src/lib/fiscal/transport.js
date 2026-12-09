@@ -12,6 +12,7 @@
  *   NO_KEY — немає ключа КЕП.
  */
 
+import { getAccountToken, getAuthSnapshot } from '@/lib/auth'
 import { signForDps } from '@/lib/dps'
 
 import { extractXml, toBase64 } from './codec.js'
@@ -23,12 +24,19 @@ export { canGoOffline, FiscalError }
 const BASE = '/dps-fs'
 const TIMEOUT_MS = 20_000
 
+/** Вхід активного профілю: проксі ДПС на сайті пускає лише тих, хто увійшов (аудит безпеки 2026-12-09, server.js proxyDps). */
+function authHeader() {
+  const user = getAuthSnapshot().currentUser
+  const token = user ? getAccountToken(user.id) : null
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
 async function post(path, body, contentType) {
   let response
   try {
     response = await fetch(`${BASE}${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': contentType },
+      headers: { 'Content-Type': contentType, ...authHeader() },
       body,
       signal: AbortSignal.timeout?.(TIMEOUT_MS),
     })

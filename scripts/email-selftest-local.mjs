@@ -215,21 +215,37 @@ try {
   check('цей і далі відомий — вхід без коду', Boolean((await api('/api/auth/login', { body: { email: EMAIL, password: 'NewPass-123', device: PC } })).json?.token))
   // ліміт листів на EMAIL уже вичерпано — телефон перевіряємо на іншій адресі нижче
 
-  // 8. нова пошта: код на нову, лист на стару, «Це був не я»
+  // 8. нова пошта: спершу код на теперішню (аудит безпеки 2026-12-09), далі на нову, лист на стару, «Це був не я»
   const taken = await api('/api/auth/email/start', { token: reset.json.token, body: { email: EMAIL } })
   check('зайнята пошта — 409', taken.status === 409 && taken.json?.field === 'email')
+  await db.query("UPDATE mail_outbox SET created_at = now() - interval '2 days' WHERE to_email = 'half@mail.test'") // ліміт листів — не про це
   const start = await api('/api/auth/email/start', { token: reset.json.token, body: { email: 'New@Mail.test' } })
-  check('нова пошта — код на неї', start.json?.needCode && start.json.purpose === 'email_change' && start.json.email === 'new@mail.test')
-  const newMail = await mailTo('new@mail.test')
-  check('лист «Код для зміни пошти»', /^Код для зміни пошти EBox: \d{6}$/.test(newMail?.subject ?? ''))
-  check('пошта ще не змінилась', (await api('/api/me', { token: reset.json.token })).json?.user?.email === 'half@mail.test')
-  const notMine = await api('/api/auth/email/confirm', { token: tokenPC, body: { ticket: start.json.ticket, code: codeOf(newMail) } })
+  check('нова пошта — спершу код на ТЕПЕРІШНЮ', start.json?.needCode && start.json.purpose === 'email_old' && start.json.email === 'half@mail.test', JSON.stringify(start.json))
+  let oldCodeMail = null
+  for (let i = 0; i < 60 && !oldCodeMail; i += 1) {
+    oldCodeMail = mails.find((m) => m.to === 'half@mail.test' && m.subject.startsWith('Код для зміни пошти')) ?? null
+    if (!oldCodeMail) await wait(100)
+  }
+  check('лист на теперішню пошту: код і нова адреса', /^Код для зміни пошти EBox: \d{6}$/.test(oldCodeMail?.subject ?? '') && oldCodeMail.html.includes('new@mail.test'))
+  check('на нову пошту ще нічого', !mails.some((m) => m.to === 'new@mail.test'))
+  const notMine = await api('/api/auth/email/confirm', { token: tokenPC, body: { ticket: start.json.ticket, code: codeOf(oldCodeMail) } })
   check('чужий сеанс не підтвердить', notMine.status === 410)
-  const start2 = await api('/api/auth/email/start', { token: reset.json.token, body: { email: 'new@mail.test' } })
-  const newMail2 = await mailTo('new@mail.test', 2)
+  // код уже використано чужим сеансом — починаємо знову
+  const again = await api('/api/auth/email/start', { token: reset.json.token, body: { email: 'new@mail.test' } })
+  let againMail = null
+  for (let i = 0; i < 60 && !againMail; i += 1) {
+    againMail = mails.filter((m) => m.to === 'half@mail.test' && m.subject.startsWith('Код для зміни пошти'))[1] ?? null
+    if (!againMail) await wait(100)
+  }
+  const step2 = await api('/api/auth/email/confirm', { token: reset.json.token, body: { ticket: again.json.ticket, code: codeOf(againMail) } })
+  check('код з теперішньої — далі код на нову', step2.status === 200 && step2.json?.needCode && step2.json.purpose === 'email_change' && step2.json.email === 'new@mail.test', JSON.stringify(step2.json))
+  const newMail = await mailTo('new@mail.test')
+  check('лист «Код для зміни пошти» на нову', /^Код для зміни пошти EBox: \d{6}$/.test(newMail?.subject ?? ''))
+  check('пошта ще не змінилась', (await api('/api/me', { token: reset.json.token })).json?.user?.email === 'half@mail.test')
+  check('код з теперішньої одноразовий', (await api('/api/auth/email/confirm', { token: reset.json.token, body: { ticket: again.json.ticket, code: codeOf(againMail) } })).status === 410)
   const oldMails = mails.filter((m) => m.to === 'half@mail.test').length // лист на стару пошту може прийти ще до відповіді
-  const confirm = await api('/api/auth/email/confirm', { token: reset.json.token, body: { ticket: start2.json.ticket, code: codeOf(newMail2) } })
-  check('код — пошту змінено, ніхто не вийшов', confirm.status === 200 && confirm.json?.user?.email === 'new@mail.test' && (await api('/api/me', { token: reset.json.token })).status === 200)
+  const confirm = await api('/api/auth/email/confirm', { token: reset.json.token, body: { ticket: step2.json.ticket, code: codeOf(newMail) } })
+  check('код з нової — пошту змінено, ніхто не вийшов', confirm.status === 200 && confirm.json?.user?.email === 'new@mail.test' && (await api('/api/me', { token: reset.json.token })).status === 200)
   const notice = await mailTo('half@mail.test', oldMails + 1)
   const undoToken = linkOf(notice, 'email-undo')
   check('на стару пошту — «Пошту змінено» з «Це був не я»', notice?.subject === 'Пошту акаунта EBox змінено' && Boolean(undoToken))

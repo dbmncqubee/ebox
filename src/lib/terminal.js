@@ -212,11 +212,27 @@ function cardInfoOf(params = {}, amount) {
   return Object.fromEntries(Object.entries(info).filter(([, value]) => value !== ''))
 }
 
-/** Відповідь банку схвалена: без помилки, код відповіді нулі (0000 / 00) або відсутній. */
-function approved(message) {
-  if (message.error === true || message.error === 'true') return false
-  const code = text(message.params?.responseCode)
-  return code === '' || /^0+$/.test(code)
+/**
+ * Відповідь банку схвалена — лише з явним доказом (аудит безпеки 2026-12-09): без помилки і код відповіді нулі (0000 / 00)
+ * разом із номером операції (RRN) чи кодом авторизації; без коду — і RRN, і код авторизації. Порожня відповідь
+ * ({"method":"Purchase"}) — НЕ оплата: раніше її міг надіслати будь-який пристрій у Wi-Fi магазину.
+ */
+export function approved(message) {
+  if (!message || message.error === true || message.error === 'true') return false
+  const params = message.params ?? {}
+  const code = text(params.responseCode)
+  const rrn = text(params.rrn)
+  const auth = text(params.approvalCode)
+  if (code) return /^0+$/.test(code) && Boolean(rrn || auth)
+  return Boolean(rrn && auth)
+}
+
+/** Сума у відповіді термінала (якщо він її називає) інша, ніж ми надіслали. */
+export function otherAmount(params, amount) {
+  const said = text(params?.amount)
+  if (!said || !Number.isFinite(Number(amount))) return false
+  const value = Number(said.replace(',', '.'))
+  return !Number.isFinite(value) || Math.abs(value - Number(money(amount))) >= 0.005
 }
 
 function declineText(message) {
@@ -371,8 +387,11 @@ export function runTerminal(terminal, kind, { amount, rrn, onStage, waitMs } = {
       else finish(settle.resolve, replyInfo(message))
       return
     }
-    if (approved(message)) finish(settle.resolve, cardInfoOf(message.params, amount))
-    else finish(settle.reject, new TerminalError(declineText(message), { code: 'declined' }))
+    if (!approved(message)) finish(settle.reject, new TerminalError(declineText(message), { code: 'declined' }))
+    // сума на терміналі не та, що в чеку, — оплату не приймаємо: касир звіряє з чеком термінала (midway — гроші могли списатись)
+    else if (otherAmount(message.params, amount)) {
+      finish(settle.reject, unavailable(`Термінал відповів сумою ${text(message.params.amount)} грн, а в чеку ${money(amount)} грн. Перевірте чек термінала.`, true))
+    } else finish(settle.resolve, cardInfoOf(message.params, amount))
   }
 
   const attempt = async () => {

@@ -17,6 +17,7 @@ import { brotliCompress, constants as zlibConstants, createGzip, gzip } from 'no
 import { createHash } from 'node:crypto'
 
 import { handleApi, startApi } from './server/api.js'
+import { authenticate } from './server/auth.js'
 import { clientIp, LIMITS, overLimit } from './server/login-guard.js'
 import { desktopLatest, handleDesktopUpload, loadDesktopLatest, onDesktopRelease, serveDesktopFile } from './server/desktop.js'
 
@@ -105,8 +106,17 @@ async function proxyDps(req, res, rest) {
     res.writeHead(404, SECURITY_HEADERS)
     return res.end()
   }
-  // не більше LIMITS.dpsPerIp запитів за хвилину з однієї адреси (аудит 2026-12-08): проксі не стає «відкритим каналом» до ДПС
-  if (overLimit(`dps:${clientIp(req)}`, LIMITS.dpsPerIp)) {
+  // лише з входом (аудит безпеки 2026-12-09): без нього будь-хто слав у ДПС що завгодно з адреси НАШОГО сервера — ДПС міг
+  // заблокувати її, і зупинилась би фіскалізація в усіх магазинах. Програма для Windows іде в ДПС сама (electron/main.cjs)
+  let who
+  try {
+    who = await authenticate(req)
+  } catch {
+    res.writeHead(401, SECURITY_HEADERS)
+    return res.end()
+  }
+  // не більше LIMITS.dpsPerIp запитів за хвилину з однієї адреси (аудит 2026-12-08) і LIMITS.dpsPerUser — з одного акаунта
+  if (overLimit(`dps:${clientIp(req)}`, LIMITS.dpsPerIp) || overLimit(`dps-user:${who.user.id}`, LIMITS.dpsPerUser)) {
     res.writeHead(429, { 'Retry-After': '60', ...SECURITY_HEADERS })
     return res.end()
   }

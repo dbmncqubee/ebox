@@ -2,6 +2,8 @@
  * ЕЛЕКТРОННИЙ ЧЕК: у кожного чека (продаж і повернення) — publicId, 22 випадкові символи (src/lib/ereceipt.js).
  * GET /api/public/receipt/<publicId> — БЕЗ входу (посилання / QR для покупця): чек і реквізити продавця для показу.
  * Не віддаємо зайвого: покупець — лише ім’я (телефону немає: покупець його знає, а посилання можуть переслати), без id людей.
+ * Лише чеки, які провів сам сервер (runtime = server; з пристроїв такі зміни не приймаються — server/access.js guardPut): інакше
+ * будь-хто після реєстрації надсилав би вигаданий «чек» будь-якого магазину й показував його за адресою ebox.org.ua (аудит безпеки 2026-12-09).
  * Чек ще не на сервері (проведено без зв’язку, пристрій ще не синхронізувався) — 404 «Чек ще не надійшов».
  */
 import { ApiError } from './auth.js'
@@ -63,7 +65,7 @@ export async function publicReceiptById(id) {
   if (!ID_RE.test(String(id ?? ''))) throw new ApiError(404, 'Чек не знайдено', { code: 'NOT_FOUND' })
   const { rows } = await pool.query(
     `SELECT data FROM records
-     WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted
+     WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'runtime' = 'server'
        AND data->'receipts' @> $1::jsonb
      LIMIT 1`,
     [JSON.stringify([{ publicId: id }])]

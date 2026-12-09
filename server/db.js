@@ -198,6 +198,8 @@ CREATE TABLE IF NOT EXISTS email_codes (
   created_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS email_codes_user ON email_codes(user_id, purpose);
+-- зміна пошти (аудит безпеки 2026-12-09): спершу код на СТАРУ пошту (email), нова адреса чекає тут
+ALTER TABLE email_codes ADD COLUMN IF NOT EXISTS target text;
 
 -- посилання з листа (одноразові, у базі лише sha256): відновлення пароля (30 хв) і «Це був не я — повернути пошту» (7 днів)
 CREATE TABLE IF NOT EXISTS email_links (
