@@ -21,6 +21,7 @@ import { kepDelete, kepInfo, kepOrgs, kepSave, kepSync } from './kep.js'
 import * as cash from './cash.js'
 import { listJournal, unreadJournal } from './journal.js'
 import { publicReceiptById } from './ereceipt.js'
+import { publicStats } from './public-stats.js'
 import { barcodeNames } from './barcode-names.js'
 import * as terminals from './terminals.js'
 import * as workplace from './workplace.js'
@@ -164,6 +165,11 @@ export async function handleApi(req, res, url) {
         id = ''
       }
       return send(res, 200, await publicReceiptById(id)), true
+    }
+    // живі цифри для головної — без входу, лише сумарні числа (server/public-stats.js); кеш 2 хв, 60 запитів за хвилину з адреси
+    if (route === 'GET /api/public/stats') {
+      if (overLimit(`public:${ip}`, LIMITS.publicPerIp)) throw new ApiError(429, 'Забагато запитів. Спробуйте за хвилину.', { code: 'TOO_MANY_REQUESTS' })
+      return send(res, 200, await publicStats()), true
     }
     // загублені фото з резервної копії — з ключем адміністратора, без входу користувача (scripts/restore-photos.cjs)
     if (route === 'POST /api/photos/restore' || route === 'POST /api/photos/restore/missing') {

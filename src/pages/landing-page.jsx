@@ -3,18 +3,15 @@ import { flushSync } from 'react-dom'
 import { Link } from 'react-router-dom'
 import {
   ArrowRight,
-  BadgeCheck,
   BadgePercent,
   Check,
   ChevronDown,
-  ClipboardCheck,
   CloudOff,
   FileSpreadsheet,
   Monitor,
   Moon,
   Package,
   ReceiptText,
-  ScanBarcode,
   Send,
   Smartphone,
   Store,
@@ -27,6 +24,7 @@ import {
 
 import { AppLogo } from '@/components/app-logo'
 import { FeatureDetailsBody } from '@/components/landing/feature-details'
+import { LiveStatsSection } from '@/components/landing/live-stats'
 import { canDownloadDesktop, useDesktopRelease, WindowsDownloadButton, WindowsSection } from '@/components/landing/windows-section'
 import { StockBadge } from '@/components/stock-badge'
 import { Button } from '@/components/ui/button'
@@ -538,28 +536,10 @@ export function LandingPage() {
           </Reveal>
         </section>
 
-        {/* перевірено в роботі — без слів про автора (рішення власника 2026-12-02) */}
+        {/* перевірено в роботі — без слів про автора (рішення власника 2026-12-02); живі цифри з бази — власник 2026-12-09 */}
         <section className={cn('mx-auto w-full max-w-6xl px-3', SCREEN)}>
-          <Reveal className="glass-card mx-auto flex max-w-3xl flex-col items-center gap-4 p-3 text-center">
-            <span className="accent-fill flex size-12 items-center justify-center rounded-2xl text-gs-accent-fg">
-              <BadgeCheck className="size-6" />
-            </span>
-            <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Перевірено в справжньому магазині</h2>
-            <p className="max-w-xl text-muted-foreground">
-              Кожну функцію EBox перевірили в щоденній роботі — за касою, на складі й з покупцями. Лишилось те, що справді зручно.
-            </p>
-            <div className="mt-2 flex flex-wrap justify-center gap-2">
-              {[
-                [ScanBarcode, 'Продажі щодня'],
-                [ClipboardCheck, 'Прихід та інвентаризація'],
-                [Users, 'Покупці й бонуси'],
-              ].map(([Icon, label]) => (
-                <span key={label} className="flex items-center gap-1.5 rounded-full bg-gs-a100 px-3 py-1.5 text-small font-medium">
-                  <Icon className="size-4 text-gs-accent-ink" />
-                  {label}
-                </span>
-              ))}
-            </div>
+          <Reveal>
+            <LiveStatsSection />
           </Reveal>
         </section>
 

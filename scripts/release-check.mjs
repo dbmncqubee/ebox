@@ -22,6 +22,7 @@ const STEPS = [
   { name: 'Захист: права учасників на сервері', script: 'scripts/access-selftest-local.mjs' },
   { name: 'Робоче місце: магазин, зміна, запит доступу', script: 'scripts/workplace-selftest-local.mjs' },
   { name: 'Електронний чек', script: 'scripts/ereceipt-selftest-local.mjs' },
+  { name: 'Живі цифри на головній', script: 'scripts/public-stats-selftest-local.mjs' },
   { name: 'Фото товарів', script: 'scripts/photos-selftest-local.mjs' },
   { name: 'Захист: вхід, квиток, звіти про помилки, заголовки', script: 'scripts/security-selftest-local.mjs' },
   { name: 'Пошта: коди, відновлення пароля, зміна пошти, запрошення', script: 'scripts/email-selftest-local.mjs' },
