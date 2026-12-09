@@ -86,6 +86,8 @@ function handleError(error, setError) {
 const PAIR = 'grid gap-6 sm:grid-cols-2 sm:gap-x-3 sm:gap-y-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-cols-1 sm:[&>*]:min-w-0 sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end'
 // у розкритому розділі (блок із тлом) — між рядами полів 12px, як від країв блоку (на телефоні поля пари одне під одним)
 const SECTION_PAIR = PAIR.replace('grid gap-6 ', 'grid gap-3 ')
+// одне поле в розділі — на всю ширину блоку (власник 2026-12-09: «много пустого места … на всю ширину»); пара — двома половинами
+const SECTION_ONE = 'flex min-w-0 flex-col'
 
 /**
  * Розділи вікна товару: угорі головне, нижче — рядки «значок · назва · стан · ›». Рядок розкриває розділ НА МІСЦІ, під собою
@@ -395,7 +397,7 @@ function VatField({ formId, form, network, store, vatMode, onLeave }) {
   )
 
   return (
-    <div className={SECTION_PAIR}>
+    <div className={SECTION_ONE}>
       <FormField id={`${formId}-vat`} label="Ставка ПДВ" description={vatHint ?? connect}>
         {(fieldProps) =>
           vatMode === 'payer' && !fixed ? (
@@ -452,7 +454,7 @@ function TaxFields({ formId, form, network, store, onLeave }) {
 
   return (
     <>
-      <div className={SECTION_PAIR}>
+      <div className={SECTION_ONE}>
         <FormField
           id={`${formId}-uktzed`}
           label="Код УКТЗЕД"
@@ -521,7 +523,7 @@ function TaxFields({ formId, form, network, store, onLeave }) {
             )}
           />
           {exciseStamps && (
-            <div className={SECTION_PAIR}>
+            <div className={SECTION_ONE}>
               <FormField
                 id={`${formId}-stamps-per-unit`}
                 label="Марок на одиницю"
