@@ -154,7 +154,8 @@ export const SettingsCrumbsContext = createContext(null)
  * Розділи з blocks[].summary — рядками зведення (сусідні — однією стрічкою), решта — як є (renderBlock), у тому ж порядку.
  * Відкрито розділ (?sub) — його вміст: на сторінці шапку з шляхом ставить сама сторінка (SubpageHeader), у вікні налаштувань —
  * шлях у шапці вікна (на телефоні — над вмістом).
- *   summary: { icon | media, status, tone, title? } — рядок → підсторінка; { inline } — рядок як є (перемикач, фото).
+ *   summary: { icon | media, status, tone, title?, group? } — рядок → підсторінка; { inline } — рядок як є (перемикач, фото);
+ *   group — назва над стрічкою (у першого розділу стрічки), коли над нею є інші розділи.
  */
 export function SummaryBlocks({ blocks, renderBlocks }) {
   const open = useOpenBlock(blocks)
@@ -171,9 +172,12 @@ export function SummaryBlocks({ blocks, renderBlocks }) {
   }
   return (
     <div className="flex flex-col gap-6">
-      {groups.map((g) =>
-        g.summary ? (
-          <SummaryList key={g.items[0].key}>
+      {groups.map((g) => {
+        if (!g.summary) return <div key={g.items[0].title}>{renderBlocks(g.items)}</div>
+        // назва над стрічкою (summary.group у першого розділу): «Організації» під формою ключа
+        const group = g.items[0].summary.group
+        const list = (
+          <SummaryList key={g.items[0].key} label={group}>
             {g.items.map((b) =>
               b.summary.inline ? (
                 // кілька рядків в одному розділі (масив) — кожен окремим рядком стрічки, з лінією між ними
@@ -183,10 +187,15 @@ export function SummaryBlocks({ blocks, renderBlocks }) {
               )
             )}
           </SummaryList>
-        ) : (
-          <div key={g.items[0].title}>{renderBlocks(g.items)}</div>
         )
-      )}
+        if (!group) return list
+        return (
+          <section key={g.items[0].key} aria-label={group} className="flex flex-col gap-3">
+            <h2 className="text-lg leading-6 font-semibold">{group}</h2>
+            {list}
+          </section>
+        )
+      })}
     </div>
   )
 }

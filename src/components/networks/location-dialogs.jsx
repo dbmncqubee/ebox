@@ -90,8 +90,8 @@ function LocationFields({ formId, config, register, errors }) {
         </Alert>
       )}
 
-      {/* широка сторінка налаштувань — в ряд (контейнер блока); у вікні — одне під одним */}
-      <div className="grid gap-6 @min-[36rem]:grid-cols-2 @min-[36rem]:gap-x-3">
+      {/* назва й адреса — одне під одним на всю ширину і на сторінці, і у вікні (власник 2026-12-09: «на всю ширину окна»; не половинами) */}
+      <div className="flex flex-col gap-6">
         <FormField id={`${formId}-name`} label={config.nameLabel} error={errors.name?.message}>
           {(fieldProps) => (
             <Input

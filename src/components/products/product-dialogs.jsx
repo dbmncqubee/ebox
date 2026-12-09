@@ -4,7 +4,6 @@ import { useNavigate } from 'react-router-dom'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertCircle, ChevronRight, ImageIcon, List as ListIcon, Loader2, Package, ReceiptText, Tag } from 'lucide-react'
 import { BarcodeScannerDialog } from '@/components/store/barcode-scanner-dialog'
-import { Breadcrumbs } from '@/components/breadcrumbs'
 import { SUMMARY_ROW, SummaryList } from '@/components/summary'
 import { BarcodesField } from '@/components/products/barcodes-field'
 import { useAccountSettings } from '@/hooks/use-account-settings'
@@ -84,9 +83,10 @@ function handleError(error, setError) {
 const PAIR = 'grid gap-6 sm:grid-cols-2 sm:gap-x-3 sm:gap-y-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-cols-1 sm:[&>*]:min-w-0 sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end'
 
 /**
- * Розділи вікна товару (власник 2026-12-09, варіант V2 «в окне»): угорі головне, нижче — рядки зведення «значок · назва · стан · ›»;
- * рядок відкриває розділ у тому ж вікні, угорі — шлях «Новий товар › Податки й акциз». fields — поля форми розділу: помилка в
- * них — рядок червоним, а «Зберегти» відкриває перший такий розділ.
+ * Розділи вікна товару: угорі головне, нижче — рядки «значок · назва · стан · ›». Рядок розкриває розділ НА МІСЦІ, під собою
+ * (власник 2026-12-09, варіант A: «не удобно … будто новое окно», «шрихкод и тд не видно когда выбираю елемент»): штрихкод,
+ * назва, ціни й інші рядки лишаються видно; розкритими можуть бути кілька. fields — поля форми розділу: помилка в них — рядок
+ * червоним, а «Додати» / «Зберегти» розкриває всі такі розділи й ставить фокус на перше хибне поле.
  */
 const SECTIONS = {
   tax: { title: 'Податки й акциз', icon: ReceiptText, fields: ['uktzed', 'vat', 'exciseStamps', 'stampsPerUnit', 'alcStrength', 'alcVolume'] },
@@ -96,18 +96,18 @@ const SECTIONS = {
   group: { title: 'Група й знижка', icon: Tag, fields: ['groupId', 'discountMode', 'discountValue'] },
 }
 
-/** Перший розділ з помилкою (або null — помилка в головних полях угорі). */
-const sectionWithError = (errors) => Object.keys(SECTIONS).find((key) => SECTIONS[key].fields.some((f) => errors[f])) ?? null
+/** Розділи з помилкою (порожньо — помилка лише в головних полях угорі). */
+const sectionsWithError = (errors) => Object.keys(SECTIONS).filter((key) => SECTIONS[key].fields.some((f) => errors[f]))
 
 /** Хоч одна каса мережі з ПРРО з ДПС — без неї ставку ПДВ не вибрати (lib/excise vatChoice). */
 const hasFiscalKasa = (network) => (network?.stores ?? []).some((s) => kasyOf(network, s.id).some((k) => kasaPrro(network, k)))
 
 /**
- * Поля товару. view — відкритий розділ (ключ SECTIONS) або null — головне й зведення.
+ * Поля товару. expanded — розкриті розділи (ключі SECTIONS), onToggle(key, touch) — розкрити / згорнути (touch — пальцем).
  * Головне (власник 2026-12-09: «вверх слева штрихкод потом код товара а потом название»): штрихкоди + артикул → назва →
  * ціна продажу + закупівлі. Між рядами — 24px; з sm пари — у ряд через 12px (PAIR). Вікно 768px.
  */
-function ProductFields({ formId, form, network, store, currencies, view, onOpen, onClose, quantityLocked = false, quantityPlaceholder = '0', quantityLabel = 'Кількість у магазині', showPurchase = true, specsSlot = null, specsSummary = '' }) {
+function ProductFields({ formId, form, network, store, currencies, expanded, onToggle, onClose, quantityLocked = false, quantityPlaceholder = '0', quantityLabel = 'Кількість у магазині', showPurchase = true, specsSlot = null, specsSummary = '' }) {
   const rates = useRates()
   const {
     register,
@@ -263,50 +263,60 @@ function ProductFields({ formId, form, network, store, currencies, view, onOpen,
         </Alert>
       )}
 
-      {view ? (
-        // розділ — у тому ж вікні; шлях угорі ставить вікно (ProductDialog)
-        <div data-product-section={view} className="flex min-w-0 flex-col gap-6">
-          {sectionBody[view]}
-        </div>
-      ) : (
-        <>
-          {/* Штрихкоди — цифри з упаковки (EAN-13); Артикул — свій код товару в магазині (літери й цифри: «MD905-BL-M»).
-              Штрихкоди — перше поле: відкрили вікно — одразу сканують */}
-          <div className={PAIR}>
-            {barcodesField}
-            {text('sku', 'Артикул', { maxLength: 50, spellCheck: false, placeholder: 'Наприклад: MD905-BL-M' })}
-          </div>
-          {nameField}
-          <div className={PAIR}>
-            {salePriceField}
-            {purchaseField}
-          </div>
-          <SummaryList label="Розділи товару">
-            {Object.entries(SECTIONS)
-              .filter(([key]) => key !== 'specs' || specsSlot)
-              .map(([key, s]) => (
+      {/* Штрихкоди — цифри з упаковки (EAN-13); Артикул — свій код товару в магазині (літери й цифри: «MD905-BL-M»).
+          Штрихкоди — перше поле: відкрили вікно — одразу сканують */}
+      <div className={PAIR}>
+        {barcodesField}
+        {text('sku', 'Артикул', { maxLength: 50, spellCheck: false, placeholder: 'Наприклад: MD905-BL-M' })}
+      </div>
+      {nameField}
+      <div className={PAIR}>
+        {salePriceField}
+        {purchaseField}
+      </div>
+      {/* Розділ розкривається під своїм рядком; поля — від назви рядка (44px = 12 + значок 20 + 12), на телефоні — на всю ширину */}
+      <SummaryList label="Розділи товару">
+        {Object.entries(SECTIONS)
+          .filter(([key]) => key !== 'specs' || specsSlot)
+          .map(([key, s]) => {
+            const open = expanded.includes(key)
+            const bad = s.fields.some((f) => errors[f])
+            return (
+              <div key={key} data-section={key}>
                 <SectionRow
-                  key={key}
                   icon={s.icon}
                   title={s.title}
-                  status={s.fields.some((f) => errors[f]) ? 'Є помилка — відкрийте' : status[key].filter(Boolean).join(' · ')}
-                  tone={s.fields.some((f) => errors[f]) ? 'danger' : undefined}
-                  onClick={() => onOpen(key)}
+                  // розкритий — стан не дублюємо: поля й так видно
+                  status={open ? null : bad ? 'Є помилка — розкрийте' : status[key].filter(Boolean).join(' · ')}
+                  tone={bad ? 'danger' : undefined}
+                  expanded={open}
+                  controls={`${formId}-section-${key}`}
+                  id={`${formId}-row-${key}`}
+                  // пальцем — фокус лишається на рядку: інакше на телефоні вискакує клавіатура й закриває щойно розкритий розділ
+                  onClick={(event) => onToggle(key, event.nativeEvent?.pointerType === 'touch' || (event.detail > 0 && window.matchMedia('(pointer: coarse)').matches))}
                 />
-              ))}
-          </SummaryList>
-        </>
-      )}
+                {open && (
+                  <div id={`${formId}-section-${key}`} role="region" aria-labelledby={`${formId}-row-${key}`} data-product-section={key} className="flex min-w-0 flex-col gap-6 pb-6 sm:pl-11">
+                    {sectionBody[key]}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+      </SummaryList>
     </div>
   )
 }
 
-/** Рядок зведення у вікні товару: як SummaryRow сторінок (значок · назва · стан · ›), але відкриває розділ у вікні, без адреси. */
-function SectionRow({ icon: Icon, title, status, tone, onClick }) {
+/** Рядок розділу у вікні товару: як SummaryRow сторінок (значок · назва · стан · ›), але розкриває розділ під собою; › повертається вниз. */
+function SectionRow({ id, icon: Icon, title, status, tone, expanded, controls, onClick }) {
   return (
     <button
       type="button"
+      id={id}
       data-section-row=""
+      aria-expanded={expanded}
+      aria-controls={expanded ? controls : undefined}
       onClick={onClick}
       className={cn(SUMMARY_ROW, 'text-left outline-none transition-colors hover:bg-gs-a100 focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue')}
     >
@@ -319,7 +329,7 @@ function SectionRow({ icon: Icon, title, status, tone, onClick }) {
           </span>
         )}
       </span>
-      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      <ChevronRight aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none', expanded && 'rotate-90')} />
     </button>
   )
 }
@@ -736,14 +746,15 @@ export function ProductDialog({
     formState: { isSubmitting, isDirty },
   } = form
 
-  // відкритий розділ вікна (SECTIONS) або null — головне й зведення
-  const [view, setView] = useState(null)
-  const sectionRef = useRef(null)
+  // розкриті розділи вікна (ключі SECTIONS); focusRef — куди поставити фокус після рендеру:
+  // { open: key } — на перше поле розкритого розділу, { row: key } — на рядок згорнутого, { invalid: true } — на перше хибне поле
+  const [expanded, setExpanded] = useState([])
+  const focusRef = useRef(null)
   // Кожне відкриття — дані товару або порожня форма, головний вигляд
   const openedId = open ? (product?.id ?? 'new') : null
   useEffect(() => {
     if (!openedId) return
-    setView(null)
+    setExpanded([])
     const blank = { ...EMPTY_PRODUCT, ...initialValues }
     // невідомий штрихкод з приходу ({ code }) — першим у «Штрихкодах»
     if (!blank.codes?.length && blank.code) blank.codes = [blank.code]
@@ -752,23 +763,51 @@ export function ProductDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openedId, reset])
 
-  // відкрили розділ — фокус на першому полі; повернулись — на його рядку
-  const openSection = (key) => {
-    sectionRef.current = key
-    setView(key)
+  // розкрили клавішею чи мишею — фокус на першому полі розділу (пальцем — лишається на рядку); згорнули — на його рядку
+  const toggleSection = (key, touch = false) => {
+    const open = expanded.includes(key)
+    focusRef.current = open ? { row: key } : { open: key, touch }
+    setExpanded((list) => (open ? list.filter((k) => k !== key) : [...list, key]))
   }
-  const back = () => setView(null)
   useEffect(() => {
+    const want = focusRef.current
     const root = document.getElementById(formId)
-    if (!root || !open) return
-    const target = view
-      ? root.querySelector(`[data-product-section] :is(input:not([disabled]), button, [role=combobox])`)
-      : sectionRef.current && root.querySelectorAll('[data-section-row]')[Object.keys(SECTIONS).filter((k) => k !== 'specs' || fullWindow).indexOf(sectionRef.current)]
-    target?.focus?.({ preventScroll: false })
+    if (!want || !root || !open) return
+    focusRef.current = null
+    if (want.row) {
+      root.querySelector(`[data-section="${want.row}"] [data-section-row]`)?.focus()
+      return
+    }
+    const target = want.invalid
+      ? root.querySelector('[aria-invalid="true"]')
+      : root.querySelector(
+          `[data-product-section="${want.open}"] :is(input:not([disabled]):not([tabindex="-1"]), button:not([disabled]):not([tabindex="-1"]):not([aria-disabled="true"]), [role=combobox]:not([disabled]):not([aria-disabled="true"]))`
+        )
+    if (!want.touch) target?.focus({ preventScroll: true })
+    // хибне поле — по центру. Розкритий розділ: низ розділу — до низу вікна, але його рядок не вище верху. На телефоні —
+    // завжди (розділ відкривається нижче краю екрана); на ПК — лише коли перше поле не видно, щоб штрихкод і назва лишались
+    const scroller = root.closest('[data-slot=dialog-body]')
+    const smooth = window.matchMedia('(prefers-reduced-motion: no-preference)').matches ? 'smooth' : 'auto'
+    if (want.invalid) {
+      target?.scrollIntoView({ block: 'center', behavior: smooth })
+      return
+    }
+    const section = root.querySelector(`[data-section="${want.open}"]`)
+    if (!scroller || !section) return
+    const box = scroller.getBoundingClientRect()
+    const phone = window.matchMedia('(max-width: 639.98px)').matches
+    if (!phone && target && target.getBoundingClientRect().bottom <= box.bottom) return
+    const rect = section.getBoundingClientRect()
+    const by = Math.min(rect.bottom - box.bottom, rect.top - box.top)
+    if (by > 0) scroller.scrollBy({ top: by, behavior: smooth })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view])
-  // «Зберегти» з помилкою в розділі — відкрити цей розділ (помилка в головних полях — на головний вигляд)
-  const onInvalid = (errors) => setView(sectionWithError(errors))
+  }, [expanded])
+  // «Додати» / «Зберегти» з помилкою — розкрити всі розділи з помилкою й поставити фокус на перше хибне поле
+  const onInvalid = (errors) => {
+    const bad = sectionsWithError(errors)
+    focusRef.current = { invalid: true }
+    setExpanded((list) => [...list, ...bad.filter((k) => !list.includes(k))])
+  }
 
   const close = () => onOpenChange(false)
   // кількість у редагуванні змінює лише той, хто може провести інвентаризацію в цій точці
@@ -828,17 +867,16 @@ export function ProductDialog({
     <Dialog open={open} onOpenChange={(value) => !isSubmitting && onOpenChange(value)}>
       <DialogContent
         className="sm:max-w-3xl"
-        // Esc у розділі — назад до зведення, а не закрити вікно з усім введеним
+        // Esc у розкритому розділі (фокус у його полях чи на його рядку) — згорнути розділ, а не закрити вікно з усім введеним
         onEscapeKeyDown={(event) => {
-          if (!view) return
+          const key = document.activeElement?.closest?.('[data-section]')?.dataset.section
+          if (!key || !expanded.includes(key)) return
           event.preventDefault()
-          back()
+          toggleSection(key)
         }}
       >
         <DialogHeader>
-          {/* у розділі — шлях угорі («Новий товар › Податки й акциз»), під ним назва розділу (власник 2026-12-09: V2 «в окне») */}
-          {view && <Breadcrumbs items={[{ label: title, onClick: back }, { label: SECTIONS[view].title }]} />}
-          <DialogTitle>{view ? SECTIONS[view].title : title}</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
 
         <form
@@ -852,8 +890,8 @@ export function ProductDialog({
             network={network}
             store={store}
             currencies={currencies}
-            view={view}
-            onOpen={openSection}
+            expanded={expanded}
+            onToggle={toggleSection}
             onClose={close}
             quantityLocked={!isNew && !canCorrect}
             quantityPlaceholder={quantityPlaceholder}

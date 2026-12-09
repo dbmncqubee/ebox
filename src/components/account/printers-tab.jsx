@@ -20,7 +20,7 @@ import {
   savePrinterSettings,
 } from '@/lib/printers'
 import { printReceipt } from '@/lib/receipt-print'
-import { FieldPair, FormBox, SettingRow } from '@/components/list-box'
+import { FieldPair, FormBox, RowActions, SettingRow } from '@/components/list-box'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 
 const SAMPLE_PRODUCT = { name: 'Тестова етикетка', sku: '4820000000000' }
@@ -128,7 +128,7 @@ h1 { font-size: 16pt; }</style></head><body>
 <h1>Пробний друк A4</h1><p>EBox · ${escapeHtml(when)}</p><p>Рамка має йти по полях 15 мм з усіх боків аркуша.</p></body></html>`
 }
 
-/** Картка розділу: «Принтер» → список (вузько — під назвою на всю ширину); «Пробний друк» → кнопка «Надрукувати». */
+/** Розділ: «Принтер» — назва над списком на всю ширину; під ним рядок «Пробний друк» → «Надрукувати» у правому краю. */
 function PrinterSection({ title, sample, printers, printer, onPrinter, onTest }) {
   const id = useId()
   // не обрано — показуємо типовий принтер системи (на нього й піде друк)
@@ -162,12 +162,14 @@ function PrinterSection({ title, sample, printers, printer, onPrinter, onTest })
         <SettingRow
           label="Пробний друк"
           hint={sample}
-          inline
           control={
-            <Button type="button" variant="secondary" disabled={!value} onClick={onTest}>
-              <Printer aria-hidden="true" />
-              Надрукувати
-            </Button>
+            // кнопка — у правому краю рядка, як «Перевірити звук» (вузько — під назвою на всю ширину)
+            <RowActions>
+              <Button type="button" variant="secondary" disabled={!value} onClick={onTest}>
+                <Printer aria-hidden="true" />
+                Надрукувати
+              </Button>
+            </RowActions>
           }
         />
       </FieldPair>

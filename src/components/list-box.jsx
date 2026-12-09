@@ -100,43 +100,39 @@ export function ListRow({ icon, iconTone, title, description, end, as: Tag = 'di
 }
 
 /*
- * ПОЛЯ — НАЗВА НАД ПОЛЕМ (рішення власника 2026-12-09, варіант A1 «Ширше»: «мне не нравится то что текст и поля в 1 строке…
- * сперва текст с левой стороны а низу поле»; до того «колонка вроде бы нормально но почему так много пустого места»).
- * Форма (FormBox) — колонка до 960px, з 576px — сітка у 2 стовпці через 12px: поодиноке поле (SettingRow / FieldRow) — у свою
- * половину, пара (FieldPair) — по стовпцю на поле (3–4 поля — 3–4 стовпці), wide — на всю ширину. Між рядами 24px.
- * У полі: назва (14/500) → 8px → поле 40px → 8px → пояснення сірим → помилка. Перемикач (SwitchRow) — праворуч від своєї назви в
- * межах половини; те, що він відкриває, — під ним з відступом 28px. «Зберегти» (ActionRow) — під полями ліворуч; на телефоні — у
- * нижній панелі вікна. Вузько (до 576px) — усе одне під одним на всю ширину.
- * У СПИСКУ (ListBox: рядки про когось чи щось — пристрій, організація, принтер) — рядок «назва ліворуч, кнопка праворуч», полів там немає.
+ * ФОРМА — ОДНА КОЛОНКА НА ВСЮ ШИРИНУ (власник 2026-12-09, варіант B «Одна колонка»: «только сделай на всю ширину окна соблюдай
+ * отступы! везде так сделай»; до того того ж дня — A1 «Ширше», сітка у 2 половини, від якої вікно ділилось навпіл: «я не хочу
+ * чтобы экран делился … на 2 части»). Нічого не стоїть у половині вікна:
+ *   поле (FieldRow, SettingRow з полем, списком, сегментами) — назва зверху (14/500) → 8px → поле 40px на всю ширину колонки (inline —
+ *     своєї ширини: час, число) → 8px → пояснення сірим → помилка; поля — одне під одним, між ними 24px (FieldPair — теж одне під одним);
+ *   перемикач (SwitchRow) — рядок на всю ширину: назва й пояснення ліворуч, перемикач у правому краю; те, що він відкриває, — під ним
+ *     з відступом 28px;
+ *   кнопки (SettingRow з RowActions: «Перевірити звук» → «Знайдено» / «Не знайдено») — так само: назва ліворуч, кнопки праворуч;
+ *     вузько (до 576px) — кнопки під назвою, порівну на всю ширину;
+ *   «Зберегти» (ActionRow) — під полями ліворуч; на телефоні — у нижній панелі вікна.
+ * Назва й ПОЛЕ ВВЕДЕННЯ поруч — ніколи (власник 2026-12-09: «не нравится что оно в ряд идет текст и поле»).
+ * У СПИСКУ (ListBox: рядки про когось чи щось — пристрій, принтер) — рядок «назва ліворуч, кнопка праворуч», полів там немає.
  */
 const FormContext = createContext(false)
 const PairContext = createContext(false)
 
-/** Стовпців у парі: за кількістю полів, але не менше 2 (одне поле — половина, як поодиноке). */
-const PAIR_COLS = { 2: '@[36rem]/form:grid-cols-2', 3: '@[36rem]/form:grid-cols-3', 4: '@[36rem]/form:grid-cols-4' }
-
-/**
- * Форма: поля сіткою (див. вище). plain — лишився для сумісності (рамки немає ніде).
- */
+/** Форма: поля й рядки однією колонкою на всю ширину (див. вище). plain — лишився для сумісності (рамки немає ніде). */
 export function FormBox({ as: Tag = 'div', plain = false, className, children, ...props }) {
   void plain
   return (
     <FormContext.Provider value={true}>
-      <Tag data-form-box="" className={cn('@container/form min-w-0 text-gs-1000', className)} {...props}>
-        <div className="flex max-w-[60rem] min-w-0 flex-col gap-6 @[36rem]/form:grid @[36rem]/form:grid-cols-2 @[36rem]/form:gap-x-3 [&>*]:col-span-2 @[36rem]/form:[&>[data-cell]]:col-span-1">
-          {children}
-        </div>
+      <Tag data-form-box="" className={cn('@container/form flex min-w-0 flex-col gap-6 text-gs-1000', className)} {...props}>
+        {children}
       </Tag>
     </FormContext.Provider>
   )
 }
 
-/** Пов’язані поля (прізвище + ім’я, новий пароль + повтор) — одним рядом, по стовпцю на поле; вузько — одне під одним. */
+/** Пов’язані поля (прізвище + ім’я, новий пароль + повтор) — разом, одне під одним через 24px, як і решта полів форми. */
 export function FieldPair({ className, children }) {
-  const count = Children.toArray(children).filter(Boolean).length
   return (
     <PairContext.Provider value={true}>
-      <div data-pair="" className={cn('grid min-w-0 gap-x-3 gap-y-6', PAIR_COLS[Math.min(4, Math.max(2, count))], className)}>
+      <div data-pair="" className={cn('flex min-w-0 flex-col gap-6', className)}>
         {children}
       </div>
     </PairContext.Provider>
@@ -150,7 +146,7 @@ function Hint({ tone, children }) {
 
 /**
  * НАЛАШТУВАННЯ — одне на всі сторінки й вікна.
- * У формі (FormBox / FieldPair): назва зверху, під нею значення (поле, список, сегменти — на всю ширину свого стовпця; inline —
+ * У формі (FormBox / FieldPair): назва зверху, під нею значення (поле, список, сегменти — на всю ширину форми; inline —
  * коротке значення своєї ширини: кнопка, час, число), під значенням — пояснення (hint); wide — на всю ширину форми.
  * У списку (ListBox): рядок «назва й пояснення ліворуч, кнопка праворуч» — для рядків про когось чи щось (media).
  *   htmlFor — id поля (назва — його підпис); tone="warning" — пояснення жовтим (чеки не фіскальні тощо);
@@ -162,8 +158,25 @@ export function SettingRow({ label, hint, htmlFor, control, inline = false, wide
   const inForm = useContext(FormContext)
   const inPair = useContext(PairContext)
   if ((inForm || inPair) && !media) {
+    // кнопки — рядком: назва й пояснення ліворуч, кнопки в правому краю (вузько — під назвою на всю ширину)
+    if (isValidElement(control) && control.type === RowActions) {
+      return (
+        <Tag className={cn('flex min-w-0 flex-col gap-2', className)}>
+          <div className="flex min-h-10 flex-col gap-x-6 gap-y-3 @[36rem]/form:flex-row @[36rem]/form:items-center">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <Name htmlFor={htmlFor} className={cn('text-sm font-medium break-words', invalid && 'text-destructive')}>
+                {label}
+              </Name>
+              {hint && <Hint tone={tone}>{hint}</Hint>}
+            </div>
+            {control}
+          </div>
+          {children}
+        </Tag>
+      )
+    }
     return (
-      <Tag data-cell={!wide && !inPair ? '' : undefined} className={cn('flex min-w-0 flex-col gap-2', className)}>
+      <Tag className={cn('flex min-w-0 flex-col gap-2', className)}>
         <Name htmlFor={htmlFor} className={cn('flex min-h-6 items-center text-sm font-medium break-words', htmlFor && 'cursor-pointer', invalid && 'text-destructive')}>
           {label}
         </Name>
@@ -204,7 +217,7 @@ export function SettingRow({ label, hint, htmlFor, control, inline = false, wide
 
 /**
  * Поле форми: назва зверху (optional — «· необов’язково» поруч з назвою), поле під нею, пояснення під полем, помилка — під
- * поясненням. Ставити в FormBox (поодиноке — половина ширини на ПК) чи у FieldPair. children — функція з атрибутами поля, як у FormField:
+ * поясненням. Ставити в FormBox чи у FieldPair (на всю ширину форми). children — функція з атрибутами поля, як у FormField:
  *   <FieldRow id="x" label="Прізвище" error={…}>{(fieldProps) => <Input {...fieldProps} />}</FieldRow>
  */
 export function FieldRow({ id, label, hint, optional, error, wide, children }) {
@@ -244,7 +257,12 @@ export function FieldRow({ id, label, hint, optional, error, wide, children }) {
  * вузько (телефон) — порівну на всю ширину.
  */
 export function RowActions({ className, children }) {
-  return <div className={cn('flex min-w-0 items-center gap-3 @max-xl:w-full @max-xl:[&>*]:flex-1', className)}>{children}</div>
+  const inForm = useContext(FormContext)
+  return (
+    <div className={cn('flex min-w-0 shrink-0 items-center gap-3', inForm ? '@max-[36rem]/form:w-full @max-[36rem]/form:[&>*]:flex-1' : '@max-xl:w-full @max-xl:[&>*]:flex-1', className)}>
+      {children}
+    </div>
+  )
 }
 
 /**
@@ -293,13 +311,13 @@ export function NoteRow({ icon: Icon, tone, className, children }) {
 }
 
 /**
- * Перемикач: назва й сіре пояснення ліворуч, ПРАВОРУЧ — перемикач; натискається весь рядок. У формі — у своїй половині (на всю
- * ширину вузько); children — що відкривається під ним, коли увімкнено (поле, сегменти, дні), з відступом 28px.
+ * Перемикач: назва й сіре пояснення ліворуч, ПРАВОРУЧ — перемикач; натискається весь рядок. У формі — рядок на всю ширину форми,
+ * перемикач у правому краю; children — що відкривається під ним, коли увімкнено (поле, сегменти, дні), з відступом 28px.
  */
 export function SwitchRow({ id, label, description, checked, onChange, disabled, icon, iconTone, children }) {
   const inForm = useContext(FormContext)
   const row = (
-    <label htmlFor={id} className={cn('group/row flex min-h-10 items-center gap-x-6 gap-y-3', disabled ? 'cursor-default' : 'cursor-pointer', inForm && children && '@[36rem]/form:max-w-[calc(50%-0.375rem)]')}>
+    <label htmlFor={id} className={cn('group/row flex min-h-10 items-center gap-x-6 gap-y-3', disabled ? 'cursor-default' : 'cursor-pointer')}>
       <span className="flex min-w-0 flex-1 items-center gap-3">
         {icon && <IconBox icon={icon} tone={iconTone} />}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -312,14 +330,10 @@ export function SwitchRow({ id, label, description, checked, onChange, disabled,
   )
   if (inForm) {
     return (
-      <div data-cell={!children ? '' : undefined} className="flex min-w-0 flex-col gap-6">
+      <div className="flex min-w-0 flex-col gap-6">
         {row}
-        {/* те, що відкриває перемикач, — під ним з відступом 28px, у тій самій сітці половин */}
-        {children && (
-          <div className="flex min-w-0 flex-col gap-6 @[36rem]/form:grid @[36rem]/form:grid-cols-2 @[36rem]/form:gap-x-3 @[36rem]/form:pl-7 [&>*]:col-span-2 @[36rem]/form:[&>[data-cell]]:col-span-1">
-            {children}
-          </div>
-        )}
+        {/* те, що відкриває перемикач, — під ним з відступом 28px, одне під одним */}
+        {children && <div className="flex min-w-0 flex-col gap-6 @[36rem]/form:pl-7">{children}</div>}
       </div>
     )
   }

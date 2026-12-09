@@ -1,13 +1,14 @@
-import { Fragment, useRef, useState } from 'react'
-import { AlertCircle, Building2, FileUp, Loader2, RefreshCw } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { AlertCircle, Building2, Ellipsis, FileUp, Loader2, RefreshCw, Trash2 } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
-import { ActionRow, FieldPair, FieldRow, FormBox, ListBox, SettingRow } from '@/components/list-box'
+import { ActionRow, FieldPair, FieldRow, FormBox } from '@/components/list-box'
 import { legalUrl } from '@/lib/legal-docs'
-import { PAGE, SECTIONS, SettingsSection } from '@/components/networks/settings-blocks'
-import { PANEL_DL } from '@/components/panel-styles'
+import { Blocks, PAGE, SettingsSection } from '@/components/networks/settings-blocks'
+import { useCloseSub, useOpenBlock } from '@/components/summary'
 import { PasswordInput } from '@/components/password-input'
 import { useOrgs } from '@/hooks/use-kep'
 import { CERT_EXTENSIONS, deleteKepKey, inspectCertFile, inspectKeyFile, KEP_EXTENSIONS, KepError, saveKepKey, syncKepOrg } from '@/lib/kep'
@@ -19,19 +20,36 @@ const GROUPS = { 1: '1 група', 2: '2 група', 3: '3 група' }
 
 /**
  * «Організації» (рішення власника 2026-12-01, як у Checkbox): ОДИН КЛЮЧ КЕП = ОДНА ОРГАНІЗАЦІЯ.
- * Власник 2026-12-03: «спершу завантаження ключа, потім усі організації; при прокрутці завантаження ключа не рухається —
- * завжди вгорі; організації візуально розділи». Будова — як у всіх налаштувань (DESIGN.md «Одна будова налаштувань»):
- * розділ «Додати організацію» — картка з рядками «Файл ключа» → «Пароль ключа» → останнім рядком кнопка «Додати організацію»;
- * розділ прилипає до верху під час прокрутки; нижче розділ «Організації» — кожна організація окремою карткою:
- * літери → назва, код і стан ключа → «Синхронізувати з ДПС» і «Видалити» → рядки «назва → значення» (назву вдруге рядком не пишемо).
+ * Будова — варіант B «Одна колонка» (власник 2026-12-09: «организации тоже показывай как типо вкладочками а не в 1»; вибрав B):
+ *   угорі розділ «Додати організацію» (прилипає до верху під час прокрутки) — «Файл ключа» → «Пароль ключа» (назва над полем, одне під одним) → «Додати організацію»
+ *   (власник 2026-12-03: «спершу завантаження ключа, потім усі організації»);
+ *   нижче «Організації» — рядки зведення: літери → назва → «РНОКПП … · ключ діє до …» → › (ключ прострочено — жовтим);
+ *   рядок відкриває підсторінку «Організації › Назва» (шлях — у шапці вікна): шапка (літери, назва, код і стан ключа,
+ *   «Синхронізувати з ДПС», «⋯» → «Видалити організацію…») → розділ «Дані з ДПС» рядками «назва → значення».
  * Ключ того самого ФОП (той самий код) замінює старий — так оновлюють ключ, коли минає термін.
  */
 export function KepTab({ user }) {
   const orgs = useOrgs()
+  const orgBlocks = orgs.map((org, i) => {
+    const v = orgView(org)
+    return {
+      key: `org-${org.taxId}`,
+      title: v.name,
+      summary: {
+        media: <OrgInitials name={v.name} />,
+        status: [v.head, v.keyText].filter(Boolean).join(' · '),
+        tone: v.expired ? 'warning' : undefined,
+        group: i === 0 ? 'Організації' : undefined,
+      },
+      content: <OrgPage org={org} />,
+    }
+  })
+  const open = useOpenBlock(orgBlocks)
   return (
     <div className={PAGE}>
-      <div className={SECTIONS}>
-        {/* прилипає: смуга тла вікна над і під розділом ховає рядки, що прокручуються під ним */}
+      {/* прилипає під час прокрутки (власник 2026-12-03: «завантаження ключа не рухається — завжди вгорі»): смуга тла вікна над
+          і під розділом ховає рядки, що прокручуються під ним; на підсторінці організації форми немає */}
+      {!open && (
         <SettingsSection
           title="Додати організацію"
           text="Один ключ КЕП — одна організація (ФОП чи юрособа). Новий ключ тієї самої організації замінює старий."
@@ -39,55 +57,51 @@ export function KepTab({ user }) {
         >
           <KeyForm user={user} />
         </SettingsSection>
-        {orgs.length > 0 && (
-          <SettingsSection title="Організації">
-            <div className="flex flex-col gap-3">
-              {orgs.map((org) => (
-                <OrgCard key={org.taxId} org={org} />
-              ))}
-            </div>
-          </SettingsSection>
-        )}
-      </div>
+      )}
+      {orgBlocks.length > 0 && <Blocks blocks={orgBlocks} />}
     </div>
   )
 }
 
-/** Перші літери назви для значка: «ФОП Яковенко Микита» → «ЯМ». */
-function initialsOf(name) {
-  const words = String(name)
-    .replace(/^(ФОП|ТОВ|ПП|ТзОВ|ПрАТ|АТ)\s+/i, '')
-    .replace(/[«»"']/g, '')
-    .split(/\s+/)
-    .filter(Boolean)
-  return (words[0]?.[0] ?? '') + (words[1]?.[0] ?? '')
-}
-
-/** Організація — окрема картка: значок → назва й код → дії; під лінією — рядки «назва → значення». */
-function OrgCard({ org }) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+/** Дані організації для рядка зведення й підсторінки. */
+function orgView(org) {
   const info = org.info ?? {}
   const payer = org.payer ?? {}
   const fop = /^\d{10}$/.test(org.taxId)
   const cap = (text) => String(text ?? '').trim()
-  const name = payer.name || info.organization || (info.owner ? `ФОП ${cap(info.owner)}` : `Організація ${org.taxId}`)
-  const expired = info.validTo && new Date(info.validTo) < new Date()
-  const type = payer.payerType || (fop ? 'Фізична особа підприємець' : 'Юридична особа')
-  const short = payer.shortName || (fop ? cap(info.owner) : null)
+  const name = payer.shortName || payer.name || info.organization || (info.owner ? `ФОП ${cap(info.owner)}` : `Організація ${org.taxId}`)
+  const expired = Boolean(info.validTo && new Date(info.validTo) < new Date())
   const head = [fop ? 'РНОКПП' : 'ЄДРПОУ', org.taxId].join(' ')
+  const validTo = info.validTo ? dateFormat.format(new Date(info.validTo)) : ''
+  const keyText = validTo ? `${expired ? 'ключ прострочено' : 'ключ діє до'} ${validTo}` : ''
+  const director = payer.director || cap(info.owner)
   const rows = [
-    ['Коротка назва', short && short !== name ? short : null],
-    ['Тип платника', type],
-    [fop ? 'Підприємець' : 'Керівник', (payer.director || cap(info.owner)) !== name ? payer.director || cap(info.owner) || null : null],
+    ['Повна назва', payer.name && payer.name !== name ? payer.name : null],
+    ['Тип платника', payer.payerType || (fop ? 'Фізична особа підприємець' : 'Юридична особа')],
+    [fop ? 'Підприємець' : 'Керівник', director && director !== name && `ФОП ${director}` !== name ? director : null],
     ['Єдиний податок', payer.group ? GROUPS[payer.group] ?? `${payer.group} група` : payer.singleTax === false ? 'Загальна система' : null],
     ['Платник ПДВ', payer.vatPayer == null ? null : payer.vatPayer ? 'Так' : 'Ні'],
-    [
-      'Ключ КЕП',
-      [info.issuer, info.validTo && `${expired ? 'термін минув' : 'діє до'} ${dateFormat.format(new Date(info.validTo))}`].filter(Boolean).join(' · ') || null,
-    ],
+    ['Ключ КЕП', [info.issuer, validTo && `${expired ? 'прострочено' : 'діє до'} ${validTo}`].filter(Boolean).join(' · ') || null],
   ].filter(([, value]) => value)
+  return { name, expired, head, keyText, rows, payer }
+}
 
+/** Перші літери назви на темному квадраті 40px (як фото в профілі). */
+function OrgInitials({ name }) {
+  return (
+    <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-md bg-gs-1000 text-sm font-semibold text-gs-bg2 uppercase">
+      {initialsOf(name) || <Building2 className="size-5" />}
+    </span>
+  )
+}
+
+/** Підсторінка організації: шапка (літери · назва · код і стан ключа · «Синхронізувати з ДПС» · «⋯») → «Дані з ДПС». */
+function OrgPage({ org }) {
+  const v = orgView(org)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [removing, setRemoving] = useState(false)
+  const closeSub = useCloseSub()
   const sync = async () => {
     setBusy(true)
     setError('')
@@ -100,59 +114,83 @@ function OrgCard({ org }) {
       setBusy(false)
     }
   }
-
   return (
-    <ListBox as="article" aria-label={name}>
-      <SettingRow
-        media={
-          <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-md bg-gs-1000 text-sm font-semibold text-gs-bg2 uppercase">
-            {initialsOf(name) || <Building2 className="size-5" />}
-          </span>
-        }
-        label={name}
-        hint={
-          <span className="flex flex-wrap items-center gap-x-2">
-            <span className="tabular-nums">{head}</span>
-            {info.validTo && (
-              <span className={cn('inline-flex items-center gap-1.5', expired ? 'text-destructive' : 'text-gs-green-fg')}>
-                <span aria-hidden="true" className={cn('size-1.5 rounded-full', expired ? 'bg-destructive' : 'bg-gs-green')} />
-                {expired ? 'ключ прострочено' : 'ключ діє'}
+    <div className="flex min-w-0 flex-col gap-6">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="flex min-w-0 flex-1 basis-60 items-center gap-3">
+          <OrgInitials name={v.name} />
+          <span className="flex min-w-0 flex-col gap-0.5">
+            {/* на телефоні назва вже є над вмістом (шлях і заголовок підсторінки) */}
+            <span className="text-base font-semibold [overflow-wrap:anywhere] max-sm:hidden">{v.name}</span>
+            <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+              <span className="tabular-nums">{v.head}</span>
+              <span className={cn('inline-flex items-center gap-1.5', v.expired ? 'text-gs-amber-fg' : 'text-gs-green-fg')}>
+                <span aria-hidden="true" className={cn('size-1.5 rounded-full', v.expired ? 'bg-gs-amber' : 'bg-gs-green')} />
+                {v.expired ? 'ключ прострочено' : 'ключ діє'}
               </span>
-            )}
+            </span>
           </span>
-        }
-        control={
-          <div className="flex min-w-0 items-center gap-3 @max-xl:w-full">
-            <Button type="button" variant="secondary" disabled={busy} onClick={sync} className="@max-xl:flex-1">
-              {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
-              Синхронізувати з ДПС
-            </Button>
-            <ConfirmDeleteButton
-              iconOnly
-              label={`Видалити ${name}`}
-              title={`Видалити «${name}»?`}
-              description="Разом із ключем зникнуть каси й касири цієї організації у ваших мережах — її магазини продаватимуть на «Касі без ПРРО». Повернути — завантажити ключ знову. Цю дію не можна скасувати."
-              errorMessage="Не вдалося видалити організацію. Спробуйте ще раз."
-              onDelete={async () => {
-                await deleteKepKey(org.taxId)
-                // каси взято з ДПС цим ключем — без нього вони не працюють (lib/prro forgetPrroOfOwner)
-                await forgetPrroOfOwner(org.taxId)
-              }}
-            />
-          </div>
-        }
+        </span>
+        <span className="flex items-center gap-3 max-sm:w-full">
+          <Button type="button" variant="secondary" disabled={busy} onClick={sync} className="max-sm:flex-1">
+            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
+            Синхронізувати з ДПС
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="secondary" size="icon" aria-label="Ще дії">
+                <Ellipsis aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="bottom" align="end" className="w-64">
+              <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(true)}>
+                <Trash2 aria-hidden="true" />
+                Видалити організацію…
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </span>
+      </div>
+      <section aria-label="Дані з ДПС" className="flex min-w-0 flex-col gap-3">
+        <h2 className="text-lg leading-6 font-semibold">Дані з ДПС</h2>
+        {/* рядки «назва сірим → значення праворуч»: значення переноситься, назва — ні */}
+        {/* на телефоні — значення під назвою (довга «Повна назва» не стискається в стовпчик праворуч) */}
+        <dl className="flex flex-col gap-3">
+          {v.rows.map(([label, value]) => (
+            <div key={label} className="flex min-h-10 flex-col justify-center gap-x-6 gap-y-0.5 sm:flex-row sm:items-center">
+              <dt className="shrink-0 text-sm text-muted-foreground">{label}</dt>
+              <dd className={cn('min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere] sm:text-right', label === 'Ключ КЕП' && v.expired && 'text-gs-amber-fg')}>{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {(error || v.payer.error) && !busy && <p className="text-sm text-muted-foreground">Дані з кабінету ДПС не оновлено: {error || v.payer.error}</p>}
+      </section>
+      <ConfirmDeleteButton
+        open={removing}
+        onOpenChange={setRemoving}
+        label="Видалити організацію…"
+        title={`Видалити «${v.name}»?`}
+        description="Разом із ключем зникнуть каси й касири цієї організації у ваших мережах — її магазини продаватимуть на «Касі без ПРРО». Повернути — завантажити ключ знову. Цю дію не можна скасувати."
+        errorMessage="Не вдалося видалити організацію. Спробуйте ще раз."
+        onDelete={async () => {
+          await deleteKepKey(org.taxId)
+          // каси взято з ДПС цим ключем — без нього вони не працюють (lib/prro forgetPrroOfOwner)
+          await forgetPrroOfOwner(org.taxId)
+        }}
+        onDeleted={closeSub}
       />
-      <dl className={cn(PANEL_DL, 'py-1')}>
-        {rows.map(([label, value]) => (
-          <Fragment key={label}>
-            <dt>{label}</dt>
-            <dd className={cn(label === 'Ключ КЕП' && expired && 'text-destructive')}>{value}</dd>
-          </Fragment>
-        ))}
-      </dl>
-      {(error || payer.error) && !busy && <p className="py-3 text-xs text-muted-foreground">Дані з кабінету ДПС не оновлено: {error || payer.error}</p>}
-    </ListBox>
+    </div>
   )
+}
+
+/** Перші літери назви для значка: «ФОП Яковенко Микита» → «ЯМ». */
+function initialsOf(name) {
+  const words = String(name)
+    .replace(/^(ФОП|ТОВ|ПП|ТзОВ|ПрАТ|АТ)\s+/i, '')
+    .replace(/[«»"']/g, '')
+    .split(/\s+/)
+    .filter(Boolean)
+  return (words[0]?.[0] ?? '') + (words[1]?.[0] ?? '')
 }
 
 /**
@@ -194,8 +232,8 @@ function FilePicker({ fieldProps, file, disabled, accept, onChange }) {
 }
 
 /**
- * Форма ключа — картка з рядками: «Файл ключа» → («Сертифікат», якщо в ключі його немає) → «Пароль ключа» → останнім рядком
- * кнопка «Додати організацію» праворуч.
+ * Форма ключа — поля одне під одним (назва над полем): «Файл ключа» → («Сертифікат», якщо в ключі його немає) → «Пароль ключа»
+ * → під ними ліворуч «Додати організацію» (на телефоні — у нижній панелі вікна).
  */
 function KeyForm({ user }) {
   const formId = `kep-${user.id}`

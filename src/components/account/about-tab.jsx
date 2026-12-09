@@ -14,15 +14,15 @@ import {
   subscribeUpdate,
   subscribeWeb,
 } from '@/lib/desktop-update'
-import { FormBox, ListBox, SwitchRow } from '@/components/list-box'
+import { FormBox, SwitchRow } from '@/components/list-box'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { dateTimeShort as dateFormat } from '@/lib/format'
 
 
 /**
  * Вкладка «Про програму» (лише програма для Windows) — будова, як у всіх налаштувань (DESIGN.md «Одна будова налаштувань»):
- *   розділ «Версія» — картка: значок EBox 40px → «EBox», «Версія X · інтерфейс від …» → «Перевірити оновлення» праворуч;
- *   другим рядком картки — стан оновлення (з іконкою): остання версія / доступна (+ «Завантажити», коли
+ *   розділ «Версія» — рядок на всю ширину: значок EBox 40px → «EBox X», «Інтерфейс від …» → «Перевірити оновлення» праворуч;
+ *   під ним — стан оновлення (значок у тій самій колонці 40px): остання версія / доступна (+ «Завантажити», коли
  *   автозавантаження вимкнено) / завантажується N% (смуга) / готове — «Перезапустити й оновити» / помилка;
  *   «Оновлення»: рядок «Автоматично завантажувати оновлення» → перемикач (нові версії вантажаться
  *   у фоні, потім сповіщення з «Перезапустити»; не перезапустили — оновиться, коли закриєте програму).
@@ -64,15 +64,12 @@ export function AboutTab() {
           {
             title: 'Версія',
             content: (
-              <ListBox>
-                <div className="flex flex-wrap items-center gap-3 p-3">
-                  <AppLogo className="size-10" />
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
+                  <AppLogo className="size-10 shrink-0" />
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="text-sm font-medium">EBox</span>
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      Версія {version}
-                      {webBuilt && ` · інтерфейс від ${webBuilt}`}
-                    </span>
+                    <span className="text-sm font-medium tabular-nums">EBox {version}</span>
+                    {webBuilt && <span className="text-xs text-muted-foreground tabular-nums">Інтерфейс від {webBuilt}</span>}
                   </div>
                   <Button type="button" variant="secondary" className="max-sm:w-full" disabled={busy} onClick={check}>
                     {checking || update.status === 'checking' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
@@ -80,7 +77,7 @@ export function AboutTab() {
                   </Button>
                 </div>
                 <UpdateStatus update={update} />
-              </ListBox>
+              </div>
             ),
           },
           settings && {
@@ -103,13 +100,17 @@ export function AboutTab() {
   )
 }
 
-/** Рядок стану оновлення під карткою (порожньо, поки не перевіряли). */
+/** Рядок стану оновлення під рядком версії (порожньо, поки не перевіряли). */
 function UpdateStatus({ update }) {
-  const row = (icon, text, tone = '', action = null) => (
-    <div className="flex min-h-16 flex-wrap items-center gap-3 p-3">
-      <span className={`flex min-w-0 flex-1 items-center gap-2 text-sm ${tone}`}>
-        {icon}
-        <span>{text}</span>
+  // значок — у колонці 40px під значком EBox: текст стоїть рівно з «EBox …»; дія — у правому краю (вузько — на всю ширину)
+  const row = (icon, text, tone = '', action = null, sub = null) => (
+    <div className="flex flex-wrap items-center gap-3">
+      <span className={`flex min-w-0 flex-1 basis-60 items-center gap-3 text-sm ${tone}`}>
+        <span className="flex size-10 shrink-0 items-center justify-center [&_svg]:size-5">{icon}</span>
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="font-medium">{text}</span>
+          {sub && <span className="text-xs text-muted-foreground tabular-nums">{sub}</span>}
+        </span>
       </span>
       {action}
     </div>
@@ -117,12 +118,15 @@ function UpdateStatus({ update }) {
   switch (update.status) {
     case 'none':
       return row(
-        <CircleCheck className="size-4 shrink-0 text-gs-green-fg" aria-hidden="true" />,
-        `У вас остання версія${update.checkedAt ? ` · перевірено ${dateFormat.format(new Date(update.checkedAt))}` : ''}`
+        <CircleCheck className="text-gs-green-fg" aria-hidden="true" />,
+        'У вас остання версія',
+        '',
+        null,
+        update.checkedAt ? `Перевірено ${dateFormat.format(new Date(update.checkedAt))}` : null
       )
     case 'available':
       return row(
-        <Download className="size-4 shrink-0 text-primary" aria-hidden="true" />,
+        <Download className="text-primary" aria-hidden="true" />,
         `Доступна версія ${update.version}${update.size ? ` · ${formatMb(update.size)}` : ''}`,
         '',
         <Button type="button" className="max-sm:w-full" onClick={downloadUpdate}>
@@ -132,7 +136,7 @@ function UpdateStatus({ update }) {
       )
     case 'downloading':
       return (
-        <div className="flex min-h-16 flex-col justify-center gap-2 p-3">
+        <div className="flex min-h-10 flex-col justify-center gap-2 sm:pl-13">
           <div className="flex items-center justify-between gap-2 text-sm">
             <span>Завантажуємо версію {update.version}…</span>
             <span className="text-muted-foreground tabular-nums">
@@ -148,7 +152,7 @@ function UpdateStatus({ update }) {
       )
     case 'ready':
       return row(
-        <CircleCheck className="size-4 shrink-0 text-gs-green-fg" aria-hidden="true" />,
+        <CircleCheck className="text-gs-green-fg" aria-hidden="true" />,
         `Оновлення ${update.version} готове — або встановиться, коли закриєте програму`,
         '',
         <Button type="button" className="max-sm:w-full" onClick={installUpdate}>
@@ -157,7 +161,7 @@ function UpdateStatus({ update }) {
         </Button>
       )
     case 'error':
-      return row(<TriangleAlert className="size-4 shrink-0" aria-hidden="true" />, update.error || 'Не вдалося перевірити оновлення', 'text-destructive')
+      return row(<TriangleAlert aria-hidden="true" />, update.error || 'Не вдалося перевірити оновлення', 'text-destructive')
     default:
       return null
   }

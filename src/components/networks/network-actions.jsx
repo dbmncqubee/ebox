@@ -69,7 +69,7 @@ export function EditTitleButton({ label, onClick }) {
   )
 }
 
-/** Назва (й адреса) полями замість заголовка: Enter — зберегти, Esc — скасувати. */
+/** Назва (й адреса) полями замість заголовка — на всю ширину сторінки, одне під одним через 24px (власник 2026-12-09); Enter — зберегти, Esc — скасувати. */
 export function TitleForm({ edit, onDone }) {
   const [values, setValues] = useState(() => Object.fromEntries(edit.fields.map((f) => [f.key, f.value ?? ''])))
   const [error, setError] = useState('')
@@ -87,7 +87,7 @@ export function TitleForm({ edit, onDone }) {
     }
   }
   return (
-    <form noValidate onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && !busy && onDone()} aria-label={edit.label} className="flex w-full max-w-xl flex-col gap-4">
+    <form noValidate onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && !busy && onDone()} aria-label={edit.label} className="flex w-full flex-col gap-6">
       {edit.fields.map((f, i) => (
         <FormField key={f.key} id={`title-${f.key}`} label={f.label} optional={f.optional} error={i === 0 ? error : ''}>
           {(fieldProps) => (
