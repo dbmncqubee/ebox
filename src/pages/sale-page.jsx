@@ -776,7 +776,7 @@ function StoreSale({ networkId, itemId }) {
         />
         {/* телефон і сайт (не програма для Windows): стан терміналів кас магазину — перевірити можна лише в мережі магазину
             (рішення власника 2026-12-02); у магазині без термінала кнопки немає */}
-        {!terminalsHere() && <RemoteTerminalButton network={network} store={store} />}
+        {!terminalsHere() && <RemoteTerminalButton network={network} store={store} kasaId={here?.registrarId ?? registrars[0]?.id ?? null} />}
         {/* лише з відкритою зміною (є каса, зміна моя, ключ КЕП) — інакше повертати нема де */}
         {/* видно завжди (правило «Оформлювати повернення»); без каси чи відкритої зміни — недоступна, причина в підказці */}
         {!wide && refundButton}

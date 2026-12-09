@@ -98,7 +98,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
   // термінал каси (лише в програмі для Windows): на зв’язку чи ні. Перевіряє сам лише вигляд 'header'
   // (кнопка зміни в шапці кошика) — одразу, далі раз на 2 хв (і без відкритої зміни); решта виглядів лише читає стан
   // термінал — прив’язаний до цієї каси в налаштуваннях магазину й під’єднаний до цього комп’ютера (lib/device-terminals.js;
-  // рішення власника 2026-12-02); на касі його не вибирають.
+  // рішення власника 2026-12-02); змінити — «Змінити термінал…» у меню кнопки (власник 2026-12-09).
   const terminal = registrar ? deviceTerminalFor(network, registrar.id) : null
   // і коли зміну ще не відкрито (відкриється з першим чеком) — касир одразу бачить, чи термінал на зв’язку
   const terminalStatus = useTerminalStatus(terminal, { poll: layout === 'header' })
@@ -379,10 +379,10 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
   if (layout === 'header') {
     return (
       <>
-        {/* термінал каси (програма для Windows): кнопка-іконка ліворуч від кнопки зміни — лише стан, без вибору. Немає
+        {/* термінал каси (програма для Windows): кнопка-іконка ліворуч від кнопки зміни — стан і «Змінити термінал…» (правило «Каси»). Немає
             термінала — кнопки немає. Телефон і сайт — кнопка «Термінали магазину» поруч із пошуком (pages/sale-page.jsx) */}
         {(selling || autoOpen) && terminal && (
-          <TerminalButton network={network} store={store} terminal={terminal} kasaName={registrar.name} status={terminalStatus.status} onCheck={terminalStatus.recheck} />
+          <TerminalButton network={network} store={store} terminal={terminal} kasaId={registrar.id} kasaName={registrar.name} status={terminalStatus.status} onCheck={terminalStatus.recheck} />
         )}
         {afterTerminal}
         {autoOpen && <AutoOpenButton busy={busy} error={error} onOpen={() => onOpen()} />}
