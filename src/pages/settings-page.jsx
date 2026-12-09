@@ -1,56 +1,121 @@
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
+import { BadgePercent, Calculator, Coins, Eye, Gift, UserRound } from 'lucide-react'
 
-import { StoreCashSection, StoreTaxSection } from '@/components/networks/cash-registers'
 import { TillInfoSection } from '@/components/networks/till-info-section'
-import { LinkedLocationsTab } from '@/components/networks/linked-locations-tab'
-import { DeletePoint, pointEdit } from '@/components/networks/network-actions'
 import { NetworkBonusTab } from '@/components/networks/network-bonus-tab'
 import { NetworkCurrenciesSection } from '@/components/networks/network-currencies-tab'
 import { CustomerDiscountNote, DiscountFlow, NetworkDiscountsTab } from '@/components/networks/seller-discounts'
 import { PromosSection } from '@/components/networks/promos-section'
 import { NetworkPrintTab } from '@/components/networks/network-print-tab'
-import { NetworkRoundingTab } from '@/components/networks/network-rounding-tab'
+import { NetworkRoundingTab, roundingSummary } from '@/components/networks/network-rounding-tab'
 import { ProductNamesShare } from '@/components/networks/product-names-share'
-import { MoveToNewNetwork } from '@/components/networks/network-select'
-import { PlacePeopleTab } from '@/components/networks/place-people-tab'
-import { PointWorkers } from '@/components/networks/point-work'
-import { StoreSaleSection } from '@/components/networks/store-sale-section'
+import { pointPartTitle, PointView } from '@/components/networks/point-page'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { HeaderSlotProvider, SettingsHeader } from '@/components/networks/settings-header'
-import { PointHoursSection } from '@/components/networks/work-hours-section'
 import { NotFound } from '@/components/not-found'
+import { SummarySwitchRow, useOpenBlock, useSubCrumbs } from '@/components/summary'
+import { bonusProgramOf } from '@/lib/bonus-core'
+import { groupsOf, kyivDay, policyOf, promosOf } from '@/lib/discounts'
+import { setTillInfo, TILL_INFO_FIELDS, tillInfoOf } from '@/lib/till-info'
 import { useNetwork } from '@/hooks/use-networks'
-import { can, canCreateIn, canNetwork, locationTotal, soloOf } from '@/lib/networks'
+import { canNetwork, soloOf } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
-import { networkPath, pointsPath } from '@/lib/routes'
+import { networkPath } from '@/lib/routes'
 import { homeOf, settingsMenuOf } from '@/lib/settings-menu'
 import { workplaceOf } from '@/lib/workplace'
 import { cn } from '@/lib/utils'
 
+const num = (v) => String(v).replace('.', ',')
+
+/** Стани розділів для зведення (components/summary): коротко, що зараз налаштовано. */
+function promosStatus(network) {
+  const all = promosOf(network)
+  if (!all.length) return 'Немає акцій'
+  const today = kyivDay()
+  const now = all.filter((p) => p.on && p.from <= today && today <= p.to).length
+  return [now ? `Діють зараз: ${now}` : 'Зараз жодна не діє', `усього ${all.length}`].join(' · ')
+}
+function sellerStatus(network) {
+  const policy = policyOf(network)
+  if (!policy.enabled) return 'Продавець не знижує'
+  const limit = policy.maxPercent != null ? `До ${num(policy.maxPercent)} %` : policy.maxAmount != null ? `До ${num(policy.maxAmount)} ₴ за од.` : 'Без меж'
+  const exceptions = groupsOf(network).filter((g) => g.discount.mode !== 'inherit').length
+  return [limit, policy.notBelowCost && 'не нижче закупівлі', exceptions && `винятків: ${exceptions}`].filter(Boolean).join(' · ')
+}
+function bonusStatus(network) {
+  const b = bonusProgramOf(network)
+  if (!b.enabled) return 'Вимкнено'
+  return b.type === 'percent' ? `${num(b.percent)} % з чека` : `${num(b.amount)} бонусів за чек`
+}
+function currenciesStatus(network) {
+  const codes = (network.currencies ?? []).map((c) => c.code)
+  return codes.length ? `Гривня, ${codes.join(', ')}` : 'Лише гривня'
+}
+
 /**
- * Розділи керування: key → { text — для чого сторінка, blocks: [{ title, text, content }], actions? — кнопки вгорі праворуч }. Люди, точки, журнал і архів — свої сторінки.
+ * Розділи керування: key → { text — для чого сторінка, blocks: [{ title, text, content, key?, summary? }], actions? — кнопки
+ * вгорі праворуч }. summary — розділ у спокої рядком зведення, натиск — його підсторінка «Сторінка › Розділ» (власник 2026-12-09).
+ * Люди, точки, журнал і архів — свої сторінки.
  * Назву мережі змінюють і мережу видаляють на її сторінці (pages/points-page): «✎» у заголовку й червоний блок «Видалення».
  */
 const SECTIONS = {
   discounts: (network) => ({
     text: 'Що покупець отримує сам і скільки може знизити продавець.',
+    // зведення (що налаштовано) — угорі; під ним — як це рахується на касі й де знижка покупця (2026-12-09)
     blocks: [
-      { title: 'Як рахується на касі', content: <DiscountFlow network={network} /> },
-      canNetwork(network, 'productGroups') && { title: 'Акції', text: 'Знижка на період: на касі ставиться сама, без продавця.', content: <PromosSection network={network} /> },
+      canNetwork(network, 'productGroups') && {
+        title: 'Акції',
+        key: 'promos',
+        text: 'Знижка на період: на касі ставиться сама, без продавця.',
+        summary: { icon: BadgePercent, status: promosStatus(network) },
+        content: <PromosSection network={network} />,
+      },
+      canNetwork(network, 'productGroups') && {
+        title: 'Знижка від продавця',
+        key: 'seller',
+        summary: { icon: UserRound, status: sellerStatus(network) },
+        content: <NetworkDiscountsTab network={network} />,
+      },
+      canNetwork(network, 'bonuses') && {
+        title: 'Бонуси',
+        key: 'bonuses',
+        text: 'Покупець збирає бонуси за чеки й платить ними: 1 бонус = 1 ₴.',
+        summary: { icon: Gift, status: bonusStatus(network) },
+        content: <NetworkBonusTab network={network} />,
+      },
+      { title: 'Як рахується на касі', content: <DiscountFlow network={network} states={false} /> },
       { title: 'Знижка покупця', content: <CustomerDiscountNote network={network} /> },
-      canNetwork(network, 'productGroups') && { title: 'Знижка від продавця', content: <NetworkDiscountsTab network={network} /> },
-      canNetwork(network, 'bonuses') && { title: 'Бонуси', text: 'Покупець збирає бонуси за чеки й платить ними: 1 бонус = 1 ₴.', content: <NetworkBonusTab network={network} /> },
     ],
   }),
   currencies: (network) => ({
     text: soloOf(network)?.kind === 'warehouses' ? 'Якщо закуповуєте не лише в гривні.' : 'Якщо закуповуєте чи ставите ціни не лише в гривні, і як округлювати суми.',
     blocks: [
-      { title: 'Валюти', text: 'Ціну в іншій валюті програма сама переведе в гривні за курсом.', content: <NetworkCurrenciesSection network={network} /> },
-      // з колишньої сторінки «Каси й термінали» (2026-12-01): ціна у валюті — про валюти
+      {
+        title: 'Валюти',
+        key: 'currencies',
+        text: 'Ціну в іншій валюті програма сама переведе в гривні за курсом.',
+        summary: { icon: Coins, status: currenciesStatus(network) },
+        content: <NetworkCurrenciesSection network={network} />,
+      },
+      // з колишньої сторінки «Каси й термінали» (2026-12-01): ціна у валюті — про валюти; перемикач — рядком просто у зведенні
       soloOf(network)?.kind !== 'warehouses' &&
-        canNetwork(network, 'cash') && { title: 'Що бачить продавець на касі', text: 'Ціну в гривнях — завжди. Власник бачить усе.', content: <TillInfoSection network={network} /> },
-      soloOf(network)?.kind !== 'warehouses' && { title: 'Заокруглення', content: <NetworkRoundingTab network={network} /> },
+        canNetwork(network, 'cash') && {
+          title: 'Що бачить продавець на касі',
+          key: 'till',
+          content: <TillInfoSection network={network} />,
+          summary: {
+            inline: TILL_INFO_FIELDS.map((f) => (
+              <SummarySwitchRow key={f.key} icon={Eye} title={f.label} status={f.description} checked={tillInfoOf(network)[f.key]} onChange={(v) => setTillInfo(network.id, f.key, v)} />
+            )),
+          },
+        },
+      soloOf(network)?.kind !== 'warehouses' && {
+        title: 'Заокруглення',
+        key: 'rounding',
+        summary: { icon: Calculator, status: roundingSummary(network) },
+        content: <NetworkRoundingTab network={network} />,
+      },
     ],
   }),
   print: (network) => ({
@@ -67,18 +132,18 @@ const SECTIONS = {
 /**
  * Сторінка пункту керування з лівої панелі (рішення власника 2026-11-26: окремих «Налаштувань» немає, пункти — одразу в панелі) —
  * на всю ширину, згори вниз (DESIGN.md «Керування мережею»): назва, одне речення, блоки. Кнопки «Зберегти» немає: усе зберігається
- * одразу, внизу — «Збережено». Текст 16, пояснення 14. Магазин чи склад — сторінка з «⋯» біля назви (змінити назву, видалити).
+ * одразу, внизу — «Збережено». Текст 16, пояснення 14. Магазин чи склад — зведення й підсторінки (components/networks/point-page).
  */
 export function SettingsPage() {
-  const { networkId, section, kind, itemId } = useParams()
+  const { networkId, section, kind, itemId, part } = useParams()
   const network = useNetwork(networkId)
   const items = settingsMenuOf(network).flatMap((g) => g.items)
   const point = network && (kind === 'stores' || kind === 'warehouses') ? network[kind].find((x) => x.id === itemId) : null
   const current = point ? (items.find((x) => x.key === 'points') ?? null) : section && SECTIONS[section] ? (items.find((x) => x.key === section) ?? null) : null
-  const title = current ? (point ? point.name : current.label) : ''
-  const key = point ? `${kind}:${itemId}` : section
+  const partTitle = point ? pointPartTitle(network, kind, point, part) : ''
+  const title = current ? (point ? [partTitle, point.name].filter(Boolean).join(' · ') : current.label) : ''
+  const key = point ? `${kind}:${itemId}:${part ?? ''}` : section
   useSavedNotice(network)
-  const [slot, setSlot] = useState(null)
 
   useEffect(() => {
     if (network) document.title = `${title} · ${network.name} — EBox`
@@ -92,24 +157,32 @@ export function SettingsPage() {
   if (!items.length) return <Navigate to={networkPath(network.id)} replace />
   // немає такого пункту (чи сторінки «Усі налаштування», якої більше немає) — перший розділ бізнесу
   if (!current) return <Navigate to={homeOf(network, workplaceOf(network).storeId) ?? networkPath(network.id)} replace />
-  const { text, blocks: all, actions = null } = point ? pointSections(network, kind, point) : SECTIONS[section](network)
-  const blocks = all.filter(Boolean)
+  // магазин чи склад — зведення (без part) чи підсторінка; key: інша точка чи підсторінка — з нуля (не лишається відкритим поле назви)
+  if (point) return <PointView key={`${network.id}:${key}`} network={network} kind={kind} item={point} partKey={part} rootLabel={current.label} />
+  const { text, blocks: all, actions = null } = SECTIONS[section](network)
+  return <SectionPage key={`${network.id}:${key}`} title={title} text={text} actions={actions} blocks={all.filter(Boolean)} />
+}
+
+/**
+ * Сторінка розділу: назва → речення → розділи (зі summary — рядками зведення). Відкрито розділ (?sub) — його підсторінка:
+ * шлях «Сторінка › Розділ» → назва розділу → вміст (кнопка розділу, напр. «Додати валюту», — праворуч від назви).
+ */
+function SectionPage({ title, text, actions, blocks }) {
+  const [slot, setSlot] = useState(null)
+  const open = useOpenBlock(blocks)
+  const crumbs = useSubCrumbs(title, open ?? { title: '' })
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [open])
   return (
-    <div className={cn(PAGE, blocks.length === 1 && 'gap-4')}>
-      {/* key: інша точка — заголовок з нуля (не лишається відкритим поле назви) */}
-      <SettingsHeader
-        key={`head:${network.id}:${key}`}
-        title={title}
-        text={text}
-        parent={point ? { to: pointsPath(network.id), label: current.label } : null}
-        edit={point ? pointEdit(network, kind, point) : null}
-        actions={actions}
-        slotRef={setSlot}
-      />
-      {/* кнопки блоків (HeaderAction) — у шапці праворуч */}
-      <HeaderSlotProvider value={slot}>
-        <Blocks key={`${network.id}:${key}`} blocks={blocks} />
-      </HeaderSlotProvider>
+    <div className={cn(PAGE, !open && blocks.length === 1 && 'gap-4')}>
+      {open ? (
+        <SettingsHeader key={`sub:${open.key}`} title={open.title} text={open.text ?? ''} crumbs={crumbs} slotRef={setSlot} />
+      ) : (
+        <SettingsHeader key="head" title={title} text={text} actions={actions} slotRef={setSlot} />
+      )}
+      {/* кнопки розділів (HeaderAction) — у шапці праворуч */}
+      <HeaderSlotProvider value={slot}>{open ? open.content : <Blocks blocks={blocks} />}</HeaderSlotProvider>
     </div>
   )
 }
@@ -135,56 +208,3 @@ function useSavedNotice(network) {
   }, [id, text])
 }
 
-/** Магазин чи склад мережі: усе на одній сторінці; під назвою — адреса («✎» — змінити), унизу — «Видалення». */
-function pointSections(network, kind, item) {
-  const isStore = kind === 'stores'
-  const other = isStore ? 'warehouses' : 'stores'
-  const canEdit = can(network, item.id, 'editLocation')
-  return {
-    text: item.address || (isStore ? 'Адресу магазину не вказано.' : 'Адресу складу не вказано.'),
-    blocks: [
-      isStore && { title: 'Сьогодні працюють', content: <PointWorkers network={network} store={item} /> },
-      // податкова магазину — над касою: ГО одна, кас кілька (власник 2026-12-06)
-      isStore &&
-        canNetwork(network, 'cash') && {
-          title: 'Податкова',
-          text: 'Організація й господарська одиниця з кабінету податкової: з неї беремо ПРРО кас і касирів ДПС.',
-          content: <StoreTaxSection network={network} store={item} />,
-        },
-      // каса магазину — тут уся (рішення власника 2026-12-01: окремої сторінки «Каси й термінали» немає)
-      isStore &&
-        canNetwork(network, 'cash') && {
-          title: 'Каса',
-          text: 'Каси беремо з кабінету податкової. У кожної три положення: «Вимкнена» — чеки без податкової, «Тестова» — щоб навчитися, «Робоча» — справжні фіскальні чеки.',
-          content: <StoreCashSection network={network} store={item} />,
-        },
-      // «Продавати товар, якого немає» (власник 2026-12-05) — лише власник: від цього залежать залишки
-      isStore &&
-        network.access?.isOwner && {
-          title: 'Продаж',
-          text: 'Що каса дозволяє продавати в цьому магазині.',
-          content: <StoreSaleSection network={network} store={item} />,
-        },
-      network.access?.isOwner && {
-        title: 'Робочий час',
-        text: isStore ? 'Коли працює цей магазин. Працівники без свого графіка працюють у цей час.' : 'Коли працює цей склад. Працівники без свого графіка працюють у цей час.',
-        content: <PointHoursSection network={network} kind={kind} item={item} />,
-      },
-      canNetwork(network, 'members') && { title: 'Працівники', text: isStore ? 'Хто має доступ до цього магазину.' : 'Хто має доступ до цього складу.', content: <PlacePeopleTab network={network} item={item} /> },
-      // зв’язувати нема з чим і створити не можна — блоку немає
-      canEdit &&
-        (network[other].length > 0 || canCreateIn(network, other)) && {
-          title: isStore ? 'Склади, що постачають' : 'Магазини, які постачає',
-          text: isStore ? 'Звідки товар переміщують у цей магазин.' : 'Куди звідси переміщують товар.',
-          content: <LinkedLocationsTab network={network} kind={kind} item={item} />,
-        },
-        network.access?.isOwner &&
-        locationTotal(network) > 1 && {
-          title: 'Винести в нову мережу',
-          text: `${isStore ? 'Магазин' : 'Склад'} стане окремим бізнесом зі своїм меню й налаштуваннями.`,
-          content: <MoveToNewNetwork network={network} kind={kind} item={item} />,
-        },
-      can(network, item.id, 'deleteLocation') && { title: 'Видалення', danger: true, content: <DeletePoint network={network} kind={kind} item={item} /> },
-    ],
-  }
-}

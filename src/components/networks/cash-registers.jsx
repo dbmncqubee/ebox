@@ -353,7 +353,7 @@ function KasaCard({ network, store, kasa, index, count, shift, cashiers, canMana
   )
 }
 
-/** Каси магазину — рамка за рамкою (12px між ними). */
+/** Каси магазину — одна за одною (24px між ними). */
 function KasyList({ network, store, canManage }) {
   const shifts = useShifts()
   const directory = useKepDirectory()
@@ -361,7 +361,7 @@ function KasyList({ network, store, canManage }) {
   // касири ДПС організації магазину (як колишній «Продає від імені»): сама організація (її ключ) і її касири
   const cashiers = cashierChoices(network, directory, null, store.id)
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-6">
       {kasy.map((kasa, index) => (
         <KasaCard key={kasa.id} network={network} store={store} kasa={kasa} index={index} count={kasy.length} shift={shifts[kasa.id] ?? null} cashiers={cashiers} canManage={canManage} />
       ))}
@@ -552,7 +552,7 @@ export function StoreCashSection({ network, store }) {
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-6">
       <KasyList network={network} store={store} canManage={canManage} />
       {addError && (
         <p role="alert" className="text-sm text-destructive">
@@ -616,15 +616,16 @@ function AutoCloseSection({ network, store }) {
         checked={saved.enabled}
         disabled={busy}
         onChange={(enabled) => save({ enabled, time })}
-      />
-      {saved.enabled && (
-        <SettingRow
-          label="Час закриття"
-          htmlFor={timeId}
-          inline
-          control={<TimeField id={timeId} value={time} disabled={busy} onChange={setTime} label="Час закриття" className="w-32" />}
-        />
-      )}
+      >
+        {saved.enabled && (
+          <SettingRow
+            label="Час закриття"
+            htmlFor={timeId}
+            inline
+            control={<TimeField id={timeId} value={time} disabled={busy} onChange={setTime} label="Час закриття" className="w-32" />}
+          />
+        )}
+      </SwitchRow>
       {error && (
         <NoteRow className="text-destructive">
           <span role="alert">{error}</span>

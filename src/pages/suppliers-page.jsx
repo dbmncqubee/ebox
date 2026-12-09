@@ -476,11 +476,11 @@ function SupplierDialog({ open, supplier, network, onOpenChange, onSaved }) {
           <DialogTitle>{supplier ? 'Зміна постачальника' : 'Новий постачальник'}</DialogTitle>
           <DialogDescription className="sr-only">Назва й контакти постачальника</DialogDescription>
         </DialogHeader>
-        <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-3">
+        <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-6">
           <FormField id={`${id}-name`} label="Назва" error={errors.name}>
             {(p) => <Input {...p} value={form.name ?? ''} onChange={set('name')} maxLength={100} autoComplete="off" />}
           </FormField>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-6 sm:grid-cols-2 sm:gap-x-3">
             <FormField id={`${id}-phone`} label="Телефон" optional error={errors.phone}>
               {(p) => <PhoneInput {...p} value={form.phone ?? ''} invalid={Boolean(errors.phone)} onChange={(phone) => setForm((f) => ({ ...f, phone }))} />}
             </FormField>
@@ -552,7 +552,7 @@ function MoneyDialog({ open, type, supplier, network, points, defaultPlace, onOp
           <DialogTitle>{pay ? `Оплата «${supplier?.name ?? ''}»` : `Борг «${supplier?.name ?? ''}» без приходу`}</DialogTitle>
           <DialogDescription className="sr-only">{pay ? 'Сума, дата і спосіб оплати' : 'Борг, якого немає в приходах'}</DialogDescription>
         </DialogHeader>
-        <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-3">
+        <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-6">
           {points.length > 1 && (
             <div className="flex flex-col gap-2">
               <Label htmlFor={`${id}-place`}>За яку точку</Label>

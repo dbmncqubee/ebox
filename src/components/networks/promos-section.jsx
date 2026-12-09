@@ -242,11 +242,11 @@ function PromoForm({ network, promo, preset = null, onClose }) {
 
   return (
     <>
-      <form id="promo-form" noValidate onSubmit={save} className="flex flex-col gap-4">
+      <form id="promo-form" noValidate onSubmit={save} className="flex flex-col gap-6">
         <FormField id="promo-name" label="Назва">
           {(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} placeholder="Напр. Чорна п’ятниця" maxLength={80} autoComplete="off" />}
         </FormField>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-6 sm:grid-cols-2 sm:gap-x-3">
           <FormField id="promo-from" label="З">
             {(p) => <Input {...p} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />}
           </FormField>

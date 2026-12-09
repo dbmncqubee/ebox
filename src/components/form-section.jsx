@@ -18,14 +18,14 @@ export function FormSection({ title, summary, defaultOpen = false, forceOpen = f
         aria-expanded={shown}
         aria-controls={id}
         onClick={() => setOpen(!shown)}
-        className="flex min-h-12 w-full items-center gap-3 rounded-md py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
+        className="flex min-h-10 w-full items-center gap-3 rounded-md py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
       >
         <span className="shrink-0 text-sm font-semibold">{title}</span>
         <span className="min-w-0 flex-1 truncate text-right text-sm text-muted-foreground">{!shown && summary}</span>
         <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform', shown && 'rotate-180')} />
       </button>
       {shown && (
-        <div id={id} className="flex flex-col gap-3 pb-4">
+        <div id={id} className="flex flex-col gap-6 pb-6">
           {children}
         </div>
       )}

@@ -60,7 +60,7 @@ export function InviteButton({ network, onChanged }) {
 
 const PERSON = { lastName: '', firstName: '', middleName: '', email: '' }
 // пара полів у ряд з sm (як «Реєстрація»): підписи вирівняні по низу
-const PAIR = 'grid gap-3 sm:grid-cols-2 sm:gap-y-3 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end'
+const PAIR = 'grid gap-6 sm:grid-cols-2 sm:gap-x-3 sm:gap-y-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end'
 
 /**
  * «Новий працівник» (рішення власника 2026-12-01): прізвище, ім’я, по батькові й пошта → де працюватиме → роль → «Надіслати
@@ -145,7 +145,7 @@ function InviteDialog({ network, open, onOpenChange, onCreated }) {
         <form
           id="invite-form"
           noValidate
-          className="flex flex-col gap-4"
+          className="flex flex-col gap-6"
           onSubmit={(event) => {
             event.preventDefault()
             link()

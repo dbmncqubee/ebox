@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { HeaderSlotProvider } from '@/components/networks/settings-header'
 import { HelpTip } from '@/components/help-tip'
+import { SummaryBlocks } from '@/components/summary'
 import { cn } from '@/lib/utils'
 
 /**
@@ -16,13 +17,21 @@ export const PAGE = 'flex w-full flex-col gap-6 [--text-sm:1rem] [--text-xs:0.87
  * без назви (вона вже вгорі сторінки); titled — назва є й у єдиного блока (біля неї стоїть кнопка розділу: «Додати термінал»);
  * danger — «Видалення»: назва червона, завжди останнім.
  * Так само будують КОЖНУ вкладку вікна «Налаштування» (DESIGN.md «Одна будова налаштувань») — не лише сторінки.
+ * summary — розділ у спокої рядком зведення, натиск — його підсторінка (components/summary, власник 2026-12-09); key — ключ
+ * підсторінки в адресі (?sub=key). Хоч один розділ зі summary — сторінка стає зведенням.
  */
 export function Blocks({ blocks }) {
-  const list = blocks.filter(Boolean)
+  const list = blocks.filter(Boolean).map((b, i) => (b.summary && !b.key ? { ...b, key: `s${i + 1}` } : b))
+  if (list.some((b) => b.summary)) return <SummaryBlocks blocks={list} renderBlocks={(rest) => <PlainBlocks list={rest} titled />} />
+  return <PlainBlocks list={list} />
+}
+
+/** titled — у зведенні: кожен розділ зі своєю назвою, навіть один. */
+function PlainBlocks({ list, titled = false }) {
   return (
     <div className={SECTIONS}>
       {list.map((b) => (
-        <Block key={b.title} title={b.title} text={b.text} danger={b.danger} single={!b.titled && (b.untitled || (list.length === 1 && !b.danger))}>
+        <Block key={b.title} title={b.title} text={b.text} danger={b.danger} single={!titled && !b.titled && (b.untitled || (list.length === 1 && !b.danger))}>
           {b.content}
         </Block>
       ))}
@@ -31,7 +40,7 @@ export function Blocks({ blocks }) {
 }
 
 /**
- * Розділ: назва 18/600 і «?» з поясненням (рішення власника 2026-11-30: «мало тексту»; праворуч — кнопка розділу) → рядки (4px).
+ * Розділ: назва 18/600 і «?» з поясненням (рішення власника 2026-11-30: «мало тексту»; праворуч — кнопка розділу) → поля (12px).
  * Кнопка, що стосується лише цього розділу (<HeaderAction> у вмісті: «Додати валюту», «Отримати каси з ДПС»), стоїть праворуч
  * від назви розділу, а не вгорі сторінки (рішення власника 2026-11-29). Блок без назви — кнопка йде в шапку сторінки.
  */
@@ -40,7 +49,7 @@ function Block({ title, text, single, danger, className, children }) {
   const body = single ? children : <HeaderSlotProvider value={slot}>{children}</HeaderSlotProvider>
   return (
     // вміст — рядки (components/list-box: ListBox / FormBox + SettingRow / SwitchRow / ListRow / NoteRow) — без рамок
-    <section aria-label={title} className={cn('settings-block @container flex min-w-0 flex-col gap-1', className)}>
+    <section aria-label={title} className={cn('settings-block @container flex min-w-0 flex-col gap-3', className)}>
       {(!single || text) && (
         <div className="flex flex-col gap-1">
           {!single && (

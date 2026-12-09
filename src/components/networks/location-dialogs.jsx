@@ -91,7 +91,7 @@ function LocationFields({ formId, config, register, errors }) {
       )}
 
       {/* широка сторінка налаштувань — в ряд (контейнер блока); у вікні — одне під одним */}
-      <div className="grid gap-3 @min-[36rem]:grid-cols-2">
+      <div className="grid gap-6 @min-[36rem]:grid-cols-2 @min-[36rem]:gap-x-3">
         <FormField id={`${formId}-name`} label={config.nameLabel} error={errors.name?.message}>
           {(fieldProps) => (
             <Input
@@ -185,7 +185,7 @@ export function CreateLocationDialog({ config, network, linkTo, open, onOpenChan
           <DialogTitle>{config.createTitle}</DialogTitle>
         </DialogHeader>
 
-        <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-3">
+        <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
           <LocationFields formId={formId} config={config} register={register} errors={errors} />
 
           {askName && (

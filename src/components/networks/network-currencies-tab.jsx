@@ -379,7 +379,7 @@ function CurrencyDialog({ group, network, currency, open, onOpenChange }) {
           <DialogTitle>{isNew ? text.addTitle : text.editTitle(titleCode)}</DialogTitle>
         </DialogHeader>
 
-        <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-3">
+        <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
           {errors.root?.server && (
             <Alert variant="destructive">
               <AlertCircle aria-hidden="true" />
@@ -416,7 +416,7 @@ function CurrencyDialog({ group, network, currency, open, onOpenChange }) {
           )}
 
           {isCustom && (
-            <div className="grid gap-3 sm:grid-cols-[8rem_1fr] sm:items-start">
+            <div className="grid gap-6 sm:grid-cols-[8rem_1fr] sm:items-start sm:gap-x-3">
               <FormField id={`${formId}-code`} label="Код" error={errors.customCode?.message}>
                 {(fieldProps) => (
                   <Input

@@ -21,6 +21,7 @@ const PAGE_LOADERS = {
   CustomersPage: () => import('@/pages/customers-page'),
   SuppliersPage: () => import('@/pages/suppliers-page'),
   PointsPage: () => import('@/pages/points-page'),
+  NetworkSettingsPage: () => import('@/pages/points-page'),
   PeoplePage: () => import('@/pages/people-page'),
   SettingsPage: () => import('@/pages/settings-page'),
   StorePage: () => import('@/pages/store-page'),
@@ -78,6 +79,7 @@ const JournalPage = page('JournalPage')
 const CustomersPage = page('CustomersPage')
 const SuppliersPage = page('SuppliersPage')
 const PointsPage = page('PointsPage')
+const NetworkSettingsPage = page('NetworkSettingsPage')
 const PeoplePage = page('PeoplePage')
 const SettingsPage = page('SettingsPage')
 const StorePage = page('StorePage')
@@ -113,6 +115,7 @@ const START_PAGES = [
   [/\/customers$/, 'CustomersPage'],
   [/\/suppliers$/, 'SuppliersPage'],
   [/\/settings\/points$/, 'PointsPage'],
+  [/\/settings\/points\/network$/, 'NetworkSettingsPage'],
   [/\/settings\/people$/, 'PeoplePage'],
   [/\/settings(\/|$)/, 'SettingsPage'],
   [/^\/networks\/[^/]+(\/(stores|warehouses)\/[^/]+)?$/, 'SalePage'],
@@ -171,11 +174,14 @@ export default function App() {
           {/* налаштування мережі, магазинів і складів — сторінками; список розділів — у лівій панелі (рішення власника 2026-11-25) */}
           <Route path="/networks/:networkId/settings" element={<SettingsPage />} />
           <Route path="/networks/:networkId/settings/points" element={<PointsPage />} />
+          <Route path="/networks/:networkId/settings/points/network" element={<NetworkSettingsPage />} />
           <Route path="/networks/:networkId/settings/people" element={<PeoplePage />} />
           <Route path="/networks/:networkId/settings/journal" element={<JournalPage />} />
           <Route path="/networks/:networkId/settings/archive" element={<ArchivePage />} />
           <Route path="/networks/:networkId/settings/:section" element={<SettingsPage />} />
           <Route path="/networks/:networkId/settings/:kind/:itemId" element={<SettingsPage />} />
+          {/* підсторінка точки зі зведення: каса, працівники, робочий час, постачання (власник 2026-12-09: «страницей … путь назад на любой шаг») */}
+          <Route path="/networks/:networkId/settings/:kind/:itemId/:part" element={<SettingsPage />} />
           {/* «Покупці» — свої в кожної мережі чи окремого магазину */}
           <Route path="/networks/:networkId/customers" element={<CustomersPage />} />
           {/* «Постачальники» — правило мережі (lib/rules NETWORK_RULES) */}

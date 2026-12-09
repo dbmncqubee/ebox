@@ -311,7 +311,7 @@ function GroupForm({ network, groups, tree, group, parentId: initialParent, onDo
 
   return (
     <>
-      <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-3">
+      <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-6">
         {errors.root && (
           <Alert variant="destructive">
             <AlertCircle aria-hidden="true" />

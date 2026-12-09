@@ -47,8 +47,14 @@ export function ConfirmDeleteButton({
   busyLabel = 'Видаляємо…',
   onArchive,
   archiveHint,
+  // керовано ззовні (пункт меню «⋯» відкриває вікно): open / onOpenChange, кнопки-тригера тоді немає
+  open: openProp,
+  onOpenChange: setOpenProp,
 }) {
-  const [open, setOpen] = useState(false)
+  const [ownOpen, setOwnOpen] = useState(false)
+  const controlled = openProp !== undefined
+  const open = controlled ? openProp : ownOpen
+  const setOpen = controlled ? setOpenProp : setOwnOpen
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
   const [typed, setTyped] = useState('')
@@ -96,7 +102,7 @@ export function ConfirmDeleteButton({
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      {iconOnly && look === 'panelIcon' ? (
+      {controlled ? null : iconOnly && look === 'panelIcon' ? (
         // як інші кнопки-іконки нижньої панелі (PanelIconButton): рамка, 40×40px, назва — підказкою;
         // іконка червона — одразу зрозуміло, що це видалення
         <Tooltip>

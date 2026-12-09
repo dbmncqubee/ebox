@@ -53,7 +53,7 @@ export function settingsMenuOf(network) {
           words: 'мережа назва перейменувати видалити точки точка адреса додати магазин склад робочий час графік години зміна вихідні розклад каса каси прро рро фіскальна податкова дпс реєстратор термінал еквайринг автозакриття',
           warn: noCash,
           icon: Store,
-          match: (p) => p === pointsPath(id) || p.startsWith(`${at()}/stores/`) || p.startsWith(`${at()}/warehouses/`),
+          match: (p) => p === pointsPath(id) || p.startsWith(`${pointsPath(id)}/`) || p.startsWith(`${at()}/stores/`) || p.startsWith(`${at()}/warehouses/`),
         },
         canSeePeople(network) && { key: 'people', to: peoplePath(id), label: 'Працівники', short: 'Люди', hint: 'Хто працює, що бачить і може', words: 'люди команда продавець касир довірений додати запросити звільнити доступ права правила', icon: Contact },
       ]),

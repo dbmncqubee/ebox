@@ -110,11 +110,10 @@ export function NetworkBonusTab({ network }) {
           checked={form.enabled}
           disabled={busy}
           onChange={(enabled) => save(set({ enabled }))}
-        />
-
+        >
         {form.enabled && (
           <>
-            {/* Нарахування: тип → значення — рядками (назва ліворуч, керування праворуч; 2026-12-04) */}
+            {/* усе про програму — під перемикачем з відступом 28px; назва над полем (A1, 2026-12-09) */}
             <SettingRow
               label="Нарахування"
               control={<Segmented label="Нарахування" options={BONUS_TYPES} value={form.type} onChange={(type) => save(set({ type }))} stretch={false} />}
@@ -186,6 +185,7 @@ export function NetworkBonusTab({ network }) {
             )}
           </>
         )}
+        </SwitchRow>
       </FormBox>
 
     </div>
@@ -193,8 +193,7 @@ export function NetworkBonusTab({ network }) {
 }
 
 
-/** Поле суми: підпис → поле 40px з одиницею праворуч (блок 84px) → помилка, 8px; з sm 224px. */
-/** Число з одиницею — рядок: назва ліворуч, поле 224px праворуч (і на телефоні). */
+/** Поле суми: назва над полем 40px з одиницею праворуч (224px) → помилка, 8px. */
 function AmountField({ id, label, unit, value, error, onChange, onDone }) {
   return (
     <SettingRow

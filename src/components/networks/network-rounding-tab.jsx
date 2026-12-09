@@ -21,6 +21,16 @@ const MODES = [
   { value: 'down', label: 'Вниз' },
 ]
 const EXAMPLE = 323.4
+const STEP_WORD = { 0.1: 'до 10 коп.', 0.5: 'до 50 коп.', 1: 'до 1 ₴', 5: 'до 5 ₴', 10: 'до 10 ₴' }
+const MODE_WORD = { up: 'вгору', nearest: 'до ближчого', down: 'вниз' }
+
+/** Стан для зведення: «До 1 ₴, до ближчого · 323,40 ₴ → 323,00 ₴» або «Вимкнено». */
+export function roundingSummary(network) {
+  const r = roundingOf(network)
+  if (!r.on) return 'Вимкнено'
+  const step = STEP_WORD[r.step] ?? ''
+  return `${step.charAt(0).toUpperCase()}${step.slice(1)}, ${MODE_WORD[r.mode] ?? ''} · ${formatUah(EXAMPLE)} → ${formatUah(roundPrice(EXAMPLE, r))}`
+}
 
 /**
  * «Заокруглення» (мережа, правило «Валюти»; група «Каса й оплата») — ОДНЕ спільне (рішення власника 2026-12-02):
@@ -47,6 +57,17 @@ export function NetworkRoundingTab({ network }) {
     }
   }
 
+  const example = (
+    <SettingRow
+      label="Приклад"
+      inline
+      control={
+        <span className="text-sm tabular-nums">
+          {formatUah(EXAMPLE)} → <span className="font-semibold">{formatUah(roundPrice(EXAMPLE, rounding))}</span>
+        </span>
+      }
+    />
+  )
   return (
     <div className="flex flex-col gap-3">
       {error && (
@@ -63,45 +84,38 @@ export function NetworkRoundingTab({ network }) {
           checked={rounding.on}
           disabled={busy}
           onChange={(on) => save({ on })}
-        />
-        {/* поля (варіант «Б», 2026-12-03): «Крок» і «Куди» — в один ряд, «Приклад» — під ними */}
-        {rounding.on && (
-          <FieldPair>
-            <SettingRow
-              label="Крок"
-              htmlFor={`${id}-step`}
-              control={
-                <Select value={String(rounding.step)} disabled={busy} onValueChange={(value) => save({ step: Number(value) })}>
-                  <SelectTrigger id={`${id}-step`} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {STEPS.map((s) => (
-                      <SelectItem key={s.value} value={s.value}>
-                        {s.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              }
-            />
-            <SettingRow
-              label="Куди"
-              control={<Segmented label="Як заокруглювати" options={MODES} value={rounding.mode} disabled={busy} onChange={(mode) => save({ mode })} />}
-            />
-          </FieldPair>
-        )}
-        {rounding.on && (
-          <SettingRow
-            label="Приклад"
-            inline
-            control={
-              <span className="text-sm tabular-nums">
-                {formatUah(EXAMPLE)} → <span className="font-semibold">{formatUah(roundPrice(EXAMPLE, rounding))}</span>
-              </span>
-            }
-          />
-        )}
+        >
+          {/* «Крок» і «Куди» — в один ряд, «Приклад» — під ними у своїй половині; усе — під перемикачем з відступом */}
+          {rounding.on && (
+            <>
+              <FieldPair>
+                <SettingRow
+                  label="Крок"
+                  htmlFor={`${id}-step`}
+                  control={
+                    <Select value={String(rounding.step)} disabled={busy} onValueChange={(value) => save({ step: Number(value) })}>
+                      <SelectTrigger id={`${id}-step`} className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {STEPS.map((s) => (
+                          <SelectItem key={s.value} value={s.value}>
+                            {s.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  }
+                />
+                <SettingRow
+                  label="Куди"
+                  control={<Segmented label="Як заокруглювати" options={MODES} value={rounding.mode} disabled={busy} onChange={(mode) => save({ mode })} />}
+                />
+              </FieldPair>
+              {example}
+            </>
+          )}
+        </SwitchRow>
       </FormBox>
     </div>
   )

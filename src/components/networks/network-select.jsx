@@ -112,7 +112,7 @@ export function CreateNetworkDialog({ network, kind, item, open, onOpenChange, o
           )}
         </DialogHeader>
 
-        <form id={formId} noValidate onSubmit={submit} className="flex flex-col gap-3">
+        <form id={formId} noValidate onSubmit={submit} className="flex flex-col gap-6">
           <FormField id={`${formId}-name`} label="Назва мережі" error={error}>
             {(fieldProps) => (
               <Input

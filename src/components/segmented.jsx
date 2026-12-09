@@ -83,15 +83,14 @@ export function Segmented({
     </div>
   )
   if (showLabel) {
-    // з видимою назвою — РЯДОК, як у налаштуваннях Claude (2026-12-04): назва ліворуч → сегменти праворуч (колонка 320px);
-    // вузько (менше 576px: телефон, бокова панель) — назва над сегментами
+    // з видимою назвою — назва НАД сегментами, як у полів форми (власник 2026-12-09, A1: «сперва текст … а низу поле»)
     return (
-      <div className={cn('@container min-w-0', className)}>
-        <div className={cn('flex min-w-0 flex-col gap-2 @xl:flex-row @xl:items-center @xl:gap-8', !stretch && 'items-start')}>
-          <span id={`${id}-label`} className="text-sm leading-none font-medium text-gs-900 @xl:flex-1 @xl:leading-5 @xl:text-gs-1000">
+      <div className={cn('min-w-0', className)}>
+        <div className={cn('flex min-w-0 flex-col gap-2', !stretch && 'items-start')}>
+          <span id={`${id}-label`} className="text-sm leading-none font-medium text-gs-1000">
             {label}
           </span>
-          <div className={cn('flex min-w-0', stretch ? '@xl:w-80' : '@xl:justify-end')}>{group}</div>
+          <div className="flex min-w-0">{group}</div>
         </div>
       </div>
     )

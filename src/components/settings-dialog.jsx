@@ -1,8 +1,10 @@
-import { cloneElement, Fragment, Suspense, useRef, useState } from 'react'
+import { cloneElement, Fragment, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight, Loader2, Trash2 } from 'lucide-react'
 import { NAV_ITEM, NAV_ITEM_IDLE } from '@/components/nav-item'
 import { IconBox } from '@/components/list-box'
 import { SearchBox } from '@/components/search-box'
+import { Breadcrumbs } from '@/components/breadcrumbs'
+import { SettingsCrumbsContext, useClearDialogSub } from '@/components/summary'
 
 import { useTypeToFocus } from '@/hooks/use-type-to-focus'
 import {
@@ -114,7 +116,18 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
     tabs.some((t) => t.value === defaultTab && !t.onOpen) ? defaultTab : tabs.find((t) => !t.onOpen).value
   )
   const tab = controlledTab ?? innerTab
-  const setTab = onTabChange ?? setInnerTab
+  // підсторінка вкладки (?section) — лише поки відкрита ця вкладка й вікно
+  const clearSub = useClearDialogSub()
+  const setTabOnly = onTabChange ?? setInnerTab
+  const setTab = (value) => {
+    clearSub()
+    setTabOnly(value)
+  }
+  // і при відкритті вікна: «Назад» браузера після закриття міг повернути ?section — вікно завжди відкривається зі зведення
+  useEffect(() => {
+    clearSub()
+    return clearSub
+  }, [clearSub])
   const current = tabs.find((t) => t.value === tab && !t.onOpen) ?? tabs.find((t) => !t.onOpen)
   const groups = groupTabs(tabs)
 
@@ -137,6 +150,8 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
     setTab(value)
   }
   const contentTabs = tabs.filter((t) => !t.onOpen)
+  const [crumbs, setCrumbs] = useState(null)
+  const crumbsCtx = useMemo(() => ({ label: current.label, setCrumbs }), [current.label])
 
   // Пошук налаштувань (ліва панель на ПК): за назвою вкладки і словами того, що всередині
   const [query, setQuery] = useState('')
@@ -277,10 +292,21 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* на телефоні назву вкладки вже показує список розділів угорі — вдруге не пишемо (лишається для диктора) */}
         <DialogHeader showCloseButton={false} className="max-sm:sr-only">
-          <DialogTitle>
-            <span className="sr-only">{titlePrefix}</span>
-            {current.label}
-          </DialogTitle>
+          {crumbs ? (
+            <>
+              <DialogTitle className="sr-only">
+                {titlePrefix}
+                {crumbs.map((c) => c.label).join(' › ')}
+              </DialogTitle>
+              {/* підсторінка вкладки (components/summary): шлях «Профіль › Особисті дані» — на місці назви, текст першого кроку рівно з краєм */}
+              <Breadcrumbs items={crumbs} className="-my-0.5" />
+            </>
+          ) : (
+            <DialogTitle>
+              <span className="sr-only">{titlePrefix}</span>
+              {current.label}
+            </DialogTitle>
+          )}
         </DialogHeader>
 
         {/* Край → вміст 12px; кнопки вкладки (DialogFooter) переносяться в нижню панель.
@@ -288,11 +314,13 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
             праворуч 2px поля + 10px смуги = ті самі 12px, що й ліворуч */}
         <DialogSlots footer={footerSlot}>
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto [&>*:not([class*=min-h-0])]:shrink-0 p-3 pointer-fine:pr-0.5 pointer-fine:[scrollbar-gutter:stable] has-[+div:not(:empty)]:-mb-1 has-[+div:not(:empty)]:pb-1">
-            {contentTabs.map(({ value, content }) => (
-              <TabsContent key={value} value={value} className="min-w-0 data-[state=active]:animate-fade">
-                <Suspense fallback={<TabLoading />}>{content}</Suspense>
-              </TabsContent>
-            ))}
+            <SettingsCrumbsContext.Provider value={crumbsCtx}>
+              {contentTabs.map(({ value, content }) => (
+                <TabsContent key={value} value={value} className="min-w-0 data-[state=active]:animate-fade">
+                  <Suspense fallback={<TabLoading />}>{content}</Suspense>
+                </TabsContent>
+              ))}
+            </SettingsCrumbsContext.Provider>
           </div>
           {footer}
         </DialogSlots>

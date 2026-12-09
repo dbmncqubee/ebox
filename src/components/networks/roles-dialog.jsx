@@ -142,7 +142,7 @@ function RoleForm({ network, roles, role, onDone }) {
 
   return (
     <>
-      <form id="role-form" noValidate onSubmit={submit} className="flex flex-col gap-4">
+      <form id="role-form" noValidate onSubmit={submit} className="flex flex-col gap-6">
         <FormField id="role-label" label="Назва" error={error && !label.trim() ? error : ''}>
           {(fieldProps) => (
             <Input

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, Loader2, Pencil, Trash2, Upload } from 'lucide-react'
+import { AlertCircle, IdCard, Loader2, Pencil, Trash2, Upload } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -9,26 +9,24 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input'
 import { EmailCodeForm } from '@/components/auth/email-code-form'
 import { FIELD_BUTTON, FIELD_BUTTON_END } from '@/components/field-button'
-import { ActionRow, FieldPair, FieldRow, FormBox, ListBox, RowActions, SettingRow } from '@/components/list-box'
+import { ActionRow, FieldPair, FieldRow, FormBox } from '@/components/list-box'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
+import { IconSlot, SUMMARY_ROW, useCloseSub } from '@/components/summary'
 import { UserAvatar } from '@/components/user-avatar'
 import { AuthError, confirmEmailChange, isEmailChange, resendEmailCode, startEmailChange, updateAvatar, updateProfile } from '@/lib/auth'
 import { cn } from '@/lib/utils'
 import { AVATAR_TYPES, fileToAvatarDataUrl, ImageError } from '@/lib/image'
 import { profileSchema } from '@/lib/validation'
 
-// МАКЕТ (тимчасово, не комітити): localStorage 'ebox.mock.settings' = 'A' | 'B'
-const MOCK = typeof localStorage !== 'undefined' ? localStorage.getItem('ebox.mock.settings') : null
-
 /**
- * «Профіль» — будова, як у всіх налаштувань (DESIGN.md «Одна будова налаштувань»): розділ «Фото профілю» — картка з рядком
- * (кружок 40px → підпис → кнопки праворуч); розділ «Особисті дані» — картка з рядками «назва → поле» (прізвище, ім’я,
- * по батькові, пошта) і останнім рядком «Зберегти» праворуч (кнопка — у картці з полями, а не внизу вікна).
+ * «Профіль» — зведення (components/summary, власник 2026-12-09): рядок «Фото профілю» (кружок 40px → підпис → кнопки) і рядок
+ * «Особисті дані» (ПІБ · пошта) → підсторінка «Профіль › Особисті дані»: прізвище | ім’я, по батькові | пошта (назва над полем),
+ * «Зберегти» під полями ліворуч — і назад до зведення.
  * Пошта (власник 2026-12-08: «как поле … как с именем … отдельную кнопку сменить почту»; карандаш у полі — макет email-d):
  * поле закрите, олівець усередині відкриває його → «Зберегти» → вікно «Підтвердіть нову пошту» з кодом, надісланим на НОВУ
  * адресу; пошта змінюється лише після правильного коду. Ніхто ніде не виходить; на стару пошту — лист «Це був не я».
  */
-export function ProfileTab({ user, onClose }) {
+export function ProfileTab({ user }) {
   const formId = `profile-${user.id}`
   const emailRef = useRef(null)
   const [emailEditing, setEmailEditing] = useState(false)
@@ -36,6 +34,8 @@ export function ProfileTab({ user, onClose }) {
   const [challenge, setChallenge] = useState(null)
   const [codeReady, setCodeReady] = useState(false)
   const [status, setStatus] = useState('')
+  // після «Зберегти» — назад до зведення
+  const closeSub = useCloseSub()
   const {
     register,
     handleSubmit,
@@ -71,7 +71,8 @@ export function ProfileTab({ user, onClose }) {
     }
     if (!emailEditing || !isEmailChange(values.email)) {
       setEmailEditing(false)
-      return onClose()
+      reset(values)
+      return closeSub()
     }
     try {
       const result = await startEmailChange(values.email)
@@ -103,23 +104,21 @@ export function ProfileTab({ user, onClose }) {
     </FieldRow>
   )
   const emailField = register('email')
+  const fullName = [user.lastName, user.firstName, user.middleName].filter(Boolean).join(' ')
 
   return (
     <div className={PAGE}>
       <Blocks
         blocks={[
-          MOCK === 'A' ? { title: 'Профіль', untitled: true, content: <PhotoSection user={user} header /> } : MOCK === 'B' ? null : { title: 'Фото профілю', content: <PhotoSection user={user} /> },
+          // фото — рядком зведення з кнопкою (завантажується одразу); особисті дані — підсторінка з полями
+          { title: 'Фото профілю', key: 'photo', summary: { inline: <PhotoRow user={user} /> } },
           {
             title: 'Особисті дані',
-            untitled: MOCK === 'B',
+            key: 'personal',
+            summary: { media: <IconSlot icon={IdCard} />, status: [fullName || 'Ім’я не вказано', user.email].join(' · ') },
             content: (
               <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)}>
                 <FormBox>
-                  {MOCK === 'B' && (
-                    <div className="flex flex-col gap-4 border-b border-gs-line pb-3">
-                      <PhotoSection user={user} bare />
-                    </div>
-                  )}
                   {errors.root?.server && (
                     <Alert variant="destructive">
                       <AlertCircle aria-hidden="true" />
@@ -231,13 +230,10 @@ export function ProfileTab({ user, onClose }) {
 }
 
 /**
- * Фото профілю — картка з рядком: кружок 40px → підпис і формати → кнопки праворуч («Завантажити / Змінити фото»,
- * «Видалити фото»). На телефоні кнопки — рядком нижче, порівну на всю ширину. Помилка — під карткою.
- * Фото обрізається по центру до квадрата і зменшується до 256×256px.
+ * Фото профілю — рядок зведення: кружок 40px → підпис і формати → «Завантажити / Змінити» (на телефоні — лише значок) і «Видалити».
+ * Помилка — замість формату. Фото обрізається по центру до квадрата і зменшується до 256×256px.
  */
-function PhotoSection({ user, header = false, bare = false }) {
-  const Wrap = bare ? 'div' : ListBox
-  const fullName = [user.lastName, user.firstName, user.middleName].filter(Boolean).join(' ')
+function PhotoRow({ user }) {
   const inputRef = useRef(null)
   const [busy, setBusy] = useState(null) // 'upload' | 'remove' | null
   const [error, setError] = useState('')
@@ -270,45 +266,31 @@ function PhotoSection({ user, header = false, bare = false }) {
     }
   }
 
+  // на телефоні — лише значок (назва для диктора), щоб назва й формати не стискались у стовпчик
+  const buttons = (
+    <div className="flex shrink-0 items-center gap-3">
+      <Button type="button" variant="secondary" className="max-sm:w-10 max-sm:px-0!" aria-label={hasPhoto ? 'Змінити фото' : 'Завантажити фото'} disabled={Boolean(busy)} onClick={() => inputRef.current?.click()}>
+        {busy === 'upload' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
+        <span className="max-sm:sr-only">{busy === 'upload' ? 'Завантажуємо…' : hasPhoto ? 'Змінити' : 'Завантажити'}</span>
+      </Button>
+      {hasPhoto && (
+        <Button type="button" variant="danger" size="icon" aria-label="Видалити фото" disabled={Boolean(busy)} onClick={onRemove}>
+          {busy === 'remove' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Trash2 aria-hidden="true" />}
+        </Button>
+      )}
+    </div>
+  )
   return (
     <>
-      <Wrap>
-        <SettingRow
-          media={<UserAvatar user={user} className={header ? 'size-14 shrink-0' : 'size-10 shrink-0'} fallbackClassName={header ? 'text-lg' : 'text-sm'} />}
-          label={header ? <span className="text-lg font-semibold">{fullName || 'Без імені'}</span> : hasPhoto ? 'Ваше фото' : 'Фото не додано'}
-          hint={header ? user.email : 'JPG, PNG, WebP або GIF, до 5 МБ'}
-          control={
-            <RowActions>
-              <Button type="button" variant="secondary" disabled={Boolean(busy)} onClick={() => inputRef.current?.click()}>
-                {busy === 'upload' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
-                {busy === 'upload' ? 'Завантажуємо…' : hasPhoto ? 'Змінити фото' : 'Завантажити фото'}
-              </Button>
-              {hasPhoto && (
-                <Button type="button" variant="danger" disabled={Boolean(busy)} onClick={onRemove}>
-                  {busy === 'remove' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Trash2 aria-hidden="true" />}
-                  Видалити фото
-                </Button>
-              )}
-            </RowActions>
-          }
-        />
-      </Wrap>
-
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-
-      <input
-        ref={inputRef}
-        type="file"
-        accept={AVATAR_TYPES.join(',')}
-        className="sr-only"
-        tabIndex={-1}
-        aria-hidden="true"
-        onChange={onFile}
-      />
+      <div className={SUMMARY_ROW}>
+        <UserAvatar user={user} className="size-10 shrink-0" fallbackClassName="text-sm" />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-sm font-medium">{hasPhoto ? 'Фото профілю' : 'Фото не додано'}</span>
+          <span role={error ? 'alert' : undefined} className={cn('text-xs', error ? 'text-destructive' : 'text-muted-foreground')}>{error || 'JPG, PNG, WebP або GIF, до 5 МБ'}</span>
+        </span>
+        {buttons}
+      </div>
+      <input ref={inputRef} type="file" accept={AVATAR_TYPES.join(',')} className="sr-only" tabIndex={-1} aria-hidden="true" onChange={onFile} />
     </>
   )
 }

@@ -18,20 +18,18 @@ export function FormField({ id, label, optional, error, description, hideLabel =
   const describedBy =
     [showDescription && descriptionId, error && errorId].filter(Boolean).join(' ') || undefined
 
-  // РЯДОК, як у налаштуваннях Claude (2026-12-04): коли поле має місце (контейнер від 576px) — назва ліворуч у колонці 192px,
-  // поле праворуч на решту ширини, пояснення й помилка під полем; вузько (телефон, поле в парі, вузьке вікно) — назва над полем.
-  // У вікнах введення даних (товар, покупець, постачальник…) — завжди назва над полем (index.css «Поле у вікні»): там поля й по два в ряд
+  // назва завжди НАД полем (власник 2026-12-09: «сперва текст с левой стороны а низу поле»)
   return (
     <div className={cn('@container min-w-0', className)}>
-    <div data-form-row="" className={cn('flex flex-col gap-2', !hideLabel && '@xl:grid @xl:grid-cols-[12rem_minmax(0,1fr)] @xl:items-start @xl:gap-x-6')} data-invalid={error ? true : undefined}>
+    <div data-form-row="" className="flex flex-col gap-2" data-invalid={error ? true : undefined}>
       {/* hideLabel — підпис лише для диктора (назва вже стоїть над панеллю, напр. «Фото» у вікні товару) */}
       {/* labelAside — поруч із назвою праворуч (напр. «Забули пароль?» біля «Пароль»), поза <label> */}
       <div className={cn(labelAside && 'flex items-center justify-between gap-3')}>
-        <Label htmlFor={id} className={cn(error && 'text-destructive', hideLabel && 'sr-only', '@xl:min-h-10 @xl:leading-5', !error && '@xl:text-gs-1000')}>
+        <Label htmlFor={id} className={cn(error && 'text-destructive', hideLabel && 'sr-only', !error && 'text-gs-1000')}>
           <span>
             {label}
             {optional && (
-              <span className="font-normal text-muted-foreground"> (необов’язково)</span>
+              <span className="text-xs font-normal text-muted-foreground">&nbsp;· необов’язково</span>
             )}
           </span>
         </Label>

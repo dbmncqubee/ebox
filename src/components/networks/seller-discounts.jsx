@@ -54,9 +54,10 @@ export function limitText(rule) {
 /**
  * «Як рахується на касі» (рішення власника 2026-11-30: «логіка знижок заплутана — зроби просто й зрозуміло»): три кроки
  * карточками з номером, як у Square / Poster — 1) сама: акція або знижка покупця (більша з двох), 2) продавець додає свою
- * в межах ліміту, 3) бонусами оплачують частину чека. У кожній — що зараз налаштовано.
+ * в межах ліміту, 3) бонусами оплачують частину чека. У кожній — що зараз налаштовано; states={false} — без стану (на сторінці
+ * «Знижки й бонуси» стан уже в рядках зведення вгорі, 2026-12-09) — лише як рахується.
  */
-export function DiscountFlow({ network }) {
+export function DiscountFlow({ network, states = true }) {
   const customers = useCustomers()
   const today = kyivDay()
   const promos = promosOf(network).filter((p) => p.on && p.from <= today && today <= p.to)
@@ -99,14 +100,14 @@ export function DiscountFlow({ network }) {
     <ListBox as="ol">
       {steps.map((s, i) => (
         <li key={s.title} className="flex min-h-15 items-center gap-3 p-3">
-          <span aria-hidden="true" className={cn('flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold tabular-nums', s.on ? 'accent-fill text-white' : 'bg-gs-100 text-gs-900')}>
+          <span aria-hidden="true" className={cn('flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold tabular-nums', s.on && states ? 'accent-fill text-white' : 'bg-gs-100 text-gs-900')}>
             {i + 1}
           </span>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="text-sm font-medium">{s.title}</span>
             <span className="text-xs text-muted-foreground">{s.text}</span>
           </span>
-          <span className={cn('shrink-0 text-right text-sm font-medium @xl:w-60', s.on ? 'text-gs-green-fg' : 'text-muted-foreground')}>{s.state}</span>
+          {states && <span className={cn('shrink-0 text-right text-sm font-medium @xl:w-60', s.on ? 'text-gs-green-fg' : 'text-muted-foreground')}>{s.state}</span>}
         </li>
       ))}
     </ListBox>
@@ -375,7 +376,7 @@ function ExceptionForm({ network, state, onDone }) {
 
   return (
     <>
-      <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-4">
+      <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-6">
         {isNew && (
           <>
             <Segmented
@@ -447,17 +448,20 @@ function ExceptionForm({ network, state, onDone }) {
             )}
           </>
         )}
-        <Segmented label="Знижка від продавця" showLabel options={EXCEPTION_LEVELS} value={level} onChange={setLevel} />
-        {level === 'limit' && (
-          <AddonField className="w-48">
-            <AddonInput aria-label="Не більше" value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" autoComplete="off" placeholder={unit === 'percent' ? '10' : '0,00'} />
-            <AddonSelect value={unit} onValueChange={setUnit} label="Одиниця" options={UNITS} />
-          </AddonField>
-        )}
-        <p className="text-xs text-muted-foreground">
-          {level === 'off' ? 'Продавець не зможе знизити ціну. Акція й знижка покупця все одно діють.' : level === 'free' ? 'Продавець може дати будь-яку знижку, навіть більшу за загальну межу.' : 'Замість загальної межі — ця.'}
-          {kind === 'group' ? ' Діє й на підгрупи, якщо в них немає свого винятку.' : ''}
-        </p>
+        {/* назва → сегменти → (межа) → пояснення: одне поле, 8px усередині */}
+        <div className="flex flex-col gap-2">
+          <Segmented label="Знижка від продавця" showLabel options={EXCEPTION_LEVELS} value={level} onChange={setLevel} />
+          {level === 'limit' && (
+            <AddonField className="w-48">
+              <AddonInput aria-label="Не більше" value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" autoComplete="off" placeholder={unit === 'percent' ? '10' : '0,00'} />
+              <AddonSelect value={unit} onValueChange={setUnit} label="Одиниця" options={UNITS} />
+            </AddonField>
+          )}
+          <p className="text-xs text-muted-foreground">
+            {level === 'off' ? 'Продавець не зможе знизити ціну. Акція й знижка покупця все одно діють.' : level === 'free' ? 'Продавець може дати будь-яку знижку, навіть більшу за загальну межу.' : 'Замість загальної межі — ця.'}
+            {kind === 'group' ? ' Діє й на підгрупи, якщо в них немає свого винятку.' : ''}
+          </p>
+        </div>
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}

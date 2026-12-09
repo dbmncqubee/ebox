@@ -69,17 +69,17 @@ function handleError(error, setError) {
 }
 
 /**
- * Пара полів в один ряд (з sm): стовпці через 16px; підпис і поле — в одному рядку сітки з сусідом
- * (subgrid — поля стоять рівно, навіть коли підпис чи пояснення в одного довше). На телефоні — одне під одним, 16px.
+ * Пара полів в один ряд (з sm): стовпці через 12px; підпис і поле — в одному рядку сітки з сусідом
+ * (subgrid — поля стоять рівно, навіть коли підпис чи пояснення в одного довше). На телефоні — одне під одним, 24px.
  */
-const PAIR = 'grid gap-3 sm:grid-cols-2 sm:gap-y-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end'
+const PAIR = 'grid gap-6 sm:grid-cols-2 sm:gap-x-3 sm:gap-y-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end'
 
 /**
  * Поля товару (рішення власника 2026-11-30, як у Shopify / Square: «спершу видно лише головне»): назва → ціна продажу +
  * штрихкод → фото → згорнуті розділи зі змістом одним рядком: «Ціни й залишок» (закупівля, артикул, ПДВ, кількість,
  * мінімальний залишок; у новому товарі — розгорнуто), «Характеристики», «Група й знижка на касі». Розділ з помилкою
  * розгортається сам. «(необов’язково)» не пишемо — обов’язкова лише назва.
- * Між полями — 16px усюди; підпис → поле — 8px; з sm пари полів — у ряд (PAIR).
+ * Між рядами полів — 24px; підпис → поле — 8px; з sm пари полів — у ряд через 12px (PAIR). Вікно 768px (власник 2026-12-09, A1).
  */
 function ProductFields({ formId, form, network, currencies, quantityLocked = false, quantityPlaceholder = '0', quantityLabel = 'Кількість у магазині', showPurchase = true, vatPayer = false, specsSlot = null, specsSummary = '' }) {
   const rates = useRates()
@@ -240,7 +240,7 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
   )
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-6">
       <BarcodeScannerDialog
         open={Boolean(scanFor)}
         onOpenChange={(open) => !open && setScanFor(null)}
@@ -256,15 +256,16 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
         </Alert>
       )}
 
-      {/* звичайний товар — інших немає (власник 2026-12-06: «удали вообще вариантные товары»); рішення 2026-12-01: назва → артикул + штрихкод → фото → «Ціни й залишок» (закупівля + продаж,
-          кількість + мінімум; розгорнуто) → «Група й знижка на касі» */}
+      {/* звичайний товар — інших немає (власник 2026-12-06: «удали вообще вариантные товары»); порядок (власник 2026-12-09: «вверх слева
+          штрихкод потом код товара а потом название»): штрихкод + артикул → назва → фото → «Ціни й залишок» (закупівля + продаж,
+          кількість + мінімум; розгорнуто) → «Група й знижка на касі». Штрихкод — перше поле: відкрили вікно — одразу сканують */}
         <>
-          {nameField}
-          {/* Артикул — свій код товару в магазині (літери й цифри: «MD905-BL-M»); Штрихкод — цифри з упаковки (EAN-13) */}
+          {/* Штрихкод — цифри з упаковки (EAN-13); Артикул — свій код товару в магазині (літери й цифри: «MD905-BL-M») */}
           <div className={PAIR}>
-            {text('sku', 'Артикул', { maxLength: 50, spellCheck: false, placeholder: 'Наприклад: MD905-BL-M' })}
             {barcode('code', 'Штрихкод', { inputMode: 'numeric', placeholder: 'Сканувати або вписати' })}
+            {text('sku', 'Артикул', { maxLength: 50, spellCheck: false, placeholder: 'Наприклад: MD905-BL-M' })}
           </div>
+          {nameField}
           {photosField}
           <div className="flex flex-col">
             <FormSection title={showPurchase ? 'Ціни й залишок' : 'Ціна й залишок'} summary={stockSummary} defaultOpen forceOpen={stockErrors}>
@@ -585,7 +586,7 @@ export function ProductDialog({
 
   return (
     <Dialog open={open} onOpenChange={(value) => !isSubmitting && onOpenChange(value)}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>
             {isNew ? 'Новий товар' : 'Редагування товару'}

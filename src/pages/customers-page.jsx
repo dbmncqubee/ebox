@@ -478,9 +478,11 @@ function CustomerDialog({ open, customer, network, onOpenChange, onSaved }) {
           <DialogTitle>{customer ? 'Зміна покупця' : 'Новий покупець'}</DialogTitle>
           <DialogDescription className="sr-only">Телефон, ім’я і примітка покупця</DialogDescription>
         </DialogHeader>
-        <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-3">
+        <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-6">
           <div className="flex flex-col gap-2">
-            <Label htmlFor={`${id}-phone`}>Номер телефону</Label>
+            <Label htmlFor={`${id}-phone`} className={errors.phone ? 'text-destructive' : 'text-gs-1000'}>
+              Номер телефону
+            </Label>
             <PhoneInput id={`${id}-phone`} value={form.phone} invalid={Boolean(errors.phone)} onChange={(phone) => setForm((f) => ({ ...f, phone }))} />
             {errors.phone && (
               <p role="alert" className="text-sm text-destructive">
@@ -488,7 +490,7 @@ function CustomerDialog({ open, customer, network, onOpenChange, onSaved }) {
               </p>
             )}
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
+          <div className="grid gap-6 sm:grid-cols-2 sm:gap-x-3 sm:gap-y-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
             <FormField id={`${id}-first`} label="Ім’я" error={errors.firstName}>
               {(p) => <Input {...p} value={form.firstName} onChange={set('firstName')} autoComplete="off" />}
             </FormField>

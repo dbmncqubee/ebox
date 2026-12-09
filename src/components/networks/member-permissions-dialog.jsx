@@ -517,7 +517,7 @@ function Presets({ network, kind, current, onPick }) {
 }
 
 /**
- * Особистий максимум знижки: «Не більше» → поле 40px із «%» (з sm — 160px), порожньо — без обмежень.
+ * Особистий максимум знижки: «Не більше» над полем 40px із «%» (з sm — 160px), порожньо — без обмежень (назва над полем — 2026-12-09).
  * Текст поля свій, поки вводять; у правила йде число (1–99,99) або null.
  */
 function LimitField({ id, value, onChange }) {
@@ -525,11 +525,11 @@ function LimitField({ id, value, onChange }) {
   const n = Number(text.trim().replace(',', '.'))
   const bad = text.trim() !== '' && !(Number.isFinite(n) && n > 0 && n < 100)
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-      <Label htmlFor={id} className={cn('font-normal text-muted-foreground', bad && 'text-destructive')}>
+    <div className="flex flex-col gap-2">
+      <Label htmlFor={id} className={cn(bad && 'text-destructive')}>
         Не більше
       </Label>
-      <div className="flex flex-col gap-3 sm:w-40">
+      <div className="flex flex-col gap-2 sm:w-40">
         <AddonField>
           <AddonInput
             id={id}

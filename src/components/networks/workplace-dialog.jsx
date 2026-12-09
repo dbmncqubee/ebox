@@ -129,7 +129,7 @@ function Editor({ network, member, onClose }) {
         <DialogTitle>Місце роботи й роль</DialogTitle>
         <DialogDescription>{name}: де працює і ким. Окремі дозволи — у «Що бачить і може».</DialogDescription>
       </DialogHeader>
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-6">
         <PlacePicker network={network} picked={picked} onChange={setPicked} label="Де працює" />
         <FormField id="workplace-role" label="Роль" description={roleValue === KEEP ? 'Зараз у людини свої правила. Виберете роль — у всіх вибраних точках стануть правила ролі.' : undefined}>
           {(fieldProps) => (

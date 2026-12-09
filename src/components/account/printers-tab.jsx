@@ -1,6 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { FileText, Printer, ReceiptText, Tag } from 'lucide-react'
-import { Hint } from '@/components/ui/tooltip'
+import { Printer } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -21,9 +20,7 @@ import {
   savePrinterSettings,
 } from '@/lib/printers'
 import { printReceipt } from '@/lib/receipt-print'
-import { FieldPair, FormBox, IconBox, ListBox, SettingRow } from '@/components/list-box'
-// МАКЕТ (тимчасово, не комітити): варіанти будови вкладки — localStorage 'ebox.mock.settings' = 'A' | 'B'
-const MOCK = typeof localStorage !== 'undefined' ? localStorage.getItem('ebox.mock.settings') : null
+import { FieldPair, FormBox, SettingRow } from '@/components/list-box'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 
 const SAMPLE_PRODUCT = { name: 'Тестова етикетка', sku: '4820000000000' }
@@ -81,8 +78,6 @@ export function PrintersTab() {
   const sections = [
     {
       title: 'Етикетки',
-      icon: Tag,
-      short: 'Пробна етикетка',
       sample: 'Надрукувати пробну етикетку',
       printer: settings.labelPrinter,
       onPrinter: (value) => save({ labelPrinter: value }),
@@ -96,8 +91,6 @@ export function PrintersTab() {
     },
     {
       title: 'Чеки',
-      icon: ReceiptText,
-      short: 'Пробний чек',
       sample: 'Надрукувати пробний чек',
       printer: settings.receiptPrinter,
       onPrinter: (value) => save({ receiptPrinter: value }),
@@ -105,8 +98,6 @@ export function PrintersTab() {
     },
     {
       title: 'Документи (A4)',
-      icon: FileText,
-      short: 'Пробний аркуш',
       sample: 'Надрукувати пробний аркуш A4',
       printer: settings.docPrinter,
       onPrinter: (value) => save({ docPrinter: value }),
@@ -117,21 +108,7 @@ export function PrintersTab() {
   return (
     <div className={PAGE}>
       <p className="text-sm text-muted-foreground">Принтери цього комп’ютера — однакові для всіх профілів на ньому й не переносяться на інші пристрої.</p>
-      {MOCK === 'A' ? (
-        <Blocks blocks={[{ title: 'Принтери', untitled: true, content: (
-          <ListBox>
-            {sections.map((section) => <PrinterRowA key={section.title} printers={printers} {...section} />)}
-          </ListBox>
-        ) }]} />
-      ) : MOCK === 'B' ? (
-        <Blocks blocks={[{ title: 'Принтери', untitled: true, content: (
-          <FormBox>
-            {sections.map((section) => <PrinterRowB key={section.title} printers={printers} {...section} />)}
-          </FormBox>
-        ) }]} />
-      ) : (
-        <Blocks blocks={sections.map((section) => ({ title: section.title, content: <PrinterSection printers={printers} {...section} /> }))} />
-      )}
+      <Blocks blocks={sections.map((section) => ({ title: section.title, content: <PrinterSection printers={printers} {...section} /> }))} />
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -195,70 +172,5 @@ function PrinterSection({ title, sample, printers, printer, onPrinter, onTest })
         />
       </FieldPair>
     </FormBox>
-  )
-}
-
-/** Список принтерів системи для вибору (спільний для варіантів). */
-function PrinterSelect({ id, title, printers, printer, onPrinter }) {
-  const fallback = printers.find((p) => p.isDefault)?.name ?? ''
-  const value = printer || fallback
-  const missing = printer && !printers.some((p) => p.name === printer)
-  return (
-    <Select value={value || undefined} onValueChange={onPrinter} disabled={printers.length === 0 && !missing}>
-      <SelectTrigger id={id} aria-label={`Принтер: ${title}`} className="w-full min-w-0">
-        <SelectValue placeholder="Принтерів не знайдено" />
-      </SelectTrigger>
-      <SelectContent position="popper">
-        {printers.map((p) => (
-          <SelectItem key={p.name} value={p.name}>
-            {p.displayName || p.name}
-            {p.isDefault ? ' · типовий' : ''}
-          </SelectItem>
-        ))}
-        {missing && <SelectItem value={printer}>{printer}</SelectItem>}
-      </SelectContent>
-    </Select>
-  )
-}
-const hasPrinter = (printers, printer) => Boolean(printer || printers.find((p) => p.isDefault))
-
-/** Варіант А — рядок списку: значок → «Етикетки» → праворуч список принтерів і квадратна кнопка пробного друку. */
-function PrinterRowA({ title, short, icon, printers, printer, onPrinter, onTest }) {
-  const id = useId()
-  return (
-    <SettingRow
-      media={<IconBox icon={icon} />}
-      label={title}
-      htmlFor={id}
-      control={
-        <div className="flex w-full min-w-0 items-center gap-3">
-          <PrinterSelect id={id} title={title} printers={printers} printer={printer} onPrinter={onPrinter} />
-          <Hint label={short}>
-            <Button type="button" variant="secondary" size="icon" className="shrink-0" aria-label={short} disabled={!hasPrinter(printers, printer)} onClick={onTest}>
-              <Printer aria-hidden="true" />
-            </Button>
-          </Hint>
-        </div>
-      }
-    />
-  )
-}
-
-/** Варіант Б — поле картки-форми: назва зверху, під нею в один ряд список принтерів і «Пробний друк». */
-function PrinterRowB({ title, short, printers, printer, onPrinter, onTest }) {
-  const id = useId()
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <label htmlFor={id} className="cursor-pointer text-sm font-medium">
-        {title}
-      </label>
-      <div className="flex min-w-0 items-center gap-3">
-        <PrinterSelect id={id} title={title} printers={printers} printer={printer} onPrinter={onPrinter} />
-        <Button type="button" variant="secondary" className="shrink-0" disabled={!hasPrinter(printers, printer)} onClick={onTest} aria-label={short}>
-          <Printer aria-hidden="true" />
-          <span className="max-sm:hidden">Пробний друк</span>
-        </Button>
-      </div>
-    </div>
   )
 }

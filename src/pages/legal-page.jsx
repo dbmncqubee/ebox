@@ -133,7 +133,7 @@ export function LegalPage() {
         {/* меню ліворуч — завжди на місці (комп’ютер) */}
         <aside className="hidden lg:block">
           <nav aria-label="Документи й зміст" className="sticky top-16 flex max-h-[calc(100dvh-4rem)] flex-col gap-3 overflow-y-auto py-3 pr-1">
-            <ul className="flex flex-col gap-1">
+            <ul className="flex flex-col gap-3">
               {DOCS.map(({ id, label, icon: Icon }) => (
                 <li key={id}>
                   <Link to={`/${id}`} aria-current={id === doc.id ? 'page' : undefined} className={cn(NAV_ITEM, id === doc.id ? NAV_ITEM_ACTIVE : NAV_ITEM_IDLE)}>
@@ -145,7 +145,7 @@ export function LegalPage() {
             </ul>
             <div className="border-t" />
             <p className="px-3.5 text-small font-medium text-muted-foreground">Зміст</p>
-            <ol className="flex flex-col gap-1">{toc(false)}</ol>
+            <ol className="flex flex-col gap-3">{toc(false)}</ol>
           </nav>
         </aside>
 
