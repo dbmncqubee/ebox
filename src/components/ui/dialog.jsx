@@ -141,6 +141,10 @@ function DialogContent({
                 "relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto [&>*:not([class*=min-h-0])]:shrink-0",
                 // є кнопки внизу — 12px між вмістом і ними дає сама нижня панель (і коли вміст прокручено під неї)
                 !/\bp-0\b/.test(bodyClassName ?? "") && "p-3 has-[+div:not(:empty)]:-mb-1 has-[+div:not(:empty)]:pb-1",
+                // смуга прокрутки — місце під неї є завжди, а праве поле менше на її ширину (--scrollbar, lib/scrollbar-width):
+                // від краю вікна до поля 12px з обох боків, і коли вміст прокручується, і коли ні (власник 2026-12-09:
+                // «испарвь отступы»). Де смуга поверх вмісту (телефон, Mac) — ширина 0, просто 12px
+                !/\bp-0\b/.test(bodyClassName ?? "") && "pr-[max(0px,calc(0.75rem-var(--scrollbar,0px)))] [scrollbar-gutter:stable]",
                 // є верхня панель — так само: 12px дає вона (вміст, прокручений угору, не прилипає до назви й ×)
                 !/\bp-0\b/.test(bodyClassName ?? "") && "[div:not(:empty)+&]:-mt-1 [div:not(:empty)+&]:pt-1",
                 bodyClassName

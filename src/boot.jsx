@@ -9,6 +9,8 @@ import { startTerminalHost } from '@/lib/terminal-host'
 import { startDeviceTerminals } from '@/lib/device-terminals'
 // програма для Windows: оновлення інтерфейсу й F5 / Ctrl+R (як у браузері) — одразу під час запуску
 import '@/lib/desktop-update'
+// ширина смуги прокрутки цього пристрою → --scrollbar (рівні поля у вікнах, components/ui/dialog)
+import { measureScrollbar } from '@/lib/scrollbar-width'
 // шрифт інтерфейсу — Inter (кирилиця включно)
 import '@fontsource-variable/inter'
 // перевірка форм (zod) — без генерування коду рядком: сайт має обов’язкову CSP без 'unsafe-eval' (аудит 2026-12-08)
@@ -23,6 +25,7 @@ import { applyTheme } from '@/lib/theme'
 
 // звіти про помилки на наш сервер (lib/error-report.js) — найпершим, щоб ловити й помилки запуску
 installErrorReporting()
+measureScrollbar()
 zodConfig({ jitless: true })
 
 // Сайт: коротку адресу (ebox.org.ua, без «#/…») набрали чи відкрили посиланням — головна з привітанням, і після входу

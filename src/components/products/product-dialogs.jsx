@@ -81,6 +81,8 @@ function handleError(error, setError) {
  */
 // sm:[&>*]:grid-cols-1 sm:[&>*]:min-w-0 — поле не ширше своєї половини (штрихкоди з кількома кодами не наїжджають на «Артикул»)
 const PAIR = 'grid gap-6 sm:grid-cols-2 sm:gap-x-3 sm:gap-y-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-cols-1 sm:[&>*]:min-w-0 sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end'
+// у розкритому розділі (блок із тлом) — між рядами полів 12px, як від країв блоку (на телефоні поля пари одне під одним)
+const SECTION_PAIR = PAIR.replace('grid gap-6 ', 'grid gap-3 ')
 
 /**
  * Розділи вікна товару: угорі головне, нижче — рядки «значок · назва · стан · ›». Рядок розкриває розділ НА МІСЦІ, під собою
@@ -235,7 +237,7 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
   const sectionBody = {
     tax: <TaxFields formId={formId} form={form} network={network} store={store} vatMode={vatMode} onLeave={onClose} />,
     stock: (
-      <div className={PAIR}>
+      <div className={SECTION_PAIR}>
         {quantityField}
         {minField}
       </div>
@@ -274,7 +276,9 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
         {salePriceField}
         {purchaseField}
       </div>
-      {/* Розділ розкривається під своїм рядком; поля — від назви рядка (44px = 12 + значок 20 + 12), на телефоні — на всю ширину */}
+      {/* Розділ розкривається під своїм рядком — одним блоком з тлом (власник 2026-12-09: «отступы везде одинаковые должны быть
+          как от краев так и между элементами»): усередині всюди 12px — від країв блоку до значка й полів, від назви розділу до
+          першого поля, між рядами полів і до низу блоку */}
       <SummaryList label="Розділи товару">
         {Object.entries(SECTIONS)
           .filter(([key]) => key !== 'specs' || specsSlot)
@@ -282,7 +286,7 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
             const open = expanded.includes(key)
             const bad = s.fields.some((f) => errors[f])
             return (
-              <div key={key} data-section={key}>
+              <div key={key} data-section={key} className={cn(open && 'bg-gs-a100')}>
                 <SectionRow
                   icon={s.icon}
                   title={s.title}
@@ -296,7 +300,7 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
                   onClick={(event) => onToggle(key, event.nativeEvent?.pointerType === 'touch' || (event.detail > 0 && window.matchMedia('(pointer: coarse)').matches))}
                 />
                 {open && (
-                  <div id={`${formId}-section-${key}`} role="region" aria-labelledby={`${formId}-row-${key}`} data-product-section={key} className="flex min-w-0 flex-col gap-6 pb-6 sm:pl-11">
+                  <div id={`${formId}-section-${key}`} role="region" aria-labelledby={`${formId}-row-${key}`} data-product-section={key} className="flex min-w-0 flex-col gap-3 px-3 pb-3">
                     {sectionBody[key]}
                   </div>
                 )}
@@ -318,7 +322,8 @@ function SectionRow({ id, icon: Icon, title, status, tone, expanded, controls, o
       aria-expanded={expanded}
       aria-controls={expanded ? controls : undefined}
       onClick={onClick}
-      className={cn(SUMMARY_ROW, 'text-left outline-none transition-colors hover:bg-gs-a100 focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue')}
+      // розкритий — заголовок блоку: без зайвої висоти (12px зверху й знизу, як усі відступи в блоці), тло дає сам блок
+      className={cn(SUMMARY_ROW, 'text-left outline-none transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue', expanded ? 'min-h-0' : 'hover:bg-gs-a100 focus-visible:bg-gs-a100')}
     >
       <Icon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -385,7 +390,7 @@ function TaxFields({ formId, form, network, store, vatMode, onLeave }) {
 
   return (
     <>
-      <div className={PAIR}>
+      <div className={SECTION_PAIR}>
         <FormField
           id={`${formId}-uktzed`}
           label="Код УКТЗЕД"
@@ -471,7 +476,7 @@ function TaxFields({ formId, form, network, store, vatMode, onLeave }) {
             )}
           />
           {exciseStamps && (
-            <div className={cn(PAIR, 'sm:pl-7')}>
+            <div className={cn(SECTION_PAIR, 'sm:pl-7')}>
               <FormField
                 id={`${formId}-stamps-per-unit`}
                 label="Марок на одиницю"
@@ -488,7 +493,7 @@ function TaxFields({ formId, form, network, store, vatMode, onLeave }) {
             </div>
           )}
           {heading.kind === 'alcohol' && (
-            <div className={PAIR}>
+            <div className={SECTION_PAIR}>
               <FormField id={`${formId}-alc-strength`} label="Міцність" error={errors.alcStrength?.message} description="Для чека податкової">
                 {(fieldProps) => (
                   <AddonField>
