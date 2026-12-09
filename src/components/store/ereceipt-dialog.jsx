@@ -16,7 +16,7 @@ const ICONS = { viber: MessageCircle, telegram: Send, sms: MessageSquareText }
 
 /**
  * Вікно «Електронний чек» (sm:max-w-md): QR на білому тлі (покупець сканує телефоном — чек відкривається в нього) →
- * поле з посиланням і «Скопіювати» → «Пошта покупця» — поле й «Надіслати» → кнопки: Viber · Telegram · SMS на номер
+ * поле з посиланням і «Скопіювати» → «Пошта покупця» — поле зі значком «Надіслати» → кнопки: Viber · Telegram · SMS на номер
  * покупця · «Поділитися» (системне меню, де є). Надсилає пристрій касира — без платних сервісів.
  * Рішення власника 2026-12-02: пошта вже прив’язана до покупця — вона в полі; надіслали чек покупцю з номером на нову
  * пошту — пошта прив’язується до нього. SMS — на номер, введений у кошику (вдруге номер не вводять).
@@ -91,9 +91,8 @@ export function EReceiptDialog({ receipt, place, phone = '', open, onOpenChange 
           {/* посилання — поле лише для читання, «Копіювати» — у полі */}
           <AddonField>
             <AddonInput readOnly value={url} className="font-mono" onFocus={(e) => e.target.select()} aria-label="Посилання на чек" />
-            <AddonButton onClick={copy} aria-label={copied ? 'Скопійовано' : 'Копіювати посилання'}>
+            <AddonButton onClick={copy} aria-label={copied ? 'Скопійовано' : 'Копіювати посилання'} title={copied ? 'Скопійовано' : 'Копіювати'}>
               {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-              <span className="max-sm:hidden">{copied ? 'Скопійовано' : 'Копіювати'}</span>
             </AddonButton>
           </AddonField>
           {/* пошта покупця: прив’язана — уже в полі; «Надіслати» — у полі, як «Копіювати» */}
@@ -116,9 +115,8 @@ export function EReceiptDialog({ receipt, place, phone = '', open, onOpenChange 
                   }}
                 />
                 <AddonButton asChild>
-                  <a href={mail} target="_blank" rel="noreferrer" onClick={sendEmail}>
+                  <a href={mail} target="_blank" rel="noreferrer" onClick={sendEmail} aria-label="Надіслати чек на пошту" title="Надіслати">
                     <Mail aria-hidden="true" />
-                    <span>Надіслати</span>
                   </a>
                 </AddonButton>
               </AddonField>

@@ -128,6 +128,8 @@ export function AddonButton({ className, ...props }) {
     <Button
       type="button"
       variant="bare"
+      // size="icon": без нього кнопка бере звичайний розмір (min-h-10, поля 16px) і виходить 48×40 замість 32×32
+      size="icon"
       className={cn(
         FIELD_BUTTON,
         'mr-1 w-auto min-w-8 gap-1.5 self-center border-0 bg-transparent shadow-none has-[>span]:px-1.5 hover:shadow-none focus-visible:shadow-none focus-visible:ring-0 focus-visible:text-foreground',
