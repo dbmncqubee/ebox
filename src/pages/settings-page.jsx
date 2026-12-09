@@ -135,14 +135,14 @@ const SECTIONS = {
  * одразу, внизу — «Збережено». Текст 16, пояснення 14. Магазин чи склад — зведення й підсторінки (components/networks/point-page).
  */
 export function SettingsPage() {
-  const { networkId, section, kind, itemId, part } = useParams()
+  const { networkId, section, kind, itemId, part, sub } = useParams()
   const network = useNetwork(networkId)
   const items = settingsMenuOf(network).flatMap((g) => g.items)
   const point = network && (kind === 'stores' || kind === 'warehouses') ? network[kind].find((x) => x.id === itemId) : null
   const current = point ? (items.find((x) => x.key === 'points') ?? null) : section && SECTIONS[section] ? (items.find((x) => x.key === section) ?? null) : null
   const partTitle = point ? pointPartTitle(network, kind, point, part) : ''
   const title = current ? (point ? [partTitle, point.name].filter(Boolean).join(' · ') : current.label) : ''
-  const key = point ? `${kind}:${itemId}:${part ?? ''}` : section
+  const key = point ? `${kind}:${itemId}:${part ?? ''}:${sub ?? ''}` : section
   useSavedNotice(network)
 
   useEffect(() => {
@@ -158,7 +158,7 @@ export function SettingsPage() {
   // немає такого пункту (чи сторінки «Усі налаштування», якої більше немає) — перший розділ бізнесу
   if (!current) return <Navigate to={homeOf(network, workplaceOf(network).storeId) ?? networkPath(network.id)} replace />
   // магазин чи склад — зведення (без part) чи підсторінка; key: інша точка чи підсторінка — з нуля (не лишається відкритим поле назви)
-  if (point) return <PointView key={`${network.id}:${key}`} network={network} kind={kind} item={point} partKey={part} rootLabel={current.label} />
+  if (point) return <PointView key={`${network.id}:${key}`} network={network} kind={kind} item={point} partKey={part} subKey={sub} rootLabel={current.label} />
   const { text, blocks: all, actions = null } = SECTIONS[section](network)
   return <SectionPage key={`${network.id}:${key}`} title={title} text={text} actions={actions} blocks={all.filter(Boolean)} />
 }

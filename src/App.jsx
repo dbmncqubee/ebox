@@ -182,6 +182,8 @@ export default function App() {
           <Route path="/networks/:networkId/settings/:kind/:itemId" element={<SettingsPage />} />
           {/* підсторінка точки зі зведення: каса, працівники, робочий час, постачання (власник 2026-12-09: «страницей … путь назад на любой шаг») */}
           <Route path="/networks/:networkId/settings/:kind/:itemId/:part" element={<SettingsPage />} />
+          {/* сторінка всередині підсторінки: ліцензія магазину (…/excise/:id) */}
+          <Route path="/networks/:networkId/settings/:kind/:itemId/:part/:sub" element={<SettingsPage />} />
           {/* «Покупці» — свої в кожної мережі чи окремого магазину */}
           <Route path="/networks/:networkId/customers" element={<CustomersPage />} />
           {/* «Постачальники» — правило мережі (lib/rules NETWORK_RULES) */}

@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { Building2, Clock, CreditCard, Ellipsis, PackageOpen, Store, Trash2, UsersRound, Warehouse } from 'lucide-react'
+import { Building2, Clock, CreditCard, Ellipsis, PackageOpen, Store, Trash2, UsersRound, Warehouse, Wine } from 'lucide-react'
 
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { SummaryList, SummaryRow, SummarySwitchRow } from '@/components/summary'
 import { StoreCashSection, StoreTaxSection } from '@/components/networks/cash-registers'
+import { ExciseLicensesSection, LicenseForm, LicenseMenu, licenseTitle, licensesStatus } from '@/components/networks/excise-licenses'
 import { LinkedLocationsTab } from '@/components/networks/linked-locations-tab'
 import { STORE, WAREHOUSE } from '@/components/networks/location-dialogs'
 import { pointEdit } from '@/components/networks/network-actions'
@@ -73,6 +74,8 @@ function rightsOf(network, kind, item) {
     isStore,
     cash: isStore && canNetwork(network, 'cash'),
     sale: isStore && owner,
+    // ліцензії на підакцизні — у кожного магазину свої (бачать усі з доступом до сторінки, змінює власник)
+    excise: isStore,
     hours: owner,
     people: canNetwork(network, 'members'),
     supply: can(network, item.id, 'editLocation') && (network[other].length > 0 || canCreateIn(network, other)),
@@ -98,6 +101,18 @@ function partsOf(network, kind, item) {
         { title: 'Податкова', content: <StoreTaxSection network={network} store={item} /> },
         { title: 'Каси', content: <StoreCashSection network={network} store={item} /> },
       ],
+    },
+    r.excise && {
+      key: 'excise',
+      title: 'Підакцизні товари',
+      icon: Wine,
+      blocks: () => [{ title: 'Ліцензії', content: <ExciseLicensesSection network={network} store={item} canEdit={Boolean(network.access?.isOwner)} /> }],
+      // сторінка однієї ліцензії (…/excise/:id, «new» — нова): шлях «… › Підакцизні товари › Алкоголь»
+      sub: (subKey) => {
+        const title = licenseTitle(item, subKey)
+        if (!title || !network.access?.isOwner) return null
+        return { title, actions: <LicenseMenu network={network} store={item} licenseId={subKey} />, content: <LicenseForm network={network} store={item} licenseId={subKey} /> }
+      },
     },
     (r.isStore || r.people) && {
       key: 'people',
@@ -132,6 +147,7 @@ function useStatuses(network, kind, item) {
       text: [isStore && (today.length ? `Сьогодні: ${today.join(', ')}` : 'Сьогодні ще ніхто'), canNetwork(network, 'members') && `доступ має ${people.length}`].filter(Boolean).join(' · '),
     },
     hours: { text: hoursStatus(network, item) },
+    excise: { text: isStore ? licensesStatus(item) : '' },
     supply: { text: links.length ? links.map((l) => l.name).join(', ') : 'Не вибрано' },
   }
 }
@@ -255,10 +271,29 @@ function PointPart({ network, kind, item, part, rootLabel }) {
  * Магазин чи склад: partKey немає — зведення; є — підсторінка. Підсторінки немає чи немає на неї права — на сторінку точки.
  * rootLabel — назва першого кроку шляху (пункт лівої панелі «Магазини й склади»).
  */
-export function PointView({ network, kind, item, partKey, rootLabel }) {
+export function PointView({ network, kind, item, partKey, subKey, rootLabel }) {
   if (!partKey) return <PointSummary network={network} kind={kind} item={item} rootLabel={rootLabel} />
   const part = partsOf(network, kind, item).find((p) => p.key === partKey)
   if (!part) return <Navigate to={pointSettingsPath(network.id, kind, item.id)} replace />
+  if (subKey) {
+    const sub = part.sub?.(subKey)
+    if (!sub) return <Navigate to={pointPartPath(network.id, kind, item.id, part.key)} replace />
+    return (
+      <div className={PAGE}>
+        <SettingsHeader
+          title={sub.title}
+          crumbs={[
+            { label: rootLabel, to: pointsPath(network.id) },
+            { label: item.name, to: pointSettingsPath(network.id, kind, item.id) },
+            { label: part.title, to: pointPartPath(network.id, kind, item.id, part.key) },
+            { label: sub.title },
+          ]}
+          actions={sub.actions}
+        />
+        {sub.content}
+      </div>
+    )
+  }
   return <PointPart network={network} kind={kind} item={item} part={part} rootLabel={rootLabel} />
 }
 

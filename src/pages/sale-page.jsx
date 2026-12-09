@@ -80,6 +80,7 @@ import { RequestStockDialog } from '@/components/products/stock-elsewhere'
 import { createCustomer, customerDiscountOf, findCustomer, formatPhone, phoneDigits } from '@/lib/customers'
 import { useCustomers } from '@/hooks/use-customers'
 import { can, canSellIn, sellsAtZero } from '@/lib/networks'
+import { licenseCheck } from '@/lib/licenses'
 import { isFiscalMode } from '@/lib/fiscal/docs'
 import { Checkbox } from '@/components/checkbox-cell'
 import { productMatcher, warmProductSearch } from '@/lib/product-search'
@@ -484,6 +485,12 @@ function StoreSale({ networkId, itemId }) {
       showNotice({ title: `${linkedSaved.number}: склад не змінюють`, text: 'Після передоплати товар у замовлення не додають. Новий кошик — на іншому столі.' })
       return
     }
+    // підакцизний без ліцензії магазину — не пробиваємо (закон № 3817-IX; власник 2026-12-09: «касса не даст пробить»)
+    const license = licenseCheck(store, productById.get(productId))
+    if (!license.ok) {
+      showNotice({ title: `Немає ліцензії на ${license.need}`, text: `${store.name} не може продати цей товар. Ліцензію додає власник: «Магазини й склади» › ${store.name} › «Підакцизні товари».` })
+      return false
+    }
     const have = cartQty.get(productId) ?? 0
     if (have + n > available(productId)) return
     setCart((prev) =>
@@ -530,7 +537,10 @@ function StoreSale({ networkId, itemId }) {
       setQuery(code) // видно, що відскановано
       return
     }
-    add(product.id)
+    if (add(product.id) === false) {
+      playScanSignal('notFound')
+      return
+    }
     setQuery('')
     // сканер камерою ще й коротко пищить, коли товар знайдено (ручний сканер пищить сам)
     if (camera) playScanSignal('found')
@@ -642,7 +652,17 @@ function StoreSale({ networkId, itemId }) {
       step={saveStep ? 'save' : payStep ? 'pay' : 'cart'}
       // одна сторінка «Відкласти кошик»: оплату проводимо, лише коли поля форми в порядку (ні — форма показує, що не так)
       onBeforePay={saveStep ? () => saveDraft?.valid || (document.getElementById(saveFormId)?.requestSubmit(), false) : null}
-      onStep={(step) => setPayDesk(step === 'pay' ? desks.active : null)}
+      onStep={(step) => {
+        // перед оплатою — ще раз ліцензії: товар міг потрапити в кошик раніше (відкладений кошик, код УКТЗЕД додали потім)
+        if (step === 'pay') {
+          const blocked = lines.map((l) => ({ l, check: licenseCheck(store, productById.get(l.productId)) })).find((x) => !x.check.ok)
+          if (blocked) {
+            showNotice({ title: `Немає ліцензії на ${blocked.check.need}`, text: `«${productById.get(blocked.l.productId)?.name ?? 'Товар'}» не можна продати в цьому магазині — приберіть його з кошика.` })
+            return
+          }
+        }
+        setPayDesk(step === 'pay' ? desks.active : null)
+      }}
       onTerminal={setTerminalBusy}
       part={
         savingHere?.mode === 'part'

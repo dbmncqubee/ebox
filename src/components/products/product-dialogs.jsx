@@ -2,15 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { useNavigate } from 'react-router-dom'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, ChevronRight, ImageIcon, List as ListIcon, Loader2, Package, ReceiptText, Tag } from 'lucide-react'
+import { AlertCircle, ChevronRight, ImageIcon, List as ListIcon, Loader2, Package, Percent, ReceiptText, Tag } from 'lucide-react'
 import { BarcodeScannerDialog } from '@/components/store/barcode-scanner-dialog'
 import { SUMMARY_ROW, SummaryList } from '@/components/summary'
 import { BarcodesField } from '@/components/products/barcodes-field'
+import { UktzedField } from '@/components/products/uktzed-field'
+import { uktzedName } from '@/lib/uktzed-codes'
+import { licenseCheck } from '@/lib/licenses'
 import { useAccountSettings } from '@/hooks/use-account-settings'
 import { getCurrentUser } from '@/lib/auth'
 import { exciseHeading, formatUktzed, isUktzed, vatChoice } from '@/lib/excise'
 import { kasaPrro, kasyOf } from '@/lib/kasy-core'
-import { pointSettingsPath } from '@/lib/routes'
+import { pointPartPath, pointSettingsPath } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -52,7 +55,7 @@ import { EMPTY_PRODUCT, formToRule, makeProductSchema, productToForm } from '@/l
 import { groupPath, groupsOf, groupTree, inheritedText } from '@/lib/discounts'
 import { can, ownStockSight } from '@/lib/networks'
 import { prroOf } from '@/lib/prro'
-import { VAT_ORDER, VAT_RATES, vatKey } from '@/lib/vat'
+import { DEFAULT_VAT, VAT_ORDER, VAT_RATES, vatKey } from '@/lib/vat'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { correctStock, recordOpeningStock } from '@/lib/stock-docs'
 import { Hint } from '@/components/ui/tooltip'
@@ -91,7 +94,10 @@ const SECTION_PAIR = PAIR.replace('grid gap-6 ', 'grid gap-3 ')
  * червоним, а «Додати» / «Зберегти» розкриває всі такі розділи й ставить фокус на перше хибне поле.
  */
 const SECTIONS = {
-  tax: { title: 'Податки й акциз', icon: ReceiptText, fields: ['uktzed', 'vat', 'exciseStamps', 'stampsPerUnit', 'alcStrength', 'alcVolume'] },
+  // ПДВ — у кожного товару, акциз — лише в підакцизного: окремими розділами (власник 2026-12-09: «почему статус налога пдв
+  // именно в акцизе … сделай для него отдельный контейнер»)
+  vat: { title: 'ПДВ', icon: Percent, fields: ['vat'] },
+  tax: { title: 'УКТЗЕД і акциз', icon: ReceiptText, fields: ['uktzed', 'exciseStamps', 'stampsPerUnit', 'alcStrength', 'alcVolume'] },
   stock: { title: 'Залишок і одиниця', icon: Package, fields: ['quantity', 'unit', 'minStock'] },
   photos: { title: 'Фото', icon: ImageIcon, fields: ['photos'] },
   specs: { title: 'Характеристики', icon: ListIcon, fields: ['specs'] },
@@ -133,10 +139,15 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
   const discountShort = discountMode === 'off' ? 'без знижок' : discountMode === 'percent' && discountValue ? `до ${discountValue} %` : discountMode === 'amount' && discountValue ? `до ${discountValue} ₴` : groupId ? 'знижка як у групи' : 'знижка як у мережі'
   const heading = exciseHeading(uktzed)
   const perUnit = Math.max(1, Math.trunc(Number(stampsPerUnit) || 1))
+  // підакцизний у платника ПДВ — ставка 20 % сама, навіть якщо розділ «ПДВ» не відкривали (VatField)
+  const vatFixed = vatMode === 'payer' && Boolean(heading)
+  useEffect(() => {
+    if (vatFixed && form.getValues('vat') !== DEFAULT_VAT) form.setValue('vat', DEFAULT_VAT, { shouldDirty: true })
+  }, [vatFixed, form])
   const status = {
+    vat: [vatMode === 'payer' ? VAT_RATES[vatKey(vat)].label : vatMode === 'free' ? 'Без ПДВ' : 'Немає даних податкової'],
     tax: [
       isUktzed(uktzed) ? formatUktzed(uktzed) : String(uktzed ?? '').trim() ? 'код УКТЗЕД неповний' : 'УКТЗЕД не вказано',
-      vatMode === 'payer' ? VAT_RATES[vatKey(vat)].label : vatMode === 'free' ? 'без ПДВ' : null,
       heading && (heading.retail5 ? 'акциз 5 %' : 'акциз сплачує виробник'),
       heading && (exciseStamps ? (perUnit > 1 ? `${perUnit} марки на одиницю` : 'марка на кожну') : 'без марок'),
     ],
@@ -235,7 +246,8 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
     </FormField>
   )
   const sectionBody = {
-    tax: <TaxFields formId={formId} form={form} network={network} store={store} vatMode={vatMode} onLeave={onClose} />,
+    vat: <VatField formId={formId} form={form} network={network} store={store} vatMode={vatMode} onLeave={onClose} />,
+    tax: <TaxFields formId={formId} form={form} network={network} store={store} onLeave={onClose} />,
     stock: (
       <div className={SECTION_PAIR}>
         {quantityField}
@@ -340,33 +352,27 @@ function SectionRow({ id, icon: Icon, title, status, tone, expanded, controls, o
 }
 
 /**
- * «Податки й акциз» (власник 2026-12-09: «давать выбирать только из допустимых… если ключа и в сети не выбрана хотя бы 1 касса —
- * параметр не доступен… чтобы пользователь не натворил себе ничего»):
- *   код УКТЗЕД (з накладної; за ним — чи товар підакцизний) · ставка ПДВ — лише те, що дає податкова (vatMode, lib/excise);
- *   підакцизний — акциз 5 % (не змінюється, за кодом), марка на кожну одиницю, марок на одиницю (набір); алкоголь — міцність і
- *   об’єм (у чек ДПС: ALCOSTRENGTH, ALCOVOL).
+ * «ПДВ» — окремим розділом: ставка є в кожного товару, не лише в підакцизного (власник 2026-12-09). Лише те, що дає податкова
+ * (власник 2026-12-09: «давать выбирать только из допустимых… если ключа и в сети не выбрана хотя бы 1 касса — параметр не
+ * доступен»): платник — ставки ПДВ; не платник — «Без ПДВ»; без ключа чи каси — вибору немає (vatMode, lib/excise).
  */
-function TaxFields({ formId, form, network, store, vatMode, onLeave }) {
-  const {
-    control,
-    register,
-    formState: { errors },
-  } = form
+function VatField({ formId, form, network, store, vatMode, onLeave }) {
+  const { control } = form
   const navigate = useNavigate()
   const openAccountSettings = useAccountSettings()
   const owner = network?.ownerId === getCurrentUser()?.id
-  const [uktzed, exciseStamps] = useWatch({ control, name: ['uktzed', 'exciseStamps'] })
-  const heading = exciseHeading(uktzed)
-  const wasHeading = useRef(heading)
-  // код став підакцизним (чи іншою позицією) — марка за позицією: пиво без марок, горілка з марками
-  useEffect(() => {
-    if (heading && heading !== wasHeading.current) form.setValue('exciseStamps', heading.stamps, { shouldDirty: true })
-    wasHeading.current = heading
-  }, [heading, form])
-
+  // підакцизний (алкоголь, пиво, тютюн) у платника ПДВ — завжди 20 %: ставить сама програма, вибору немає
+  // (власник 2026-12-09: «налог автоматически выбирается … чтобы он лишний раз не думал»)
+  const uktzed = useWatch({ control, name: 'uktzed' })
+  const fixed = vatMode === 'payer' && Boolean(exciseHeading(uktzed))
   // ставка ПДВ: лише те, що каже податкова
-  const vatHint =
-    vatMode === 'payer' ? 'Лише ставки ПДВ — ви платник ПДВ за даними податкової' : vatMode === 'free' ? 'Ви не платник ПДВ за даними податкової' : null
+  const vatHint = fixed
+    ? 'Алкоголь і тютюн — завжди 20 %, ставиться сама'
+    : vatMode === 'payer'
+      ? 'Ви платник ПДВ за даними податкової. Зазвичай 20 %; 7 % — ліки й медвироби, 14 % — частина агротоварів'
+      : vatMode === 'free'
+        ? 'Ви не платник ПДВ за даними податкової — ставиться сама'
+        : null
   const connect = (
     <>
       {vatMode === 'nokey' ? 'Ставку дає податкова — спершу додайте ключ КЕП і отримайте каси. ' : 'Ставку дає податкова — спершу виберіть касу (ПРРО) хоча б в одному магазині. '}
@@ -389,66 +395,105 @@ function TaxFields({ formId, form, network, store, vatMode, onLeave }) {
   )
 
   return (
+    <div className={SECTION_PAIR}>
+      <FormField id={`${formId}-vat`} label="Ставка ПДВ" description={vatHint ?? connect}>
+        {(fieldProps) =>
+          vatMode === 'payer' && !fixed ? (
+            <Controller
+              control={control}
+              name="vat"
+              render={({ field }) => (
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <SelectTrigger id={fieldProps.id} aria-describedby={fieldProps['aria-describedby']} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent position="popper">
+                    {VAT_ORDER.map((key) => (
+                      <SelectItem key={key} value={key}>
+                        {VAT_RATES[key].letter} — {VAT_RATES[key].label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+          ) : (
+            // не платник — «Без ПДВ», вибору немає; без ключа чи каси — ставку не вибрати
+            <Input {...fieldProps} readOnly disabled value={fixed ? VAT_RATES[DEFAULT_VAT].label : vatMode === 'free' ? 'Без ПДВ' : 'Немає даних податкової'} />
+          )
+        }
+      </FormField>
+    </div>
+  )
+}
+
+/**
+ * «УКТЗЕД і акциз»: код УКТЗЕД (з накладної; за ним — чи товар підакцизний); підакцизний — акциз 5 % (не змінюється, за кодом),
+ * марка на кожну одиницю, марок на одиницю (набір); алкоголь — міцність і об’єм (у чек ДПС: ALCOSTRENGTH, ALCOVOL).
+ */
+function TaxFields({ formId, form, network, store, onLeave }) {
+  const {
+    control,
+    register,
+    formState: { errors },
+  } = form
+  const navigate = useNavigate()
+  const [uktzed, exciseStamps] = useWatch({ control, name: ['uktzed', 'exciseStamps'] })
+  const heading = exciseHeading(uktzed)
+  // магазин без потрібної ліцензії — каса цей товар не пробиває: кажемо одразу тут (lib/licenses)
+  const license = store && heading ? licenseCheck(store, { uktzed }) : { ok: true }
+  const owner = network?.ownerId === getCurrentUser()?.id
+  const wasHeading = useRef(heading)
+  // код став підакцизним (чи іншою позицією) — марка за позицією: пиво без марок, горілка з марками
+  useEffect(() => {
+    if (heading && heading !== wasHeading.current) form.setValue('exciseStamps', heading.stamps, { shouldDirty: true })
+    wasHeading.current = heading
+  }, [heading, form])
+
+  return (
     <>
       <div className={SECTION_PAIR}>
         <FormField
           id={`${formId}-uktzed`}
           label="Код УКТЗЕД"
           error={errors.uktzed?.message}
-          description={heading ? `${heading.name} — підакцизний товар` : 'З накладної постачальника. Обов’язковий для алкоголю, пива й тютюну'}
+          description={uktzedName(uktzed) ?? (heading ? `${heading.name} — підакцизний товар` : 'З накладної постачальника. Обов’язковий для алкоголю, пива й тютюну')}
         >
           {(fieldProps) => (
             <Controller
               control={control}
               name="uktzed"
               render={({ field }) => (
-                <Input
-                  {...fieldProps}
-                  ref={field.ref}
-                  value={field.value}
-                  onBlur={field.onBlur}
-                  // цифри — групами, як у накладній: «2203 00 01 00»
-                  onChange={(event) => field.onChange(formatUktzed(event.target.value))}
-                  inputMode="numeric"
-                  autoComplete="off"
-                  spellCheck={false}
-                  maxLength={13}
-                  placeholder="2203 00 01 00"
-                  className="tabular-nums"
-                />
+                // список кодів під полем: цифри чи назва («горілка») — вибрати (власник 2026-12-09, варіант A)
+                <UktzedField {...fieldProps} inputRef={field.ref} value={field.value} onChange={field.onChange} onBlur={field.onBlur} placeholder="Цифри з накладної або назва" />
               )}
             />
           )}
         </FormField>
-        <FormField id={`${formId}-vat`} label="Ставка ПДВ" description={vatHint ?? connect}>
-          {(fieldProps) =>
-            vatMode === 'payer' ? (
-              <Controller
-                control={control}
-                name="vat"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger id={fieldProps.id} aria-describedby={fieldProps['aria-describedby']} className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent position="popper">
-                      {VAT_ORDER.map((key) => (
-                        <SelectItem key={key} value={key}>
-                          {VAT_RATES[key].letter} — {VAT_RATES[key].label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            ) : (
-              // не платник — «Без ПДВ», вибору немає; без ключа чи каси — ставку не вибрати
-              <Input {...fieldProps} readOnly disabled value={vatMode === 'free' ? 'Без ПДВ' : 'Немає даних податкової'} />
-            )
-          }
-        </FormField>
       </div>
 
+      {!license.ok && (
+        <p role="status" className="flex items-start gap-3 text-sm text-gs-amber-fg">
+          <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <span>
+            {store.name} не має ліцензії на {license.need} — касир не зможе пробити цей товар.{' '}
+            {owner ? (
+              <button
+                type="button"
+                className="font-medium text-gs-blue underline-offset-4 hover:underline"
+                onClick={() => {
+                  onLeave?.()
+                  navigate(`${pointPartPath(network.id, 'stores', store.id, 'excise')}/new`)
+                }}
+              >
+                Додати ліцензію
+              </button>
+            ) : (
+              'Попросіть власника мережі додати ліцензію.'
+            )}
+          </span>
+        </p>
+      )}
       {heading && (
         <>
           {/* акциз — не вибирається (за кодом УКТЗЕД), тож не поле, а рядок-пояснення на всю ширину */}
@@ -476,7 +521,7 @@ function TaxFields({ formId, form, network, store, vatMode, onLeave }) {
             )}
           />
           {exciseStamps && (
-            <div className={cn(SECTION_PAIR, 'sm:pl-7')}>
+            <div className={SECTION_PAIR}>
               <FormField
                 id={`${formId}-stamps-per-unit`}
                 label="Марок на одиницю"
