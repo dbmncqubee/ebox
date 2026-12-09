@@ -560,7 +560,7 @@ export function LandingPage() {
 
         {/* питання */}
         <Section id="faq" title="Питання">
-          <Reveal className="mx-auto flex max-w-3xl flex-col gap-3">
+          <Reveal className="mx-auto flex w-full max-w-3xl flex-col gap-3">
             {FAQ.map((f) => (
               <FaqItem key={f.q} {...f} />
             ))}
