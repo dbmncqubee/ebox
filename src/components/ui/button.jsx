@@ -40,9 +40,9 @@ const buttonVariants = cva(
         link: "h-auto! min-h-0! px-0! text-gs-1000 underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-10 min-h-10 px-5 has-[>svg:first-child]:pl-4 has-[>svg:last-child]:pr-4",
-        sm: "h-10 min-h-10 px-4 has-[>svg:first-child]:pl-3.5 has-[>svg:last-child]:pr-3.5",
-        lg: "h-10 min-h-10 px-5 has-[>svg:first-child]:pl-4 has-[>svg:last-child]:pr-4",
+        default: "h-10 min-h-10 px-5 has-[>svg]:px-4",
+        sm: "h-10 min-h-10 px-4 has-[>svg]:px-3.5",
+        lg: "h-10 min-h-10 px-5 has-[>svg]:px-4",
         xl: "h-10 min-h-10 w-full px-5",
         icon: "size-10",
         "icon-lg": "size-10",

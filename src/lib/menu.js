@@ -35,8 +35,8 @@ export const canSeePoints = (network) =>
 const at = (pattern) => (pathname) => Boolean(matchPath({ path: pattern, end: false }, pathname))
 
 /**
- * Щоденна робота мережі чи окремої точки групами: [{ key, title?, items: [{ key, to, label, icon, match(pathname), primary, badge: 'network' | null }] }]. Керування (точки, люди, каси, журнал, архів) — групами під нею (lib/settings-menu panelGroupsOf).
- * Одне для всіх (рішення власника 2026-11-25, варіант «А»): чого людині не дозволено — того в меню немає. primary — «Каса», головна кнопка.
+ * Щоденна робота мережі чи окремої точки групами: [{ key, title?, items: [{ key, to, label, icon, match(pathname), badge: 'network' | null }] }]. Керування (точки, люди, каси, журнал, архів) — групами під нею (lib/settings-menu panelGroupsOf).
+ * Одне для всіх (рішення власника 2026-11-25, варіант «А»): чого людині не дозволено — того в меню немає. «Каса» — звичайний пункт, як усі (власник 2026-12-09: «кнопку касса я хочу чтобы были как все остальные в боковой панели»).
  * saleStoreId — робоче місце людини (немає — сторінка вибору).
  */
 export function menuOf(network, saleStoreId = null) {
@@ -51,7 +51,6 @@ export function menuOf(network, saleStoreId = null) {
       to: solo ? salePath(id, item.id) : saleStoreId ? salePath(id, saleStoreId) : networkSalePath(id),
       label: 'Каса',
       icon: ShoppingCart,
-      primary: true,
       match: (p) => at('/networks/:networkId/stores/:itemId/sale')(p) || at('/networks/:networkId/sale')(p),
     },
     placesWith(network, RECEIPT_RULES, ['stores']).length > 0 && {

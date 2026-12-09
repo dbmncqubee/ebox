@@ -449,9 +449,9 @@ export function StockDocPage({ kind = 'stores' }) {
 
       {!wide && (
         <>
-          <div className="h-16" aria-hidden="true" />
-          {/* Нижня смуга «Документ · N поз.»; від краю 16px + «чубчик» телефона */}
-          <div className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-20 px-3 pb-3">
+          <div className="h-13" aria-hidden="true" />
+          {/* Нижня смуга «Документ · N поз.»: від країв екрана й від вкладок унизу — 12px, як смуга кошика на касі */}
+          <div className="fixed inset-x-0 bottom-[calc(6.125rem+env(safe-area-inset-bottom))] z-20 px-3">
             <Button type="button" className="w-full justify-between" aria-haspopup="dialog" onClick={() => setPanelOpen(true)}>
               <span className="flex items-center gap-2">
                 {(() => {

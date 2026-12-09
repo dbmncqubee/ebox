@@ -387,9 +387,16 @@ function useFeatureToggle() {
 
 /* ── сторінка ───────────────────────────────────────────────────────────────── */
 
+/*
+ * Кожен блок — на весь екран під шапкою (64px), вміст по центру: видно лише один блок, наступний — тільки коли гортаєш
+ * (власник 2026-12-09: «главную страницу раздели на блоки… то что снизу быть видно не должно пока мы не начнём листать»).
+ * Довший за екран блок (можливості на телефоні) просто росте. Перехід за посиланням з шапки — блок угорі, під шапкою.
+ */
+const SCREEN = 'flex min-h-[calc(100svh-4rem)] scroll-mt-16 flex-col justify-center py-12'
+
 function Section({ id, title, lead, children, className }) {
   return (
-    <section id={id} className={cn('mx-auto w-full max-w-6xl scroll-mt-20 px-3', className)}>
+    <section id={id} className={cn('mx-auto w-full max-w-6xl px-3', SCREEN, className)}>
       <Reveal className="mx-auto mb-8 max-w-2xl text-center">
         <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h2>
         {lead && <p className="mt-2 text-muted-foreground">{lead}</p>}
@@ -463,7 +470,7 @@ export function LandingPage() {
 
       <main id="top">
         {/* перший екран */}
-        <section className="mx-auto grid w-full max-w-6xl items-center gap-12 px-3 pt-10 pb-16 sm:pt-16 lg:grid-cols-2 lg:gap-8 lg:pt-24 lg:pb-24">
+        <section className="mx-auto grid min-h-[calc(100svh-4rem)] w-full max-w-6xl content-center items-center gap-12 px-3 py-12 lg:grid-cols-2 lg:gap-8">
           <div className="flex flex-col items-center text-center lg:items-start lg:text-left">
             <Reveal>
               <span className="inline-flex items-center gap-2 rounded-full bg-gs-a100 px-3 py-1 text-small font-medium text-muted-foreground">
@@ -525,14 +532,14 @@ export function LandingPage() {
 
         <div style={{ viewTransitionName: 'landing-rest' }}>
         {/* програма для Windows — завантаження */}
-        <section id="windows" className="mx-auto w-full max-w-6xl scroll-mt-20 px-3 pt-20">
+        <section id="windows" className={cn('mx-auto w-full max-w-6xl px-3', SCREEN)}>
           <Reveal>
             <WindowsSection release={release} />
           </Reveal>
         </section>
 
         {/* перевірено в роботі — без слів про автора (рішення власника 2026-12-02) */}
-        <section className="mx-auto w-full max-w-6xl px-3 py-20">
+        <section className={cn('mx-auto w-full max-w-6xl px-3', SCREEN)}>
           <Reveal className="glass-card mx-auto flex max-w-3xl flex-col items-center gap-4 p-3 text-center">
             <span className="accent-fill flex size-12 items-center justify-center rounded-2xl text-gs-accent-fg">
               <BadgeCheck className="size-6" />
@@ -572,7 +579,7 @@ export function LandingPage() {
         </Section>
 
         {/* питання */}
-        <Section id="faq" title="Питання" className="py-20">
+        <Section id="faq" title="Питання">
           <Reveal className="mx-auto flex max-w-3xl flex-col gap-3">
             {FAQ.map((f) => (
               <FaqItem key={f.q} {...f} />
@@ -581,7 +588,7 @@ export function LandingPage() {
         </Section>
 
         {/* заклик */}
-        <section className="mx-auto w-full max-w-6xl px-3 pb-20">
+        <section className={cn('mx-auto w-full max-w-6xl px-3', SCREEN)}>
           {/* на акцентному (індиго) — текст кольору тексту на акценті, кнопка навпаки: тло цього кольору, напис індиго (палітра «Індиго», 2026-12-04) */}
           <Reveal className="accent-fill relative overflow-hidden rounded-xl p-3 text-center text-gs-accent-fg">
             <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{signedIn ? 'Ваш магазин — в EBox' : 'Спробуйте EBox у своєму магазині'}</h2>

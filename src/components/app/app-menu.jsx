@@ -242,17 +242,6 @@ function MenuLink({ item, pathname, count = 0, onNavigate }) {
 }
 
 /** «Каса» — головна кнопка панелі (варіант «А»). */
-function PrimaryLink({ item, pathname, onNavigate }) {
-  return (
-    <Button asChild className="w-full shrink-0">
-      <NavLink to={item.to} aria-current={isCurrent(pathname, item) ? 'page' : undefined} onClick={onNavigate}>
-        <item.icon aria-hidden="true" />
-        {item.label}
-      </NavLink>
-    </Button>
-  )
-}
-
 /** Розділи групами: з назвою — назва над пунктами, без назви — лінія; порожньої групи немає. */
 function MenuGroups({ groups, pathname, badge, onNavigate, line = false }) {
   return groups.map((group, i) => (
@@ -267,11 +256,10 @@ function MenuGroups({ groups, pathname, badge, onNavigate, line = false }) {
   ))
 }
 
-/** «Каса» окремо, «Налаштування мережі» — внизу панелі, решта — групами (порожні відкидаємо). */
+/** «Налаштування мережі» — внизу панелі, решта — групами (порожні відкидаємо); «Каса» — звичайний пункт першої групи. */
 function splitGroups(groups) {
-  const primary = groups.flatMap((g) => g.items).find((x) => x.primary) ?? null
-  const rest = groups.map((g) => ({ ...g, items: g.items.filter((x) => !x.primary) })).filter((g) => g.items.length)
-  return { primary, rest: rest.filter((g) => g.key !== 'settings'), bottom: rest.filter((g) => g.key === 'settings') }
+  const rest = groups.filter((g) => g.items.length)
+  return { rest: rest.filter((g) => g.key !== 'settings'), bottom: rest.filter((g) => g.key === 'settings') }
 }
 
 /** «Створити мережу» (не працівнику) і її вікно: що в мережі — вирішує власник. */
@@ -541,7 +529,7 @@ export function LivePanel({ onNavigate, className, focusSearch = false, shortcut
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const results = useMenuSearch(query)
-  const { primary, rest, bottom } = splitGroups(groups)
+  const { rest, bottom } = splitGroups(groups)
   const done = () => {
     setQuery('')
     onNavigate?.()
@@ -566,7 +554,6 @@ export function LivePanel({ onNavigate, className, focusSearch = false, shortcut
         </div>
         {/* key: інша мережа — плитка з нуля */}
         {!results && <PlaceTile key={network?.id ?? 'home'} networks={networks} network={network} onNavigate={onNavigate} />}
-        {!results && primary && <PrimaryLink item={primary} pathname={pathname} onNavigate={onNavigate} />}
       </div>
       <div className="scroll-quiet flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-0.5 pt-0.5 pb-3 [scrollbar-gutter:stable_both-edges] [&>*]:shrink-0">
         {results ? (
@@ -666,7 +653,7 @@ export function CompactPanel() {
         <span className="w-full truncate px-1 text-center text-2xs leading-tight font-semibold">{title}</span>
       </button>
       <span aria-hidden="true" className="h-0.5 w-10 shrink-0 rounded-full bg-border" />
-      <div className="scroll-quiet flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto">
+      <div className="no-scrollbar flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto">
         {groups.map((group, i) => (
           <div key={group.key} className={cn('flex flex-col gap-2', i > 0 && 'border-t border-gs-line pt-2')}>
             {group.items.filter((item) => !item.sub).map((item) => {
@@ -679,7 +666,7 @@ export function CompactPanel() {
                   aria-current={active ? 'page' : undefined}
                   className={cn(
                     'relative flex h-12 w-18 shrink-0 flex-col items-center justify-center gap-1 rounded-card outline-none transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue',
-                    item.primary ? 'bg-gs-1000 text-gs-bg hover:bg-gs-primary-hover' : active ? 'bg-gs-a200 text-gs-1000' : 'text-gs-900 hover:text-gs-1000'
+                    active ? 'bg-gs-accent text-gs-accent-fg' : 'text-gs-900 hover:text-gs-1000'
                   )}
                 >
                   <item.icon className="size-5" aria-hidden="true" />
@@ -728,9 +715,9 @@ function PhonePlaceRow({ onNavigate }) {
           onNavigate()
           setOpenMobile(true)
         }}
-        className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md pr-3 pl-2 text-left text-sm text-gs-1000 outline-none transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
+        className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-3.5 text-left text-sm text-gs-1000 outline-none transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
       >
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-gs-a200">{atWork ? <Store aria-hidden="true" className="size-4" /> : <BusinessIcon network={network} className="size-4" />}</span>
+        {atWork ? <Store aria-hidden="true" className="size-4 shrink-0" /> : <BusinessIcon network={network} className="size-4 shrink-0" />}
         <span className="min-w-0 shrink truncate text-sm font-medium">{title}</span>
         {atWork && workplace.shiftOpen && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-gs-green" />}
         {sub && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{sub}</span>}
@@ -913,13 +900,13 @@ export function MobileTabBar() {
   // крапка на «Ще» — і нові сповіщення (дзвіночка вгорі екрана на телефоні більше немає)
   const moreCount = moreItems.reduce((n, item) => n + badge(item), 0) + notes.length
   // «як purecss» (2026-12-03): смуга — чорна «пігулка» над краєм екрана, вибраний пункт — салатова «пігулка» з чорним текстом.
-  // Між вкладками — той самий відступ, що й від країв смуги, 6px (власник 2026-12-08: «отступы между кнопками должны быть
-  // такие самые как отступы от краев»)
+  // Між вкладками — той самий відступ, що й від країв смуги, 8px (власник 2026-12-08: «отступы между кнопками должны быть
+  // такие самые как отступы от краев»); 8px — як усередині смуги кошика над нею, від країв екрана й між смугами — 12px (2026-12-09)
   const tab = 'relative flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg text-2xs leading-tight font-semibold outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'
   const pill = () => 'relative flex size-7 items-center justify-center [&_svg]:size-5'
   return (
     <>
-      <nav aria-label="Розділи" className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 grid auto-cols-fr grid-flow-col gap-1.5 rounded-xl bg-[#09090b] p-1.5 shadow-gs-modal dark:bg-[#1c1c1f]">
+      <nav aria-label="Розділи" className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 grid auto-cols-fr grid-flow-col gap-2 rounded-xl bg-[#09090b] p-2 shadow-gs-modal dark:bg-[#1c1c1f]">
         {tabs.map((item) => {
           const active = isCurrent(pathname, item)
           const count = badge(item)

@@ -234,7 +234,7 @@ export function CustomersPage() {
       <PageHeader title="Покупці" />
       <div className="flex flex-wrap items-center gap-3">
         <SearchField value={query} onChange={setQuery} placeholder="Ім’я, телефон або примітка" label="Пошук покупця" className="flex min-w-64 flex-1 items-center gap-2" />
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-3 max-sm:w-full max-sm:flex-nowrap">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button type="button" variant="secondary" disabled={busy}>

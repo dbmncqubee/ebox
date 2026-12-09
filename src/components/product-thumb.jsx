@@ -33,7 +33,7 @@ export function ProductThumb({ product, name, className }) {
   return (
     <span
       className={cn(
-        'relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-gs-line bg-gs-a100 text-xs font-semibold text-muted-foreground',
+        'relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-gs-line bg-gs-a100 text-xs font-semibold text-muted-foreground',
         className
       )}
     >

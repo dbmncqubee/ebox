@@ -1068,19 +1068,23 @@ function StoreSale({ networkId, itemId }) {
       {!wide && (
         <>
           {/* місце під нижню смугу кошика */}
-          <div className="h-20" aria-hidden="true" />
-          {/* Нижня смуга «Кошик · N · сума»; від краю 16px + «чубчик» телефона */}
-          <div className="fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 px-3 pb-2">
+          <div className="h-17" aria-hidden="true" />
+          {/* Нижня смуга «Кошик · N · сума»: від країв екрана й від вкладок унизу — 12px (вкладки 74px з рамкою + 12px від низу + 12px = 98px),
+              усередині — 8px з усіх боків, як у вкладок (власник 2026-12-09: «от краев и между елементами одинаковые отступы») */}
+          <div className="fixed inset-x-0 bottom-[calc(6.125rem+env(safe-area-inset-bottom))] z-20 px-3">
             {/* новий вигляд (рішення власника 2026-12-02 «Все разом»): смуга 56px — кошик → сума жирно, під нею «N товарів · стіл 2 ·
                 знижка …» → праворуч «До оплати →» на світлішому тлі */}
             <Button
               type="button"
-              className="h-14 w-full justify-between rounded-lg pr-2 pl-4 shadow-gs-menu"
+              className="h-14 w-full justify-between gap-2 rounded-xl px-2 shadow-gs-menu"
               aria-haspopup="dialog"
               onClick={() => setCartOpen(true)}
             >
-              <span className="flex min-w-0 items-center gap-3 text-left">
-                <ShoppingCart aria-hidden="true" className="size-5!" />
+              <span className="flex min-w-0 items-center gap-1 text-left">
+                {/* значок — у квадраті 40px, як кнопка «До оплати» праворуч: відступи зліва й справа однакові */}
+                <span className="flex size-10 shrink-0 items-center justify-center">
+                  <ShoppingCart aria-hidden="true" className="size-5!" />
+                </span>
                 <span className="flex min-w-0 flex-col">
                   <span className="text-base leading-tight font-bold tabular-nums">
                     {selling ? formatUah(Math.round((total - discountTotal) * 100) / 100) : !serverOnline ? 'Немає зв’язку' : 'Зміну не відкрито'}
@@ -1221,7 +1225,7 @@ function AddButton({ product, taken, full, ask, onAdd, onAsk }) {
       }}
       onKeyDown={(event) => event.stopPropagation()}
       className={cn(
-        'ml-auto flex h-10 w-fit min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-[0.625rem] px-1.5 text-sm font-semibold tabular-nums outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:cursor-default',
+        'ml-auto flex h-10 w-fit min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-md px-1.5 text-sm font-semibold tabular-nums outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:cursor-default',
         taken > 0
           ? 'accent-fill text-gs-accent-fg'
           : full && !ask

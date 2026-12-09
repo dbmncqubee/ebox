@@ -32,12 +32,12 @@ export function DeskBar({ storeId, desks, canClear, sellerOf = null, sellers = n
   }, [desks.active, desks.desks.length])
   const close = (d) => (d.count > 0 ? setClosing(d) : removeDesk(storeId, d.desk))
   return (
-    <div className="flex min-w-0 items-center gap-2">
+    <div className="flex min-w-0 items-center gap-3">
       <div
         ref={rowRef}
         role="radiogroup"
         aria-label="Робочі столи"
-        className="no-scrollbar flex min-w-0 flex-1 gap-2 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)]"
+        className="no-scrollbar flex min-w-0 flex-1 gap-3 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)]"
       >
         {desks.desks.map((d) => {
           const active = d.desk === desks.active

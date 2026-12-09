@@ -475,7 +475,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
 function AutoOpenButton({ busy, error, onOpen }) {
   return (
     <Hint label={error || 'Зміна відкриється сама з першим чеком. Натисніть, щоб відкрити зараз'}>
-      <Button type="button" variant="secondary" disabled={busy} onClick={onOpen} aria-label="Зміна закрита — відкриється з першим чеком. Відкрити зараз">
+      <Button type="button" variant="secondary" className="px-4" disabled={busy} onClick={onOpen} aria-label="Зміна закрита — відкриється з першим чеком. Відкрити зараз">
         {busy ? (
           <Loader2 className="animate-spin" aria-hidden="true" />
         ) : (

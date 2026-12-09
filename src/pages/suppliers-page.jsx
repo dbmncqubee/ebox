@@ -198,7 +198,7 @@ export function SuppliersPage() {
       <div className="flex flex-wrap items-center gap-3">
         {points.length > 1 && <PlaceSelect places={points} value={storeId ?? ALL_PLACES} onChange={setPlace} />}
         <SearchField value={query} onChange={setQuery} placeholder="Назва, телефон або ЄДРПОУ" label="Пошук постачальника" className="flex min-w-64 flex-1 items-center gap-2" />
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-3 max-sm:w-full max-sm:flex-nowrap">
           {fromDocs.length > 0 && (
             <Button type="button" variant="secondary" onClick={addFromDocs}>
               <PackagePlus aria-hidden="true" />

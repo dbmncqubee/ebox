@@ -471,7 +471,7 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
         {/* документи — кнопками на виду (рішення власника 2026-11-17), а не меню; лише ті, що можна тут */}
         {creators.length > 0 && (
           // телефон: кнопки одним рядком, що гортається вбік, а не трьома рядками праворуч
-          <div className="ml-auto flex flex-wrap justify-end gap-3 max-sm:no-scrollbar max-sm:ml-0 max-sm:w-full max-sm:-m-1 max-sm:flex-nowrap max-sm:justify-start max-sm:overflow-x-auto max-sm:p-1">
+          <div className="ml-auto flex flex-wrap justify-end gap-3 max-sm:no-scrollbar max-sm:ml-0 max-sm:w-full max-sm:-my-1 max-sm:flex-nowrap max-sm:justify-start max-sm:overflow-x-auto max-sm:py-1">
             {/* телефон: головна дія («Прихід») — першою, щоб її було видно без гортання (аудит 2026-12-04); ПК — остання праворуч */}
             {creators.map((c) => (
               <CreateButton key={c.key} icon={c.icon} label={c.label} places={c.places} variant={c.variant} onPick={c.run} className={c.variant === 'default' ? 'max-sm:order-first' : undefined} />

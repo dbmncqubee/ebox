@@ -55,12 +55,13 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
       }
     : {}
   if (!wide) {
-    // телефон і планшет: висота — екран мінус відступи сторінки (main: 12px угорі й 96px унизу під нижні вкладки), щоб
+    // телефон і планшет: висота — екран мінус відступи сторінки (main: 12px угорі й 98px унизу під нижні вкладки), щоб
     // сама сторінка не прокручувалась і прикріплений пошук не з’їжджав під рядок стану; пошук і кнопки на місці,
     // прокручується таблиця (TABLE_FRAME); вміст вищий — прокручується сама колонка.
-    // p-px: окантовка блоків і карток (кільце 1px тінню) — інакше колонка, що прокручується, обрізає її по краях (2026-12-02)
+    // p-px: окантовка блоків і карток (кільце 1px тінню) — інакше колонка, що прокручується, обрізає її по краях (2026-12-02);
+    // -m-px повертає вміст на 12px від краю екрана — в одну лінію зі смугами кошика й вкладок (2026-12-09)
     return (
-      <div ref={columnRef} className="flex h-[calc(100dvh-6.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full min-w-0 flex-col gap-3 overflow-y-auto p-px [&>*:not([class*=min-h-0])]:shrink-0">
+      <div ref={columnRef} className="flex h-[calc(100dvh-6.875rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)+2px)] w-[calc(100%+2px)] min-w-0 flex-col gap-3 overflow-y-auto -m-px p-px [&>*:not([class*=min-h-0])]:shrink-0">
         {header}
         {children}
         {panel}
