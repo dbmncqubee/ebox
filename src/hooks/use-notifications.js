@@ -6,6 +6,8 @@ import { downloadedText, formatMb, getFresh, getUpdateState, subscribeFresh, sub
 import { buildNotifications } from '@/lib/notifications'
 import { useAccessRequests } from '@/lib/members'
 import { useWorkplaceNotices } from '@/lib/workplace'
+import { useMyCashierKey } from '@/lib/cashier-keys'
+import { noteKey, useHiddenNotifications } from '@/lib/hidden-notifications'
 
 /**
  * Оновлення програми для Windows як сповіщення (першим): доступне (автозавантаження вимкнено) /
@@ -74,7 +76,25 @@ function workplaceNotification(n) {
   }
 }
 
-/** Сповіщення активного профілю (див. lib/notifications.js) — оновлюються самі. */
+/** Власник просить ключ касира (lib/cashier-keys.js) — «Додати ключ» відкриває «Налаштування» → «Ключ касира». */
+const cashierKeyNotification = (r) => ({
+  id: `cashier-key-${r.networkId}`,
+  kind: 'cashier-key',
+  networkId: null,
+  locationKind: null,
+  locationId: null,
+  place: [r.network, 'Ключ касира'].filter(Boolean).join(' · '),
+  date: r.createdAt,
+  to: null,
+  settingsTab: 'cashier-key',
+  title: `${r.owner || 'Власник'} просить додати ваш ключ касира`,
+  summary: 'Тоді чеки будуть від вашого імені. Файл ключа й пароль бачите лише ви',
+})
+
+/**
+ * Усі сповіщення активного профілю (див. lib/notifications.js) — оновлюються самі. Це й червоні крапки на місцях
+ * (мережа, «Облік», «Налаштування»): вони лишаються, навіть коли сповіщення сховали, — доки справу не зроблено.
+ */
 export function useNotifications() {
   const networks = useNetworks()
   const docs = useStockDocs()
@@ -82,7 +102,30 @@ export function useNotifications() {
   const requests = useAccessRequests()
   const workplaces = useWorkplaceNotices()
   const fresh = useSyncExternalStore(subscribeFresh, getFresh, getFresh)
-  return useMemo(() => notificationsOf(networks, docs, update, requests, workplaces, fresh), [networks, docs, update, requests, workplaces, fresh])
+  const keys = useMyCashierKey().requests
+  return useMemo(() => notificationsOf(networks, docs, update, requests, workplaces, fresh, keys), [networks, docs, update, requests, workplaces, fresh, keys])
+}
+
+/** Для вікна «Сповіщення» й дзвіночка: без схованих (lib/hidden-notifications.js). → { list, hidden } */
+export function useVisibleNotifications() {
+  const all = useNotifications()
+  const hiddenKeys = useHiddenNotifications()
+  return useMemo(() => {
+    const list = all.filter((n) => !hiddenKeys.has(noteKey(n)))
+    return { list, hidden: all.length - list.length }
+  }, [all, hiddenKeys])
+}
+
+/** Скільки справ чекає в «Налаштуваннях» (усього й по вкладках) — крапки на кнопці й вкладках, і коли сповіщення сховали. */
+export function useSettingsDots() {
+  const all = useNotifications()
+  return useMemo(() => {
+    const tabs = {}
+    for (const n of all) if (n.settingsTab && n.kind !== 'update-downloading') tabs[n.settingsTab] = (tabs[n.settingsTab] ?? 0) + 1
+    // з крапкою «Налаштування» відкриваються одразу там, де справа (ключ касира — першим)
+    const first = tabs['cashier-key'] ? 'cashier-key' : (Object.keys(tabs)[0] ?? null)
+    return { total: Object.values(tabs).reduce((a, b) => a + b, 0), tabs, first }
+  }, [all])
 }
 
 /**
@@ -90,11 +133,11 @@ export function useNotifications() {
  * раніше кожне перебирало всі мережі й документи саме.
  */
 let memo = null
-function notificationsOf(networks, docs, update, requests, workplaces, fresh) {
-  if (memo && memo.networks === networks && memo.docs === docs && memo.update === update && memo.requests === requests && memo.workplaces === workplaces && memo.fresh === fresh) return memo.result
+function notificationsOf(networks, docs, update, requests, workplaces, fresh, keys) {
+  if (memo && memo.networks === networks && memo.docs === docs && memo.update === update && memo.requests === requests && memo.workplaces === workplaces && memo.fresh === fresh && memo.keys === keys) return memo.result
   const list = buildNotifications(networks, docs)
-  const extra = [webNotification(fresh), updateNotification(update), ...requests.map(requestNotification), ...workplaces.map(workplaceNotification)].filter(Boolean)
+  const extra = [webNotification(fresh), updateNotification(update), ...requests.map(requestNotification), ...workplaces.map(workplaceNotification), ...keys.map(cashierKeyNotification)].filter(Boolean)
   const result = [...extra, ...list]
-  memo = { networks, docs, update, requests, workplaces, fresh, result }
+  memo = { networks, docs, update, requests, workplaces, fresh, keys, result }
   return result
 }

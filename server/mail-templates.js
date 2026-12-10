@@ -146,6 +146,19 @@ export function resetLetter({ email, url }) {
 const dateUa = (date) => new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'long', timeZone: 'Europe/Kyiv' }).format(new Date(date))
 
 /** Запрошення працівника (посилання 7 днів). inviter — «Петренко Олена», network — назва чи '', places — «Магазин, Склад», role — «Продавець». */
+/** Власник просить касира додати свій ключ КЕП (server/cashier-keys.js). */
+export function cashierKeyLetter({ owner, network, url, expiresAt }) {
+  return {
+    subject: `${owner || 'Власник'} просить додати ваш ключ касира${network ? ` — «${network}»` : ''}`,
+    ...letter({
+      title: 'Ключ касира',
+      text: `${owner || 'Власник'} просить вас додати свій ключ КЕП касира${network ? ` для «${network}»` : ''}: тоді чеки будуть від вашого імені. Файл ключа й пароль бачите лише ви.`,
+      button: { label: 'Додати ключ', href: url },
+      after: `Посилання діє до ${dateUa(expiresAt)} і спрацює один раз. Не чекали цього листа — просто ігноруйте його.`,
+    }),
+  }
+}
+
 export function inviteLetter({ inviter, network, places, role, url, expiresAt }) {
   const where = [network ? `у мережі «${network}»` : 'в EBox', places ? `: ${places}` : '', role ? ` · ${role}` : ''].join('')
   return {

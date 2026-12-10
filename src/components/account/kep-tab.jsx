@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, Building2, Ellipsis, FileUp, Loader2, RefreshCw, Trash2 } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { ActionRow, FieldPair, FieldRow, FormBox } from '@/components/list-box'
@@ -11,7 +12,7 @@ import { Blocks, PAGE, SettingsSection } from '@/components/networks/settings-bl
 import { useCloseSub, useOpenBlock } from '@/components/summary'
 import { PasswordInput } from '@/components/password-input'
 import { useOrgs } from '@/hooks/use-kep'
-import { CERT_EXTENSIONS, deleteKepKey, inspectCertFile, inspectKeyFile, KEP_EXTENSIONS, KepError, saveKepKey, syncKepOrg } from '@/lib/kep'
+import { caOptions, deleteKepKey, inspectKeyFile, KEP_EXTENSIONS, KepError, saveKepKey, syncKepOrg } from '@/lib/kep'
 import { forgetPrroOfOwner } from '@/lib/prro'
 import { cn } from '@/lib/utils'
 
@@ -232,49 +233,54 @@ function FilePicker({ fieldProps, file, disabled, accept, onChange }) {
 }
 
 /**
- * Форма ключа — поля одне під одним (назва над полем): «Файл ключа» → («Сертифікат», якщо в ключі його немає) → «Пароль ключа»
- * → під ними ліворуч «Додати організацію» (на телефоні — у нижній панелі вікна).
+ * Форма ключа — поля одне під одним (назва над полем): «Хто видав ключ» → «Файл ключа» → «Пароль ключа» → під ними праворуч
+ * «Додати організацію» (на телефоні — у нижній панелі вікна). Окремого поля сертифіката немає (власник 2026-12-10: «сперва
+ * нужно выбрать самому хто надає послуги потом загрузить ключ и ввести пароль»): якщо в ключі сертифіката немає, сервер бере
+ * його в центрі, що видав ключ (server/kep.js withCaCertificate).
  */
 function KeyForm({ user }) {
-  const formId = `kep-${user.id}`
+  return <KepKeyForm id={`kep-${user.id}`} onSave={(form) => saveKepKey(form)} />
+}
+
+/**
+ * Поля ключа — «Хто видав ключ» → «Файл ключа» → «Пароль ключа» → кнопка праворуч. Спільна для організації й ключа касира
+ * (components/account/cashier-key-tab.jsx, pages/cashier-key-page.jsx). onSave({ file, password, ca }) — зберегти (помилки
+ * KepError з field — під полем); onDone — після збереження.
+ */
+export function KepKeyForm({ id, onSave, onDone, submitLabel = 'Додати організацію', status, inline = false }) {
+  const formId = id
+  const [ca, setCa] = useState('')
+  const [cas, setCas] = useState([])
   const [file, setFile] = useState(null)
-  // у файлі ключа немає сертифіката (Key-6.dat тощо) — показуємо поле сертифіката
-  const [needsCert, setNeedsCert] = useState(false)
-  const [certFile, setCertFile] = useState(null)
   const [password, setPassword] = useState('')
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    caOptions().then((list) => alive && setCas(list))
+    return () => {
+      alive = false
+    }
+  }, [])
 
   const setFieldError = (field, message) => setErrors((prev) => ({ ...prev, [field]: message, root: undefined }))
 
   const onKeyFile = async (chosen) => {
     try {
-      const info = await inspectKeyFile(chosen)
+      await inspectKeyFile(chosen)
       setFile(chosen)
-      setNeedsCert(!info)
-      if (info) setCertFile(null)
       setFieldError('file', undefined)
     } catch (error) {
       setFile(null)
-      setNeedsCert(false)
       setFieldError('file', error.message)
-    }
-  }
-
-  const onCertFile = async (chosen) => {
-    try {
-      await inspectCertFile(chosen)
-      setCertFile(chosen)
-      setFieldError('certFile', undefined)
-    } catch (error) {
-      setCertFile(null)
-      setFieldError('certFile', error.message)
     }
   }
 
   const onSubmit = async (event) => {
     event.preventDefault()
     const next = {}
+    if (!ca) next.ca = 'Оберіть, хто видав ключ'
     if (!file) next.file = 'Оберіть файл ключа'
     if (!password) next.password = 'Введіть пароль ключа'
     setErrors(next)
@@ -282,11 +288,10 @@ function KeyForm({ user }) {
 
     setSaving(true)
     try {
-      await saveKepKey({ file, password, certFile: needsCert ? certFile : null })
+      await onSave({ file, password, ca })
       setFile(null)
-      setCertFile(null)
-      setNeedsCert(false)
       setPassword('')
+      onDone?.()
     } catch (error) {
       if (error instanceof KepError && error.field) {
         setErrors({ [error.field]: error.message })
@@ -308,14 +313,32 @@ function KeyForm({ user }) {
           </Alert>
         )}
         <FieldPair>
+          <FieldRow id={`${formId}-ca`} label="Хто видав ключ" hint="Центр, де отримували ключ: податкова, Дія, банк" error={errors.ca}>
+            {({ id, ...fieldProps }) => (
+              <Select
+                value={ca}
+                onValueChange={(value) => {
+                  setCa(value)
+                  if (errors.ca) setFieldError('ca', undefined)
+                }}
+                disabled={saving}
+              >
+                <SelectTrigger id={id} {...fieldProps} className="w-full">
+                  <SelectValue placeholder="Оберіть центр" />
+                </SelectTrigger>
+                <SelectContent>
+                  {cas.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      <span className="truncate">{option.label}</span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </FieldRow>
           <FieldRow id={`${formId}-file`} label="Файл ключа" hint="Key-6.dat, .pfx, .p12, .jks, .zs2 або .pk8, до 1 МБ" error={errors.file}>
             {(fieldProps) => <FilePicker fieldProps={fieldProps} file={file} disabled={saving} accept={KEP_EXTENSIONS.join(',')} onChange={onKeyFile} />}
           </FieldRow>
-          {needsCert && (
-            <FieldRow id={`${formId}-cert`} label="Сертифікат" hint="У цьому ключі сертифіката немає — додайте файл .cer чи .crt" error={errors.certFile}>
-              {(fieldProps) => <FilePicker fieldProps={fieldProps} file={certFile} disabled={saving} accept={CERT_EXTENSIONS.join(',')} onChange={onCertFile} />}
-            </FieldRow>
-          )}
           <FieldRow id={`${formId}-password`} label="Пароль ключа" error={errors.password}>
             {(fieldProps) => (
               <PasswordInput
@@ -335,8 +358,9 @@ function KeyForm({ user }) {
         {/* де ключ і для чого (власник 2026-12-06: ключ лише на сервері, назад не видається); безпечніше — окрема печатка для ПРРО */}
         <ActionRow
           form={formId}
+          inline={inline}
           status={
-            <>
+            status ?? <>
               {/* лише головне (власник 2026-12-09: «текст очень длинный сократи») */}
               Ключ зберігається зашифрованим і підписує лише чеки.{' '}
               <a href={legalUrl('terms') + '#kep'} target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-4">
@@ -347,7 +371,7 @@ function KeyForm({ user }) {
         >
           <Button type="submit" disabled={saving}>
             {saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : <FileUp aria-hidden="true" />}
-            {saving ? 'Перевіряємо ключ…' : 'Додати організацію'}
+            {saving ? 'Перевіряємо ключ…' : submitLabel}
           </Button>
         </ActionRow>
       </FormBox>

@@ -104,5 +104,8 @@ export const signData = (material, data, { timestamp = false, issuer = null } = 
 
 export const inspectKey = (material) => call({ op: 'inspect', material })
 
+/** Сертифікати ключа з центру, що його видав (CMP-адреса з CAs.json) → Uint8Array. */
+export const certsFromCa = (material, cmpAddress) => call({ op: 'certsFromCa', material, cmpAddress })
+
 export const verifySigned = (data) => call({ op: 'verify', data: new Uint8Array(data) })
 

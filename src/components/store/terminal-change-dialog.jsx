@@ -52,11 +52,12 @@ export function canChangeTerminal(network, store) {
 
 /**
  * Вибір — як «Знайдені термінали» в налаштуваннях термінала (власник 2026-12-09: «выбор терминала сделай красивей типо такого»):
- * смуга, поле 8px і між рядками 8px, кошик 8px від країв рядка (власник 2026-12-10: «отступы … как от краев везде и между кнопками»); пункт 48px — значок → назва й адреса → зелена галочка у вибраного; вибраний — тло сегмента.
+ * смуга, поле 12px, між рядками 12px і всередині рядка 12px, кошик 12px від правого краю — як скрізь (власник 2026-12-10: «отступы
+ * … как от краев везде и между кнопками», «отсутпы между елментами и от краев в самом елементе меньше чем везде»); пункт — значок → назва й адреса → зелена галочка у вибраного; вибраний — тло сегмента.
  */
 function TerminalChoices({ label, children }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn('flex flex-col gap-2 rounded-md p-2', SEGMENT_TRACK)}>
+    <div role="radiogroup" aria-label={label} className={cn('flex flex-col gap-3 rounded-md p-3', SEGMENT_TRACK)}>
       {children}
     </div>
   )
@@ -75,7 +76,7 @@ function TerminalRow({ icon: Icon, title, description, current, busy, disabled, 
       disabled={disabled}
       onClick={onPick}
       className={cn(
-        'flex min-h-12 items-center gap-2 rounded-md px-3 py-2 text-left font-medium text-muted-foreground outline-none transition-colors hover:text-foreground disabled:pointer-events-none',
+        'flex min-h-12 items-center gap-3 rounded-md px-3 py-3 text-left font-medium text-muted-foreground outline-none transition-colors hover:text-foreground disabled:pointer-events-none',
         // рамка фокусу — на всьому рядку (з кошиком — на обгортці, інакше тло вибраного виходить за рамку)
         !onRemove && 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue',
         disabled && !busy && 'opacity-50',
@@ -99,7 +100,7 @@ function TerminalRow({ icon: Icon, title, description, current, busy, disabled, 
   return (
     <div
       className={cn(
-        'flex items-center gap-2 rounded-md pr-2 has-[[role=radio]:focus-visible]:outline-2 has-[[role=radio]:focus-visible]:-outline-offset-2 has-[[role=radio]:focus-visible]:outline-gs-blue',
+        'flex items-center gap-3 rounded-md pr-3 has-[[role=radio]:focus-visible]:outline-2 has-[[role=radio]:focus-visible]:-outline-offset-2 has-[[role=radio]:focus-visible]:outline-gs-blue',
         current ? SEGMENT_ACTIVE : 'hover:bg-gs-a200'
       )}
     >

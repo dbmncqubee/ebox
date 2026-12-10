@@ -15,11 +15,15 @@
  * GET  /api/kep/info                     → { info, storage } — перша організація (старі версії програми)
  */
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import { ApiError } from './auth.js'
-import { pool } from './db.js'
+import { loadNetwork, pool } from './db.js'
 import { payerCardOfKey } from './payer-card.js'
-import { inspectKey, materialFromStored } from './fiscal/signer.js'
+import { certsFromCa, inspectKey, materialFromStored } from './fiscal/signer.js'
+import { pendingRequests } from './cashier-keys.js'
 import { describeCertificate, findCertificates, ownerCertificate } from '../src/lib/x509.js'
 
 const SECRET = process.env.KEP_SECRET || ''
@@ -74,6 +78,22 @@ export async function kepOrgs(who) {
   return { orgs: await orgsOf(who.user.id), storage: kepStorageReady }
 }
 
+/**
+ * GET /api/kep/people?networkId= — лише власнику: свої ключі касирів, які завантажили працівники мережі (власник 2026-12-10).
+ * → { people: [{ userId, taxId, owner, validTo }] } — без файлів і паролів.
+ */
+export async function kepPeople(who, url) {
+  const network = await loadNetwork(url.searchParams.get('networkId'))
+  if (!network || network.ownerId !== who.user.id) throw new ApiError(403, 'Лише власник мережі', { code: 'FORBIDDEN' })
+  const ids = (network.memberIds ?? []).map(String)
+  if (!ids.length) return { people: [], requests: {} }
+  const { rows } = await pool.query('SELECT user_id, tax_id, info FROM kep_orgs WHERE user_id = ANY($1) ORDER BY created_at', [ids])
+  return {
+    people: rows.map((r) => ({ userId: r.user_id, taxId: r.tax_id, owner: r.info?.owner ?? null, validTo: r.info?.validTo ?? null, issuer: r.info?.issuer ?? null })),
+    requests: await pendingRequests(network.id),
+  }
+}
+
 /** GET /api/kep/info — перша організація (старі версії програми). */
 export async function kepInfo(who) {
   const [first] = await orgsOf(who.user.id)
@@ -124,37 +144,143 @@ const FAKE_KEYS_FOR_TEST = process.env.FISCAL_UNSIGNED_FOR_TEST === '1' && /^htt
  * РНОКПП / ЄДРПОУ — із самого ключа (сервер відкриває його паролем), а якщо в ключі коду немає — із сертифіката, що прийшов
  * разом із ним (аудит 2026-12-08): раніше код брали з даних, які надіслав пристрій, і ключ можна було записати на чужий код.
  */
-async function taxIdOfKey(material) {
+/** Чий ключ — з самого ключа й сертифіката (не з того, що надіслав браузер): { taxId, owner }. */
+async function ownerOfKey(material) {
   let opened
   try {
     opened = await inspectKey(materialFromStored(material))
   } catch (error) {
     throw new ApiError(400, error?.message || 'Ключ не відкрився — перевірте пароль', { code: 'BAD_KEY', field: 'password' })
   }
-  if (opened?.taxId) return opened.taxId
+  if (opened?.taxId) return { taxId: opened.taxId, owner: opened.owner ?? null }
   const files = [material.data, material.certData, material.encCertData].filter(Boolean)
   const certs = files.flatMap((text) => findCertificates(new Uint8Array(Buffer.from(String(text).replace(/^data:[^,]*,/, ''), 'base64'))))
-  return certs.length ? describeCertificate(ownerCertificate(certs)).taxId : null
+  const cert = certs.length ? describeCertificate(ownerCertificate(certs)) : null
+  return { taxId: cert?.taxId ?? null, owner: cert?.owner ?? null }
 }
 
-/** POST /api/kep { info, material } — додати організацію (ключ із РНОКПП / ЄДРПОУ) або замінити ключ тієї самої. */
+/** Слова імені без регістру й різних апострофів: «Мар’яна» = «МАР'ЯНА». */
+const nameWords = (text) =>
+  String(text ?? '')
+    .toLocaleLowerCase('uk')
+    .replace(/[’ʼ`´‘]/g, "'")
+    .split(/[^\p{L}']+/u)
+    .filter(Boolean)
+
+/**
+ * Ключ касира саме цієї людини (власник 2026-12-10: посилання могли переслати чи перехопити — чужий ключ не приймаємо):
+ * у ПІБ сертифіката мають бути прізвище й ім’я з профілю EBox (по батькові — якщо є в обох).
+ */
+function sameName(owner, profile) {
+  const words = new Set(nameWords(owner))
+  const need = [profile?.lastName, profile?.firstName].flatMap(nameWords)
+  if (!need.length || !need.every((w) => words.has(w))) return false
+  const middle = nameWords(profile?.middleName)
+  return !middle.length || words.size < 3 || middle.every((w) => words.has(w))
+}
+
+/**
+ * Чий ключ видаляє власник: { userId } людини мережі networkId (лише власник мережі) або null (свій — організацію).
+ * Ключ касира завантажує сам касир за запитом власника (server/cashier-keys.js), власник може лише видалити його.
+ */
+async function memberTarget(who, body) {
+  if (!body?.forUserId) return null
+  const network = await loadNetwork(body.networkId).catch(() => null)
+  const userId = String(body.forUserId)
+  if (!network || network.ownerId !== who.user.id || !(network.memberIds ?? []).map(String).includes(userId)) {
+    throw new ApiError(403, 'Ключ касира працівника видаляє лише власник мережі', { code: 'FORBIDDEN' })
+  }
+  return { userId }
+}
+
+// центри КЕП (той самий список, що в бібліотеки ІІТ) — «Хто видав ключ» у формі ключа
+const CA_LIST = (() => {
+  for (const dir of ['dist', 'public']) {
+    try {
+      return JSON.parse(readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', dir, 'eusign', 'CAs.json'), 'utf8'))
+    } catch {
+      // немає в цій папці — наступна
+    }
+  }
+  return []
+})()
+const caNamed = (name) => (name ? (CA_LIST.find((ca) => (ca.issuerCNs ?? []).includes(String(name))) ?? null) : null)
+const toDataUrl = (bytes) => `data:application/pkcs7-mime;base64,${Buffer.from(bytes).toString('base64')}`
+
+/**
+ * Сертифікат ключа, у якому його немає (Key-6.dat тощо), — із центру, що видав ключ (власник 2026-12-10: спершу «хто надає
+ * послуги», потім ключ і пароль, без окремого поля сертифіката). Ключ уже має сертифікат — нічого не робимо.
+ * → material (з certData з центру, якщо знадобився) і cert — дані власника з нього.
+ */
+async function withCaCertificate(material, caName) {
+  if (FAKE_KEYS_FOR_TEST || material.certData) return { material, cert: null }
+  try {
+    const opened = await inspectKey(materialFromStored(material))
+    if (opened?.taxId) return { material, cert: null }
+  } catch (error) {
+    if (error?.code !== 'NO_CERT') throw new ApiError(400, error?.message || 'Ключ не відкрився — перевірте пароль', { code: 'BAD_KEY', field: 'password' })
+  }
+  const ca = caNamed(caName)
+  if (!ca?.cmpAddress) throw new ApiError(400, 'У ключі немає сертифіката — оберіть центр, що видав ключ', { code: 'NO_CERT', field: 'ca' })
+  let bytes
+  try {
+    bytes = await certsFromCa(materialFromStored(material), ca.cmpAddress)
+  } catch (error) {
+    if (error?.code === 'PASSWORD') throw new ApiError(400, error.message, { code: 'BAD_KEY', field: 'password' })
+    throw new ApiError(400, `${ca.issuerCNs[0]} не знайшов сертифіката цього ключа — перевірте, хто видав ключ`, { code: 'CA_NOT_FOUND', field: 'ca' })
+  }
+  const certs = findCertificates(new Uint8Array(bytes ?? []))
+  if (!certs.length) throw new ApiError(400, `${ca.issuerCNs[0]} не знайшов сертифіката цього ключа — перевірте, хто видав ключ`, { code: 'CA_NOT_FOUND', field: 'ca' })
+  return { material: { ...material, certData: toDataUrl(bytes) }, cert: describeCertificate(ownerCertificate(certs)) }
+}
+
+/** POST /api/kep { info, material, ca } — додати організацію (ключ із РНОКПП / ЄДРПОУ) або замінити ключ тієї самої. */
 export async function kepSave(who, body) {
-  // ключ КЕП додає лише власник бізнесу (рішення власника 2026-12-01); працівник продає від імені організації власника
+  // організації додає лише власник бізнесу (рішення власника 2026-12-01)
   if (who.user.staff_of) throw new ApiError(403, 'Ключ КЕП завантажує лише власник', { code: 'FORBIDDEN' })
+  return storeKey(who.user.id, body, false)
+}
+
+/**
+ * Ключ касира працівника — завантажує САМ касир (за законом ключ нікому не передають) за запитом власника:
+ * server/cashier-keys.js (посилання з листа чи «Ключ касира» в його налаштуваннях). Один на людину — новий замінює старий.
+ */
+export async function saveCashierKey(userId, body) {
+  const profile = (await pool.query('SELECT profile FROM users WHERE id = $1', [userId])).rows[0]?.profile ?? {}
+  return storeKey(userId, body, true, profile)
+}
+
+async function storeKey(userId, body, staff, profile = null) {
   requireStorage()
-  const material = body?.material
-  if (!material?.data || typeof material.data !== 'string' || typeof material.password !== 'string') {
+  const given = body?.material
+  if (!given?.data || typeof given.data !== 'string' || typeof given.password !== 'string') {
     throw new ApiError(400, 'Немає файлу ключа або пароля')
   }
-  if (material.data.length + String(material.certData ?? '').length + String(material.encCertData ?? '').length > MAX_KEY_CHARS) throw new ApiError(413, 'Завеликий ключ')
-  const sent = publicOf(body.info)
-  const taxId = cleanTax(FAKE_KEYS_FOR_TEST ? sent.taxId : await taxIdOfKey(material))
+  if (given.data.length + String(given.certData ?? '').length + String(given.encCertData ?? '').length > MAX_KEY_CHARS) throw new ApiError(413, 'Завеликий ключ')
+  const { material, cert } = await withCaCertificate(given, body?.ca)
+  const sent = { ...publicOf(body.info), ...(cert ? Object.fromEntries(Object.entries(cert).filter(([, v]) => v)) : {}) }
+  const read = FAKE_KEYS_FOR_TEST ? { taxId: sent.taxId, owner: sent.owner } : await ownerOfKey(material)
+  const taxId = cleanTax(read.taxId)
+  // ім’я власника ключа — з самого ключа (у браузера могли підмінити)
+  if (read.owner) sent.owner = read.owner
   if (!FAKE_KEYS_FOR_TEST && sent.taxId && cleanTax(sent.taxId) !== taxId) {
     throw new ApiError(400, 'Код у ключі не збігається з кодом сертифіката — додайте сертифікат саме цього ключа', { code: 'TIN_MISMATCH', field: 'certFile' })
   }
   const info = { ...sent, taxId }
   if (!/^\d{8,10}$/.test(taxId)) throw new ApiError(400, 'У ключі немає РНОКПП чи ЄДРПОУ — додайте файл сертифіката', { code: 'NO_TIN', field: 'certFile' })
-  const userId = who.user.id
+  if (staff && !/^\d{10}$/.test(taxId)) throw new ApiError(400, 'Це ключ організації — потрібен особистий ключ касира (з РНОКПП)', { code: 'NOT_PERSONAL' })
+  if (staff && profile && !sameName(read.owner, profile)) {
+    const who = [profile.lastName, profile.firstName, profile.middleName].filter(Boolean).join(' ')
+    throw new ApiError(
+      400,
+      read.owner
+        ? `Це ключ «${String(read.owner).slice(0, 80)}», а запит — для «${who}». Додайте свій ключ касира. ПІБ в EBox з помилкою — попросіть власника виправити.`
+        : 'Не вдалося прочитати ПІБ із ключа — додайте свій ключ касира',
+      { code: 'NAME_MISMATCH' }
+    )
+  }
+  // працівник: один ключ касира — новий замінює попередній
+  if (staff) await pool.query('DELETE FROM kep_orgs WHERE user_id = $1 AND tax_id <> $2', [userId, taxId])
   const count = (await pool.query('SELECT count(*)::int AS n FROM kep_orgs WHERE user_id = $1 AND tax_id <> $2', [userId, taxId])).rows[0].n
   if (count >= MAX_ORGS) throw new ApiError(409, `Не більше ${MAX_ORGS} організацій`, { code: 'TOO_MANY' })
   const secret = seal(userId, { data: material.data, password: material.password, certData: material.certData ?? null, encCertData: material.encCertData ?? null })
@@ -164,6 +290,8 @@ export async function kepSave(who, body) {
      ON CONFLICT (user_id, tax_id) DO UPDATE SET info = EXCLUDED.info, secret = EXCLUDED.secret, updated_at = now()`,
     [userId, taxId, info, secret]
   )
+  // ключ касира — без картки платника з кабінету ДПС (це не організація)
+  if (staff) return { org: orgOf((await pool.query('SELECT tax_id, info, payer FROM kep_orgs WHERE user_id = $1 AND tax_id = $2', [userId, taxId])).rows[0]) }
   // одразу — дані з кабінету ДПС (не відповів — картка покаже з ключа, «Синхронізувати» пізніше)
   return { org: await savePayer(userId, taxId, await payerOf(info, material)) }
 }
@@ -177,10 +305,12 @@ export async function kepSync(who, body) {
   return { org: await savePayer(who.user.id, row.tax_id, payer) }
 }
 
-/** POST /api/kep/delete { taxId } — видалити організацію (без taxId — першу, старі версії програми). */
+/** POST /api/kep/delete { taxId[, networkId, forUserId] } — видалити організацію (без taxId — першу, старі версії програми) чи ключ касира працівника. */
 export async function kepDelete(who, body) {
-  const row = await rowOf(who.user.id, cleanTax(body?.taxId) || null)
+  if (who.user.staff_of) throw new ApiError(403, 'Ключ КЕП видаляє лише власник', { code: 'FORBIDDEN' })
+  const userId = (await memberTarget(who, body))?.userId ?? who.user.id
+  const row = await rowOf(userId, cleanTax(body?.taxId) || null)
   if (!row) return { ok: true }
-  await pool.query('DELETE FROM kep_orgs WHERE user_id = $1 AND tax_id = $2', [who.user.id, row.tax_id])
+  await pool.query('DELETE FROM kep_orgs WHERE user_id = $1 AND tax_id = $2', [userId, row.tax_id])
   return { ok: true, taxId: row.tax_id }
 }

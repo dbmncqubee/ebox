@@ -148,8 +148,11 @@ function shortKepName(full) {
  */
 async function kasaCashier(network, kasa, user, directory = null) {
   const plain = { cashierId: 'local', signerId: null, name: user ? personName(user) : null, fiscal: false }
-  if (!kasa?.cashierId || !kasa.prroId) return plain
+  if (!kasa?.prroId) return plain
   const keys = directory ?? (await keyDirectory(network))
+  const own = ownCashier(network, kasa, user, keys)
+  if (own && kepStorageReady) return own
+  if (!kasa.cashierId) return plain
   let signerId = null
   let name = null
   if (kasa.cashierId === OWNER_CASHIER) signerId = ownerSigner(network, keys, storeOrg(network, kasa.storeId))
@@ -162,6 +165,31 @@ async function kasaCashier(network, kasa, user, directory = null) {
   if (!info || !kepStorageReady) return { ...plain, keyMissing: true, cashierName: name ?? shortKepName(info?.owner) ?? null }
   return { cashierId: kasa.cashierId, signerId, name: shortKepName(info.owner) ?? name, fiscal: true }
 }
+
+/**
+ * Свій ключ касира (власник 2026-12-10: «ключ загружает он сам а владелец уже выбирает он будет работать на кассире Касы или
+ * от своего личным … для всех касс магазин у которых будет доступ у кассира»): людина в network.ownKeySigners (вибирає лише
+ * власник), її власний ключ КЕП (завантажила сама, server/kep.js) з РНОКПП касира ДПС, і ДПС не сказала, що на ПРРО каси
+ * цього касира є — зміна й чеки від її імені. Інакше — касир каси, як завжди. → касир, як у kasaCashier, або null.
+ */
+function ownCashier(network, kasa, user, keys) {
+  if (!user || !kasa?.prroId || user.id === network.ownerId) return null
+  if (!(network.ownKeySigners ?? []).includes(user.id) || !(network.memberIds ?? []).includes(user.id)) return null
+  const prro = prroOf(network)
+  const registrar = prro?.units.flatMap((u) => u.registrars ?? []).find((r) => r.id === kasa.prroId)
+  if (!registrar || registrar.closed) return null
+  for (const ref of Object.keys(keys).filter((k) => keys[k].userId === user.id)) {
+    const cashier = (prro.cashiers ?? []).find((c) => c.taxId && String(c.taxId) === String(keys[ref].taxId))
+    // лише коли ДПС підтвердила, що касир на цьому ПРРО є (server/fops.js probeAccess / probeMemberKey): інакше зміна
+    // не відкрилась би зовсім — краще касир каси
+    if (!cashier || registrar.access?.[String(cashier.id)] !== true) continue
+    return { cashierId: String(cashier.id), signerId: ref, name: shortKepName(keys[ref].owner) ?? cashier.name ?? personName(user), fiscal: true, own: true }
+  }
+  return null
+}
+
+/** Режим зміни для касира cashier (свій ключ людини — як касир каси). */
+const modeFor = (network, kasa, cashier) => (cashier.fiscal ? modeOf(kasaMode(network, { ...kasa, cashierId: cashier.cashierId })) : 'off')
 
 /** Людина може продавати на касі магазину: правило «Продавати». → { kasa, cashier } */
 async function requireSeller(network, user, storeId, kasaId) {
@@ -339,7 +367,7 @@ export async function openShift(who, body) {
       throw new ApiError(409, 'Каса з таким номером уже працює в іншому бізнесі.', { code: 'KASA_TAKEN' })
     }
     // без касира, ПРРО чи ключа — зміна без ДПС (ctx немає): чеки нефіскальні; інакше — режим ПРРО
-    const mode = cashier.fiscal ? modeOf(kasaMode(network, kasa)) : 'off'
+    const mode = modeFor(network, kasa, cashier)
     const prroId = cashier.fiscal ? kasa.prroId : null
     // той самий ПРРО на іншій касі вже у зміні (касу щойно перепризначили) — ДПС не відкриє другу зміну
     if (prroId && isFiscalMode(mode)) {
@@ -1056,7 +1084,7 @@ export async function status({ user }, url) {
     registers.push({
       registrarId: kasa.id,
       name: kasa.name,
-      mode: cashier.fiscal ? modeOf(kasaMode(network, kasa)) : 'off',
+      mode: modeFor(network, kasa, cashier),
       cashier: { cashierId: cashier.cashierId, name: cashier.fiscal ? cashier.name : null, fiscal: cashier.fiscal, ...(cashier.keyMissing ? { keyMissing: true, cashierName: cashier.cashierName } : {}) },
       shift: shift ? { id: shift.id, cashierId: shift.cashierId, cashierName: shift.cashierName, mine: canSell } : null,
       offline: prroId ? offlineInfo(await store.loadState(prroId)) : null,

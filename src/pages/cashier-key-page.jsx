@@ -1,0 +1,93 @@
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { AlertCircle, CircleCheck, KeyRound, Loader2 } from 'lucide-react'
+
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { AuthCard } from '@/components/auth/auth-card'
+import { AuthLayout } from '@/components/auth/auth-layout'
+import { IconBox } from '@/components/list-box'
+import { KepKeyForm } from '@/components/account/kep-tab'
+import { cashierKeyLinkInfo, uploadByLink } from '@/lib/cashier-keys'
+
+const dateTime = new Intl.DateTimeFormat('uk', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
+
+/**
+ * Ключ касира за посиланням (#/cashier-key?token=…, server/cashier-keys.js; власник 2026-12-10: «ссылка на страницу для
+ * загрузки ключа этой ссылке не обязательно иметь авторизован аккаунт»): хто просить і чий ключ → «Хто видав ключ» → файл →
+ * пароль → «Додати ключ». Без входу: ключ і так ляже під акаунт цієї людини. Використане чи застаріле — пояснення.
+ */
+export function CashierKeyPage() {
+  const [params] = useSearchParams()
+  const token = params.get('token') ?? ''
+  const [request, setRequest] = useState(null)
+  const [error, setError] = useState('')
+  const [done, setDone] = useState(false)
+
+  useEffect(() => {
+    document.title = 'Ключ касира — EBox'
+    if (!token) {
+      setError('Посилання застаріло. Попросіть у власника нове.')
+      return undefined
+    }
+    let alive = true
+    cashierKeyLinkInfo(token)
+      .then((data) => alive && setRequest(data))
+      .catch((err) => alive && setError(err?.message || 'Посилання недійсне'))
+    return () => {
+      alive = false
+    }
+  }, [token])
+
+  return (
+    <AuthLayout>
+      <AuthCard className="max-w-md" title="Ключ касира">
+        {!request && !error && (
+          <div className="flex justify-center py-8">
+            <Loader2 className="size-6 animate-spin text-muted-foreground" aria-label="Завантажуємо" />
+          </div>
+        )}
+        {error && (
+          <Alert variant="destructive">
+            <AlertCircle aria-hidden="true" />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        {request && done && (
+          <div className="flex flex-col gap-3">
+            <div className="surface flex items-center gap-3 rounded-xl p-3">
+              <IconBox tone="success">
+                <CircleCheck className="size-5" aria-hidden="true" />
+              </IconBox>
+              <span className="flex min-w-0 flex-col gap-1">
+                <span className="text-sm font-medium">Ключ додано</span>
+                <span className="text-xs text-muted-foreground">Тепер чеки будуть від вашого імені там, де вас зареєстровано касиром у податковій.</span>
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground">Сторінку можна закрити. Ключ і пароль бачите лише ви — власник їх не бачить.</p>
+          </div>
+        )}
+        {request && !done && (
+          <div className="flex flex-col gap-3">
+            <div className="surface flex items-center gap-3 rounded-xl p-3">
+              <IconBox tone="primary">
+                <KeyRound className="size-5" aria-hidden="true" />
+              </IconBox>
+              <span className="flex min-w-0 flex-col gap-1">
+                <span className="text-sm font-medium">{request.owner || 'Власник'} просить додати ваш ключ касира</span>
+                <span className="text-xs text-muted-foreground">{[request.name, request.network && `«${request.network}»`].filter(Boolean).join(' · ')}</span>
+              </span>
+            </div>
+            <KepKeyForm
+              id="cashier-key-link"
+              inline
+              submitLabel="Додати ключ"
+              status={`Посилання діє один раз, до ${dateTime.format(new Date(request.expiresAt))}.`}
+              onSave={(form) => uploadByLink(token, form)}
+              onDone={() => setDone(true)}
+            />
+          </div>
+        )}
+      </AuthCard>
+    </AuthLayout>
+  )
+}

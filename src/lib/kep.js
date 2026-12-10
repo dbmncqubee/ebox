@@ -14,7 +14,7 @@
 
 import { apiFetch } from '@/lib/api'
 import { getAccountToken, getCurrentUser, subscribe as subscribeAuth } from '@/lib/auth'
-import { inspectKeyWithPassword, SignError } from '@/lib/eusign'
+import { inspectKeyWithPassword, loadCas, SignError } from '@/lib/eusign'
 import { describeCertificate, findCertificates, ownerCertificate } from '@/lib/x509'
 
 // { [userId]: [{ taxId, info, payer }] } — відкриті дані організацій (з сервера)
@@ -161,12 +161,49 @@ async function certificateInfo(file) {
 }
 
 /**
- * Що видно з файлу ключа без пароля: дані власника (якщо сертифікат є у файлі) або null —
- * тоді сертифікат треба додати окремим файлом.
+ * Що видно з файлу ключа без пароля: дані власника (якщо сертифікат є у файлі) або null.
  */
 export async function inspectKeyFile(file) {
   validateKeyFile(file)
   return certificateInfo(file)
+}
+
+// найчастіші центри — угорі списку «Хто видав ключ», короткими назвами (решта — як у списку ІІТ, за абеткою)
+const POPULAR_CAS = [
+  ['КНЕДП ДПС', 'Податкова (КНЕДП ДПС)'],
+  ['"Дія"', 'Дія'],
+  ['ПриватБанк', 'ПриватБанк'],
+  ['monobank', 'monobank'],
+  ['Ощадбанк', 'Ощадбанк'],
+  ['Вчасно', 'Вчасно'],
+  ['ДЕПОЗИТ САЙН', 'DepositSign'],
+  ['MASTERKEY', 'MasterKey'],
+  ['"Україна"', 'ЦСК «Україна»'],
+]
+// «КНЕДП Акціонерного товариства "КРЕДІ АГРІКОЛЬ БАНК"» → «КРЕДІ АГРІКОЛЬ БАНК»: без «КНЕДП / АЦСК», форми власності й лапок
+const plainCa = (name) => {
+  let text = String(name).replace(/["“”«»]/g, '').trim()
+  for (let i = 0; i < 4; i++) text = text.replace(/^(КНЕДП|-|–|Акціонерного товариства|АТ|ТОВ|ДП|АБ|КБ)\s+/i, '').trim()
+  return text || name
+}
+
+/**
+ * Центри КЕП для «Хто видав ключ» (власник 2026-12-10: «сперва нужно выбрать самому хто надає послуги потом загрузить ключ и
+ * ввести пароль») → [{ value, label }]; value — назва центру зі списку ІІТ (за нею сервер бере сертифікат ключа).
+ */
+export async function caOptions() {
+  const list = (await loadCas()).filter((ca) => ca.issuerCNs?.[0])
+  const top = []
+  const rest = []
+  for (const ca of list) {
+    const name = ca.issuerCNs[0]
+    const popular = POPULAR_CAS.findIndex(([part]) => name.includes(part))
+    if (popular >= 0) top.push({ value: name, label: POPULAR_CAS[popular][1], order: popular })
+    else rest.push({ value: name, label: plainCa(name) })
+  }
+  top.sort((a, b) => a.order - b.order)
+  rest.sort((a, b) => a.label.localeCompare(b.label, 'uk'))
+  return [...top.map(({ value, label }) => ({ value, label })), ...rest]
 }
 
 /** Перевірити файл сертифіката і прочитати з нього дані власника. Помилка — до поля certFile. */
@@ -205,7 +242,25 @@ const publicPart = (saved) => Object.fromEntries(PUBLIC_KEYS.map((k) => [k, save
  * РНОКПП / ЄДРПОУ) замінює старий. → { taxId, info, payer }
  * @param {{ file: File, password: string, certFile?: File }} data
  */
-export async function saveKepKey({ file, password, certFile }) {
+export async function saveKepKey({ file, password, certFile, ca }) {
+  const user = requireUser()
+  const body = await prepareKepKey({ file, password, certFile, ca })
+  let answer
+  try {
+    answer = await serverRequest(user.id, '/api/kep', body)
+  } catch (error) {
+    throw new KepError(error?.offline ? 'Немає інтернету — організацію додають, коли є зв’язок' : error?.message || 'Не вдалося зберегти ключ', { code: 'SAVE_FAILED', field: error?.field })
+  }
+  await refreshKepInfo({ force: true })
+  return answer.org
+}
+
+/**
+ * Перевірити ключ на пристрої (пароль — бібліотекою ІІТ) і підготувати для сервера → { info, material, ca }. Спільне для
+ * організації (saveKepKey) і ключа касира (lib/cashier-keys.js: за посиланням чи зі своєї вкладки).
+ */
+export async function prepareKepKey({ file, password, certFile, ca }) {
+  if (!ca) throw new KepError('Оберіть, хто видав ключ', { code: 'CA_REQUIRED', field: 'ca' })
   validateKeyFile(file)
   if (!password) {
     throw new KepError('Введіть пароль ключа', { code: 'PASSWORD_REQUIRED', field: 'password' })
@@ -223,13 +278,11 @@ export async function saveKepKey({ file, password, certFile }) {
     if (error instanceof SignError && error.code === 'PASSWORD') {
       throw new KepError(error.message, { code: 'BAD_PASSWORD', field: 'password' })
     }
-    if (error instanceof SignError && error.code === 'NO_CERT') {
-      throw new KepError(error.message, { code: 'NO_CERT', field: 'certFile' })
-    }
-    throw new KepError(error?.message || 'Не вдалося перевірити ключ', { code: 'CHECK_FAILED' })
+    // сертифіката в ключі немає — сервер візьме його в центрі, що видав ключ («Хто видав ключ»), і перевірить там же
+    if (!(error instanceof SignError && error.code === 'NO_CERT')) throw new KepError(error?.message || 'Не вдалося перевірити ключ', { code: 'CHECK_FAILED' })
+    checked = null
   }
 
-  const user = requireUser()
   const material = { data: await fileToDataUrl(file), password, certData: certFile ? await fileToDataUrl(certFile) : null }
   const record = {
     fileName: file.name,
@@ -238,19 +291,12 @@ export async function saveKepKey({ file, password, certFile }) {
     certFileName: certFile?.name ?? null,
     ...(info ?? {}),
     // дані від бібліотеки точніші (зокрема РНОКПП із сертифіката) — вони головні
-    owner: checked.owner ?? info?.owner ?? null,
-    taxId: checked.taxId ?? info?.taxId ?? null,
-    issuer: info?.issuer ?? checked.issuer ?? null,
+    owner: checked?.owner ?? info?.owner ?? null,
+    taxId: checked?.taxId ?? info?.taxId ?? null,
+    issuer: info?.issuer ?? checked?.issuer ?? null,
   }
-  if (!record.taxId) throw new KepError('У ключі немає РНОКПП чи ЄДРПОУ — додайте файл сертифіката', { code: 'NO_TIN', field: 'certFile' })
-  let answer
-  try {
-    answer = await serverRequest(user.id, '/api/kep', { info: publicPart(record), material })
-  } catch (error) {
-    throw new KepError(error?.offline ? 'Немає інтернету — організацію додають, коли є зв’язок' : error?.message || 'Не вдалося зберегти ключ', { code: 'SAVE_FAILED', field: error?.field })
-  }
-  await refreshKepInfo({ force: true })
-  return answer.org
+  if (checked && !record.taxId) throw new KepError('У ключі немає РНОКПП чи ЄДРПОУ', { code: 'NO_TIN', field: 'ca' })
+  return { info: publicPart(record), material, ca }
 }
 
 /** Оновити дані організації з кабінету ДПС (назва, тип платника, керівник, група ЄП, ПДВ). → { taxId, info, payer } */

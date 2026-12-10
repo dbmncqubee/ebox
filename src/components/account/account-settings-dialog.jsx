@@ -1,12 +1,13 @@
 import { lazy, useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FileKey, Info, LogOut, MonitorCog, Palette, ShieldCheck, UserRound, Volume2 } from 'lucide-react'
+import { FileKey, Info, KeyRound, LogOut, MonitorCog, Palette, ShieldCheck, UserRound, Volume2 } from 'lucide-react'
 
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 // вкладки вантажаться, коли їх уперше відкрили (швидший старт програми; components/settings-dialog.jsx — Suspense)
 const named = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })))
 const AppearanceTab = named(() => import('@/components/account/appearance-tab'), 'AppearanceTab')
 const KepTab = named(() => import('@/components/account/kep-tab'), 'KepTab')
+const CashierKeyTab = named(() => import('@/components/account/cashier-key-tab'), 'CashierKeyTab')
 const ProfileTab = named(() => import('@/components/account/profile-tab'), 'ProfileTab')
 const SecurityTab = named(() => import('@/components/account/security-tab'), 'SecurityTab')
 const SoundTab = named(() => import('@/components/account/sound-tab'), 'SoundTab')
@@ -15,6 +16,9 @@ const AboutTab = named(() => import('@/components/account/about-tab'), 'AboutTab
 /** Програма для Windows (є міст window.ebox.system) — як isDesktop у system-tab, без завантаження вкладки. */
 const isDesktop = () => typeof window !== 'undefined' && typeof window.ebox?.system?.get === 'function'
 import { SettingsDialog, SettingsLayout } from '@/components/settings-dialog'
+import { CountBadge } from '@/components/count-badge'
+import { useMyCashierKey } from '@/lib/cashier-keys'
+import { useSettingsDots } from '@/hooks/use-notifications'
 import { useAuth } from '@/hooks/use-auth'
 import { AccountSettingsContext } from '@/lib/account-settings-context'
 import { logout } from '@/lib/auth'
@@ -46,6 +50,12 @@ export function AccountSettingsProvider({ children }) {
   }, [])
   const { currentUser } = useAuth()
   const navigate = useNavigate()
+  // ключ касира (працівник): вкладка — поки власник просить ключ або ключ уже є; запит чекає — червона крапка
+  const cashierKey = useMyCashierKey()
+  const keyAsked = cashierKey.requests.length
+  // справа на вкладці (ключ касира, оновлення) — червона крапка біля її назви, і коли сповіщення сховали
+  const dots = useSettingsDots().tabs
+  const withDots = (tabs) => tabs.map((t) => (dots[t.value] && !t.badge ? { ...t, badge: <CountBadge count={dots[t.value]} dot className="static ml-auto ring-0" /> } : t))
 
   return (
     <AccountSettingsContext.Provider value={openSettings}>
@@ -78,7 +88,7 @@ export function AccountSettingsProvider({ children }) {
                 }}
               />
             }
-            tabs={[
+            tabs={withDots([
               {
                 value: 'profile',
                 group: 'Обліковий запис',
@@ -97,6 +107,18 @@ export function AccountSettingsProvider({ children }) {
                 description: 'Пароль і пристрої, на яких виконано вхід',
                 content: <SecurityTab user={user} />,
               },
+              ...(user.staffOf && (keyAsked || cashierKey.key)
+                ? [
+                    {
+                      value: 'cashier-key',
+                      group: 'Обліковий запис',
+                      label: 'Ключ касира',
+                      keywords: ['ключ', 'КЕП', 'касир', 'підпис', 'РНОКПП', 'ДПС'],
+                      icon: KeyRound,
+                      content: <CashierKeyTab />,
+                    },
+                  ]
+                : []),
               // організації (один ключ КЕП = одна організація) — лише власник бізнесу (рішення власника 2026-12-01); у працівника вкладки немає
               ...(user.staffOf
                 ? []
@@ -151,7 +173,7 @@ export function AccountSettingsProvider({ children }) {
                 keywords: ['windows', 'автозапуск', 'трей', 'хрестик', 'закрити', 'запуск'],
                 content: <SystemTab />,
               },
-            ].filter(Boolean)}
+            ].filter(Boolean))}
           />
         )}
       </SettingsDialog>

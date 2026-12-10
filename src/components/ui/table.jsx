@@ -46,7 +46,9 @@ function TableBody({
   return (
     <tbody
       data-slot="table-body"
-      className={className}
+      // від лінії під шапкою до першого рядка — 12px, як від краю (власник 2026-12-10: «отступ от верха таблицы не такой как по
+      // бокам»): у клітинок прозора рамка 6px, першому рядку — 12px згори
+      className={cn("[&>tr:first-child>td]:border-t-12", className)}
       {...props}
     />
   )

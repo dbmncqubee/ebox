@@ -23,7 +23,7 @@ import { useSheetDrag } from '@/hooks/use-sheet-drag'
 import { useAuth } from '@/hooks/use-auth'
 import { useCustomers } from '@/hooks/use-customers'
 import { useNetwork, useNetworks } from '@/hooks/use-networks'
-import { useNotifications } from '@/hooks/use-notifications'
+import { useNotifications, useSettingsDots, useVisibleNotifications } from '@/hooks/use-notifications'
 import { canSeeJournal, useJournalUnread } from '@/lib/journal'
 import { lockDevice, useLock } from '@/lib/lock'
 import { isStaffAccount, leaveNetwork } from '@/lib/members'
@@ -413,19 +413,23 @@ const ICON_BUTTON = cn(buttonVariants({ variant: 'secondary', size: 'icon' }), '
 /** Шестерня внизу — лише налаштування самої людини (рішення власника 2026-11-25). */
 function SettingsButton({ onNavigate, className }) {
   const openAccountSettings = useAccountSettings()
+  // справа в налаштуваннях (ключ касира, оновлення програми) — червона крапка, поки не зроблено (і коли сповіщення сховали)
+  const { total: dots, first } = useSettingsDots()
+  const label = dots ? 'Мої налаштування · є що зробити' : 'Мої налаштування'
   return (
-    <Hint label="Мої налаштування" side="top">
+    <Hint label={label} side="top">
       <button
         type="button"
         aria-haspopup="dialog"
-        aria-label="Мої налаштування"
-        className={className}
+        aria-label={label}
+        className={cn('relative', className)}
         onClick={() => {
           onNavigate?.()
-          openAccountSettings()
+          openAccountSettings(first)
         }}
       >
         <Settings aria-hidden="true" />
+        <CountBadge count={dots} dot className="top-2.5 right-2.5" />
       </button>
     </Hint>
   )
@@ -433,7 +437,7 @@ function SettingsButton({ onNavigate, className }) {
 
 /** Низ панелі одним рядком; відступи — ті самі 12px, що й у панелі над ним, від країв і між кнопками (власник 2026-12-03): профіль (аватар 24, ім’я) → «Сповіщення» → «Заблокувати» (спільний пристрій) → «Мої налаштування». */
 function PanelFooter({ onNavigate }) {
-  const notifications = useNotifications().length
+  const notifications = useVisibleNotifications().list.length
   const { enabled: canLock } = useLock()
   const icon = ICON_BUTTON
   const run = (fn) => () => {
@@ -605,7 +609,7 @@ export function CompactPanel() {
     setSearchOnOpen(true)
     setOpen(true)
   })
-  const notifications = useNotifications().length
+  const notifications = useVisibleNotifications().list.length
   // у мережі підпис кнопки — робоче місце (де людина продає), інакше — назва бізнесу
   const atWork = network && usesWorkplace(network) && workplace.store
   const title = atWork ? workplace.store.name : network ? placeName(network) : 'Усі мережі'
@@ -818,7 +822,8 @@ function PhonePlaces({ onNavigate }) {
 
 /** Шторка «Ще»: пошук → решта розділів → сповіщення, налаштування, блокування → профіль. */
 function PhoneMore({ more, badge, pathname, onNavigate }) {
-  const notes = useNotifications()
+  const notes = useVisibleNotifications().list
+  const { total: settingsDots, first: settingsTab } = useSettingsDots()
   const navigate = useNavigate()
   const openAccountSettings = useAccountSettings()
   const { enabled: canLock } = useLock()
@@ -871,9 +876,10 @@ function PhoneMore({ more, badge, pathname, onNavigate }) {
                 <span className="min-w-0 flex-1 truncate">Заблокувати</span>
               </button>
             )}
-            <button type="button" aria-haspopup="dialog" className={PHONE_ROW} onClick={run(openAccountSettings)}>
+            <button type="button" aria-haspopup="dialog" className={PHONE_ROW} onClick={run(() => openAccountSettings(settingsTab))}>
               <Settings aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate">Налаштування</span>
+              <CountBadge count={settingsDots} dot className="static ring-0" />
             </button>
           </div>
           <div className={PHONE_LIST}>
@@ -890,7 +896,8 @@ export function MobileTabBar() {
   const { isMobile } = useSidebar()
   const { networks, pathname, network, groups } = useBusiness()
   const badge = useBadges(networks, network)
-  const notes = useNotifications()
+  const notes = useVisibleNotifications().list
+  const settingsDots = useSettingsDots().total
   const [moreOpen, setMoreOpen] = useState(false)
   if (!isMobile) return null
   const items = groups.flatMap((g) => g.items)
@@ -900,7 +907,8 @@ export function MobileTabBar() {
   const more = groups.map((g) => ({ ...g, items: g.items.filter((x) => moreItems.includes(x)) })).filter((g) => g.items.length)
   const moreActive = moreOpen || moreItems.some((item) => isCurrent(pathname, item))
   // крапка на «Ще» — і нові сповіщення (дзвіночка вгорі екрана на телефоні більше немає)
-  const moreCount = moreItems.reduce((n, item) => n + badge(item), 0) + notes.length
+  // і справи в «Налаштуваннях» (ключ касира) — рядок «Налаштування» в «Ще» теж з крапкою
+  const moreCount = moreItems.reduce((n, item) => n + badge(item), 0) + notes.length + settingsDots
   // Смуга — «пігулка» над краєм екрана: у світлій темі біла з тонкою рамкою, як картки (власник 2026-12-09: варіант A),
   // рамка — від shadow-gs-menu (index.css); у темній — як була (#1c1c1f); вибраний пункт — акцентна «пігулка».
   // Між вкладками — той самий відступ, що й від країв смуги, 8px (власник 2026-12-08: «отступы между кнопками должны быть

@@ -52,6 +52,8 @@ const hostOf = (address) => {
   }
 }
 const TSP_HOSTS = new Set(CAS.filter((ca) => ca.tspAddress).map((ca) => hostOf(ca.tspAddress)))
+// сервери CMP центрів — звідти сертифікат ключа, у якому його немає (Key-6.dat): «Хто видав ключ» у формі ключа
+const CMP_HOSTS = new Set(CAS.filter((ca) => ca.cmpAddress).map((ca) => hostOf(ca.cmpAddress)))
 
 const fetchChannel = new MessageChannel()
 const fetchWorker = new Worker(
@@ -96,7 +98,7 @@ class SyncXHR {
   send(body) {
     const query = new URL(String(this.url).replace(PROXY, 'http://proxy'))
     const address = query.searchParams.get('address') ?? ''
-    if (!TSP_HOSTS.has(hostOf(address))) {
+    if (!TSP_HOSTS.has(hostOf(address)) && !CMP_HOSTS.has(hostOf(address))) {
       this.status = 403
       return
     }
@@ -251,7 +253,11 @@ function withKey(eu, material, action) {
 
 function openKey(eu, { key, password, certificates = [] }) {
   try {
-    for (const cert of certificates) saveCert(eu, cert)
+    for (const cert of certificates) {
+      saveCert(eu, cert)
+      // сертифікати з центру (CMP) — набір p7b: кожен окремо
+      for (const one of findCertificates(cert)) saveCert(eu, one.der)
+    }
     for (const cert of findCertificates(key)) saveCert(eu, cert.der)
     if (isJks(key)) {
       let opened = false
@@ -375,6 +381,38 @@ function inspect(eu, material) {
   })
 }
 
+/**
+ * Сертифікати ключа з центру, що його видав (CMP; власник 2026-12-10: спершу «хто надає послуги», потім ключ і пароль —
+ * без окремого поля сертифіката). cmpAddress — з CAs.json. → байти (набір сертифікатів) або порожньо.
+ */
+function certsFromCa(eu, { key, password }, cmpAddress) {
+  const address = String(cmpAddress ?? '').trim()
+  if (!CMP_HOSTS.has(hostOf(address))) throw new SignError('Цей центр не видає сертифікати за запитом', 'NO_CMP')
+  let info
+  try {
+    if (isJks(key)) {
+      const entry = eu.GetJKSPrivateKey(key, eu.EnumJKSPrivateKeys(key, 0))
+      info = eu.GetKeyInfoBinary(entry.GetPrivateKey(), password)
+    } else {
+      info = eu.GetKeyInfoBinary(key, password)
+    }
+  } catch (error) {
+    throw wrapError(error, 'Не вдалося прочитати ключ')
+  }
+  let s = eu.CreateModeSettings()
+  s.SetOfflineMode(false)
+  eu.SetModeSettings(s)
+  try {
+    return eu.GetCertificatesByKeyInfo(info, [/:\d+$/.test(address) ? address : `${address}:80`])
+  } catch (error) {
+    throw new SignError('Центр не знайшов сертифіката цього ключа — перевірте, хто видав ключ', 'CA_NOT_FOUND')
+  } finally {
+    s = eu.CreateModeSettings()
+    s.SetOfflineMode(true)
+    eu.SetModeSettings(s)
+  }
+}
+
 /** Перевірити підпис (CAdES, дані всередині): підписувач, позначка часу, дані. */
 function verify(eu, signed) {
   try {
@@ -412,6 +450,7 @@ parentPort.on('message', async (job) => {
     let result
     if (job.op === 'warmup') result = true
     else if (job.op === 'inspect') result = inspect(eu, job.material)
+    else if (job.op === 'certsFromCa') result = certsFromCa(eu, job.material, job.cmpAddress)
     else if (job.op === 'sign') result = sign(eu, job.material, job.data, job)
     else if (job.op === 'verify') result = verify(eu, job.data)
     else throw new SignError(`Невідома дія ${job.op}`)

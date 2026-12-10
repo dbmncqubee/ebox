@@ -1,11 +1,12 @@
 import { useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowDownToLine, ArrowUpFromLine, Bell, Check, Download, RefreshCw, RotateCw, Send, TriangleAlert, UserCheck, X } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, Bell, Check, Download, KeyRound, RefreshCw, RotateCw, Send, Trash2, TriangleAlert, UserCheck, X } from 'lucide-react'
 
 import { PanelIconButton } from '@/components/panel-icon-button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useAccountSettings } from '@/hooks/use-account-settings'
-import { useNotifications } from '@/hooks/use-notifications'
+import { useVisibleNotifications } from '@/hooks/use-notifications'
+import { hideNotification } from '@/lib/hidden-notifications'
 import { applyFreshInterface, downloadUpdate, installUpdate } from '@/lib/desktop-update'
 import { pauseNotices, showNotice } from '@/lib/notices'
 import { locationStockPath } from '@/lib/routes'
@@ -26,6 +27,7 @@ const ICONS = {
   'staff-request': UserCheck,
   'workplace-request': UserCheck,
   'workplace-outside': TriangleAlert,
+  'cashier-key': KeyRound,
 }
 
 /* Вікно відкривається звідусіль (кнопка «Сповіщення» в лівій панелі) — живе в каркасі програми,
@@ -53,6 +55,15 @@ const subscribe = (listener) => {
  */
 const docPlace = (n) => `${locationStockPath(n.networkId, n.locationKind, n.locationId)}?doc=${n.docId}`
 const ACTIONS = {
+  // власник просить ключ касира — «Налаштування» → «Ключ касира» (там «Хто видав ключ» → файл → пароль)
+  'cashier-key': [
+    {
+      key: 'add',
+      label: 'Додати ключ',
+      icon: KeyRound,
+      run: async () => ({ notice: null, to: null, settingsTab: 'cashier-key' }),
+    },
+  ],
   // працівник просить продавати сьогодні в іншому магазині: «Відхилити» → «Дозволити на сьогодні»
   'workplace-request': [
     {
@@ -211,7 +222,7 @@ const ACTIONS = {
  */
 export function NotificationsDialog() {
   const open = useSyncExternalStore(subscribe, () => isOpen)
-  const list = useNotifications()
+  const { list } = useVisibleNotifications()
   const navigate = useNavigate()
   const openAccountSettings = useAccountSettings()
 
@@ -236,15 +247,17 @@ export function NotificationsDialog() {
                   if (n.settingsTab) openAccountSettings(n.settingsTab)
                   else if (n.to) navigate(n.to)
                 }}
-                onDone={(to) => {
-                  if (!to) return
+                onDone={(to, settingsTab) => {
+                  if (!to && !settingsTab) return
                   setOpen(false)
-                  navigate(to)
+                  if (settingsTab) openAccountSettings(settingsTab)
+                  else navigate(to)
                 }}
               />
             ))}
           </ListBox>
         )}
+
       </DialogContent>
     </Dialog>
   )
@@ -260,11 +273,11 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
     setBusy(action.key)
     setError('')
     try {
-      const { notice, to } = await action.run(n)
+      const { notice, to, settingsTab } = await action.run(n)
       // переносимо туди, де документ тепер (або сторінка мережі); лишаємось у вікні — кнопки знову доступні
       // (оновлення: «Завантажити» → смуга → «Перезапустити» одразу, без повторного відкриття вікна)
       setBusy(null)
-      onDone(to)
+      onDone(to, settingsTab)
       // після закриття вікна — «що сталося і де це»; вікно лишилось відкритим — не показуємо (рядок і так зник)
       if (notice) showNotice(notice)
     } catch (err) {
@@ -300,9 +313,11 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
             </span>
           )}
         </button>
-        {actions.length > 0 && (
-          <div className="relative z-10 flex shrink-0 items-center gap-3">
-            {actions.map((action) => (
+        {/* «Видалити» — найтихіша, першою: сповіщення просто зникає (власник 2026-12-10: «если удалил оно пропало и все»);
+            справа лишається червоною крапкою на своєму місці, доки її не зроблено */}
+        <div className="relative z-10 flex shrink-0 items-center gap-3">
+          <PanelIconButton label="Видалити сповіщення" icon={Trash2} variant="ghost" disabled={Boolean(busy)} onClick={() => hideNotification(n)} />
+          {actions.map((action) => (
               <PanelIconButton
                 key={action.key}
                 label={action.label}
@@ -312,9 +327,8 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
                 disabled={Boolean(busy)}
                 onClick={() => run(action)}
               />
-            ))}
-          </div>
-        )}
+          ))}
+        </div>
       </div>
       {error && (
         <p role="alert" className="relative z-10 px-3 pb-1 pl-11 text-sm text-destructive">

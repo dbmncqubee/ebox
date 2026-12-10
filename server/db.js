@@ -176,6 +176,22 @@ ALTER TABLE invites ADD COLUMN IF NOT EXISTS middle_name text;
 ALTER TABLE invites ADD COLUMN IF NOT EXISTS mail_at timestamptz;
 ALTER TABLE invites ADD COLUMN IF NOT EXISTS resends integer NOT NULL DEFAULT 0;
 
+-- запит ключа касира (власник 2026-12-10, server/cashier-keys.js): лише sha256 посилання; here — «Відкрити тут» на годину
+CREATE TABLE IF NOT EXISTS cashier_key_requests (
+  hash        text PRIMARY KEY,
+  id          text NOT NULL UNIQUE,
+  network_id  text NOT NULL,
+  user_id     text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_by  text NOT NULL,
+  here        boolean NOT NULL DEFAULT false,
+  mail_at     timestamptz,
+  expires_at  timestamptz NOT NULL,
+  used_at     timestamptz,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS cashier_key_requests_user ON cashier_key_requests(user_id);
+CREATE INDEX IF NOT EXISTS cashier_key_requests_network ON cashier_key_requests(network_id);
+
 -- пошта підтверджена (код активації, посилання запрошення чи відновлення пароля). Акаунти до 2026-12-08 — підтверджені:
 -- стовпець додається з DEFAULT now() (заповнює наявні рядки), потім DEFAULT прибирається — нові вписують його самі
 ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at timestamptz DEFAULT now();

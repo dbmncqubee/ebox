@@ -277,9 +277,10 @@ export function RowActions({ className, children }) {
  * «Додати» в «Новому товарі» (власник 2026-12-07: «кнопка сохранить должна быть внизу везде прикреплена на телефоне»); стан
  * лишається під полями. form — бо кнопки вже поза <form>.
  */
-export function ActionRow({ status, form, children }) {
+export function ActionRow({ status, form, inline = false, children }) {
   const phone = useMediaQuery('(max-width: 639.98px)')
-  if (phone && form) {
+  // inline — не у вікні (сторінка за посиланням): кнопка лишається під полями
+  if (phone && form && !inline) {
     return (
       <>
         {status ? (

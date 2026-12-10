@@ -5,6 +5,7 @@ import { Contact, MapPin, SlidersHorizontal } from 'lucide-react'
 import { EmptyTableRow } from '@/components/empty-state'
 import { ListBox } from '@/components/list-box'
 import { MemberPermissionsDialog } from '@/components/networks/member-permissions-dialog'
+import { CashierKeyRow, cashierKeyState, useCashierKeyPage, useCashierKeys } from '@/components/networks/cashier-key-panel'
 import { menuLabels, MenuPreview } from '@/components/networks/menu-preview'
 import { RolesButton } from '@/components/networks/roles-dialog'
 import { InviteActions, InviteButton, StaffActions } from '@/components/networks/staff-controls'
@@ -144,6 +145,11 @@ export function PeoplePage() {
   const selectedId = search.get('who') ?? ''
   const selected = people.find((p) => p.id === selectedId) ?? null
   const select = (id) => setSearch(id ? { who: id } : {}, { replace: true })
+  // «Ключ касира» — друга сторінка панелі зі своєю адресою (?who=…&page=key); лише власник, лише працівник (не запрошення)
+  const keyFor = isOwner && selected && !selected.owner && !selected.invite ? selected : null
+  const keyPage = Boolean(keyFor) && search.get('page') === 'key'
+  const [cashierKeys, reloadKeys] = useCashierKeys(network?.id, isOwner)
+  const keyView = useCashierKeyPage({ network, person: keyPage ? keyFor.person : null, data: cashierKeys, onChanged: reloadKeys })
   const trimmed = query.trim()
   const shown = trimmed ? people.filter((p) => smartMatch(trimmed, [p.name, p.person.email, roleOf(p), p.places, p.seen, p.sections])) : people
   const frameRef = useRef(null)
@@ -176,10 +182,12 @@ export function PeoplePage() {
         <SidePanel
           open={Boolean(selected)}
           onOpenChange={(open) => !open && select(null)}
-          title={selected?.name ?? ''}
-          actions={canManage(selected) ? <StaffActions network={network} person={selected.person} request={requestBy.get(selected.id)} /> : null}
+          title={keyPage ? 'Ключ касира' : (selected?.name ?? '')}
+          onBack={keyPage ? () => select(selected.id) : undefined}
+          backLabel={selected?.name ?? 'Назад'}
+          actions={!keyPage && canManage(selected) ? <StaffActions network={network} person={selected.person} request={requestBy.get(selected.id)} /> : null}
           footer={
-            selected?.invite ? (
+            keyPage ? keyView.footer : selected?.invite ? (
               // запрошення листом (власник 2026-12-08): «Надіслати лист ще раз» → «Скасувати запрошення»
               <InviteActions
                 key={selected.invite.id}
@@ -206,7 +214,8 @@ export function PeoplePage() {
             ) : null
           }
         >
-          {selected && (
+          {keyPage && keyView.content}
+          {selected && !keyPage && (
             <>
               <ListBox as="dl">
                 <Info label="Хто" value={roleOf(selected)} />
@@ -218,6 +227,7 @@ export function PeoplePage() {
                 {selected.invite && <Info label="Посилання діє до" value={dayFormat.format(new Date(selected.invite.expiresAt))} />}
                 {hours && <Info label="Робочий час" value={hours} />}
               </ListBox>
+              {keyFor && <CashierKeyRow state={cashierKeyState(cashierKeys, keyFor.id)} onOpen={() => setSearch({ who: keyFor.id, page: 'key' }, { replace: true })} />}
               {fixed && <p className="text-sm text-muted-foreground">{fixed}</p>}
               {selected.invite && (
                 <p className="text-sm text-muted-foreground">

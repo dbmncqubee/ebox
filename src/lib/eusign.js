@@ -221,7 +221,7 @@ export async function inspectKeyWithPassword(material) {
 let casList = null
 
 /** Список центрів КЕП (CAs.json із бібліотекою ІІТ) — один раз. */
-function loadCas() {
+export function loadCas() {
   if (!casList) {
     casList = fetch(`${BASE}CAs.json`)
       .then((r) => (r.ok ? r.json() : []))

@@ -121,6 +121,66 @@ async function probeAccess(network, org, orgKey, units, operators) {
   )
 }
 
+/**
+ * Працівник завантажив свій ключ касира (server/kep.js; власник 2026-12-10) — у мережах, де він працює і де ДПС знає касира з
+ * його РНОКПП, питаємо ДПС його ключем, на яких ПРРО цей касир є (registrar.access, як probeAccess). Без «Оновити з ДПС».
+ */
+export async function probeMemberKey(userId, taxId) {
+  const kep = await loadKepForSigning(`${userId}|${taxId}`).catch(() => null)
+  if (!kep) return
+  const key = { material: materialFromStored(kep.material), issuer: kep.info?.issuer }
+  const { rows } = await pool.query("SELECT id FROM records WHERE collection = 'networks' AND NOT deleted AND data->'memberIds' ? $1", [userId])
+  for (const { id } of rows) {
+    const network = await loadNetwork(id).catch(() => null)
+    const cashier = (network?.prro?.cashiers ?? []).find((c) => c.taxId && String(c.taxId) === String(taxId))
+    if (!cashier) continue
+    const open = (network.prro.units ?? []).flatMap((u) => (u.registrars ?? []).filter((r) => !r.closed))
+    const found = new Map()
+    for (const r of open) {
+      try {
+        await command(key.material, key.issuer, { Command: 'TransactionsRegistrarState', NumFiscal: Number(r.fiscalNumber) }, { lane: String(taxId) })
+        found.set(r.id, { allowed: true })
+      } catch (error) {
+        found.set(r.id, error?.code === 'DPS_NO_ACCESS' ? { allowed: false } : { error: String(error?.message ?? 'ДПС не відповіла').slice(0, 200) })
+      }
+    }
+    if (!found.size) continue
+    await update(id, network.ownerId, (n) => ({
+      ...n,
+      prro: {
+        ...n.prro,
+        units: (n.prro?.units ?? []).map((u) => ({
+          ...u,
+          registrars: (u.registrars ?? []).map((r) => {
+            const got = found.get(r.id)
+            if (!got) return r
+            if (got.error) return { ...r, accessErrors: { ...(r.accessErrors ?? {}), [cashier.id]: got.error } }
+            return { ...r, access: { ...(r.access ?? {}), [cashier.id]: got.allowed } }
+          }),
+        })),
+      },
+    }))
+  }
+}
+
+/**
+ * Касир додав свій ключ (server/cashier-keys.js): продає від свого ключа (власник потім може вимкнути) і — свіжі каси й касири
+ * з ДПС ключами організацій власника (там же probeAccess перевірить і ключ касира). Не вийшло — хоча б його ключем.
+ */
+export async function afterCashierKey(networkId, userId, taxId) {
+  const before = await loadNetwork(networkId)
+  if (!before) return
+  const network = await update(networkId, before.ownerId, (n) => {
+    const list = (n.ownKeySigners ?? []).map(String)
+    return list.includes(String(userId)) ? null : { ...n, ownKeySigners: [...list, String(userId)] }
+  })
+  const fresh = network ?? (await loadNetwork(networkId))
+  if (!fresh?.prro) return
+  // каси й касири з ДПС (касира могли щойно зареєструвати) — і його ключем: на яких ПРРО він є
+  await sync({ id: fresh.ownerId }, fresh).catch((error) => console.error('afterCashierKey sync', error?.message))
+  await probeMemberKey(userId, taxId)
+}
+
 /** «Оновити з ДПС»: каси всіх організацій власника → мережа. → { orgs: [{ taxId, name, units, error }] } */
 async function sync(user, network) {
   ownerOnly(network, user)

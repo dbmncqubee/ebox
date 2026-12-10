@@ -190,9 +190,9 @@ export function TerminalPhonesDialog({ open, onOpenChange, networkId, kasaId, ka
               </p>
             )}
             {Array.isArray(phones) && (
-              <ul aria-label="Підключені телефони" className={cn('flex flex-col gap-2 rounded-md p-2', SEGMENT_TRACK)}>
+              <ul aria-label="Підключені телефони" className={cn('flex flex-col gap-3 rounded-md p-3', SEGMENT_TRACK)}>
                 {list.map((phone) => (
-                  <li key={phone.id} className="flex min-h-12 items-center gap-2 rounded-md py-2 pr-2 pl-3 transition-colors hover:bg-gs-a200">
+                  <li key={phone.id} className="flex min-h-12 items-center gap-3 rounded-md py-3 pr-3 pl-3 transition-colors hover:bg-gs-a200">
                     <Smartphone className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                     <span className="flex min-w-0 flex-1 flex-col gap-1">
                       <span className="truncate text-sm font-medium text-foreground">{phone.userName || 'Працівник'}</span>
@@ -218,7 +218,7 @@ export function TerminalPhonesDialog({ open, onOpenChange, networkId, kasaId, ka
                   <button
                     type="button"
                     onClick={() => setAdding(true)}
-                    className="flex min-h-12 w-full items-center gap-2 rounded-md px-3 py-2 text-left font-medium text-muted-foreground outline-none transition-colors hover:bg-gs-a200 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
+                    className="flex min-h-12 w-full items-center gap-3 rounded-md px-3 py-3 text-left font-medium text-muted-foreground outline-none transition-colors hover:bg-gs-a200 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
                   >
                     <Plus className="size-4 shrink-0" aria-hidden="true" />
                     <span className="flex min-w-0 flex-1 flex-col gap-1">
