@@ -99,7 +99,7 @@ const SECTIONS = {
   // ПДВ — у кожного товару, акциз — лише в підакцизного: окремими розділами (власник 2026-12-09: «почему статус налога пдв
   // именно в акцизе … сделай для него отдельный контейнер»)
   vat: { title: 'ПДВ', icon: Percent, fields: ['vat'] },
-  tax: { title: 'УКТЗЕД і акциз', icon: ReceiptText, fields: ['uktzed', 'exciseStamps', 'stampsPerUnit', 'alcStrength', 'alcVolume'] },
+  tax: { title: 'УКТЗЕД і акциз', icon: ReceiptText, fields: ['uktzed', 'exciseStamps'] },
   stock: { title: 'Залишок і одиниця', icon: Package, fields: ['quantity', 'unit', 'minStock'] },
   photos: { title: 'Фото', icon: ImageIcon, fields: ['photos'] },
   specs: { title: 'Характеристики', icon: ListIcon, fields: ['specs'] },
@@ -131,16 +131,15 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
   // камера для поля штрихкодів (телефон і планшет)
   const [scanning, setScanning] = useState(false)
   // стан розділів — одним рядком у зведенні
-  const [qtyValue, minValue, groupId, discountMode, discountValue, photos, uktzed, vat, exciseStamps, stampsPerUnit] = useWatch({
+  const [qtyValue, minValue, groupId, discountMode, discountValue, photos, uktzed, vat, exciseStamps] = useWatch({
     control,
-    name: ['quantity', 'minStock', 'groupId', 'discountMode', 'discountValue', 'photos', 'uktzed', 'vat', 'exciseStamps', 'stampsPerUnit'],
+    name: ['quantity', 'minStock', 'groupId', 'discountMode', 'discountValue', 'photos', 'uktzed', 'vat', 'exciseStamps'],
   })
   const groups = useMemo(() => groupsOf(network), [network])
   const vatMode = vatChoice({ prro: prroOf(network), hasKasa: hasFiscalKasa(network) })
   const short = UNITS[unit]?.short ?? ''
   const discountShort = discountMode === 'off' ? 'без знижок' : discountMode === 'percent' && discountValue ? `до ${discountValue} %` : discountMode === 'amount' && discountValue ? `до ${discountValue} ₴` : groupId ? 'знижка як у групи' : 'знижка як у мережі'
   const heading = exciseHeading(uktzed)
-  const perUnit = Math.max(1, Math.trunc(Number(stampsPerUnit) || 1))
   // підакцизний у платника ПДВ — ставка 20 % сама, навіть якщо розділ «ПДВ» не відкривали (VatField)
   const vatFixed = vatMode === 'payer' && Boolean(heading)
   useEffect(() => {
@@ -151,7 +150,7 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
     tax: [
       isUktzed(uktzed) ? formatUktzed(uktzed) : String(uktzed ?? '').trim() ? 'код УКТЗЕД неповний' : 'УКТЗЕД не вказано',
       heading && (heading.retail5 ? 'акциз 5 %' : 'акциз сплачує виробник'),
-      heading && (exciseStamps ? (perUnit > 1 ? `${perUnit} марки на одиницю` : 'марка на кожну') : 'без марок'),
+      heading && (exciseStamps ? 'марка на кожну' : 'без марок'),
     ],
     stock: [
       String(qtyValue ?? '').trim() ? `${String(qtyValue).trim()} ${short} ${quantityLabel === 'Кількість у приході' ? 'у приході' : 'у магазині'}` : UNITS[unit]?.label,
@@ -431,16 +430,15 @@ function VatField({ formId, form, network, store, vatMode, onLeave }) {
 
 /**
  * «УКТЗЕД і акциз»: код УКТЗЕД (з накладної; за ним — чи товар підакцизний); підакцизний — акциз 5 % (не змінюється, за кодом),
- * марка на кожну одиницю, марок на одиницю (набір); алкоголь — міцність і об’єм (у чек ДПС: ALCOSTRENGTH, ALCOVOL).
+ * марка на кожну одиницю (одна; власник 2026-12-10 прибрав «Марок на одиницю», «Міцність» і «Об’єм»).
  */
 function TaxFields({ formId, form, network, store, onLeave }) {
   const {
     control,
-    register,
     formState: { errors },
   } = form
   const navigate = useNavigate()
-  const [uktzed, exciseStamps] = useWatch({ control, name: ['uktzed', 'exciseStamps'] })
+  const uktzed = useWatch({ control, name: 'uktzed' })
   const heading = exciseHeading(uktzed)
   // магазин без потрібної ліцензії — каса цей товар не пробиває: кажемо одразу тут (lib/licenses)
   const license = store && heading ? licenseCheck(store, { uktzed }) : { ok: true }
@@ -522,43 +520,6 @@ function TaxFields({ formId, form, network, store, onLeave }) {
               </label>
             )}
           />
-          {exciseStamps && (
-            <div className={SECTION_ONE}>
-              <FormField
-                id={`${formId}-stamps-per-unit`}
-                label="Марок на одиницю"
-                error={errors.stampsPerUnit?.message}
-                description="Набір із 3 пляшок — 3 марки"
-              >
-                {(fieldProps) => (
-                  <AddonField>
-                    <AddonInput {...fieldProps} {...register('stampsPerUnit')} inputMode="numeric" autoComplete="off" placeholder="1" />
-                    <AddonText>шт</AddonText>
-                  </AddonField>
-                )}
-              </FormField>
-            </div>
-          )}
-          {heading.kind === 'alcohol' && (
-            <div className={SECTION_PAIR}>
-              <FormField id={`${formId}-alc-strength`} label="Міцність" error={errors.alcStrength?.message} description="Для чека податкової">
-                {(fieldProps) => (
-                  <AddonField>
-                    <AddonInput {...fieldProps} {...register('alcStrength')} inputMode="decimal" autoComplete="off" placeholder="4,8" />
-                    <AddonText>%</AddonText>
-                  </AddonField>
-                )}
-              </FormField>
-              <FormField id={`${formId}-alc-volume`} label="Об’єм однієї одиниці" error={errors.alcVolume?.message}>
-                {(fieldProps) => (
-                  <AddonField>
-                    <AddonInput {...fieldProps} {...register('alcVolume')} inputMode="decimal" autoComplete="off" placeholder="0,5" />
-                    <AddonText>л</AddonText>
-                  </AddonField>
-                )}
-              </FormField>
-            </div>
-          )}
         </>
       )}
     </>

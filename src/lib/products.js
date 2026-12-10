@@ -308,20 +308,13 @@ function cleanCard(networkId, data) {
   }
 }
 
-/** Податки й акциз товару з вікна: УКТЗЕД — 10 цифр або ''; марка, марок на одиницю, міцність і об’єм — лише для підакцизного. */
+/** Податки й акциз товару з вікна: УКТЗЕД — 10 цифр або ''; марка — лише для підакцизного. */
 function exciseCard(data) {
   const uktzed = isUktzed(data.uktzed) ? uktzedDigits(data.uktzed) : ''
   const heading = exciseHeading(uktzed)
-  const num = (v) => {
-    const n = Number(String(v ?? '').replace(',', '.'))
-    return Number.isFinite(n) && n > 0 ? n : 0
-  }
   return {
     uktzed,
     exciseStamps: heading ? Boolean(data.exciseStamps) : undefined,
-    stampsPerUnit: heading && data.exciseStamps ? Math.min(Math.max(1, Math.trunc(num(data.stampsPerUnit)) || 1), 99) : undefined,
-    alcStrength: heading?.kind === 'alcohol' ? num(data.alcStrength) || undefined : undefined,
-    alcVolume: heading?.kind === 'alcohol' ? num(data.alcVolume) || undefined : undefined,
   }
 }
 

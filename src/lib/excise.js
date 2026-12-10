@@ -47,13 +47,13 @@ export function exciseHeading(raw) {
 /**
  * Акциз товару: null — не підакцизний; інакше { name, kind, retail5, stamps, perUnit }.
  * stamps — марка на кожну одиницю: за позицією, власник може змінити (product.exciseStamps true / false).
- * perUnit — марок на одиницю товару (набір із 3 пляшок — 3).
+ * perUnit — марок на одиницю: завжди 1 (власник 2026-12-10: поля «Марок на одиницю», «Міцність», «Об’єм» прибрано).
  */
 export function exciseOf(product) {
   const heading = exciseHeading(product?.uktzed)
   if (!heading) return null
   const stamps = typeof product.exciseStamps === 'boolean' ? product.exciseStamps : heading.stamps
-  return { ...heading, stamps, perUnit: stamps ? Math.max(1, Math.trunc(Number(product.stampsPerUnit) || 1)) : 0 }
+  return { ...heading, stamps, perUnit: stamps ? 1 : 0 }
 }
 
 /**
