@@ -1,4 +1,4 @@
-import { warmCodeIndex, warmProductEan } from '@/lib/barcode'
+import { warmCodeIndex } from '@/lib/barcode'
 import { compileQuery, searchText, tokensOf } from '@/lib/smart-search'
 
 // текст для пошуку — один раз на об’єкт товару (новий об’єкт після зміни — новий текст)
@@ -26,7 +26,7 @@ export function productMatcher(query) {
 
 let warmJob = 0
 /**
- * Тексти для пошуку й EAN-13 етикеток — заздалегідь, у вільний час браузера (requestIdleCallback, шматками): перший пошук
+ * Тексти для пошуку й покажчики штрихкодів — заздалегідь, у вільний час браузера (requestIdleCallback, шматками): перший пошук
  * чи скан по 20 000 товарів не будує їх усі під час натискання Enter. Новий список — попередня підготовка зупиняється.
  */
 export function warmProductSearch(products) {
@@ -42,7 +42,6 @@ export function warmProductSearch(products) {
       // 200 за раз — перевірка часу не на кожному товарі
       for (const end = Math.min(products.length, i + 200); i < end; i++) {
         textOf(products[i])
-        warmProductEan(products[i])
       }
     }
     if (i < products.length) idle(step)

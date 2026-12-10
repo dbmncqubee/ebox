@@ -54,7 +54,7 @@ async function createDecoder() {
     const formats = NATIVE_FORMATS.filter((f) => supported?.includes(f))
     if (formats.includes('ean_13')) {
       const detector = new window.BarcodeDetector({ formats })
-      return async (canvas) => (await detector.detect(canvas)).map((c) => ({ format: c.format, text: c.rawValue }))
+      return async (canvas) => (await detector.detect(canvas)).map((c) => ({ format: c.format, text: c.rawValue, gs1: false }))
     }
   }
   const [{ prepareZXingModule, readBarcodes }, { default: wasmUrl }] = await Promise.all([
@@ -68,11 +68,13 @@ async function createDecoder() {
     tryRotate: false, // штрихкод тримають уздовж рамки
     tryInvert: false,
     maxNumberOfSymbols: 1,
+    textMode: 'Plain', // код як є (без «(01)» дужок GS1) — так, як його віддає й браузер
   }
   return async (canvas) => {
     const ctx = canvas.getContext('2d', { willReadFrequently: true })
     const results = await readBarcodes(ctx.getImageData(0, 0, canvas.width, canvas.height), options)
-    return results.filter((r) => r.isValid).map((r) => ({ format: r.format, text: r.text }))
+    // GS1 (символ «]C1», «]d2», «]Q3», «]e0») — з нього беремо GTIN товару (lib/barcode-scan.js)
+    return results.filter((r) => r.isValid).map((r) => ({ format: r.format, text: r.text, gs1: /^\](C1|d2|Q3|e0)/.test(r.symbologyIdentifier ?? '') }))
   }
 }
 
@@ -81,7 +83,7 @@ async function createDecoder() {
  * Вигляд — варіант A (власник 2026-12-10): назва, ліхтарик (лише якщо камера його має) і × угорі; камера блоком з відступом 12px;
  * по центру — зона з куточками: код шукаємо ЛИШЕ в ній; після скану куточки зеленіють, внизу камери — картка: що знайдено.
  * Швидкість і точність (власник 2026-12-10: «сделай его быстрым почти что мгновенным… убрать ошибочные сканы»):
- * розпізнаємо лише вирізану зону (у кілька разів менше пікселів), лише потрібні формати, контрольна цифра EAN/UPC,
+ * розпізнаємо лише вирізану зону (у кілька разів менше пікселів), усі формати етикеток з перевіркою контрольної цифри,
  * код приймається, коли два кадри поспіль прочитали однаково (lib/barcode-scan.js).
  * continuous — після коду НЕ закривається (каса, документи): той самий код удруге — лише коли він зникав із зони (GONE_MS);
  * інакше — закривається одразу.
@@ -172,7 +174,7 @@ export function BarcodeScannerDialog({ open, onOpenChange, onDetected, continuou
             canvas.height = Math.round(sh * k)
             canvas.getContext('2d', { willReadFrequently: true }).drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height)
             const codes = await detect(canvas)
-            const code = codes.map((c) => acceptScan(c.format, c.text)).find(Boolean)
+            const code = codes.map((c) => acceptScan(c.format, c.text, { gs1: c.gs1 })).find(Boolean)
             if (code && code === seen.code && Date.now() - seen.at < GONE_MS) {
               seen.at = Date.now() // той самий код ще в зоні — не рахуємо вдруге
               confirmer.reset()

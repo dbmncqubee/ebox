@@ -1,21 +1,34 @@
 /**
- * Сканер камерою — перевірки без браузера (власник 2026-12-10: «сканирует вообще что попало… постарайся убрать ошибочные сканы»):
- * лише потрібні формати, контрольна цифра EAN/UPC, код приймається, коли два кадри поспіль прочитали однаково,
- * і шукаємо лише в зоні з куточками (а не по всьому кадру).
+ * Сканер камерою — перевірки без браузера (власник 2026-12-10: «сканирует вообще что попало… постарайся убрать ошибочные сканы»;
+ * потім: «должно читать все этикетки полностью»): усі формати етикеток у торгівлі, контрольна цифра там, де вона є,
+ * код приймається, коли два кадри поспіль прочитали однаково, і шукаємо лише в зоні з куточками (а не по всьому кадру).
+ * Хибний збіг з товаром неможливий і так: каса додає товар лише за точним штрихкодом з бази (lib/barcode.js).
  */
 
-/** Формати: товари (EAN-13/8, UPC-A/E), наші й складські етикетки з літерами (Code 128), QR. ITF і Code 39 — ні:
- *  вони «бачать» штрихкод у смужках і тексті упаковки (власні етикетки EBox — завжди EAN-13, lib/barcode.js). */
-export const NATIVE_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'qr_code']
-export const ZXING_FORMATS = ['EAN13', 'EAN8', 'UPCA', 'UPCE', 'Code128', 'QRCode']
+/** Формати: товари (EAN-13/8, UPC-A/E), етикетки інших програм і складу (Code 128, GS1-128, Code 39, Code 93, Codabar),
+ *  ящики (ITF-14), QR і DataMatrix (марковані товари). */
+export const NATIVE_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'code_93', 'codabar', 'itf', 'qr_code', 'data_matrix']
+export const ZXING_FORMATS = ['EAN13', 'EAN8', 'UPCA', 'UPCE', 'Code128', 'Code39', 'Code93', 'Codabar', 'ITF', 'QRCode', 'DataMatrix']
 
-const KIND = {
-  ean_13: 'ean13', EAN13: 'ean13',
-  ean_8: 'ean8', EAN8: 'ean8',
-  upc_a: 'upca', UPCA: 'upca',
-  upc_e: 'upce', UPCE: 'upce',
-  code_128: 'code128', Code128: 'code128',
-  qr_code: 'qr', QRCode: 'qr',
+/** Назва формату (браузер: «ean_13», ZXing: «EAN13», «Code39Std», «ITF14») → наш вид. */
+function kindOf(format) {
+  const f = String(format ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
+  if (f === 'ean13' || f === 'ean8' || f === 'upca' || f === 'upce' || f === 'code128' || f === 'code93' || f === 'codabar') return f
+  if (f.startsWith('code39')) return 'code39'
+  if (f.startsWith('itf')) return 'itf'
+  if (f.startsWith('qrcode')) return 'qr'
+  if (f === 'datamatrix') return 'dm'
+  return null
+}
+
+/**
+ * GS1 (GS1-128, GS1 DataMatrix / QR): «(01)GTIN(…)…» → сам GTIN — це штрихкод товару, як на упаковці
+ * (GTIN-14 з нулем попереду = EAN-13). Решта (партія, термін) у базі не зберігається.
+ */
+function gs1Gtin(text) {
+  const m = /^01(\d{14})/.exec(text.replace(/^\][A-Za-z]\d/, '').replace(/^\u001d/, ''))
+  if (!m || !gs1Ok(m[1])) return null
+  return m[1].startsWith('0') ? m[1].slice(1) : m[1]
 }
 
 /** Контрольна цифра GS1 (EAN-13, EAN-8, UPC-A): ваги 3,1,3… справа наліво, без останньої цифри. */
@@ -38,13 +51,20 @@ function upceToUpca(code) {
 }
 
 /**
- * Чи можна вірити прочитаному: формат — лише наш, у EAN/UPC — правильна довжина й контрольна цифра,
- * Code 128 — щонайменше 3 знаки без керівних символів. Повертає чистий код або null.
+ * Чи можна вірити прочитаному і який код шукати в базі: у EAN/UPC і ITF-14 — правильна довжина й контрольна цифра;
+ * ITF — парна кількість цифр (від 6); Code 39 / 93 / 128, Codabar — від 3 знаків; GS1 — GTIN товару (gs1 — ZXing сказав, що це GS1).
+ * Повертає код або null.
  */
-export function acceptScan(format, raw) {
-  const kind = KIND[format]
-  const code = String(raw ?? '').trim()
+export function acceptScan(format, raw, { gs1 = false } = {}) {
+  const kind = kindOf(format)
+  const text = String(raw ?? '')
+  const code = text.trim()
   if (!kind || !code) return null
+  // GS1: ZXing позначає сам; браузер — «]C1…» на початку чи роздільник GS усередині
+  if (gs1 || /^\][CdQe]\d/.test(code) || code.includes('\u001d')) {
+    const gtin = gs1Gtin(code)
+    if (gtin) return gtin
+  }
   if (kind === 'ean13') return /^\d{13}$/.test(code) && gs1Ok(code) ? code : null
   if (kind === 'ean8') return /^\d{8}$/.test(code) && gs1Ok(code) ? code : null
   if (kind === 'upca') return /^\d{12}$/.test(code) && gs1Ok(code) ? code : null
@@ -52,8 +72,14 @@ export function acceptScan(format, raw) {
     if (/^[01]\d{7}$/.test(code)) return gs1Ok(upceToUpca(code)) ? code : null
     return /^\d{6,7}$/.test(code) ? code : null // без контрольної (так віддають деякі телефони) — рідкість у нас
   }
-  if (kind === 'code128') return code.length >= 3 && !/[\u0000-\u001f]/.test(code) ? code : null
-  return code // QR — своя корекція помилок
+  if (kind === 'itf') {
+    if (!/^\d{6,}$/.test(code) || code.length % 2) return null
+    return code.length === 14 && !gs1Ok(code) ? null : code
+  }
+  if (kind === 'code128' || kind === 'code39' || kind === 'code93' || kind === 'codabar') {
+    return code.length >= 3 && !/[\u0000-\u001f]/.test(code) ? code : null
+  }
+  return code // QR, DataMatrix — своя корекція помилок
 }
 
 /**

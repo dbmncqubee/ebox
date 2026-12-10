@@ -14,7 +14,9 @@ import { LabelDesigner } from '@/components/networks/label-designer'
 import { LabelPreview, labelPrice, printLabel } from '@/components/products/product-label'
 import { useRates } from '@/hooks/use-rates'
 import { labelTemplatesOf, mainLabelTemplate, templateSize } from '@/lib/label-templates'
-import { canNetwork } from '@/lib/networks'
+import { can, canNetwork } from '@/lib/networks'
+import { productEan } from '@/lib/barcode'
+import { updateProduct } from '@/lib/products'
 import { cn } from '@/lib/utils'
 import { roundingOf } from '@/lib/rounding'
 import { Hint } from '@/components/ui/tooltip'
@@ -75,7 +77,9 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
     setBusy(true)
     setError('')
     try {
+      const withBarcode = (template.elements ?? []).some((el) => el.type === 'barcode')
       for (const item of list) {
+        if (withBarcode) await keepLabelBarcode(item, network, store)
         await printLabel(item, labelPrice(item, network.currencies ?? [], rates, roundingOf(network)), template, context, copiesOf(item))
       }
       onOpenChange(false)
@@ -223,4 +227,23 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
       )}
     </>
   )
+}
+
+/**
+ * Етикетка товару без штрихкоду — EBox друкує свій код (20… / 21…, lib/barcode productEan). Каса шукає товар лише за штрихкодами
+ * з бази (власник 2026-12-10), тож цей код записуємо в товар («Штрихкод»): своя етикетка знаходить товар, чужа з тими самими
+ * цифрами — ні (бо в базі він уже зайнятий цим товаром, і другого такого не буде). Без права «Змінювати товари» — лише друк.
+ */
+async function keepLabelBarcode(product, network, store) {
+  if (String(product.code ?? '').trim() || product.altCodes?.length) return
+  if (!can(network, store.id, 'productsEdit')) return
+  const code = productEan(product)
+  try {
+    await updateProduct(product.id, store.id, { ...product, code })
+  } catch (err) {
+    if (err?.code === 'CODE_TAKEN') {
+      throw new Error(`Код етикетки ${code} уже є в іншого товару. Додайте «${product.name}» свій штрихкод і надрукуйте знову.`)
+    }
+    throw err
+  }
 }
