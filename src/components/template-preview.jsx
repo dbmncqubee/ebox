@@ -130,7 +130,7 @@ export function TemplatePreview({ template, what, doneText, open, onOpenChange, 
         {/* стовпці — плитками в кілька колонок (2 з sm, 3 з lg, 4 з 2xl), щоб не було порожнечі праворуч */}
         <section aria-label="Що писати в стовпцях" className="flex flex-col gap-3">
           <h3 className="text-base font-semibold">Що писати в стовпцях</h3>
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {columns.map((c, i) => (
               <li key={c.header} className="surface flex min-h-14 items-start gap-2 rounded-xl p-3">
                 <IconBox className="text-sm font-medium">{columnLetter(i)}</IconBox>

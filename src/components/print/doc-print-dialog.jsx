@@ -54,7 +54,7 @@ export function DocPrintDialog({ html, title, open, onOpenChange }) {
           </DialogTitle>
         </DialogHeader>
 
-        <div className="grid gap-6 sm:grid-cols-2 sm:items-start">
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 sm:items-start">
           {/* аркуш — як надруковано; довгий документ прокручується в межах вікна */}
           <Sheet html={html} title={title} />
 

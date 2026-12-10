@@ -162,7 +162,7 @@ export function ReceiptDialog({ network = null, doc, place: rawPlace, open, onOp
             <DialogTitle>{titleOf(shown)}</DialogTitle>
           </DialogHeader>
 
-          <div className="grid gap-6 sm:grid-cols-2 sm:items-start">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 sm:items-start">
             {/* чек — як на папері; довгий прокручується в межах вікна */}
             <div className="min-w-0 sm:max-h-[min(55vh,560px)] sm:overflow-y-auto">
               <ReceiptPaper doc={shown} place={place} />

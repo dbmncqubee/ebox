@@ -321,7 +321,7 @@ export function FeatureDetailsBody({ title }) {
   const d = FEATURE_DETAILS[title]
   if (!d) return null
   return (
-    <div className="grid gap-6 md:grid-cols-2 md:gap-8">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8">
       <div className="flex flex-col gap-4">
         <p className="text-base text-muted-foreground">{d.lead}</p>
         <ul className="flex flex-col gap-2.5">

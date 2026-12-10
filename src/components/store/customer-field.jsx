@@ -114,7 +114,7 @@ export function CustomerField({ network, draft, onChange, disabled = false, canC
               <span className="text-xs text-muted-foreground">Номера ще немає серед покупців — додамо</span>
             </span>
           </div>
-          <div className="grid gap-3 @sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 @sm:grid-cols-2">
             <div className="flex min-w-0 flex-col gap-2">
               <Label htmlFor={`${id}-first`}>Ім’я</Label>
               <Input

@@ -814,12 +814,19 @@
  * колонки з обох боків рівно по 12px, прокручується таблиця чи ні.
  */
 [data-glass="frame"] > .table-scroll {
-  --frame-pad-r: max(0px, calc(var(--glass-pad-r, 0px) - 0.625rem));
+  --frame-pad-r: max(0px, calc(var(--glass-pad-r, 0px) - var(--scrollbar, 0.625rem)));
   margin-top: calc(-1 * var(--glass-top));
   margin-inline: calc(-1 * var(--glass-pad-l, 0px)) calc(-1 * var(--glass-pad-r, 0px));
   padding-inline: var(--glass-pad-l, 0px) var(--frame-pad-r);
   scrollbar-gutter: stable;
   --table-head-glass: transparent;
+}
+/* на телефоні й планшеті (палець) смуга прокрутки накладна й місця не займає — запас під неї зробив би відступ праворуч більшим за лівий */
+@media (pointer: coarse) {
+  [data-glass="frame"] > .table-scroll {
+    --frame-pad-r: var(--glass-pad-r, 0px);
+    scrollbar-gutter: auto;
+  }
 }
 [data-glass="frame"] > .table-scroll::before {
   content: "";

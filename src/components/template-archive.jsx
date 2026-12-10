@@ -17,7 +17,7 @@ export function TemplateArchive({ archive }) {
   return (
     <section aria-label="Таблиця з фото — архів .zip" className="flex flex-col gap-3">
       <h3 className="text-base font-semibold">Таблиця з фото — архів .zip</h3>
-      <div className="grid items-center gap-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-center gap-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-3">
           <span className="flex items-center gap-2 text-sm font-medium">
             <FileSpreadsheet aria-hidden="true" className="size-4 text-gs-900" />

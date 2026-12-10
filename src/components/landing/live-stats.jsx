@@ -163,7 +163,7 @@ function Intro({ className }) {
 export function LiveStatsSection() {
   const p = panelsOf(usePublicStats())
   return (
-    <div className="grid w-full gap-3 lg:grid-cols-3">
+    <div className="grid grid-cols-1 w-full gap-3 lg:grid-cols-3">
       <Intro className="lg:col-span-3" />
       {p && (
         <>

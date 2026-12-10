@@ -114,7 +114,7 @@ export function ImportColumns({ columns, source, showPurchase, disabled, onRemap
       <p className="max-w-[960px] text-sm text-muted-foreground">
         {summary}. Що не так — виберіть поле, і файл прочитається ще раз. «Не завантажувати» — стовпець пропускаємо.
       </p>
-      <div className="grid max-w-[960px] gap-x-3 gap-y-6 sm:grid-cols-2">
+      <div className="grid grid-cols-1 max-w-[960px] gap-x-3 gap-y-6 sm:grid-cols-2">
         {columns.map((c) => (
           <ColumnField key={c.index} column={c} options={options} onChange={change} disabled={disabled} />
         ))}

@@ -63,7 +63,7 @@ const MINIS = [SignupMini, ImportMini, SellMini]
 export function StartSection({ steps, Section, Reveal }) {
   return (
     <Section id="start" title="Почати — за один вечір">
-      <ol className="grid gap-3 sm:grid-cols-3">
+      <ol className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {steps.map((s, i) => {
           const Mini = MINIS[i]
           return (
@@ -92,7 +92,7 @@ export function FaqSection({ faq, screen, Reveal }) {
   return (
     // останній блок: разом з підвалом (45px на ПК) — рівно один екран, щоб унизу не лишалось більше місця, ніж угорі
     <section id="faq" className={cn('mx-auto w-full max-w-6xl px-3', screen, 'sm:min-h-[calc(100svh-4rem-45px)]')}>
-      <div className="grid gap-8 lg:grid-cols-[1fr_2fr] lg:gap-12">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_2fr] lg:gap-12">
         <Reveal className="text-center lg:text-left">
           <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Питання</h2>
           <p className="mt-2 text-muted-foreground">Коротко про головне — перед тим, як почати.</p>

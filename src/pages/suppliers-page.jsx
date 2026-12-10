@@ -480,7 +480,7 @@ function SupplierDialog({ open, supplier, network, onOpenChange, onSaved }) {
           <FormField id={`${id}-name`} label="Назва" error={errors.name}>
             {(p) => <Input {...p} value={form.name ?? ''} onChange={set('name')} maxLength={100} autoComplete="off" />}
           </FormField>
-          <div className="grid gap-6 sm:grid-cols-2 sm:gap-x-3">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 sm:gap-x-3">
             <FormField id={`${id}-phone`} label="Телефон" optional error={errors.phone}>
               {(p) => <PhoneInput {...p} value={form.phone ?? ''} invalid={Boolean(errors.phone)} onChange={(phone) => setForm((f) => ({ ...f, phone }))} />}
             </FormField>

@@ -617,7 +617,7 @@ function DocHeader({ doc, network, docs, onChange }) {
   if (doc.type === 'receipt') {
     return (
       <div className="flex flex-col gap-3">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-2">
           <Label htmlFor="doc-supplier">Постачальник</Label>
           <SupplierField id="doc-supplier" network={network} value={{ id: doc.supplierId ?? null, name: doc.supplier }} onChange={pickSupplier} />

@@ -230,7 +230,7 @@ function MemberEditor({ network, member, staffMember, onClose }) {
       )}
 
       {tab === 'access' && (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
           <div className="flex min-w-0 flex-col gap-3">
             {current && (
               <>

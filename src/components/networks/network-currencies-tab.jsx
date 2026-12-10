@@ -416,7 +416,7 @@ function CurrencyDialog({ group, network, currency, open, onOpenChange }) {
           )}
 
           {isCustom && (
-            <div className="grid gap-6 sm:grid-cols-[8rem_1fr] sm:items-start sm:gap-x-3">
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-[8rem_1fr] sm:items-start sm:gap-x-3">
               <FormField id={`${formId}-code`} label="Код" error={errors.customCode?.message}>
                 {(fieldProps) => (
                   <Input

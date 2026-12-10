@@ -461,7 +461,7 @@ export function LandingPage() {
 
       <main id="top">
         {/* перший екран */}
-        <section className="mx-auto grid min-h-[calc(100svh-4rem)] w-full max-w-6xl content-center items-center gap-12 px-3 py-12 lg:grid-cols-2 lg:gap-8">
+        <section className="mx-auto grid grid-cols-1 min-h-[calc(100svh-4rem)] w-full max-w-6xl content-center items-center gap-12 px-3 py-12 lg:grid-cols-2 lg:gap-8">
           <div className="flex flex-col items-center text-center lg:items-start lg:text-left">
             <Reveal>
               <span className="inline-flex items-center gap-2 rounded-full bg-gs-a100 px-3 py-1 text-small font-medium text-muted-foreground">
@@ -514,7 +514,7 @@ export function LandingPage() {
         {/* можливості */}
         <Section id="features" title="Усе для магазину — в одному місці" lead="Без окремих програм для каси, складу й покупців.">
           {/* dense — розгорнута картка займає ряд, а наступні заповнюють місце, що звільнилось */}
-          <div className="grid grid-flow-row-dense gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 grid-flow-row-dense gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {FEATURES.map((f, i) => (
               <FeatureCard key={f.title} feature={f} index={i} open={openFeature === f.title} onToggle={() => toggleFeature(f.title)} signedIn={signedIn} />
             ))}

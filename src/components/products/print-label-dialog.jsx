@@ -114,7 +114,8 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
           </DialogHeader>
 
           {product && (
-            <div className="grid gap-6 sm:grid-cols-2 sm:items-start">
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 sm:items-start">
+              {/* grid-cols-1 = minmax(0,1fr): у Safari (iPhone) стовпець без ширини розтягувався під етикетку й вилазив за вікно праворуч */}
               {/* перегляд — вибраний шаблон, так, як буде надрукована */}
               <div className="flex min-w-0 items-center justify-center rounded-xl bg-gs-bg p-3 shadow-gs-border">
                 <LabelPreview
