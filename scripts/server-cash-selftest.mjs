@@ -245,6 +245,28 @@ try {
   await assert.rejects(api(twin.token, 'POST', '/api/cash/find-sale', { ...base, query: sold.fiscalNumber }), (e) => e.code === 'FORBIDDEN')
   ok('чек для повернення — за точним фіскальним номером (разом із поверненнями), без правила — відмова')
 
+  /* ---------- марка акцизу: одна марка — одна пляшка на весь EBox; «Продати все одно»; повернення звільняє ---------- */
+  await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-vodka', type: 'put', collection: 'products', id: 'pv', data: { id: 'pv', networkId, name: 'Горілка', unit: 'pcs', salePrice: 259.9, uktzed: '2208601100' } }] })
+  const vodka = (id, stamps, extra = {}) => ({ id, type: 'sale', method: 'cash', total: 259.9, payments: { cash: 259.9, card: 0, received: 259.9, change: 0 }, lines: [{ productId: 'pv', name: 'Горілка', unit: 'pcs', quantity: 1, price: 259.9, stamps, ...extra }] })
+  const STAMP = 'AATE508932 0000412167'
+  const stampSold = async () => (await api(seller.token, 'POST', '/api/cash/stamp', { ...base, stamp: STAMP })).sold
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: vodka('v-0', []) }), (e) => e.status === 400) // без марки — ні
+  assert.equal(await stampSold(), false)
+  const v1 = await api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: vodka('v-1', [STAMP]) })
+  assert.deepEqual([v1.receipt.lines[0].stamps, v1.receipt.lines[0].uktzed, v1.receipt.lines[0].excise], [[STAMP], '2208601100', 5])
+  assert.equal(await stampSold(), true)
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: vodka('v-2', [STAMP]) }), (e) => e.code === 'STAMP_SOLD')
+  // касир натиснув «Продати все одно» — чек проходить, у рядку позначка stampsRepeat
+  const v3 = await api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: vodka('v-3', [STAMP], { stampsAnyway: [STAMP] }) })
+  assert.deepEqual([v3.receipt.lines[0].stamps, v3.receipt.lines[0].stampsRepeat, v3.receipt.lines[0].stampsAnyway], [[STAMP], [STAMP], undefined])
+  // повернення першого продажу — марку звільнено
+  await api(seller.token, 'POST', '/api/cash/receipt', {
+    ...base,
+    receipt: { id: 'v-ret', type: 'return', method: 'cash', total: 259.9, payments: { cash: 259.9, card: 0 }, lines: [{ ...v1.receipt.lines[0], lineIndex: 0 }], refundOf: { receiptId: v1.receipt.id, number: v1.receipt.number, fiscalNumber: v1.receipt.fiscalNumber } },
+  })
+  assert.equal(await stampSold(), false)
+  ok('марка акцизу: без марки — ні; продана — ні (STAMP_SOLD); «Продати все одно» — так; повернення марку звільняє')
+
   /* ---------- залишки й бонуси рахує сервер ---------- */
   let n = 0
   const push = (token, ...ops) => api(token, 'POST', '/api/sync/push', { ops: ops.map((o) => ({ opId: `op-sb-${(n += 1)}`, ...o })) })

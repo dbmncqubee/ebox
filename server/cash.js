@@ -702,13 +702,18 @@ function exciseFields(line, product) {
   const need = excise.stamps ? Math.ceil(Number(line.quantity) || 0) : 0
   if (stamps.length < need) throw new ApiError(400, `«${line.name}»: відскануйте марку акцизу кожної одиниці`)
   if (new Set(stamps).size !== stamps.length) throw new ApiError(400, `«${line.name}»: одна марка двічі`)
+  const kept = stamps.slice(0, need)
+  const anyway = anywayOf(line)
+  // для журналу: які марки продали «все одно», хоч EBox бачив їх проданими (у ДПС не йде)
+  const repeat = kept.filter((s) => anyway.has(s))
   return {
     uktzed: uktzedDigits(product.uktzed),
     ...(excise.retail5 ? { excise: 5 } : {}),
-    ...(need ? { stamps: stamps.slice(0, need) } : {}),
+    ...(need ? { stamps: kept } : {}),
+    ...(repeat.length ? { stampsRepeat: repeat } : {}),
   }
 }
-const saleLine = ({ cost: claimed, instanceId: _i, serials: _s, unstocked: _u, priceManual, listPrice: claimedList, uktzed: _k, excise: _e, stamps: _m, ...line }, cost, list = null, product = null, raw = line) => ({
+const saleLine = ({ cost: claimed, instanceId: _i, serials: _s, unstocked: _u, priceManual, listPrice: claimedList, uktzed: _k, excise: _e, stamps: _m, stampsAnyway: _a, stampsRepeat: _r, ...line }, cost, list = null, product = null, raw = line) => ({
   ...line,
   ...(cost != null ? { cost } : Number(claimed) > 0 ? { cost: round2(claimed) } : {}),
   ...(priceManual === true ? { priceManual: true, ...(list != null ? { listPrice: list } : Number(claimedList) > 0 ? { listPrice: round2(claimedList) } : {}) } : {}),
@@ -725,10 +730,16 @@ async function soldStamps(db, scope, stamps) {
   const { rows } = await db.query('SELECT stamp FROM excise_stamps WHERE scope = $1 AND stamp = ANY($2::text[])', [scope, stamps])
   return rows.map((r) => r.stamp)
 }
+// марки, на які касир натиснув «Продати все одно» (власник 2026-12-10: збіг у EBox — ще не доказ, вирішує касир)
+const anywayOf = (line) => new Set(Array.isArray(line?.stampsAnyway) ? line.stampsAnyway.map(normalizeStamp).filter(Boolean) : [])
 async function refuseSoldStamps(scope, lines) {
   const stamps = draftStamps(lines)
   if (new Set(stamps).size !== stamps.length) throw new ApiError(400, 'Одна марка акцизу двічі в чеку', { code: 'STAMP_TWICE' })
-  const sold = await soldStamps(pool, scope, stamps)
+  const checked = (lines ?? []).flatMap((l) => {
+    const anyway = anywayOf(l)
+    return draftStamps([l]).filter((s) => !anyway.has(s))
+  })
+  const sold = await soldStamps(pool, scope, checked)
   if (sold.length) throw new ApiError(409, `${STAMP_SOLD} (марка ${sold[0]})`, { code: 'STAMP_SOLD' })
 }
 
@@ -750,7 +761,7 @@ export async function checkStamp(who, body) {
 }
 
 // повернення — акциз, код і марки як у чеку продажу (марки — перших одиниць, скільки повертають)
-const returnLine = ({ cost: _c, instanceId: _i, serials: _s, unstocked: _u, uktzed: _k, excise: _e, stamps: _m, ...line }, sold) => ({
+const returnLine = ({ cost: _c, instanceId: _i, serials: _s, unstocked: _u, uktzed: _k, excise: _e, stamps: _m, stampsAnyway: _a, stampsRepeat: _r, ...line }, sold) => ({
   ...line,
   productId: sold.productId ?? line.productId,
   ...(sold.cost != null ? { cost: sold.cost } : {}),
