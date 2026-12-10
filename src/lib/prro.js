@@ -115,6 +115,7 @@ export function updateKasy(networkId, storeId, updater) {
       cashierId: k.cashierId ?? null,
       prroId: k.prroId ?? null,
       ...(k.terminal ? { terminal: k.terminal } : {}),
+      ...(k.lastTerminal ? { lastTerminal: k.lastTerminal } : {}),
     }))
     if (!next.length) throw new NetworkError('У магазині має лишитися хоча б одна каса', { code: 'LAST_KASA' })
     const updated = { ...network, cashRegisters: [...(network.cashRegisters ?? []).filter((k) => k?.storeId !== storeId), ...next] }
@@ -136,9 +137,18 @@ export async function addKasa(networkId, storeId) {
   return id
 }
 
-/** Змінити касу: patch — { name?, cashierId?, prroId?, terminal? } (null — прибрати). */
+/**
+ * Змінити касу: patch — { name?, cashierId?, prroId?, terminal?, lastTerminal? } (null — прибрати). Термінал відв’язали
+ * («Без термінала») — каса його пам’ятає (lastTerminal), щоб з телефона можна було вибрати знову.
+ */
 export const patchKasa = (networkId, storeId, kasaId, patch) =>
-  updateKasy(networkId, storeId, (list) => list.map((k) => (k.id === kasaId ? { ...k, ...patch } : k)))
+  updateKasy(networkId, storeId, (list) =>
+    list.map((k) => {
+      if (k.id !== kasaId) return k
+      const remember = 'terminal' in patch && !patch.terminal && k.terminal && !('lastTerminal' in patch)
+      return { ...k, ...patch, ...(remember ? { lastTerminal: k.terminal } : {}) }
+    })
+  )
 
 /** Видалити касу (крім останньої). */
 export const removeKasa = (networkId, storeId, kasaId) => updateKasy(networkId, storeId, (list) => list.filter((k) => k.id !== kasaId))

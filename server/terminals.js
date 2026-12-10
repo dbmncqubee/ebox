@@ -104,19 +104,23 @@ const sameLan = (a, b) => Boolean(a && b && lanOf(a) === lanOf(b))
 
 const finds = new Map() // id → { userId, network, storeId, ip, expect: Set(hostId), answers: Map(hostId → { ip, name, items }), at }
 
-/** POST /api/terminal/find { networkId, storeId } → { id, configured, hosts }: спитати комп’ютери тієї самої локальної мережі. */
+/**
+ * POST /api/terminal/find { networkId, storeId } → { id, configured, hosts, away }: спитати комп’ютери тієї самої локальної
+ * мережі. away — скільки комп’ютерів мережі з EBox на зв’язку, але в іншій мережі (телефон не в Wi-Fi магазину — так і кажемо).
+ */
 export async function find(req, who, body) {
   const { network, storeId } = await saleNetwork(who, body)
   const now = Date.now()
   for (const [key, value] of finds) if (now - value.at > FIND_MS) finds.delete(key)
   const configured = registrarsWithTerminal(network).length > 0
   const ip = clientIp(req)
-  const hosts = configured ? hostsOf(`net:${network.id}`).filter((h) => sameLan(h.ip, ip)) : []
+  const all = configured ? hostsOf(`net:${network.id}`) : []
+  const hosts = all.filter((h) => sameLan(h.ip, ip))
   const id = crypto.randomUUID()
   // хто «тримає» кожен комп’ютер (акаунт його живого каналу): відповідати за нього й виконувати оплати може лише він (аудит 2026-12-08)
   finds.set(id, { userId: who.user.id, network, storeId, ip, expect: new Map(hosts.map((h) => [h.hostId, h.userId])), answers: new Map(), at: now })
   for (const host of hosts) sendToHost(host.hostId, { type: 'find', id, networkId: network.id })
-  return { id, configured, hosts: hosts.length }
+  return { id, configured, hosts: hosts.length, away: all.length - hosts.length }
 }
 
 /** POST /api/terminal/found { id, hostId, name, terminals: [{ registrarId, state: 'ok' | 'busy' }] } — відповідь комп’ютера. */

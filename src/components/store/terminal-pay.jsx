@@ -137,7 +137,7 @@ export function useTerminalPay({ inline = false, keep = null } = {}) {
       // лише термінали кас цього магазину: чек іде на касу магазину
       const terminals = (found?.terminals ?? []).filter((t) => t.here)
       if (!terminals.length) {
-        setState({ ...view, stage: 'notfound' })
+        setState({ ...view, stage: 'notfound', away: !found?.hosts && found?.away > 0 })
         return
       }
       job.findId = found.findId
@@ -286,7 +286,9 @@ function TerminalPayView({ view, inline = false, onInterrupt, onRetry, onManual,
     icon = TriangleAlert
     tone = 'text-gs-amber-fg'
     title = 'Термінал не знайдено'
-    text = `Телефон не бачить терміналів магазину. Перевірте, що телефон у Wi-Fi магазину, а на комп’ютері каси відкрита EBox. Або ${refund ? 'поверніть суму' : 'наберіть суму'} на терміналі самі.`
+    text = view.away
+      ? `Комп’ютер каси на зв’язку, але телефон в іншій мережі. Підключіть телефон до Wi-Fi магазину. Або ${refund ? 'поверніть суму' : 'наберіть суму'} на терміналі самі.`
+      : `Телефон не бачить терміналів магазину. Перевірте, що телефон у Wi-Fi магазину, а на комп’ютері каси відкрита EBox. Або ${refund ? 'поверніть суму' : 'наберіть суму'} на терміналі самі.`
   }
   if (view.stage === 'connecting') text = 'З’єднуємося з терміналом…'
   // за звичною адресою термінала немає — програма шукає його в мережі (інший Wi-Fi магазину), впізнає за номером від банку

@@ -137,7 +137,8 @@ export function bindKasaTerminal(networkId, storeId, kasaId, terminalId) {
 /** Оновити прив’язані каси (змінили адресу чи прибрали термінал) — за можливості: без прав каса лишається як була. */
 function syncKasy(id, terminal) {
   for (const { network, kasa } of kasyOfTerminal(id)) {
-    patchKasa(network.id, kasa.storeId, kasa.id, { terminal: terminal ? bindingOf(terminal) : null }).catch(() => {})
+    // термінал прибрали з комп’ютера — каса його й не пам’ятає (вибрати вже нема що)
+    patchKasa(network.id, kasa.storeId, kasa.id, terminal ? { terminal: bindingOf(terminal) } : { terminal: null, lastTerminal: null }).catch(() => {})
   }
 }
 

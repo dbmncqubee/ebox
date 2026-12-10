@@ -30,13 +30,19 @@ import { cn } from '@/lib/utils'
 const NONE = 'none'
 const bindingKey = (b) => `${b.deviceId}:${b.terminalId ?? terminalAddress(b)}`
 
-/** Прив’язки терміналів кас цього магазину (по разу на термінал): що можна вибрати з телефона. */
+/**
+ * Прив’язки терміналів кас цього магазину (по разу на термінал): що можна вибрати з телефона. І відв’язані («Без
+ * термінала») — каса їх пам’ятає, інакше з телефона термінал уже не повернути.
+ */
 function storeTerminals(network, storeId) {
   const out = new Map()
   for (const k of allKasy(network)) {
-    if (k.storeId !== storeId || !k.terminal?.deviceId) continue
-    const key = bindingKey(k.terminal)
-    if (!out.has(key)) out.set(key, k.terminal)
+    if (k.storeId !== storeId) continue
+    for (const b of [k.terminal, k.lastTerminal]) {
+      if (!b?.deviceId) continue
+      const key = bindingKey(b)
+      if (!out.has(key)) out.set(key, b)
+    }
   }
   return [...out.values()]
 }

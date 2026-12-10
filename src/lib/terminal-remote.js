@@ -63,7 +63,8 @@ export function rememberTerminal(storeId, key) {
 
 /**
  * Термінали цієї локальної мережі на зв’язку: { findId, hosts, terminals: [{ key, name, storeName, host, here, state, last }] }
- * (останній вибраний на цьому пристрої — першим). hosts 0 — у мережі немає комп’ютера з програмою.
+ * (останній вибраний на цьому пристрої — першим). hosts 0 — у мережі немає комп’ютера з програмою; away — комп’ютери каси
+ * на зв’язку, але в іншій мережі, ніж телефон.
  */
 export async function findRemoteTerminals({ networkId, storeId }) {
   let started
@@ -91,6 +92,7 @@ export async function findRemoteTerminals({ networkId, storeId }) {
   return {
     findId: started.id,
     hosts: started.hosts,
+    away: started.away ?? 0,
     terminals: terminals.map((t) => ({ ...t, last: t.key === last })).sort((a, b) => Number(b.last) - Number(a.last)),
   }
 }

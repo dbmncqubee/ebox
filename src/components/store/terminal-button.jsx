@@ -7,7 +7,7 @@ import { Hint } from '@/components/ui/tooltip'
 import { canChangeTerminal, TerminalChangeDialog } from '@/components/store/terminal-change-dialog'
 import { allKasy } from '@/lib/kasy-core'
 import { sameTerminal } from '@/lib/device-terminals'
-import { terminalAddress, terminalsHere, terminalTitle } from '@/lib/terminal'
+import { terminalAddress, terminalTitle } from '@/lib/terminal'
 import { findRemoteTerminals } from '@/lib/terminal-remote'
 import { cn } from '@/lib/utils'
 
@@ -98,17 +98,18 @@ export function TerminalButton({ network, store, terminal, kasaId, kasaName, sta
 }
 
 /**
- * Каса без термінала на цьому комп’ютері (програма для Windows): та сама кнопка-картка, без крапки — натиснули, і
- * відразу вікно вибору термінала (власник 2026-12-09: вкладку «Термінали» й рядок «Термінал» у магазині прибрано —
- * термінал підключають лише тут). Лише з правилом мережі «Каси».
+ * Каса без термінала: та сама кнопка-картка, без крапки — натиснули, і відразу вікно вибору термінала (власник 2026-12-09:
+ * вкладку «Термінали» й рядок «Термінал» у магазині прибрано — термінал підключають лише тут). Програма для Windows — свої
+ * термінали; телефон і сайт — термінали кас магазину, і відв’язані теж (власник 2026-12-10: «когда выбираю без терминала
+ * кнопка пропадает»). Лише з правилом мережі «Каси».
  */
 export function NoTerminalButton({ network, store, kasaId }) {
   const [changing, setChanging] = useState(false)
-  if (!terminalsHere() || !canChangeTerminal(network, store)) return null
+  if (!canChangeTerminal(network, store)) return null
   return (
     <>
       <Hint label="Термінал не підключено — підключити">
-        <Button type="button" variant="secondary" size="icon" className="text-muted-foreground" aria-label="Термінал не підключено. Підключити термінал" onClick={() => setChanging(true)}>
+        <Button type="button" variant="secondary" size="icon" className="shrink-0 text-muted-foreground" aria-label="Термінал не підключено. Підключити термінал" onClick={() => setChanging(true)}>
           <CreditCard aria-hidden="true" />
         </Button>
       </Hint>
@@ -122,19 +123,19 @@ export function NoTerminalButton({ network, store, kasaId }) {
  * телефон питає комп’ютери з програмою EBox у тій самій локальній мережі (lib/terminal-remote.js). Натиснули — перевіряємо;
  * меню: каси магазину з терміналом і стан кожного («На зв’язку» / «Зайнятий» / «Не відповідає») або «Перевірити не вдалося»
  * (телефон не в мережі магазину чи на комп’ютері каси EBox не відкрита) → «Перевірити ще раз». Немає жодної каси з
- * терміналом — кнопки немає.
+ * терміналом — та сама кнопка без крапки: підключити термінал (NoTerminalButton), якщо є з чого вибрати.
  */
 export function RemoteTerminalButton({ network, store, kasaId = null }) {
   const [view, setView] = useState(null) // null | { loading } | { rows } | { failed }
   const [changing, setChanging] = useState(false)
   const kasy = allKasy(network).filter((k) => k.storeId === store.id && k.terminal)
-  if (!kasy.length) return null
+  if (!kasy.length) return <NoTerminalButton network={network} store={store} kasaId={kasaId} />
 
   const check = async () => {
     setView({ loading: true })
     try {
       const found = await findRemoteTerminals({ networkId: network.id, storeId: store.id })
-      if (!found.hosts) return setView({ failed: true })
+      if (!found.hosts) return setView({ failed: true, away: found.away > 0 })
       const stateOf = (k) => {
         const direct = found.terminals.find((t) => t.registrarId === k.id)
         if (direct) return direct.state
@@ -170,7 +171,11 @@ export function RemoteTerminalButton({ network, store, kasaId = null }) {
           {view?.failed && (
             <div role="status" className="flex flex-col gap-1 px-2 py-2">
               <span className="text-sm font-medium">Перевірити не вдалося</span>
-              <span className="text-xs text-muted-foreground">Стан видно лише в мережі магазину (Wi-Fi магазину), коли на комп’ютері каси відкрита EBox</span>
+              <span className="text-xs text-muted-foreground">
+                {view.away
+                  ? 'Комп’ютер каси на зв’язку, але телефон в іншій мережі — підключіть його до Wi-Fi магазину'
+                  : 'Стан видно лише в мережі магазину (Wi-Fi магазину), коли на комп’ютері каси відкрита EBox'}
+              </span>
             </div>
           )}
           {view?.rows?.map(({ kasa, state }) => (
