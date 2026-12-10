@@ -901,19 +901,20 @@ export function MobileTabBar() {
   const moreActive = moreOpen || moreItems.some((item) => isCurrent(pathname, item))
   // крапка на «Ще» — і нові сповіщення (дзвіночка вгорі екрана на телефоні більше немає)
   const moreCount = moreItems.reduce((n, item) => n + badge(item), 0) + notes.length
-  // «як purecss» (2026-12-03): смуга — чорна «пігулка» над краєм екрана, вибраний пункт — салатова «пігулка» з чорним текстом.
+  // Смуга — «пігулка» над краєм екрана: у світлій темі біла з тонкою рамкою, як картки (власник 2026-12-09: варіант A),
+  // рамка — від shadow-gs-menu (index.css); у темній — як була (#1c1c1f); вибраний пункт — акцентна «пігулка».
   // Між вкладками — той самий відступ, що й від країв смуги, 8px (власник 2026-12-08: «отступы между кнопками должны быть
   // такие самые как отступы от краев»); 8px — як усередині смуги кошика над нею, від країв екрана й між смугами — 12px (2026-12-09)
   const tab = 'relative flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg text-2xs leading-tight font-semibold outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'
   const pill = () => 'relative flex size-7 items-center justify-center [&_svg]:size-5'
   return (
     <>
-      <nav aria-label="Розділи" className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 grid auto-cols-fr grid-flow-col gap-2 rounded-xl bg-[#09090b] p-2 shadow-gs-modal dark:bg-[#1c1c1f]">
+      <nav aria-label="Розділи" className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 grid auto-cols-fr grid-flow-col gap-2 rounded-xl bg-surface p-2 shadow-gs-menu dark:bg-[#1c1c1f] dark:shadow-gs-modal">
         {tabs.map((item) => {
           const active = isCurrent(pathname, item)
           const count = badge(item)
           return (
-            <NavLink key={item.key} to={item.to} end={item.end} aria-current={active ? 'page' : undefined} className={cn(tab, active ? 'bg-gs-accent text-gs-accent-fg' : 'text-[#fafafa]/70 hover:text-[#fafafa]')}>
+            <NavLink key={item.key} to={item.to} end={item.end} aria-current={active ? 'page' : undefined} className={cn(tab, active ? 'bg-gs-accent text-gs-accent-fg' : 'text-gs-900 hover:text-gs-1000 dark:text-[#fafafa]/70 dark:hover:text-[#fafafa]')}>
               <span className={pill(active)}>
                 <item.icon aria-hidden="true" />
                 {count > 0 && <CountBadge count={count} className="absolute -top-1 -right-1 h-4.5 min-w-4.5 px-1 text-2xs" />}
@@ -922,10 +923,10 @@ export function MobileTabBar() {
             </NavLink>
           )
         })}
-        <button type="button" aria-haspopup="dialog" aria-expanded={moreOpen} className={cn(tab, moreActive ? 'bg-gs-accent text-gs-accent-fg' : 'text-[#fafafa]/70 hover:text-[#fafafa]')} onClick={() => setMoreOpen(true)}>
+        <button type="button" aria-haspopup="dialog" aria-expanded={moreOpen} className={cn(tab, moreActive ? 'bg-gs-accent text-gs-accent-fg' : 'text-gs-900 hover:text-gs-1000 dark:text-[#fafafa]/70 dark:hover:text-[#fafafa]')} onClick={() => setMoreOpen(true)}>
           <span className={pill(moreActive)}>
             <Ellipsis aria-hidden="true" />
-            <CountBadge count={moreCount} dot className="top-1 right-1 ring-[#09090b] dark:ring-[#1c1c1f]" />
+            <CountBadge count={moreCount} dot className="top-1 right-1 ring-surface dark:ring-[#1c1c1f]" />
           </span>
           <span>Ще</span>
         </button>
