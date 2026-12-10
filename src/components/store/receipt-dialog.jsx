@@ -31,6 +31,9 @@ const MAX_ZOOM = 2
  * (напр. «Повернення» → «Друкувати»).
  */
 export function ReceiptPreview({ doc, place, actions }) {
+  // змінили ширину стрічки (58 ↔ 80 мм) — збільшення стрічки рахуємо наново (власник 2026-12-10: чек після вибору
+  // розміру «ломается» — вузький ліворуч або обрізаний праворуч)
+  usePrinterSettings()
   const [full, setFull] = useState(false)
   const title = titleOf(doc)
   const ref = useRef(null)
@@ -70,6 +73,7 @@ export function ReceiptPreview({ doc, place, actions }) {
 
 /** Чек у вікні: сіре тло, чек по центру (16px від країв), збільшений під ширину (до 2×), прокручується. */
 function FullReceipt({ doc, place }) {
+  usePrinterSettings() // ширина стрічки — збільшення наново
   const ref = useRef(null)
   const [width, setWidth] = useState(0)
   useLayoutEffect(() => {
@@ -109,7 +113,7 @@ export function titleOf(doc) {
  * на сірому тлі (довгий — прокручується); праворуч «Принтер» (список → «Тест друку»; лише програма для Windows) →
  * «Ширина стрічки» (58 / 80 мм, запам’ятовується на цьому пристрої). Знизу праворуч — «Друкувати» (один чек).
  * Шаблонів і копій немає (власник 2026-12-10: «полностью удаляй констурктор чеков… количесво копий для чека удали»).
- * На телефоні — одна колонка: чек, під ним ширина стрічки.
+ * На телефоні — одна колонка: чек прокручується, «Ширина стрічки» й «Друкувати» — знизу, завжди видно.
  * doc — { kind: 'receipt', receipt }, { kind: 'z', shift } або { kind: 'service', op }; place — { storeName, address, registrarName }.
  */
 export function ReceiptDialog({ doc, place, open, onOpenChange }) {
@@ -145,6 +149,17 @@ export function ReceiptDialog({ doc, place, open, onOpenChange }) {
     }
   }
 
+  const widthPicker = (
+    <Segmented
+      label="Ширина стрічки"
+      showLabel
+      options={RECEIPT_WIDTHS.map((w) => ({ value: w.value, label: w.label }))}
+      value={printSettings.receiptWidth}
+      onChange={(value) => savePrinterSettings({ receiptWidth: value })}
+      disabled={busy}
+    />
+  )
+
   return (
       <Dialog open={open} onOpenChange={(value) => !busy && onOpenChange(value)}>
         <DialogContent className="sm:max-w-3xl">
@@ -169,18 +184,13 @@ export function ReceiptDialog({ doc, place, open, onOpenChange }) {
               <PrinterField kind="receipt" disabled={busy} onTest={() => printReceipt({ ...SAMPLE_RECEIPT, createdAt: new Date().toISOString() }, place)} />
 
               {/* ширина стрічки — властивість принтера цього пристрою; чек під неї підлаштовується сам */}
-              <Segmented
-                label="Ширина стрічки"
-                showLabel
-                options={RECEIPT_WIDTHS.map((w) => ({ value: w.value, label: w.label }))}
-                value={printSettings.receiptWidth}
-                onChange={(value) => savePrinterSettings({ receiptWidth: value })}
-                disabled={busy}
-              />
+              <div className="max-sm:hidden">{widthPicker}</div>
             </div>
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="max-sm:flex-col max-sm:items-stretch">
+            {/* телефон: ширина стрічки — завжди над «Друкувати», не прокручується разом із чеком (власник 2026-12-10) */}
+            <div className="sm:hidden">{widthPicker}</div>
             <Hint label="Друкувати">
               <Button type="button" className="max-sm:flex-1" disabled={busy} onClick={print}>
                 {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Printer aria-hidden="true" />}
@@ -200,9 +210,12 @@ export function ReceiptDialog({ doc, place, open, onOpenChange }) {
  * card — чек одразу на панелі («Чеки»): без підкладки й тіні, кути прямі, тонка рамка, як фото товару; zoom — збільшення стрічки.
  */
 export function ReceiptPaper({ doc, place, plain = false, card = false, zoom = 1 }) {
-  const [height, setHeight] = useState(0)
+  // висота чека — для тієї ширини стрічки, на якій її міряли: змінили 58 ↔ 80 мм — міряємо наново з нуля (власник
+  // 2026-12-10: «чек после выбора размера потом ломается» — стара висота лишалась, і зайве тло чи обрізаний чек)
+  const [measured, setMeasured] = useState({ width: 0, height: 0 })
   usePrinterSettings() // змінили ширину стрічки — чек тут же новий
   const width = tapeWidth()
+  const height = measured.width === width ? measured.height : 0
   const html = documentHtml(doc, place)
   return (
     // plain — без сірої підкладки (вікно на весь екран: своє сіре тло)
@@ -228,11 +241,13 @@ export function ReceiptPaper({ doc, place, plain = false, card = false, zoom = 1
             tabIndex={-1}
             onLoad={(event) => {
               const frameDoc = event.currentTarget.contentDocument
-              const measure = () => setHeight(frameDoc?.documentElement.scrollHeight ?? 0)
+              // висота вмісту, а не вікна iframe (scrollHeight документа не буває меншим за поточну висоту iframe)
+              const measure = () => setMeasured({ width, height: frameDoc?.body ? Math.ceil(frameDoc.body.getBoundingClientRect().bottom + (parseFloat(frameDoc.defaultView?.getComputedStyle(frameDoc.body).marginBottom) || 0)) : 0 })
               measure()
               // шрифт Google підвантажується пізніше — висота може змінитися
               frameDoc?.fonts?.ready.then(measure)
             }}
+            key={width}
             className="block border-0"
             style={{ width: width * PX_PER_MM, height: height || 240 }}
           />

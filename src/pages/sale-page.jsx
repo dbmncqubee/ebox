@@ -29,7 +29,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { usePrinterSettings } from '@/hooks/use-printers'
 import { useArrowSelect } from '@/hooks/use-arrow-select'
-import { getPrinterSettings, savePrinterSettings } from '@/lib/printers'
+import { getPrinterSettings, RECEIPT_WIDTHS, savePrinterSettings } from '@/lib/printers'
 import { printDocument } from '@/lib/receipt-print'
 import { showNotice } from '@/lib/notices'
 import { QuantityStepper } from '@/components/quantity-stepper'
@@ -1620,6 +1620,17 @@ function LastSaleFooter({ sale, printing, onPrint }) {
   const printSettings = usePrinterSettings()
   const [sharing, setSharing] = useState(false)
   return (
+    <div className="flex flex-col gap-3">
+      {/* телефон: ширина стрічки — завжди тут, над «Друкувати», не прокручується з чеком (власник 2026-12-10) */}
+      <div className="lg:hidden">
+        <Segmented
+          label="Ширина стрічки"
+          options={RECEIPT_WIDTHS.map((w) => ({ value: w.value, label: w.label }))}
+          value={printSettings.receiptWidth}
+          onChange={(value) => savePrinterSettings({ receiptWidth: value })}
+          disabled={printing}
+        />
+      </div>
     <div className="flex items-center justify-between gap-3">
       <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
         <Switch checked={printSettings.receiptOnSale} onCheckedChange={(checked) => savePrinterSettings({ receiptOnSale: checked })} />
@@ -1631,6 +1642,7 @@ function LastSaleFooter({ sale, printing, onPrint }) {
         <PanelIconButton label="Друкувати" icon={Printer} variant="default" busy={printing} onClick={onPrint} />
       </div>
       <EReceiptDialog receipt={receipt} place={place} phone={sale.phone} open={sharing} onOpenChange={setSharing} />
+    </div>
     </div>
   )
 }
