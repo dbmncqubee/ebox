@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore } from 'react'
-import { CircleCheck, CircleOff, Loader2, Plus, Search, Usb, Wifi } from 'lucide-react'
+import { CircleCheck, CircleOff, Loader2, Plus, Search, Trash2, Usb, Wifi } from 'lucide-react'
 
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormField } from '@/components/form-field'
 import { FieldRow, FormBox } from '@/components/list-box'
 import { SEGMENT_ACTIVE, SEGMENT_TRACK } from '@/components/segmented'
@@ -8,7 +9,16 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { bindKasaTerminal, getDeviceTerminalsSnapshot, kasaTerminalHere, sameTerminal, saveDeviceTerminal, subscribeDeviceTerminals } from '@/lib/device-terminals'
+import {
+  bindKasaTerminal,
+  getDeviceTerminalsSnapshot,
+  kasaTerminalHere,
+  kasyOfTerminal,
+  removeDeviceTerminal,
+  sameTerminal,
+  saveDeviceTerminal,
+  subscribeDeviceTerminals,
+} from '@/lib/device-terminals'
 import { kasyOf } from '@/lib/kasy-core'
 import { canNetwork } from '@/lib/networks'
 import { patchKasa } from '@/lib/prro'
@@ -27,6 +37,9 @@ import { cn } from '@/lib/utils'
  */
 
 const NONE = 'none'
+
+/** «2 каси», «5 кас», «21 каса». */
+const kasyWord = (n) => (n % 10 === 1 && n % 100 !== 11 ? 'каса' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'каси' : 'кас')
 
 /**
  * Чи показувати «Змінити термінал…»: лише програма для Windows (термінали цього комп’ютера) і правило мережі «Каси». З телефона
@@ -49,8 +62,12 @@ function TerminalChoices({ label, children }) {
   )
 }
 
-function TerminalRow({ icon: Icon, title, description, current, busy, disabled, onPick }) {
-  return (
+/**
+ * Рядок термінала. onRemove — кошик праворуч (власник 2026-12-10: «не хватает удаление терминалов кнопка в виде иконки
+ * корзинки»); кошик — окрема кнопка поруч із рядком-вибором (кнопка в кнопці не можна), тло вибраного — на всьому рядку.
+ */
+function TerminalRow({ icon: Icon, title, description, current, busy, disabled, onPick, onRemove }) {
+  const pick = (
     <button
       type="button"
       role="radio"
@@ -58,9 +75,11 @@ function TerminalRow({ icon: Icon, title, description, current, busy, disabled, 
       disabled={disabled}
       onClick={onPick}
       className={cn(
-        'flex min-h-12 items-center gap-2 rounded-sm px-3 py-2 text-left font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none',
+        'flex min-h-12 items-center gap-2 rounded-sm px-3 py-2 text-left font-medium text-muted-foreground outline-none transition-colors hover:text-foreground disabled:pointer-events-none',
+        // рамка фокусу — на всьому рядку (з кошиком — на обгортці, інакше тло вибраного виходить за рамку)
+        !onRemove && 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue',
         disabled && !busy && 'opacity-50',
-        current && SEGMENT_ACTIVE
+        onRemove ? 'min-w-0 flex-1' : current && SEGMENT_ACTIVE
       )}
     >
       <Icon className="size-4 shrink-0" aria-hidden="true" />
@@ -74,6 +93,20 @@ function TerminalRow({ icon: Icon, title, description, current, busy, disabled, 
         <CircleCheck className="size-4 shrink-0 text-gs-green-fg" aria-label="Зараз" />
       ) : null}
     </button>
+  )
+  if (!onRemove) return pick
+  return (
+    <div
+      className={cn(
+        'flex items-center gap-1 rounded-sm pr-1 has-[[role=radio]:focus-visible]:outline-2 has-[[role=radio]:focus-visible]:-outline-offset-2 has-[[role=radio]:focus-visible]:outline-gs-blue',
+        current && SEGMENT_ACTIVE
+      )}
+    >
+      {pick}
+      <Button type="button" variant="bare" size="icon" disabled={disabled} onClick={onRemove} aria-label={`Видалити термінал «${title}»`} className="rounded-sm text-muted-foreground hover:text-gs-red-fg">
+        <Trash2 aria-hidden="true" />
+      </Button>
+    </div>
   )
 }
 
@@ -215,6 +248,7 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
   const [error, setError] = useState('')
   const [search, setSearch] = useState(null) // null | { loading } | { found }
   const [manual, setManual] = useState(false)
+  const [removing, setRemoving] = useState(null) // термінал цього комп’ютера, який видаляємо
 
   const reset = (next) => {
     if (!next) {
@@ -264,7 +298,10 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
     description: terminalAddress(t),
     current: here?.id === t.id,
     pick: () => bindKasaTerminal(network.id, store.id, kasa.id, t.id),
+    terminal: t,
   }))
+  // скільки кас залишиться без термінала (цей комп’ютер може обслуговувати кілька кас)
+  const removingKasy = removing ? kasyOfTerminal(removing.id).length : 0
 
   return (
     <Dialog open={open} onOpenChange={reset}>
@@ -311,6 +348,7 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
               busy={busy === row.key}
               disabled={locked}
               onPick={() => (row.current ? reset(false) : run(row.key, row.pick))}
+              onRemove={() => setRemoving(row.terminal)}
             />
           ))}
           <TerminalRow
@@ -381,6 +419,20 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
           </DialogFooter>
         )}
       </DialogContent>
+      <ConfirmDialog
+        open={Boolean(removing)}
+        onOpenChange={(next) => !next && setRemoving(null)}
+        title={removing ? `Видалити термінал «${terminalTitle(removing)}»?` : ''}
+        description={
+          removingKasy > 1
+            ? `Його буде прибрано з цього комп’ютера. ${removingKasy} ${kasyWord(removingKasy)}, де він вибраний, лишаться без термінала.`
+            : removingKasy === 1
+              ? 'Його буде прибрано з цього комп’ютера, каса лишиться без термінала. Додати знову — «Знайти в мережі».'
+              : 'Його буде прибрано з цього комп’ютера. Додати знову — «Знайти в мережі».'
+        }
+        confirmLabel="Видалити"
+        onConfirm={() => removeDeviceTerminal(removing.id)}
+      />
       {app && (
         <ManualTerminalDialog
           open={manual}
