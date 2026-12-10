@@ -15,7 +15,8 @@ import { cn } from '@/lib/utils'
 export function AuthLayout({ width = 'max-w-sm', children }) {
   const app = typeof window !== 'undefined' && Boolean(window.ebox?.desktop)
   return (
-    <main className="safe-area flex min-h-dvh flex-col">
+    // overflow-x-clip: «На сайт» зсунута на 16px за край картки (текст урівень із краєм) — на вузькому екрані не дає прокрутки вбік
+    <main className="safe-area flex min-h-dvh flex-col overflow-x-clip">
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-3">
         {!app && (
           <div className={cn('flex h-10 w-full items-center justify-between', width)}>
@@ -23,7 +24,8 @@ export function AuthLayout({ width = 'max-w-sm', children }) {
               <AppLogo className="size-7" />
               EBox
             </span>
-            <Button asChild variant="ghost" className="text-muted-foreground">
+            {/* текст «На сайт» — урівень із правим краєм картки (власник 2026-12-10: «по бокам четко над окном»), тло наведення виходить за край */}
+            <Button asChild variant="ghost" className="-mr-4 text-muted-foreground">
               <Link to="/welcome">
                 <ArrowLeft aria-hidden="true" />
                 На сайт

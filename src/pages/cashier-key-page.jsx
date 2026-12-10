@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertCircle, CircleCheck, KeyRound, Loader2 } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -18,6 +18,9 @@ const dateTime = new Intl.DateTimeFormat('uk', { day: 'numeric', month: 'long', 
  */
 export function CashierKeyPage() {
   const [params] = useSearchParams()
+  const navigate = useNavigate()
+  // × — туди, звідки прийшли («Відкрити тут» у власника); з листа — на головну
+  const close = () => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/', { replace: true }))
   const token = params.get('token') ?? ''
   const [request, setRequest] = useState(null)
   const [error, setError] = useState('')
@@ -39,8 +42,8 @@ export function CashierKeyPage() {
   }, [token])
 
   return (
-    <AuthLayout>
-      <AuthCard className="max-w-md" title="Ключ касира">
+    <AuthLayout width="max-w-md">
+      <AuthCard className="max-w-md" title="Ключ касира" onClose={close}>
         {!request && !error && (
           <div className="flex justify-center py-8">
             <Loader2 className="size-6 animate-spin text-muted-foreground" aria-label="Завантажуємо" />

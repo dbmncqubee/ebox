@@ -34,11 +34,13 @@ export function SettingsHeader({ title, text = '', crumbs = null, edit = null, a
         <TitleForm edit={edit} onDone={() => setEditing(false)} />
       ) : (
         <>
-          <div className="flex min-h-10 min-w-0 items-center gap-2">
-            <h1 className="min-w-0 text-2xl leading-tight font-semibold tracking-tight [overflow-wrap:anywhere]">{title}</h1>
+          {/* flex-wrap: на телефоні кнопки, що не влазять поруч із назвою, переходять у наступний рядок — назва не стискається
+              в стовпчик по літері («Працівники», власник 2026-12-10) */}
+          <div className="flex min-h-10 min-w-0 flex-wrap items-center gap-x-2 gap-y-3">
+            <h1 className="max-w-full min-w-0 text-2xl leading-tight font-semibold tracking-tight [overflow-wrap:anywhere]">{title}</h1>
             {edit && <EditTitleButton label={edit.label} onClick={() => setEditing(true)} />}
             {(actions || slotRef) && (
-              <div ref={slotRef} className="ml-auto flex shrink-0 items-center gap-3 empty:hidden">
+              <div ref={slotRef} className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3 empty:hidden">
                 {actions}
               </div>
             )}

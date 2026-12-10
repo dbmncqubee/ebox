@@ -30,7 +30,9 @@ export function RolesButton({ network, className, variant = 'secondary', size })
     <>
       <Button type="button" variant={variant} size={size} aria-haspopup="dialog" className={className} onClick={() => setOpen(true)}>
         <UserCog aria-hidden="true" />
-        {ROLES_TITLE}
+        {/* на телефоні — коротко, щоб поруч уміщалась «Новий працівник» (власник 2026-12-10: шапка «Працівників» ламалась) */}
+        <span className="sm:hidden">Ролі</span>
+        <span className="max-sm:hidden">{ROLES_TITLE}</span>
       </Button>
       <RolesDialog network={network} open={open} onOpenChange={setOpen} />
     </>
