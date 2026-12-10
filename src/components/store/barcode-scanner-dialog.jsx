@@ -233,7 +233,7 @@ export function BarcodeScannerDialog({ open, onOpenChange, onDetected, continuou
             </Button>
           )}
         </DialogHeader>
-        <div ref={boxRef} className="relative min-h-0 overflow-hidden rounded-lg bg-black text-white max-sm:flex-1 sm:aspect-[4/3]">
+        <div ref={boxRef} className="relative min-h-0 min-w-0 overflow-hidden rounded-lg bg-black text-white max-sm:flex-1 sm:aspect-[4/3]">
           {state === 'error' ? (
             <div role="alert" className="flex size-full flex-col items-center justify-center gap-3 p-3 text-center">
               <CameraOff className="size-8 text-white/70" aria-hidden="true" />

@@ -41,7 +41,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { CustomerField, formatBonus, useCartCustomer } from '@/components/store/customer-field'
 import { useCart, useCartDesks } from '@/hooks/use-cart'
-import { chooseSeller, clearCart, openSavedOnDesk, resetSeller, setCartCustomer, setCartDiscount, setCartLines } from '@/lib/carts'
+import { chooseSeller, clearCart, getCartSnapshot, openSavedOnDesk, resetSeller, setCartCustomer, setCartDiscount, setCartLines } from '@/lib/carts'
 import { addSavedPayment, cancelSavedCart, issueSavedCart, partOf, saveCart, savedCartsOf, useAllSavedCarts } from '@/lib/saved-carts'
 import { pickupLabel, SaveCartForm, SavedCartActions, SavedCartsBody } from '@/components/store/saved-carts'
 import { DeskBar } from '@/components/store/desk-bar'
@@ -485,13 +485,14 @@ function StoreSale({ networkId, itemId }) {
   const showForeign = tillInfoFor(network).foreignPrice
   // У кошику — не більше, ніж є в цьому магазині (видно лише «є» чи магазин продає товар, якого немає, — без обмеження)
   const available = (productId) => stockHere.cap(productById.get(productId))
+  // false — не додано (сканер камерою показує причину, а не «у кошику»)
   const add = (productId, n = 1) => {
-    if (!selling) return
+    if (!selling) return false
     setPayDesk(null)
     if (saveDesk != null) closeSave()
     if (linkedPart) {
       showNotice({ title: `${linkedSaved.number}: склад не змінюють`, text: 'Після передоплати товар у замовлення не додають. Новий кошик — на іншому столі.' })
-      return
+      return false
     }
     // підакцизний без ліцензії магазину — не пробиваємо (закон № 3817-IX; власник 2026-12-09: «касса не даст пробить»)
     const license = licenseCheck(store, productById.get(productId))
@@ -499,8 +500,9 @@ function StoreSale({ networkId, itemId }) {
       showNotice({ title: `Немає ліцензії на ${license.need}`, text: `${store.name} не може продати цей товар. Ліцензію додає власник: «Магазини й склади» › ${store.name} › «Підакцизні товари».` })
       return false
     }
-    const have = cartQty.get(productId) ?? 0
-    if (have + n > available(productId)) return
+    // скільки вже в кошику — з самого кошика (а не з останнього малювання сторінки): два скани поспіль не проходять повз залишок
+    const have = qtyInCart(productId)
+    if (have + n > available(productId)) return false
     setCart((prev) =>
       prev.some((l) => l.productId === productId)
         ? prev.map((l) => (l.productId === productId ? { ...l, quantity: l.quantity + n } : l))
@@ -517,6 +519,8 @@ function StoreSale({ networkId, itemId }) {
     )
 
   const inCart = (id) => cartQty.get(id) ?? 0
+  // кількість у кошику просто зараз (кошик пишеться одразу, сторінка перемальовується трохи пізніше)
+  const qtyInCart = (id) => getCartSnapshot(itemId).lines.reduce((acc, l) => (l.productId === id ? acc + l.quantity : acc), 0)
 
   /**
    * Сканер штрихкодів (або Enter у пошуку): штрихкод («Штрихкод» чи EAN-13 етикетки) — товар одразу в кошик, пошук
@@ -542,20 +546,24 @@ function StoreSale({ networkId, itemId }) {
     const product = found[0]
     // що показати в картці сканера камерою (що додано чи чому ні)
     const why = !product ? 'Товар не знайдено' : !selling ? (serverOnline ? 'Зміну не відкрито' : 'Немає зв’язку') : 'Більше немає в наявності'
-    if (!selling || !product || inCart(product.id) + 1 > available(product.id)) {
+    if (!selling || !product || qtyInCart(product.id) + 1 > available(product.id)) {
       playScanSignal('notFound')
       setQuery(code) // видно, що відскановано
       return { error: why, name: product?.name }
     }
-    if (add(product.id) === false) {
+    const before = qtyInCart(product.id)
+    const added = add(product.id)
+    const now = qtyInCart(product.id)
+    if (added === false || now <= before) {
       playScanSignal('notFound')
-      return { error: 'Не додано в кошик', name: product.name }
+      setQuery(code)
+      return { error: now + 1 > available(product.id) ? 'Більше немає в наявності' : 'Не додано в кошик', name: product.name }
     }
     setQuery('')
     // сканер камерою ще й коротко пищить, коли товар знайдено (ручний сканер пищить сам)
     if (camera) playScanSignal('found')
     const uah = priceUah(product)
-    return { name: product.name, price: uah == null ? null : formatUah(uah), note: `у кошику ${amount.format(inCart(product.id) + 1)}` }
+    return { name: product.name, price: uah == null ? null : formatUah(uah), note: `у кошику ${amount.format(now)}` }
   }
   // Enter у пошуку: точний збіг штрихкоду — одразу в кошик; схоже на штрихкод (лише цифри, від 6) і не артикул — як скан
   // (не знайдено — сигнал); артикул чи інше — просто пошук за набраним, без сигналу
