@@ -39,6 +39,19 @@ export function remoteTerminalFor(network, store) {
 
 export const isRemote = (terminal) => terminal?.connection === 'remote'
 
+/**
+ * Чому телефон не бачить термінала — точна причина словами (власник 2026-12-10: «на пк звязь есть на телефоне нету»):
+ * found — з findRemoteTerminals. null — комп’ютер каси відповів.
+ */
+export function remoteTroubleText(found) {
+  if (!found) return 'Немає зв’язку з сервером EBox. Перевірте інтернет на телефоні.'
+  if (found.configured === false) return 'До кас магазину не підключено термінал. Підключіть його в програмі EBox на комп’ютері каси.'
+  if (!found.hosts && found.away > 0) return 'Комп’ютер каси на зв’язку, але телефон в іншій мережі. Підключіть телефон до Wi-Fi магазину (не мобільний інтернет).'
+  if (!found.hosts) return 'Комп’ютер каси не на зв’язку з EBox. Відкрийте на ньому програму EBox (не сайт у браузері) і перевірте інтернет.'
+  if (!found.answered) return 'Комп’ютер каси знайдено, але програма EBox на ньому не відповіла. Перезапустіть її.'
+  return null
+}
+
 /* ---------- пошук ---------- */
 
 const readJson = (key) => {
@@ -76,6 +89,7 @@ export async function findRemoteTerminals({ networkId, storeId }) {
   const last = readJson(LAST_KEY)?.[storeId]
   let terminals = []
   let lastStates = []
+  let answered = 0
   if (started.hosts > 0) {
     const until = Date.now() + FIND_WAIT_MS
     for (;;) {
@@ -84,6 +98,7 @@ export async function findRemoteTerminals({ networkId, storeId }) {
         const page = await call(`/api/terminal/find?id=${encodeURIComponent(started.id)}`, undefined, findSignal())
         terminals = page.terminals
         lastStates = page.last ?? []
+        answered = page.answered ?? 0
         if (page.done) break
       } catch (err) {
         if (!err?.offline) throw new TerminalError(err?.message || 'Не вдалося знайти термінал.')
@@ -95,6 +110,9 @@ export async function findRemoteTerminals({ networkId, storeId }) {
     findId: started.id,
     hosts: started.hosts,
     away: started.away ?? 0,
+    // configured false — жодна каса не має термінала; answered — скільки комп’ютерів відповіли
+    configured: started.configured !== false,
+    answered,
     // відв’язані термінали кас (lastTerminal): лише стан, оплати на них немає
     last: lastStates,
     terminals: terminals.map((t) => ({ ...t, last: t.key === last })).sort((a, b) => Number(b.last) - Number(a.last)),

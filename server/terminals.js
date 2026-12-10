@@ -144,7 +144,8 @@ function terminalsOf(entry) {
   const regs = new Map(registrarsWithTerminal(entry.network).map((r) => [r.registrarId, r]))
   const out = new Map()
   for (const [hostId, answer] of entry.answers) {
-    if (!sameLan(answer.ip, entry.ip)) continue
+    // комп’ютер уже вибрано за тією самою мережею (find); його відповідь могла піти іншою адресою (IPv4 / IPv6) — не відкидаємо
+    if (!entry.expect.has(hostId)) continue
     for (const item of answer.items) {
       // відв’язаний термінал — лише стан для телефона (lastOf), оплати на нього немає
       if (item.last) continue
@@ -173,8 +174,8 @@ function findOf(who, id) {
 function lastOf(entry) {
   const off = new Set(allKasy(entry.network).filter((k) => !k.terminal && k.lastTerminal).map((k) => k.id))
   const out = new Map()
-  for (const answer of entry.answers.values()) {
-    if (!sameLan(answer.ip, entry.ip)) continue
+  for (const [hostId, answer] of entry.answers) {
+    if (!entry.expect.has(hostId)) continue
     for (const item of answer.items) if (item.last && off.has(item.registrarId)) out.set(item.registrarId, { registrarId: item.registrarId, state: item.state })
   }
   return [...out.values()]
@@ -185,6 +186,8 @@ export async function findResult(who, url) {
   const entry = findOf(who, url.searchParams.get('id'))
   return {
     done: entry.answers.size >= entry.expect.size,
+    // скільки комп’ютерів каси відповіли (0 з 1 — програма на комп’ютері не відповіла)
+    answered: entry.answers.size,
     // registrarId — каса з терміналом (телефон показує стан термінала кожної каси магазину)
     terminals: terminalsOf(entry).map(({ hostId: _hostId, ...t }) => t),
     last: lastOf(entry),

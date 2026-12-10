@@ -5,7 +5,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFoo
 import { Button } from '@/components/ui/button'
 import { formatUah } from '@/lib/currencies'
 import { runTerminal, TerminalError, terminalStatusOf } from '@/lib/terminal'
-import { clearPendingPayment, findRemoteTerminals, isRemote, rememberTerminal, runRemote } from '@/lib/terminal-remote'
+import { clearPendingPayment, findRemoteTerminals, isRemote, remoteTroubleText, rememberTerminal, runRemote } from '@/lib/terminal-remote'
 import { cn } from '@/lib/utils'
 
 /**
@@ -137,7 +137,8 @@ export function useTerminalPay({ inline = false, keep = null } = {}) {
       // лише термінали кас цього магазину: чек іде на касу магазину
       const terminals = (found?.terminals ?? []).filter((t) => t.here)
       if (!terminals.length) {
-        setState({ ...view, stage: 'notfound', away: !found?.hosts && found?.away > 0 })
+        // точна причина: немає комп’ютера, інша мережа, програма не відповіла; відповіла — термінал не відповідає
+        setState({ ...view, stage: 'notfound', trouble: remoteTroubleText(found) ?? 'Комп’ютер каси відповів, але термінал не на зв’язку з ним. Перевірте термінал.' })
         return
       }
       job.findId = found.findId
@@ -286,9 +287,7 @@ function TerminalPayView({ view, inline = false, onInterrupt, onRetry, onManual,
     icon = TriangleAlert
     tone = 'text-gs-amber-fg'
     title = 'Термінал не знайдено'
-    text = view.away
-      ? `Комп’ютер каси на зв’язку, але телефон в іншій мережі. Підключіть телефон до Wi-Fi магазину. Або ${refund ? 'поверніть суму' : 'наберіть суму'} на терміналі самі.`
-      : `Телефон не бачить терміналів магазину. Перевірте, що телефон у Wi-Fi магазину, а на комп’ютері каси відкрита EBox. Або ${refund ? 'поверніть суму' : 'наберіть суму'} на терміналі самі.`
+    text = `${view.trouble ?? 'Телефон не бачить терміналів магазину.'} Або ${refund ? 'поверніть суму' : 'наберіть суму'} на терміналі самі.`
   }
   if (view.stage === 'connecting') text = 'З’єднуємося з терміналом…'
   // за звичною адресою термінала немає — програма шукає його в мережі (інший Wi-Fi магазину), впізнає за номером від банку

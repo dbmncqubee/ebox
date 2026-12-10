@@ -8,7 +8,7 @@ import { canChangeTerminal, TerminalChangeDialog } from '@/components/store/term
 import { allKasy } from '@/lib/kasy-core'
 import { sameTerminal } from '@/lib/device-terminals'
 import { terminalAddress, terminalTitle } from '@/lib/terminal'
-import { findRemoteTerminals } from '@/lib/terminal-remote'
+import { findRemoteTerminals, remoteTroubleText } from '@/lib/terminal-remote'
 import { cn } from '@/lib/utils'
 
 const timeFormat = new Intl.DateTimeFormat('uk', { timeStyle: 'short' })
@@ -134,7 +134,8 @@ export function RemoteTerminalButton({ network, store }) {
     setView({ loading: true })
     try {
       const found = await findRemoteTerminals({ networkId: network.id, storeId: store.id })
-      if (!found.hosts) return setView({ failed: true, away: found.away > 0 })
+      const trouble = remoteTroubleText(found)
+      if (trouble) return setView({ failed: true, text: trouble })
       const stateOf = (k) => {
         if (!k.terminal) return found.last?.find((t) => t.registrarId === k.id)?.state ?? 'down'
         const direct = found.terminals.find((t) => t.registrarId === k.id)
@@ -145,7 +146,7 @@ export function RemoteTerminalButton({ network, store }) {
       }
       setView({ rows: kasy.map((k) => ({ kasa: k, state: stateOf(k) })), at: Date.now() })
     } catch {
-      setView({ failed: true })
+      setView({ failed: true, text: remoteTroubleText(null) })
     }
   }
   const dot = view?.rows ? (view.rows.every((r) => r.state !== 'down') ? 'ok' : 'down') : null
@@ -172,9 +173,7 @@ export function RemoteTerminalButton({ network, store }) {
             <div role="status" className="flex flex-col gap-1 px-2 py-2">
               <span className="text-sm font-medium">Перевірити не вдалося</span>
               <span className="text-xs text-muted-foreground">
-                {view.away
-                  ? 'Комп’ютер каси на зв’язку, але телефон в іншій мережі — підключіть телефон до Wi-Fi магазину'
-                  : 'Стан видно лише в мережі магазину (Wi-Fi магазину), коли на комп’ютері каси відкрита EBox'}
+                {view.text}
               </span>
             </div>
           )}
