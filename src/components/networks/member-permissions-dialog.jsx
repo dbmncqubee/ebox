@@ -620,7 +620,8 @@ function StockHereChoice({ rules, kind, qtyLocked, onChange }) {
       ? 'Бачить лише, чи є товар — у касі, «Товарах» і на будь-якому пристрої. Скільки саме, програма йому не передає.'
       : 'Бачить, скільки товару є.'
   return (
-    <div className="surface flex flex-col gap-2 rounded-xl p-3">
+    // без своєї картки — по тому ж краю, що й інші перемикачі вікна (власник 2026-12-10)
+    <div className="flex flex-col gap-2">
       <Segmented
         showLabel
         label={kind === 'stores' ? 'Залишок у цьому магазині' : 'Залишок на цьому складі'}

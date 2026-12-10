@@ -134,6 +134,8 @@ export function FormBox({ as: Tag = 'div', plain = false, className, children, .
 
 /** Пов’язані поля (прізвище + ім’я, новий пароль + повтор) — разом, одне під одним через 24px, як і решта полів форми. */
 export function FieldPair({ className, children }) {
+  // порожня пара (поля сховані) — нічого: інакше між сусідами зайві 24px
+  if (!Children.toArray(children).length) return null
   return (
     <PairContext.Provider value={true}>
       <div data-pair="" className={cn('flex min-w-0 flex-col gap-6', className)}>
@@ -308,7 +310,8 @@ export function ActionRow({ status, form, children }) {
 export function NoteRow({ icon: Icon, tone, className, children }) {
   const inForm = useContext(FormContext)
   return (
-    <div className={cn('flex min-h-10 items-center gap-3 text-sm', !inForm && 'py-3', tone === 'warning' ? 'text-gs-amber-fg' : 'text-muted-foreground', className)}>
+    // у формі — як пояснення під полем (той самий розмір, без своєї висоти 40px), щоб не випиналась (власник 2026-12-10)
+    <div className={cn('flex items-center gap-3', inForm ? 'text-xs' : 'min-h-10 py-3 text-sm', tone === 'warning' ? 'text-gs-amber-fg' : 'text-muted-foreground', className)}>
       {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
       <div className="min-w-0 flex-1">{children}</div>
     </div>

@@ -36,7 +36,7 @@ import {
   unitOfStore,
 } from '@/lib/prro'
 import { cn } from '@/lib/utils'
-import { FieldPair, FormBox, ListBox, NoteRow, SettingRow, SwitchRow } from '@/components/list-box'
+import { FieldPair, FormBox, NoteRow, SettingRow, SwitchRow } from '@/components/list-box'
 import { dateTimeShort as dateFormat } from '@/lib/format'
 import { HeaderAction } from '@/components/networks/settings-header'
 
@@ -137,7 +137,9 @@ function KasaCard({ network, store, kasa, index, count, shift, cashiers, canMana
             : 'Від його імені йдуть чеки'
 
   return (
-    <ListBox role="group" aria-label={prro ? `${title} «${kasa.name}»` : title}>
+    // без своєї рамки й відступу: поля каси — по тому ж краю, що й «Податкова» (власник 2026-12-10: «вложенные елементы в кассу
+    // имеют отступы дальше чем остальные»)
+    <div role="group" className="flex flex-col" aria-label={prro ? `${title} «${kasa.name}»` : title}>
       <FormBox plain>
         <FieldPair>
           <SettingRow
@@ -257,7 +259,7 @@ function KasaCard({ network, store, kasa, index, count, shift, cashiers, canMana
         confirmLabel={ask?.confirmLabel ?? 'Так'}
         onConfirm={() => applyMode(confirming.next)}
       />
-    </ListBox>
+    </div>
   )
 }
 
@@ -386,7 +388,7 @@ function useDpsSync(network) {
 /**
  * Розділ «Каса» сторінки магазину (рішення власника 2026-12-01 і 2026-12-02; будова «Рядки» — 2026-12-03), рамками через 12px:
  * податкова (рядок «Цей магазин у податковій», під назвою — «Дані з податкової — …»; без ключа — примітка) → каси магазину (у кожної —
- * своя рамка: режим, касир ДПС, ПРРО, термінал; новий магазин одразу має «Каса 1», ще — «Додати касу») → «Закривати зміну автоматично».
+ * без своєї рамки, по краю розділу: режим, касир ДПС, ПРРО, термінал; новий магазин одразу має «Каса 1», ще — «Додати касу») → «Закривати зміну автоматично».
  * Кнопки розділу — праворуч від його назви: «Оновити з ДПС» (чи «Додати організацію», поки ключа КЕП немає) і «Додати касу».
  */
 /**
