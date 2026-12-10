@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { ArrowLeftRight, CreditCard, RefreshCw, Usb, Wifi } from 'lucide-react'
+import { ArrowLeftRight, CreditCard, QrCode, RefreshCw, Smartphone, Usb, Wifi } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Hint } from '@/components/ui/tooltip'
 import { canChangeTerminal, TerminalChangeDialog } from '@/components/store/terminal-change-dialog'
+import { TerminalPairDialog } from '@/components/store/terminal-pair-dialog'
+import { TerminalPhonesDialog } from '@/components/store/terminal-phones-dialog'
 import { allKasy } from '@/lib/kasy-core'
 import { sameTerminal } from '@/lib/device-terminals'
 import { terminalAddress, terminalTitle } from '@/lib/terminal'
@@ -46,10 +48,12 @@ function ChangeItem({ network, store, onOpen }) {
 /**
  * Кнопка термінала на касі (програма для Windows): іконка 40px — картка з крапкою 8px (зелена «на зв’язку», червона «не
  * відповідає»); під час перевірки — стрілки, що крутяться. Меню: «Термінал каси «…»» → термінал і його стан → «Перевірити
- * зв’язок» → «Змінити термінал…» (власник 2026-12-09: власник і хто має правило «Каси» міняють термінал тут же, у вікні).
+ * зв’язок» → «Змінити термінал…» (власник 2026-12-09: власник і хто має правило «Каси» міняють термінал тут же, у вікні) →
+ * «Телефони каси…» (власник 2026-12-10, варіант B: які телефони підключені й QR, щоб додати ще один).
  */
 export function TerminalButton({ network, store, terminal, kasaId, kasaName, status, onCheck }) {
   const [changing, setChanging] = useState(false)
+  const [phones, setPhones] = useState(false)
   const state = shownTerminalState(status)
   const checking = status?.state === 'checking' || !status
   const label = terminalStateText(status)
@@ -90,9 +94,14 @@ export function TerminalButton({ network, store, terminal, kasaId, kasaName, sta
             Перевірити зв’язок
           </DropdownMenuItem>
           <ChangeItem network={network} store={store} onOpen={() => setChanging(true)} />
+          <DropdownMenuItem onSelect={() => setPhones(true)}>
+            <Smartphone aria-hidden="true" />
+            Телефони каси…
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <TerminalChangeDialog open={changing} onOpenChange={setChanging} network={network} store={store} kasaId={kasaId} />
+      <TerminalPhonesDialog open={phones} onOpenChange={setPhones} networkId={network.id} kasaId={kasaId} kasaName={kasaName} terminalName={terminalName(terminal)} />
     </>
   )
 }
@@ -118,8 +127,9 @@ export function NoTerminalButton({ network, store, kasaId }) {
 }
 
 /**
- * Стан терміналів магазину з телефона чи сайту (рішення власника 2026-12-02): перевірити можна лише в мережі магазину —
- * телефон питає комп’ютери з програмою EBox у тій самій локальній мережі (lib/terminal-remote.js). Натиснули — перевіряємо;
+ * Стан терміналів магазину з телефона чи сайту (рішення власника 2026-12-02). Телефон бачить і платить лише на термінал каси,
+ * до якої його підключили QR-кодом на її комп’ютері (власник 2026-12-10, варіант B): каса ще не підключена — рядок «Цей телефон
+ * ще не підключено» і «Підключити до термінала» (вікно з кроками, камера або код вручну; lib/terminal-remote.js). Натиснули — перевіряємо;
  * меню: каси магазину з терміналом і стан кожного («На зв’язку» / «Зайнятий» / «Не відповідає») або «Перевірити не вдалося»
  * (телефон не в мережі магазину чи на комп’ютері каси EBox не відкрита) → «Перевірити ще раз». У каси — лише один термінал:
  * прив’язаний зараз, а відв’язали («Без термінала») — останній, «відключено від каси» (власник 2026-12-10: «проверить соединение
@@ -127,6 +137,7 @@ export function NoTerminalButton({ network, store, kasaId }) {
  */
 export function RemoteTerminalButton({ network, store }) {
   const [view, setView] = useState(null) // null | { loading } | { rows } | { failed }
+  const [pairing, setPairing] = useState(null) // каса, до якої підключаємо
   const kasy = allKasy(network).filter((k) => k.storeId === store.id && (k.terminal || k.lastTerminal))
   if (!kasy.length) return null
 
@@ -134,8 +145,11 @@ export function RemoteTerminalButton({ network, store }) {
     setView({ loading: true })
     try {
       const found = await findRemoteTerminals({ networkId: network.id, storeId: store.id })
+      const paired = new Set(found.paired ?? [])
+      // жодна каса не підключена — це не помилка: рядки з «Підключити до термінала»
+      if (found.configured !== false && !paired.size) return setView({ rows: kasy.map((k) => ({ kasa: k, state: null, unpaired: true })), at: Date.now() })
       const trouble = remoteTroubleText(found)
-      if (trouble) return setView({ failed: true, text: trouble })
+      if (trouble) return setView({ failed: true, text: trouble, paired })
       const stateOf = (k) => {
         if (!k.terminal) return found.last?.find((t) => t.registrarId === k.id)?.state ?? 'down'
         const direct = found.terminals.find((t) => t.registrarId === k.id)
@@ -144,12 +158,14 @@ export function RemoteTerminalButton({ network, store }) {
         const twin = found.terminals.find((t) => sameTerminal(kasy.find((x) => x.id === t.registrarId)?.terminal, k.terminal))
         return twin?.state ?? 'down'
       }
-      setView({ rows: kasy.map((k) => ({ kasa: k, state: stateOf(k) })), at: Date.now() })
+      setView({ rows: kasy.map((k) => (paired.has(k.id) ? { kasa: k, state: stateOf(k) } : { kasa: k, state: null, unpaired: true })), at: Date.now() })
     } catch {
       setView({ failed: true, text: remoteTroubleText(null) })
     }
   }
-  const dot = view?.rows ? (view.rows.every((r) => r.state !== 'down') ? 'ok' : 'down') : null
+  const checked = view?.rows?.filter((r) => !r.unpaired) ?? []
+  const dot = checked.length ? (checked.every((r) => r.state !== 'down') ? 'ok' : 'down') : null
+  const unpaired = (view?.rows ?? []).filter((r) => r.unpaired && r.kasa.terminal)
 
   return (
     <>
@@ -178,18 +194,26 @@ export function RemoteTerminalButton({ network, store }) {
             </div>
           )}
           {/* який термінал — видно й тоді, коли перевірити не вдалося */}
-          {(view?.rows ?? (view?.failed ? kasy.map((kasa) => ({ kasa, state: null })) : [])).map(({ kasa, state }) => (
+          {(view?.rows ?? (view?.failed ? kasy.map((kasa) => ({ kasa, state: null, unpaired: !view.paired?.has(kasa.id) })) : [])).map(({ kasa, state, unpaired: notYet }) => (
             <div key={kasa.id} className="flex flex-col gap-1 px-2 py-2">
               <span className="truncate text-sm font-medium">
                 Каса «{kasa.name}» · {(kasa.terminal ?? kasa.lastTerminal).name || terminalAddress(kasa.terminal ?? kasa.lastTerminal)}
               </span>
               <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 {state && <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', DOT[state])} />}
-                {[state === 'ok' ? 'На зв’язку' : state === 'busy' ? 'Зайнятий оплатою' : state ? 'Не відповідає' : '', kasa.terminal ? '' : 'відключено від каси'].filter(Boolean).join(' · ') || 'Не перевірено'}
+                {notYet
+                  ? 'Цей телефон ще не підключено'
+                  : [state === 'ok' ? 'На зв’язку' : state === 'busy' ? 'Зайнятий оплатою' : state ? 'Не відповідає' : '', kasa.terminal ? '' : 'відключено від каси'].filter(Boolean).join(' · ') || 'Не перевірено'}
               </span>
             </div>
           ))}
           <DropdownMenuSeparator />
+          {unpaired.map(({ kasa }) => (
+            <DropdownMenuItem key={`pair:${kasa.id}`} onSelect={() => setPairing(kasa)}>
+              <QrCode aria-hidden="true" />
+              {unpaired.length > 1 ? `Підключити до каси «${kasa.name}»` : 'Підключити до термінала'}
+            </DropdownMenuItem>
+          ))}
           <DropdownMenuItem
             disabled={Boolean(view?.loading)}
             onSelect={(event) => {
@@ -202,6 +226,14 @@ export function RemoteTerminalButton({ network, store }) {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <TerminalPairDialog
+        kasa={pairing}
+        onOpenChange={(open) => !open && setPairing(null)}
+        onPaired={() => {
+          setPairing(null)
+          check()
+        }}
+      />
     </>
   )
 }

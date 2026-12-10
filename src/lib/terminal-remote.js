@@ -1,7 +1,7 @@
 /**
- * Оплата карткою з телефона чи браузера на термінал каси (рішення власника 2026-11-24): шукаємо термінали кас, до яких зараз
- * з’єднуються комп’ютери з програмою EBox у тій самій локальній мережі, і передаємо суму одному з них (server/terminals.js; бік комп’ютера —
- * lib/terminal-host.js). Інтерфейс — як у lib/terminal.js runTerminal: { done, interrupt }, помилки — TerminalError.
+ * Оплата карткою з телефона чи браузера на термінал каси (рішення власника 2026-11-24): шукаємо термінали кас, до яких цей
+ * телефон підключили QR-кодом на комп’ютері каси (власник 2026-12-10), і передаємо суму одному з них (server/terminals.js,
+ * server/terminal-phones.js; бік комп’ютера — lib/terminal-host.js). Інтерфейс — як у lib/terminal.js runTerminal: { done, interrupt }, помилки — TerminalError.
  *
  * Гроші: id операції дає телефон і пам’ятає його (ebox.terminal.pending) до проведеного чека: сторінку закрили чи зв’язок
  * обірвався посеред оплати — recoverPending дізнається, чи вона пройшла, і чек проводиться без другого списання.
@@ -46,11 +46,21 @@ export const isRemote = (terminal) => terminal?.connection === 'remote'
 export function remoteTroubleText(found) {
   if (!found) return 'Немає зв’язку з сервером EBox. Перевірте інтернет на телефоні.'
   if (found.configured === false) return 'До кас магазину не підключено термінал. Підключіть його в програмі EBox на комп’ютері каси.'
-  if (!found.hosts && found.away > 0) return 'Комп’ютер каси на зв’язку, але телефон виходить в інтернет через іншу адресу: мобільний інтернет, інший Wi-Fi чи VPN (на телефоні або на комп’ютері). Підключіть телефон до Wi-Fi магазину й вимкніть VPN.'
+  if (!found.paired?.length) return 'Цей телефон ще не підключено до термінала каси. Натисніть кнопку з карткою вгорі → «Підключити до термінала».'
   if (!found.hosts) return 'Комп’ютер каси не на зв’язку з EBox. Відкрийте на ньому програму EBox (не сайт у браузері) і перевірте інтернет.'
   if (!found.answered) return 'Комп’ютер каси знайдено, але програма EBox на ньому не відповіла. Перезапустіть її.'
   return null
 }
+
+/* ---------- телефони каси (QR) ---------- */
+
+/** Посилання в QR: камера телефона відкриває EBox і підключає (сторінка #/pair/КОД). */
+export const pairLink = (code) => `https://ebox.org.ua/#/pair/${code}`
+/** «4F7K9QZ2» → «4F7K 9QZ2» — читати й вводити вручну. */
+export const spacedCode = (code) => String(code ?? '').replace(/^(.{4})(.+)$/, '$1 $2')
+
+/** Телефон: віддати код з QR (чи введений) → { kasaId, kasaName, storeId, storeName }. */
+export const pairPhone = (code) => call('/api/terminal/pair', { code })
 
 /* ---------- пошук ---------- */
 
@@ -75,9 +85,9 @@ export function rememberTerminal(storeId, key) {
 }
 
 /**
- * Термінали цієї локальної мережі на зв’язку: { findId, hosts, terminals: [{ key, name, storeName, host, here, state, last }] }
- * (останній вибраний на цьому пристрої — першим). hosts 0 — у мережі немає комп’ютера з програмою; away — комп’ютери каси
- * на зв’язку, але в іншій мережі, ніж телефон.
+ * Термінали підключених кас на зв’язку: { findId, paired, hosts, terminals: [{ key, name, storeName, host, here, state, last }] }
+ * (останній вибраний на цьому пристрої — першим). paired — id кас магазину, до яких підключено цей телефон (порожньо — ще
+ * не підключено); hosts 0 — немає комп’ютера з програмою EBox на зв’язку.
  */
 export async function findRemoteTerminals({ networkId, storeId }) {
   let started
@@ -110,6 +120,7 @@ export async function findRemoteTerminals({ networkId, storeId }) {
     findId: started.id,
     hosts: started.hosts,
     away: started.away ?? 0,
+    paired: Array.isArray(started.paired) ? started.paired : [],
     // configured false — жодна каса не має термінала; answered — скільки комп’ютерів відповіли
     configured: started.configured !== false,
     answered,

@@ -112,15 +112,17 @@ export function createConfirmer({ need = 2, gapMs = 700 } = {}) {
 
 /** Зона пошуку на екрані: 78% ширини камери, пропорції штрихкоду 2,4 : 1 (як рамка з куточками в сканері). */
 export const ZONE = { width: 0.78, ratio: 2.4 }
+/** QR (підключення телефона до термінала каси) — квадрат. */
+export const QR_ZONE = { width: 0.64, ratio: 1 }
 
 /**
  * Прямокутник у пікселях відео, що відповідає зоні з куточками (відео — object-cover, обрізане по краях),
  * з запасом margin з кожного боку (рука не тримає ідеально по центру). → { sx, sy, sw, sh }.
  */
-export function zoneInVideo({ videoWidth, videoHeight, boxWidth, boxHeight, margin = 0.12 }) {
+export function zoneInVideo({ videoWidth, videoHeight, boxWidth, boxHeight, margin = 0.12, zone = ZONE }) {
   const scale = Math.max(boxWidth / videoWidth, boxHeight / videoHeight)
-  const zw = Math.min(boxWidth, boxWidth * ZONE.width * (1 + margin * 2))
-  const zh = Math.min(boxHeight, (boxWidth * ZONE.width) / ZONE.ratio + boxWidth * ZONE.width * margin * 2)
+  const zw = Math.min(boxWidth, boxWidth * zone.width * (1 + margin * 2))
+  const zh = Math.min(boxHeight, (boxWidth * zone.width) / zone.ratio + boxWidth * zone.width * margin * 2)
   // центр екрана = центр відео (object-cover центрує)
   const sw = Math.min(videoWidth, zw / scale)
   const sh = Math.min(videoHeight, zh / scale)

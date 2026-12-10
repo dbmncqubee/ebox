@@ -3,8 +3,9 @@
  * може, тож посередник — комп’ютер із програмою EBox у тій самій локальній мережі:
  *   телефон → сервер → комп’ютер (живий канал, подія terminal) → термінал → комп’ютер → сервер → телефон.
  *
- *   find  — телефон питає, комп’ютери мережі відповідають, які термінали кас зараз на зв’язку (found). Лише комп’ютери й
- *           термінали з тієї самої локальної мережі, що й телефон (та сама зовнішня адреса); немає — картка без термінала.
+ *   find  — телефон питає, комп’ютери мережі відповідають, які термінали кас зараз на зв’язку (found). Лише термінали кас,
+ *           до яких ЦЕЙ телефон підключили QR-кодом на комп’ютері каси (server/terminal-phones.js, власник 2026-12-10);
+ *           адреси в інтернеті більше не порівнюємо (IPv4 / IPv6, VPN, два провайдери ламали «ту саму мережу»).
  *   pay   — завдання (purchase / refund) одному комп’ютеру: queued → running → approved | declined | failed;
  *           не взяв за QUEUE_SEC — expired (після цього взяти його вже не можна: запізнілого списання не буде).
  *   Завдання — у базі (terminal_jobs): перезапуск сервера посеред оплати результату не губить; id дає телефон — повтор
@@ -18,6 +19,7 @@ import { ApiError, toAccount } from './auth.js'
 import { loadNetwork, pool } from './db.js'
 import { clientIp } from './login-guard.js'
 import { hostsOf, sendToHost } from './sync.js'
+import { pairedKasy } from './terminal-phones.js'
 import { allKasy } from '../src/lib/kasy-core.js'
 import { normalizeRules } from '../src/lib/rules.js'
 import { formatShortName } from '../src/lib/user-name.js'
@@ -85,51 +87,28 @@ function registrarsWithTerminal(network) {
 /** Той самий термінал, хоч хто з комп’ютерів його бачить; USB — лише на своєму комп’ютері (його id — лише відбитком). */
 const keyOf = (networkId, terminal, hostId) => (terminal.connection === 'usb' ? `usb:${createHash('sha256').update(hostId).digest('hex').slice(0, 24)}` : `${networkId}:${terminal.host}:${terminal.port ?? 2000}`)
 
-/* ---------- та сама локальна мережа ---------- */
-
-/** Адреса для порівняння: IPv4 — уся, IPv6 — перші 64 біти (однакові в усіх пристроїв однієї мережі). */
-export function lanOf(ip) {
-  const value = str(ip).replace(/^::ffff:/i, '')
-  if (/^\d+\.\d+\.\d+\.\d+$/.test(value)) return value
-  if (!value.includes(':')) return value
-  const [head, tail] = value.split('::')
-  const a = head ? head.split(':') : []
-  const b = tail ? tail.split(':') : []
-  const full = value.includes('::') ? [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b] : a
-  return full.slice(0, 4).map((x) => parseInt(x || '0', 16).toString(16)).join(':')
-}
-const sameLan = (a, b) => Boolean(a && b && lanOf(a) === lanOf(b))
-/** IPv4 чи IPv6 — адреси різних видів порівняти не можна. */
-const ipKind = (ip) => (lanOf(ip).includes(':') ? 'IPv6' : 'IPv4')
-/**
- * Та сама мережа магазину — або не можна сказати: телефон вийшов в інтернет через IPv6, а комп’ютер через IPv4 (чи навпаки) —
- * у тій самій Wi-Fi так буває постійно (iPhone надає перевагу IPv6). Тоді вважаємо, що мережа та сама (власник 2026-12-10:
- * «каса правильная но нету почему-то связи на телефоне сеть локальная 1»); картку однаково прикладають до термінала.
- */
-const maybeSameLan = (a, b) => sameLan(a, b) || Boolean(a && b && ipKind(a) !== ipKind(b))
-
 /* ---------- пошук ---------- */
 
 const finds = new Map() // id → { userId, network, storeId, ip, expect: Set(hostId), answers: Map(hostId → { ip, name, items }), at }
 
 /**
- * POST /api/terminal/find { networkId, storeId } → { id, configured, hosts, away }: спитати комп’ютери тієї самої локальної
- * мережі. away — скільки комп’ютерів мережі з EBox на зв’язку, але в іншій мережі (телефон не в Wi-Fi магазину — так і кажемо).
+ * POST /api/terminal/find { networkId, storeId } → { id, configured, paired, hosts }: спитати комп’ютери мережі про термінали
+ * кас цього магазину, до яких підключено ЦЕЙ телефон. paired — id таких кас; порожньо — телефон ще не підключено (комп’ютери
+ * не питаємо). hosts — скільки комп’ютерів з програмою EBox мережі на зв’язку.
  */
-export async function find(req, who, body) {
+export async function find(_req, who, body) {
   const { network, storeId } = await saleNetwork(who, body)
   const now = Date.now()
   for (const [key, value] of finds) if (now - value.at > FIND_MS) finds.delete(key)
   // і каса без термінала, але з останнім відв’язаним (lastTerminal) — телефон перевіряє його зв’язок
-  const configured = allKasy(network).some((k) => k.terminal || k.lastTerminal)
-  const ip = clientIp(req)
-  const all = configured ? hostsOf(`net:${network.id}`) : []
-  const hosts = all.filter((h) => maybeSameLan(h.ip, ip))
+  const configured = allKasy(network).some((k) => k.storeId === storeId && (k.terminal || k.lastTerminal))
+  const paired = configured ? await pairedKasy(who, network, storeId) : []
+  const hosts = paired.length ? hostsOf(`net:${network.id}`) : []
   const id = crypto.randomUUID()
   // хто «тримає» кожен комп’ютер (акаунт його живого каналу): відповідати за нього й виконувати оплати може лише він (аудит 2026-12-08)
-  finds.set(id, { userId: who.user.id, network, storeId, ip, expect: new Map(hosts.map((h) => [h.hostId, h.userId])), answers: new Map(), at: now })
+  finds.set(id, { userId: who.user.id, network, storeId, paired: new Set(paired), expect: new Map(hosts.map((h) => [h.hostId, h.userId])), answers: new Map(), at: now })
   for (const host of hosts) sendToHost(host.hostId, { type: 'find', id, networkId: network.id })
-  return { id, configured, hosts: hosts.length, away: all.length - hosts.length }
+  return { id, configured, paired, hosts: hosts.length, away: 0 }
 }
 
 /** POST /api/terminal/found { id, hostId, name, terminals: [{ registrarId, state: 'ok' | 'busy' }] } — відповідь комп’ютера. */
@@ -147,18 +126,18 @@ export async function found(req, who, body) {
   return { ok: true }
 }
 
-/** Знайдені термінали для телефона: лише з тієї самої локальної мережі, свій магазин першим; однаковий термінал — один раз. */
+/** Знайдені термінали для телефона: лише кас, до яких його підключено; однаковий термінал — один раз. */
 function terminalsOf(entry) {
   const regs = new Map(registrarsWithTerminal(entry.network).map((r) => [r.registrarId, r]))
   const out = new Map()
   for (const [hostId, answer] of entry.answers) {
-    // комп’ютер уже вибрано за тією самою мережею (find); його відповідь могла піти іншою адресою (IPv4 / IPv6) — не відкидаємо
     if (!entry.expect.has(hostId)) continue
     for (const item of answer.items) {
       // відв’язаний термінал — лише стан для телефона (lastOf), оплати на нього немає
       if (item.last) continue
       const reg = regs.get(item.registrarId)
-      if (!reg) continue
+      // лише каси, до яких підключено цей телефон (QR-код на комп’ютері каси)
+      if (!reg || !entry.paired.has(reg.registrarId)) continue
       const key = keyOf(entry.network.id, reg.terminal, hostId)
       const usb = reg.terminal.connection === 'usb'
       // host — що показати касиру: USB — комп’ютер, до якого під’єднано; мережевий — адреса термінала в мережі магазину
@@ -178,13 +157,13 @@ function findOf(who, id) {
   return entry
 }
 
-/** Стан відв’язаних терміналів кас (lastTerminal) з тієї самої локальної мережі: [{ registrarId, state }] — лише показати. */
+/** Стан відв’язаних терміналів підключених кас (lastTerminal): [{ registrarId, state }] — лише показати. */
 function lastOf(entry) {
   const off = new Set(allKasy(entry.network).filter((k) => !k.terminal && k.lastTerminal).map((k) => k.id))
   const out = new Map()
   for (const [hostId, answer] of entry.answers) {
     if (!entry.expect.has(hostId)) continue
-    for (const item of answer.items) if (item.last && off.has(item.registrarId)) out.set(item.registrarId, { registrarId: item.registrarId, state: item.state })
+    for (const item of answer.items) if (item.last && off.has(item.registrarId) && entry.paired.has(item.registrarId)) out.set(item.registrarId, { registrarId: item.registrarId, state: item.state })
   }
   return [...out.values()]
 }

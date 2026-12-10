@@ -25,6 +25,7 @@ import { publicReceiptById } from './ereceipt.js'
 import { publicStats } from './public-stats.js'
 import { barcodeNames } from './barcode-names.js'
 import * as terminals from './terminals.js'
+import * as terminalPhones from './terminal-phones.js'
 import * as workplace from './workplace.js'
 import { fetchPhoto, missingPhotos, readRaw, restorePhoto, savePhoto, sendPhoto, startPhotoSweep } from './photos.js'
 import { hasPhotoAdminKey } from './desktop.js'
@@ -266,6 +267,11 @@ export async function handleApi(req, res, url) {
     if (route === 'GET /api/journal') return send(res, 200, await listJournal(who, url)), true
     if (route === 'GET /api/journal/unread') return send(res, 200, await unreadJournal(who, url)), true
     // оплата з телефона на термінал каси (server/terminals.js)
+    // телефони каси: QR-код на комп’ютері каси → телефон підключено (server/terminal-phones.js)
+    if (route === 'POST /api/terminal/pair/code') return send(res, 200, await terminalPhones.createCode(who, await body(SMALL_BODY))), true
+    if (route === 'POST /api/terminal/pair') return send(res, 200, await terminalPhones.pair(who, await body(SMALL_BODY))), true
+    if (route === 'GET /api/terminal/phones') return send(res, 200, await terminalPhones.phones(who, url)), true
+    if (route === 'POST /api/terminal/phones/remove') return send(res, 200, await terminalPhones.removePhone(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/terminal/find') return send(res, 200, await terminals.find(req, who, await body(SMALL_BODY))), true
     if (route === 'GET /api/terminal/find') return send(res, 200, await terminals.findResult(who, url)), true
     if (route === 'POST /api/terminal/pay') return send(res, 200, await terminals.pay(who, await body(SMALL_BODY))), true

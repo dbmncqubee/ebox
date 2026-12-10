@@ -157,3 +157,18 @@ export function startTerminalHost() {
   // програму закрили, поки результат не дійшов, — відправити зараз
   for (const record of readResults()) sendResult(record)
 }
+
+/* ---------- телефони каси (QR, власник 2026-12-10) ---------- */
+
+/** Новий одноразовий код на 2 хв для QR: { code, expiresAt }. Лише тут — у програмі EBox на комп’ютері каси. */
+export const pairCodeFor = (networkId, kasaId) => call('/api/terminal/pair/code', { networkId, kasaId })
+
+/** Підключені до каси телефони: [{ id, userName, deviceName, deviceType, at, active }]. */
+export async function kasaPhones(networkId, kasaId) {
+  const query = new URLSearchParams({ networkId, kasaId })
+  const { phones } = await apiFetch(`/api/terminal/phones?${query}`, { token: tokenNow() })
+  return phones
+}
+
+/** «Відключити» телефон від каси. */
+export const removeKasaPhone = (networkId, kasaId, id) => call('/api/terminal/phones/remove', { networkId, kasaId, id })

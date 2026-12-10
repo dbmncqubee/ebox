@@ -1,7 +1,8 @@
 /**
  * Оплата з телефона на термінал каси (server/terminals.js) на ЦЬОМУ комп’ютері: PGlite у пам’яті, свій server.js, через HTTP.
  * Railway, справжня база й термінали не зачіпаються. Запуск: node scripts/terminal-selftest-local.mjs
- * Перевіряє: пошук (та сама мережа / інша / чужий магазин), права, одна операція — одне списання (повтор, двічі взяти,
+ * Перевіряє: телефони каси (QR-код лише з програми на комп’ютері каси, один раз, 2 хв, права, «Відключити»), пошук лише
+ * терміналів підключених кас (адреса в інтернеті не важить), права, одна операція — одне списання (повтор, двічі взяти,
  * запізно взяти, скасувати, зайнятий термінал), результат, чужі люди.
  * Спершу — «Знайти автоматично» (src/lib/terminal.js findTerminals) на несправжньому мосту програми: термінал, що спить,
  * знаходиться з першого натискання (два обходи, повторний PingDevice); термінал змінив адресу — знаходимо за TID, інший TID суму не отримує.
@@ -261,6 +262,43 @@ try {
   let r = await api('/api/terminal/find', { token: seller.token, body: find, ip: LAN })
   check('комп’ютерів немає — hosts 0', r.status === 200 && r.json.configured && r.json.hosts === 0, r)
   const pc = await host(owner.token, LAN)
+
+  // --- телефони каси: QR-код на комп’ютері каси (server/terminal-phones.js) ---
+  r = await api('/api/terminal/find', { token: seller.token, body: find, ip: LAN })
+  check('телефон ще не підключено — paired порожньо, комп’ютери не питаємо', r.status === 200 && r.json.configured && r.json.paired.length === 0 && r.json.hosts === 0, r)
+  r = await api('/api/terminal/pair/code', { token: owner.token, body: { networkId: net, kasaId: 'r1', hostId: randomUUID() } })
+  check('код — лише з програми на комп’ютері каси (не з сайту / телефона)', r.status === 403 && r.json.code === 'NOT_HOST', r)
+  r = await pc.call('/api/terminal/pair/code', { networkId: net, kasaId: 'r1' }, viewer.token)
+  check('без правила «Продавати» код не взяти', r.status === 403, r)
+  r = await pc.call('/api/terminal/pair/code', { networkId: net, kasaId: 'r0' })
+  check('каса без термінала — коду немає', r.status === 409, r)
+  const codeOf = async (kasaId) => (await pc.call('/api/terminal/pair/code', { networkId: net, kasaId })).json.code
+  const c1 = await codeOf('r1')
+  check('код 8 знаків', /^[A-Z2-9]{8}$/.test(c1 ?? ''), c1)
+  r = await api('/api/terminal/pair', { token: seller.token, body: { code: 'AAAA2222' } })
+  check('вигаданий код — відмова', r.status === 404 && r.json.code === 'BAD_CODE', r)
+  r = await api('/api/terminal/pair', { token: viewer.token, body: { code: c1 } })
+  check('без правила «Продавати» не підключитись', r.status === 403, r)
+  r = await api('/api/terminal/pair', { token: seller.token, body: { code: `https://ebox.org.ua/#/pair/${c1}` } })
+  check('чужа спроба код не «з’їла»; посилання з QR — підключено до каси 1', r.status === 200 && r.json.kasaId === 'r1' && r.json.kasaName === 'Каса 1', r)
+  r = await api('/api/terminal/pair', { token: owner.token, body: { code: c1 } })
+  check('код удруге не спрацює', r.status === 404, r)
+  const c2 = await codeOf('r2')
+  r = await api('/api/terminal/pair', { token: seller.token, body: { code: c2.toLowerCase().replace(/^(.{4})/, '$1 ') } })
+  check('код вручну («abcd efgh») — підключено до каси 2', r.status === 200 && r.json.kasaId === 'r2', r)
+  const cOld = await codeOf('r1')
+  await db.query("UPDATE terminal_pair_codes SET expires_at = now() - interval '1 second'")
+  check('застарілий код — відмова', (await api('/api/terminal/pair', { token: seller.token, body: { code: cOld } })).status === 404)
+  const c4 = await codeOf('r4')
+  r = await api('/api/terminal/pair', { token: seller.token, body: { code: c4 } })
+  check('каса чужого магазину (немає права там продавати) — відмова', r.status === 403, r)
+  r = await api(`/api/terminal/phones?networkId=${net}&kasaId=r1`, { token: owner.token })
+  check('комп’ютер каси бачить підключений телефон', r.status === 200 && r.json.phones.length === 1 && /Продавець/.test(r.json.phones[0].userName) && r.json.phones[0].active, r)
+  const phone1 = r.json.phones[0].id
+  check('сеанс телефона назовні не видно', !JSON.stringify(r.json).includes(seller.token))
+  check('телефони каси — лише з правом продавати', (await api(`/api/terminal/phones?networkId=${net}&kasaId=r1`, { token: viewer.token })).status === 403)
+  r = await api('/api/terminal/find', { token: owner.token, body: find, ip: LAN })
+  check('інший сеанс (не підключений телефон) — paired порожньо', r.json.paired.length === 0 && r.json.hosts === 0, r)
   r = await api('/api/terminal/find', { token: viewer.token, body: find, ip: LAN })
   check('без правила «Продавати» — відмова', r.status === 403, r)
   r = await api('/api/terminal/find', { token: stranger.token, body: find, ip: LAN })
@@ -274,20 +312,15 @@ try {
   }
   let s = await search([{ registrarId: 'r1', state: 'ok' }, { registrarId: 'r2', state: 'busy' }, { registrarId: 'r3', state: 'ok' }, { registrarId: 'nope', state: 'ok' }])
   check('комп’ютер отримав запит', s.asked)
-  check('та сама мережа: усі термінали, невідома каса — ні', s.done && s.terminals.length === 3, s)
+  check('лише термінали підключених кас (каса 1 і 2), чужий магазин і невідома каса — ні', s.done && s.terminals.length === 2 && s.terminals.every((t) => t.here), s)
   check('свій магазин першим; зайнятий позначено', s.terminals[0].here && s.terminals.find((t) => t.name === 'Каса 2').state === 'busy', s.terminals)
   check('id комп’ютера телефон не отримує', !JSON.stringify(s).includes(pc.hostId))
-  const asked = pc.events.length
-  r = await api('/api/terminal/find', { token: seller.token, body: find, ip: '77.1.1.1' })
-  await sleep(200)
-  check('інша мережа: комп’ютер не питаємо, hosts 0', r.status === 200 && r.json.hosts === 0 && pc.events.length === asked, r)
-  await pc.call('/api/terminal/found', { id: r.json.id, name: 'ПК', terminals: [{ registrarId: 'r1', state: 'ok' }] })
-  r = await api(`/api/terminal/find?id=${r.json.id}`, { token: seller.token, ip: '77.1.1.1' })
-  check('інша мережа: терміналів немає, навіть свого магазину', r.json.done && r.json.terminals.length === 0, r)
+  s = await search([{ registrarId: 'r1', state: 'ok' }], { phoneIp: '2a02:2378:1:2::5' })
+  check('інша адреса в інтернеті (IPv6, VPN) — підключений телефон однаково знаходить', s.asked && s.terminals.length === 1, s)
   check('чужий пошук не прочитати', (await api(`/api/terminal/find?id=${s.id}`, { token: owner.token })).status === 404)
 
   s = await search([{ registrarId: 'r4', state: 'ok' }])
-  check('USB: термінал є, id комп’ютера не видно', s.terminals.length === 1 && s.terminals[0].host === 'ПК' && !JSON.stringify(s).includes(pc.hostId), s.terminals)
+  check('термінал каси, до якої телефон не підключено, — не видно', s.terminals.length === 0, s.terminals)
 
   // --- оплата ---
   const pay = (f, key, extra = {}) => api('/api/terminal/pay', { token: seller.token, ip: LAN, body: { id: randomUUID(), findId: f.id, key, kind: 'purchase', amount: 250.5, ...extra } })
@@ -373,6 +406,14 @@ try {
   await pc2.call('/api/terminal/found', { id: f.id, terminals: [{ registrarId: 'r1', state: 'busy' }] })
   page = (await api(`/api/terminal/find?id=${f.id}`, { token: seller.token, ip: LAN })).json
   check('той самий термінал — один раз, зайнятий', page.done && page.terminals.length === 1 && page.terminals[0].state === 'busy', page)
+
+  // «Відключити» на комп’ютері каси — телефон більше не бачить її термінала
+  r = await api('/api/terminal/phones/remove', { token: owner.token, body: { networkId: net, kasaId: 'r1', id: phone1, hostId: randomUUID() } })
+  check('відключити — лише з програми на комп’ютері каси', r.status === 403, r)
+  r = await pc.call('/api/terminal/phones/remove', { networkId: net, kasaId: 'r1', id: phone1 })
+  check('відключено', r.status === 200 && (await api(`/api/terminal/phones?networkId=${net}&kasaId=r1`, { token: owner.token })).json.phones.length === 0, r)
+  r = await api('/api/terminal/find', { token: seller.token, body: find, ip: LAN })
+  check('після «Відключити» — лише каса 2', JSON.stringify(r.json.paired) === '["r2"]', r)
   pc.close()
   pc2.close()
 } finally {

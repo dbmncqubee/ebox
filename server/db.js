@@ -326,6 +326,7 @@ export async function migrate() {
   await pool.query(SCHEMA)
   // оплати з телефона на термінал каси (server/terminals.js імпортує цей файл — тому динамічно)
   await pool.query((await import('./terminals.js')).TERMINAL_SCHEMA)
+  await pool.query((await import('./terminal-phones.js')).PHONES_SCHEMA)
   // «Моє робоче місце»
   await pool.query((await import('./workplace.js')).WORKPLACE_SCHEMA)
   // аудит 2026-12-08: id усередині даних мережі = id запису (виправити мережі, де пристрій підмінив data.id); лише мережі —

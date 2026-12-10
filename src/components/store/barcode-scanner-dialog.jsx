@@ -3,7 +3,7 @@ import { Check, CameraOff, Flashlight, FlashlightOff, Loader2, X } from 'lucide-
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { acceptScan, createConfirmer, NATIVE_FORMATS, ZXING_FORMATS, zoneInVideo } from '@/lib/barcode-scan'
+import { acceptScan, createConfirmer, NATIVE_FORMATS, QR_ZONE, ZXING_FORMATS, zoneInVideo } from '@/lib/barcode-scan'
 import { cn } from '@/lib/utils'
 
 /** Той самий код удруге — лише коли він зник із зони хоча б на стільки мс (тримають над товаром — +1 лише раз;
@@ -90,7 +90,8 @@ async function createDecoder() {
  * onDetected(code) може повернути { name, price, note } або { error, name } — це показує картка внизу камери.
  * bottom(close) — що показати внизу (каса: кнопка «Кошик · N»).
  */
-export function BarcodeScannerDialog({ open, onOpenChange, onDetected, continuous = false, bottom = null }) {
+/** qr — лише QR-код (підключення телефона до термінала каси): квадратна зона, текст коду як є. */
+export function BarcodeScannerDialog({ open, onOpenChange, onDetected, continuous = false, bottom = null, qr = false }) {
   const videoRef = useRef(null)
   const boxRef = useRef(null)
   const trackRef = useRef(null)
@@ -168,13 +169,15 @@ export function BarcodeScannerDialog({ open, onOpenChange, onDetected, continuou
           busy = true
           last = now
           try {
-            const { sx, sy, sw, sh } = zoneInVideo({ videoWidth: video.videoWidth, videoHeight: video.videoHeight, boxWidth: box.clientWidth, boxHeight: box.clientHeight })
+            const { sx, sy, sw, sh } = zoneInVideo({ videoWidth: video.videoWidth, videoHeight: video.videoHeight, boxWidth: box.clientWidth, boxHeight: box.clientHeight, ...(qr ? { zone: QR_ZONE } : {}) })
             const k = Math.min(1, MAX_CROP / sw)
             canvas.width = Math.round(sw * k)
             canvas.height = Math.round(sh * k)
             canvas.getContext('2d', { willReadFrequently: true }).drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height)
             const codes = await detect(canvas)
-            const code = codes.map((c) => acceptScan(c.format, c.text, { gs1: c.gs1 })).find(Boolean)
+            const code = qr
+              ? codes.filter((c) => /qr/i.test(c.format)).map((c) => String(c.text ?? '').trim()).find(Boolean)
+              : codes.map((c) => acceptScan(c.format, c.text, { gs1: c.gs1 })).find(Boolean)
             if (code && code === seen.code && Date.now() - seen.at < GONE_MS) {
               seen.at = Date.now() // той самий код ще в зоні — не рахуємо вдруге
               confirmer.reset()
@@ -195,7 +198,7 @@ export function BarcodeScannerDialog({ open, onOpenChange, onDetected, continuou
 
     start()
     return stop
-  }, [open, continuous])
+  }, [open, continuous, qr])
 
   const toggleTorch = async () => {
     const track = trackRef.current
@@ -217,7 +220,7 @@ export function BarcodeScannerDialog({ open, onOpenChange, onDetected, continuou
           Чорне тло, білі куточки й червона лінія в блоці камери — навмисний виняток з палітри (поверх живого зображення) */}
       <DialogContent className="sm:max-w-lg" bodyClassName="max-sm:flex-1">
         <DialogHeader className={cn(torch != null && 'pr-28')}>
-          <DialogTitle>Сканування штрихкоду</DialogTitle>
+          <DialogTitle>{qr ? 'Сканування QR-коду' : 'Сканування штрихкоду'}</DialogTitle>
           {torch != null && (
             // ліхтарик — ліворуч від ×; увімкнений — з тлом (як вибраний пункт), вимкнений — без тла
             <Button
@@ -248,7 +251,7 @@ export function BarcodeScannerDialog({ open, onOpenChange, onDetected, continuou
                   <span className="sr-only">Вмикаємо камеру…</span>
                 </div>
               )}
-              {state === 'scanning' && <ScanZone ok={flash} />}
+              {state === 'scanning' && <ScanZone ok={flash} square={qr} />}
             </>
           )}
           {/* що відскановано (каса — товар уже в кошику, вікно лишається); до першого коду — нічого */}
@@ -262,17 +265,17 @@ export function BarcodeScannerDialog({ open, onOpenChange, onDetected, continuou
   )
 }
 
-/** Зона пошуку: 78% ширини, пропорції 2,4 : 1 (як ZONE у lib/barcode-scan.js), затемнення навколо, куточки; ok — зелені. */
-function ScanZone({ ok }) {
+/** Зона пошуку: 78% ширини, пропорції 2,4 : 1 (як ZONE у lib/barcode-scan.js; square — QR, 64% ширини), затемнення навколо, куточки; ok — зелені. */
+function ScanZone({ ok, square = false }) {
   const corner = cn('absolute size-7 border-[3px] transition-colors duration-150', ok ? 'border-gs-green-fg' : 'border-white')
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
-      <div className="relative aspect-[2.4/1] w-[78%] rounded-[14px] shadow-[0_0_0_9999px_rgb(0_0_0/0.55)]">
+      <div className={cn('relative rounded-[14px] shadow-[0_0_0_9999px_rgb(0_0_0/0.55)]', square ? 'aspect-square w-[64%]' : 'aspect-[2.4/1] w-[78%]')}>
         <span className={cn(corner, '-top-0.5 -left-0.5 rounded-tl-[14px] border-r-0 border-b-0')} />
         <span className={cn(corner, '-top-0.5 -right-0.5 rounded-tr-[14px] border-b-0 border-l-0')} />
         <span className={cn(corner, '-bottom-0.5 -left-0.5 rounded-bl-[14px] border-t-0 border-r-0')} />
         <span className={cn(corner, '-right-0.5 -bottom-0.5 rounded-br-[14px] border-t-0 border-l-0')} />
-        {!ok && <span className="absolute inset-x-3.5 top-1/2 h-0.5 -translate-y-1/2 animate-pulse rounded-full bg-red-500" />}
+        {!ok && !square && <span className="absolute inset-x-3.5 top-1/2 h-0.5 -translate-y-1/2 animate-pulse rounded-full bg-red-500" />}
       </div>
     </div>
   )
