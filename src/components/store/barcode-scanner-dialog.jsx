@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
-import { CameraOff, Loader2 } from 'lucide-react'
+import { Check, CameraOff, Flashlight, FlashlightOff, Loader2, X } from 'lucide-react'
 
+import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { acceptScan, createConfirmer, NATIVE_FORMATS, ZXING_FORMATS, zoneInVideo } from '@/lib/barcode-scan'
+import { cn } from '@/lib/utils'
 
-/** Формати штрихкодів у торгівлі (ЕAN/UPC на товарах, Code 128 / 39 / ITF — наші етикетки, склад). */
-const NATIVE_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'qr_code']
-/** Той самий код поспіль — не раніше ніж через стільки мс (камера бачить його в кожному кадрі). */
-const REPEAT_MS = 1500
+/** Той самий код удруге — лише коли він зник із зони хоча б на стільки мс (тримають над товаром — +1 лише раз;
+ *  ще один такий самий — відвели камеру й навели знову). */
+const GONE_MS = 800
+/** Скільки зеленіють куточки після скану. */
+const OK_MS = 700
+/** Найбільша ширина вирізаної зони, яку віддаємо розпізнаванню (більше — повільніше, точніше не стає). */
+const MAX_CROP = 1280
 
 /** Зрозуміла причина, чому камера не відкрилась. */
 function cameraError(err) {
@@ -19,9 +25,9 @@ function cameraError(err) {
   return 'Не вдалося відкрити камеру'
 }
 
-/** Задня камера (рішення власника 2026-11-28: вибору камери немає); немає задньої — та, що є. */
+/** Задня камера (рішення власника 2026-11-28: вибору камери немає); немає задньої — та, що є. Full HD: дрібні штрихкоди чіткіші. */
 async function backCamera() {
-  const size = { width: { ideal: 1280 }, height: { ideal: 720 } }
+  const size = { width: { ideal: 1920 }, height: { ideal: 1080 } }
   try {
     return await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { exact: 'environment' }, ...size } })
   } catch (err) {
@@ -30,20 +36,67 @@ async function backCamera() {
   }
 }
 
+/** Безперервний автофокус, де камера вміє (Android; інакше — як налаштовано в телефоні). */
+async function continuousFocus(track) {
+  const modes = track.getCapabilities?.()?.focusMode
+  if (Array.isArray(modes) && modes.includes('continuous')) {
+    await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {})
+  }
+}
+
 /**
- * Сканер штрихкодів камерою (кнопка-камера в полі пошуку товару) — звичайне вікно «Сканування штрихкоду» (власник 2026-12-07):
- * на телефоні на весь екран, на ПК по центру; відео задньої камери блоком з відступом 12px, по центру приціл з лінією,
- * унизу камери — останній відсканований код.
- * continuous — після коду НЕ закривається (каса, документи): той самий код поспіль — не частіше ніж раз на 1,5 с;
- * інакше (сторінка «Товари») — закривається, щоб було видно знайдений товар.
+ * Розпізнавання: вбудоване в браузер (BarcodeDetector — Chrome на Android), інакше ZXing-C++ у WebAssembly (zxing-wasm,
+ * iPhone, Windows; файл .wasm — з нашого сайту, підвантажується лише тут). → async detect(canvas) → [{ format, text }].
+ */
+async function createDecoder() {
+  if ('BarcodeDetector' in window) {
+    const supported = await window.BarcodeDetector.getSupportedFormats?.().catch(() => [])
+    const formats = NATIVE_FORMATS.filter((f) => supported?.includes(f))
+    if (formats.includes('ean_13')) {
+      const detector = new window.BarcodeDetector({ formats })
+      return async (canvas) => (await detector.detect(canvas)).map((c) => ({ format: c.format, text: c.rawValue }))
+    }
+  }
+  const [{ prepareZXingModule, readBarcodes }, { default: wasmUrl }] = await Promise.all([
+    import('zxing-wasm/reader'),
+    import('zxing-wasm/reader/zxing_reader.wasm?url'),
+  ])
+  await prepareZXingModule({ overrides: { locateFile: (path, prefix) => (path.endsWith('.wasm') ? wasmUrl : prefix + path) }, fireImmediately: true })
+  const options = {
+    formats: ZXING_FORMATS,
+    tryHarder: true, // зона мала — можна дозволити ретельніший пошук
+    tryRotate: false, // штрихкод тримають уздовж рамки
+    tryInvert: false,
+    maxNumberOfSymbols: 1,
+  }
+  return async (canvas) => {
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    const results = await readBarcodes(ctx.getImageData(0, 0, canvas.width, canvas.height), options)
+    return results.filter((r) => r.isValid).map((r) => ({ format: r.format, text: r.text }))
+  }
+}
+
+/**
+ * Сканер штрихкодів камерою — одне вікно для всіх кнопок «Сканувати штрихкод камерою» (каса, товари, облік, вікно товару, пошук).
+ * Вигляд — варіант A (власник 2026-12-10): назва, ліхтарик (лише якщо камера його має) і × угорі; камера блоком з відступом 12px;
+ * по центру — зона з куточками: код шукаємо ЛИШЕ в ній; після скану куточки зеленіють, внизу камери — картка: що знайдено.
+ * Швидкість і точність (власник 2026-12-10: «сделай его быстрым почти что мгновенным… убрать ошибочные сканы»):
+ * розпізнаємо лише вирізану зону (у кілька разів менше пікселів), лише потрібні формати, контрольна цифра EAN/UPC,
+ * код приймається, коли два кадри поспіль прочитали однаково (lib/barcode-scan.js).
+ * continuous — після коду НЕ закривається (каса, документи): той самий код удруге — лише коли він зникав із зони (GONE_MS);
+ * інакше — закривається одразу.
+ * onDetected(code) може повернути { name, price, note } або { error, name } — це показує картка внизу камери.
  * bottom(close) — що показати внизу (каса: кнопка «Кошик · N»).
- * Розпізнавання: вбудоване в браузер (BarcodeDetector), де воно є; інакше — бібліотека ZXing (підвантажується лише тут).
  */
 export function BarcodeScannerDialog({ open, onOpenChange, onDetected, continuous = false, bottom = null }) {
   const videoRef = useRef(null)
+  const boxRef = useRef(null)
+  const trackRef = useRef(null)
   const [state, setState] = useState('starting') // starting | scanning | error
   const [error, setError] = useState('')
-  const [last, setLast] = useState('')
+  const [result, setResult] = useState(null) // { code, name?, price?, note?, error? }
+  const [flash, setFlash] = useState(false) // куточки зелені
+  const [torch, setTorch] = useState(null) // null — ліхтарика немає; false / true — вимк. / увімк.
   // обробник — у ref, щоб камера не перезапускалась від кожного перемальовування сторінки
   const onDetectedRef = useRef(onDetected)
   useEffect(() => {
@@ -54,27 +107,33 @@ export function BarcodeScannerDialog({ open, onOpenChange, onDetected, continuou
     if (!open) return
     let stopped = false
     let stream = null
-    let controls = null
-    let timer = null
+    let frame = 0
+    let flashTimer = 0
     const seen = { code: '', at: 0 }
-    setLast('')
+    const confirmer = createConfirmer()
+    const canvas = document.createElement('canvas')
+    setResult(null)
+    setFlash(false)
+    setTorch(null)
 
     const stop = () => {
       stopped = true
-      clearTimeout(timer)
-      controls?.stop()
+      cancelAnimationFrame(frame)
+      clearTimeout(flashTimer)
       stream?.getTracks().forEach((track) => track.stop())
+      trackRef.current = null
     }
-    const found = (text) => {
-      const code = String(text ?? '').trim()
-      if (stopped || !code) return
-      const now = Date.now()
-      if (code === seen.code && now - seen.at < REPEAT_MS) return
+    const found = (code) => {
+      if (stopped) return
       seen.code = code
-      seen.at = now
-      setLast(code)
+      seen.at = Date.now()
+      navigator.vibrate?.(30)
       if (!continuous) stop()
-      onDetectedRef.current(code)
+      const info = onDetectedRef.current(code)
+      setResult({ code, ...(info && typeof info === 'object' ? info : {}) })
+      setFlash(true)
+      clearTimeout(flashTimer)
+      flashTimer = setTimeout(() => setFlash(false), OK_MS)
     }
 
     const start = async () => {
@@ -82,45 +141,48 @@ export function BarcodeScannerDialog({ open, onOpenChange, onDetected, continuou
       setError('')
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('no-media')
-        stream = await backCamera()
+        // камера й розпізнавання вмикаються одночасно — так вікно готове швидше
+        const [camera, detect] = await Promise.all([backCamera(), createDecoder()])
+        stream = camera
         if (stopped) return stream.getTracks().forEach((track) => track.stop())
+        const track = stream.getVideoTracks()[0]
+        trackRef.current = track
+        continuousFocus(track)
+        if (track.getCapabilities?.()?.torch) setTorch(false)
         const video = videoRef.current
-        const native =
-          'BarcodeDetector' in window && (await window.BarcodeDetector.getSupportedFormats?.().catch(() => []))?.some((f) => NATIVE_FORMATS.includes(f))
+        video.srcObject = stream
+        await video.play().catch(() => {})
+        setState('scanning')
 
-        if (native) {
-          video.srcObject = stream
-          await video.play().catch(() => {})
-          const supported = await window.BarcodeDetector.getSupportedFormats()
-          const detector = new window.BarcodeDetector({ formats: NATIVE_FORMATS.filter((f) => supported.includes(f)) })
-          setState('scanning')
-          const tick = async () => {
-            if (stopped) return
-            try {
-              const [code] = await detector.detect(video)
-              if (code?.rawValue) found(code.rawValue)
-            } catch {
-              // кадр ще не готовий — пробуємо наступний
-            }
-            if (!stopped) timer = setTimeout(tick, 150)
-          }
-          tick()
-        } else {
-          const [{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }] = await Promise.all([import('@zxing/browser'), import('@zxing/library')])
+        let busy = false
+        let last = 0
+        const tick = async (now) => {
           if (stopped) return
-          const hints = new Map([
-            [
-              DecodeHintType.POSSIBLE_FORMATS,
-              [BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E, BarcodeFormat.CODE_128, BarcodeFormat.CODE_39, BarcodeFormat.ITF, BarcodeFormat.QR_CODE],
-            ],
-            [DecodeHintType.TRY_HARDER, true],
-          ])
-          const reader = new BrowserMultiFormatReader(hints, { delayBetweenScanAttempts: 120 })
-          controls = await reader.decodeFromStream(stream, video, (result) => {
-            if (result) found(result.getText())
-          })
-          if (!stopped) setState('scanning')
+          frame = requestAnimationFrame(tick)
+          // не частіше ніж раз на 60 мс і не новий кадр, поки попередній ще розпізнається
+          if (busy || now - last < 60 || video.readyState < 2 || !video.videoWidth) return
+          const box = boxRef.current
+          if (!box) return
+          busy = true
+          last = now
+          try {
+            const { sx, sy, sw, sh } = zoneInVideo({ videoWidth: video.videoWidth, videoHeight: video.videoHeight, boxWidth: box.clientWidth, boxHeight: box.clientHeight })
+            const k = Math.min(1, MAX_CROP / sw)
+            canvas.width = Math.round(sw * k)
+            canvas.height = Math.round(sh * k)
+            canvas.getContext('2d', { willReadFrequently: true }).drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height)
+            const codes = await detect(canvas)
+            const code = codes.map((c) => acceptScan(c.format, c.text)).find(Boolean)
+            if (code && code === seen.code && Date.now() - seen.at < GONE_MS) {
+              seen.at = Date.now() // той самий код ще в зоні — не рахуємо вдруге
+              confirmer.reset()
+            } else if (code && confirmer.push(code)) found(code)
+          } catch {
+            // кадр ще не готовий — пробуємо наступний
+          }
+          busy = false
         }
+        frame = requestAnimationFrame(tick)
       } catch (err) {
         if (stopped) return
         stream?.getTracks().forEach((track) => track.stop())
@@ -133,18 +195,43 @@ export function BarcodeScannerDialog({ open, onOpenChange, onDetected, continuou
     return stop
   }, [open, continuous])
 
+  const toggleTorch = async () => {
+    const track = trackRef.current
+    if (!track || torch == null) return
+    const next = !torch
+    try {
+      await track.applyConstraints({ advanced: [{ torch: next }] })
+      setTorch(next)
+    } catch {
+      setTorch(null) // камера сказала «вмію», але не вмикає — кнопку ховаємо
+    }
+  }
+
   const close = () => onOpenChange(false)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* як усі вікна (власник 2026-12-07: «окно не в стиле сайта… удали текст наведи на штрих-код и добавь название окна»):
-          верхня панель з назвою й ×, камера — блоком з відступом 12px, «Кошик» (каса) — у нижній панелі.
+      {/* як усі вікна: верхня панель з назвою, ліхтариком і ×, камера — блоком з відступом 12px, «Кошик» (каса) — у нижній панелі.
           Телефон — на весь екран, камера займає все між панелями; ПК — вікно по центру, камера 4:3.
-          Чорне тло, білий приціл і червона лінія в блоці камери — навмисний виняток з палітри (поверх живого зображення) */}
+          Чорне тло, білі куточки й червона лінія в блоці камери — навмисний виняток з палітри (поверх живого зображення) */}
       <DialogContent className="sm:max-w-lg" bodyClassName="max-sm:flex-1">
-        <DialogHeader>
+        <DialogHeader className={cn(torch != null && 'pr-28')}>
           <DialogTitle>Сканування штрихкоду</DialogTitle>
+          {torch != null && (
+            // ліхтарик — ліворуч від ×; увімкнений — з тлом (як вибраний пункт), вимкнений — без тла
+            <Button
+              type="button"
+              variant={torch ? 'default' : 'ghost'}
+              size="icon"
+              className="absolute top-3 right-16"
+              aria-label="Ліхтарик"
+              aria-pressed={torch}
+              onClick={toggleTorch}
+            >
+              {torch ? <Flashlight aria-hidden="true" /> : <FlashlightOff aria-hidden="true" />}
+            </Button>
+          )}
         </DialogHeader>
-        <div className="relative min-h-0 overflow-hidden rounded-lg bg-black text-white max-sm:flex-1 sm:aspect-[4/3]">
+        <div ref={boxRef} className="relative min-h-0 overflow-hidden rounded-lg bg-black text-white max-sm:flex-1 sm:aspect-[4/3]">
           {state === 'error' ? (
             <div role="alert" className="flex size-full flex-col items-center justify-center gap-3 p-3 text-center">
               <CameraOff className="size-8 text-white/70" aria-hidden="true" />
@@ -159,22 +246,51 @@ export function BarcodeScannerDialog({ open, onOpenChange, onDetected, continuou
                   <span className="sr-only">Вмикаємо камеру…</span>
                 </div>
               )}
-              {state === 'scanning' && (
-                <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                  <div className="relative h-1/4 w-[80%] max-w-md rounded-xl shadow-[0_0_0_9999px_rgb(0_0_0/0.45)] ring-2 ring-white">
-                    <div className="absolute inset-x-4 top-1/2 h-0.5 -translate-y-1/2 animate-pulse rounded-full bg-red-500" />
-                  </div>
-                </div>
-              )}
+              {state === 'scanning' && <ScanZone ok={flash} />}
             </>
           )}
-          {/* останній відсканований код (каса — він уже в кошику, вікно лишається); до першого коду — нічого */}
-          <p role="status" aria-live="polite" className="absolute inset-x-3 bottom-3 flex justify-center empty:hidden">
-            {last && <span className="max-w-full truncate rounded-full bg-black/60 px-3 py-1.5 text-sm tabular-nums">Відскановано: {last}</span>}
-          </p>
+          {/* що відскановано (каса — товар уже в кошику, вікно лишається); до першого коду — нічого */}
+          <div role="status" aria-live="polite" className="absolute inset-x-3 bottom-3 empty:hidden">
+            {result && <ScanResult result={result} />}
+          </div>
         </div>
         {bottom && <DialogFooter className="[&>*]:w-full">{bottom(close)}</DialogFooter>}
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Зона пошуку: 78% ширини, пропорції 2,4 : 1 (як ZONE у lib/barcode-scan.js), затемнення навколо, куточки; ok — зелені. */
+function ScanZone({ ok }) {
+  const corner = cn('absolute size-7 border-[3px] transition-colors duration-150', ok ? 'border-gs-green-fg' : 'border-white')
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
+      <div className="relative aspect-[2.4/1] w-[78%] rounded-[14px] shadow-[0_0_0_9999px_rgb(0_0_0/0.55)]">
+        <span className={cn(corner, '-top-0.5 -left-0.5 rounded-tl-[14px] border-r-0 border-b-0')} />
+        <span className={cn(corner, '-top-0.5 -right-0.5 rounded-tr-[14px] border-b-0 border-l-0')} />
+        <span className={cn(corner, '-bottom-0.5 -left-0.5 rounded-bl-[14px] border-t-0 border-r-0')} />
+        <span className={cn(corner, '-right-0.5 -bottom-0.5 rounded-br-[14px] border-t-0 border-l-0')} />
+        {!ok && <span className="absolute inset-x-3.5 top-1/2 h-0.5 -translate-y-1/2 animate-pulse rounded-full bg-red-500" />}
+      </div>
+    </div>
+  )
+}
+
+/** Картка внизу камери: ✓ назва · код · ціна; помилка (не знайдено, немає в наявності) — ✕ червоним. */
+function ScanResult({ result }) {
+  const bad = Boolean(result.error)
+  return (
+    <div className="flex items-center gap-3 rounded-lg border border-border bg-card p-3 text-card-foreground">
+      <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-white', bad ? 'bg-gs-red' : 'bg-gs-green')}>
+        {bad ? <X className="size-4" aria-hidden="true" /> : <Check className="size-4" aria-hidden="true" />}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate font-medium">{bad ? result.error : (result.name ?? 'Відскановано')}</span>
+        <span className="truncate text-xs text-muted-foreground tabular-nums">
+          {[bad ? result.name : null, result.code, bad ? null : result.note].filter(Boolean).join(' · ')}
+        </span>
+      </span>
+      {!bad && result.price && <span className="shrink-0 font-semibold tabular-nums">{result.price}</span>}
+    </div>
   )
 }

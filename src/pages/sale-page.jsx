@@ -540,18 +540,22 @@ function StoreSale({ networkId, itemId }) {
       return false
     }
     const product = found[0]
+    // що показати в картці сканера камерою (що додано чи чому ні)
+    const why = !product ? 'Товар не знайдено' : !selling ? (serverOnline ? 'Зміну не відкрито' : 'Немає зв’язку') : 'Більше немає в наявності'
     if (!selling || !product || inCart(product.id) + 1 > available(product.id)) {
       playScanSignal('notFound')
       setQuery(code) // видно, що відскановано
-      return
+      return { error: why, name: product?.name }
     }
     if (add(product.id) === false) {
       playScanSignal('notFound')
-      return
+      return { error: 'Не додано в кошик', name: product.name }
     }
     setQuery('')
     // сканер камерою ще й коротко пищить, коли товар знайдено (ручний сканер пищить сам)
     if (camera) playScanSignal('found')
+    const uah = priceUah(product)
+    return { name: product.name, price: uah == null ? null : formatUah(uah), note: `у кошику ${amount.format(inCart(product.id) + 1)}` }
   }
   // Enter у пошуку: точний збіг штрихкоду — одразу в кошик; схоже на штрихкод (лише цифри, від 6) і не артикул — як скан
   // (не знайдено — сигнал); артикул чи інше — просто пошук за набраним, без сигналу

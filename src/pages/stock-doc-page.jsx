@@ -170,7 +170,7 @@ export function StockDocPage({ kind = 'stores' }) {
       if (!existing) {
         playScanSignal('notFound')
         setError(`«${product.name}» немає в цьому переміщенні`)
-        return
+        return false
       }
       setLines(
         doc.lines.map((l) =>
@@ -205,11 +205,15 @@ export function StockDocPage({ kind = 'stores' }) {
       playScanSignal('notFound')
       setQuery(code)
       if (doc.type === 'receipt') setUnknownCode(code)
-      return
+      // картка сканера камерою: що не так (у приході — закрити сканер і «Створити товар» з цим кодом)
+      return { error: 'Товар не знайдено' }
     }
-    add(product)
+    const before = doc.lines.find((l) => l.productId === product.id)
+    if (add(product) === false) return { error: 'Немає в цьому переміщенні', name: product.name }
     setQuery('')
     if (camera) playScanSignal('found')
+    const had = receiving ? (before?.received ?? before?.quantity ?? 0) : (before?.quantity ?? 0)
+    return { name: product.name, note: `${receiving ? 'прийнято' : 'у документі'} ${amount.format(round3(had + 1))}` }
   }
 
   // проведений прихід (з правилом «Друкувати етикетки») — у списку одразу вікно етикеток на все, що прийшло

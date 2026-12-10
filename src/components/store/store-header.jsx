@@ -132,9 +132,11 @@ export function SearchField({
         continuous={scanContinuous}
         bottom={scanBottom}
         onDetected={(code) => {
-          // onScan → false: треба вибрати в списку (кілька товарів з артикулом) — сканер закривається
+          // onScan → false: треба вибрати в списку (кілька товарів з артикулом) — сканер закривається;
+          // → { name, price, note } чи { error } — картка внизу камери (що знайдено чи чому не додано)
           const keep = onScan(code, { source: 'camera' })
           if (!scanContinuous || keep === false) setScanning(false)
+          return keep
         }}
       />
     </div>
