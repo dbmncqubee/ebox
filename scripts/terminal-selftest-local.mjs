@@ -414,6 +414,18 @@ try {
   check('відключено', r.status === 200 && (await api(`/api/terminal/phones?networkId=${net}&kasaId=r1`, { token: owner.token })).json.phones.length === 0, r)
   r = await api('/api/terminal/find', { token: seller.token, body: find, ip: LAN })
   check('після «Відключити» — лише каса 2', JSON.stringify(r.json.paired) === '["r2"]', r)
+
+  // термінал каси 2: «Без термінала» — телефон лишається; видалили термінал — телефон відключено; додали знову — підключати заново
+  const withR2 = (patch) => ({ ...network, cashRegisters: network.cashRegisters.map((k) => (k.id === 'r2' ? { ...k, ...patch } : k)) })
+  const pushNet = (data) => api('/api/sync/push', { token: owner.token, body: { ops: [{ opId: randomUUID(), type: 'put', collection: 'networks', id: net, data }] } })
+  const phonesR2 = async () => (await api(`/api/terminal/phones?networkId=${net}&kasaId=r2`, { token: owner.token })).json.phones?.length
+  await pushNet(withR2({ terminal: null, lastTerminal: bound(term(11), 11) }))
+  check('«Без термінала» — телефон каси лишається', (await phonesR2()) === 1)
+  await pushNet(withR2({ terminal: null, lastTerminal: null }))
+  check('термінал видалили — телефони каси відключено', (await phonesR2()) === 0)
+  await pushNet(withR2({ terminal: bound(term(11), 11), lastTerminal: null }))
+  r = await api('/api/terminal/find', { token: seller.token, body: find, ip: LAN })
+  check('термінал додали знову — телефон треба підключити заново', (await phonesR2()) === 0 && r.json.paired.length === 0, r)
   pc.close()
   pc2.close()
 } finally {

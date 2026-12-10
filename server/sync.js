@@ -17,6 +17,7 @@ import { createJournal } from './journal.js'
 import { checkPhotoCount, droppedPhotos, dropUnused, markUsed, photoIds } from './photos.js'
 import { applyMoves, currentStock, docMoves } from './stock.js'
 import { normalizeRules } from '../src/lib/rules.js'
+import { allKasy } from '../src/lib/kasy-core.js'
 
 // savedCarts — відкладені кошики (замовлення / бронь, власник 2026-12-03): видно й змінюють ті, хто продає в їхньому магазині (server/access.js)
 const NET_COLLECTIONS = new Set(['products', 'stockDocs', 'shifts', 'shiftsHistory', 'customers', 'suppliers', 'savedCarts'])
@@ -292,6 +293,20 @@ export async function push({ user, restricted = {} }, body) {
   }
 }
 
+/**
+ * Термінал каси видалили (у каси немає ні вибраного, ні останнього термінала) або касу прибрали — телефони, підключені до неї
+ * QR-кодом (server/terminal-phones.js), відключаються; термінал додали знову — телефони підключають заново (власник 2026-12-10:
+ * «когда удаляется терминал удаляются все пользователи этого терминала … телефон снова нужно привязывать»).
+ * «Без термінала» (лишився lastTerminal) — телефони лишаються.
+ */
+async function dropPhonesOfRemovedTerminals(client, networkId, old, data) {
+  const had = allKasy(old).filter((k) => k.terminal || k.lastTerminal)
+  if (!had.length) return
+  const now = new Map(allKasy(data).map((k) => [k.id, k]))
+  const gone = had.filter((k) => !now.get(k.id)?.terminal && !now.get(k.id)?.lastTerminal).map((k) => k.id)
+  if (gone.length) await client.query('DELETE FROM terminal_phones WHERE network_id = $1 AND kasa_id = ANY($2::text[])', [networkId, gone])
+}
+
 /** Що зараз на сервері для відхиленої дії (очима цієї людини): { record } або { stock }. */
 async function currentFor(client, op, access, user) {
   if (op.type === 'stock') {
@@ -478,6 +493,7 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
       if (!can(`net:${id}`)) throw noNetwork()
       data = guardPut(access(id), collection, old, data)
       await checkRemovedStores(client, id, old, data)
+      await dropPhonesOfRemovedTerminals(client, id, old, data)
     }
   } else {
     // кошик — лише свій; решта — мережі, доступні людині (і стара, і нова)

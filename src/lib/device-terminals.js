@@ -137,8 +137,15 @@ export function bindKasaTerminal(networkId, storeId, kasaId, terminalId) {
 /** Оновити прив’язані каси (змінили адресу чи прибрали термінал) — за можливості: без прав каса лишається як була. */
 function syncKasy(id, terminal) {
   for (const { network, kasa } of kasyOfTerminal(id)) {
-    // термінал прибрали з комп’ютера — каса його й не пам’ятає (вибрати вже нема що)
+    // термінал прибрали з комп’ютера — каса його й не пам’ятає (вибрати вже нема що); сервер тоді відключає й телефони каси
     patchKasa(network.id, kasa.storeId, kasa.id, terminal ? { terminal: bindingOf(terminal) } : { terminal: null, lastTerminal: null }).catch(() => {})
+  }
+  if (terminal) return
+  // каси, які його лише пам’ятають («Без термінала»), — теж забувають (і їхні телефони відключаються)
+  for (const network of getNetworksSnapshot()) {
+    for (const kasa of allKasy(network)) {
+      if (!kasa.terminal && localOf(kasa.lastTerminal)?.id === id) patchKasa(network.id, kasa.storeId, kasa.id, { lastTerminal: null }).catch(() => {})
+    }
   }
 }
 
