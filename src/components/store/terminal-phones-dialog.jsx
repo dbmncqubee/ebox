@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import qrcode from 'qrcode-generator'
-import { Loader2, Plus, Smartphone } from 'lucide-react'
+import { Loader2, Plus, Smartphone, Trash2 } from 'lucide-react'
 
 import { Breadcrumbs } from '@/components/breadcrumbs'
 import { Button } from '@/components/ui/button'
+import { SEGMENT_TRACK } from '@/components/segmented'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { cn } from '@/lib/utils'
 import { kasaPhones, pairCodeFor, removeKasaPhone } from '@/lib/terminal-host'
 import { pairLink, spacedCode } from '@/lib/terminal-remote'
 
 /*
  * «Телефони каси» на комп’ютері каси (власник 2026-12-10, варіант B): суму на термінал надсилає лише телефон, підключений тут.
- *   Зведення — підключені телефони рядками («Відключити»), угорі праворуч «Додати телефон».
+ *   Зведення — підключені телефони сірими рядками, як термінали (кошик — відключити), останній рядок «Додати телефон»
+ *   (власник 2026-12-10, варіант C: «в шапке окна где кнопка закрыть окно не может быть елементов»).
  *   «Додати телефон» → крок «Телефони каси › Новий телефон»: QR (посилання …/#/pair/КОД) і той самий код 8 знаків — ввести
  *   вручну, якщо камери немає. Код одноразовий, діє 2 хв; щойно телефон підключився — назад до списку.
  * Кожна каса окремо: телефон пам’ятає всі каси, до яких його підключили (server/terminal-phones.js).
@@ -158,7 +161,14 @@ export function TerminalPhonesDialog({ open, onOpenChange, networkId, kasaId, ka
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent
+        className="sm:max-w-lg"
+        // фокус — на самому вікні: без синьої рамки на кошику першого телефона при відкритті
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          event.currentTarget.focus()
+        }}
+      >
         <DialogHeader>
           {adding ? (
             <>
@@ -166,13 +176,7 @@ export function TerminalPhonesDialog({ open, onOpenChange, networkId, kasaId, ka
               <Breadcrumbs className="-my-0.5" items={[{ label: 'Телефони каси', onClick: () => setAdding(false) }, { label: 'Новий телефон' }]} />
             </>
           ) : (
-            <div className="flex min-w-0 items-center gap-3">
-              <DialogTitle className="min-w-0 flex-1 truncate">Телефони каси «{kasaName}»</DialogTitle>
-              <Button type="button" className="shrink-0" onClick={() => setAdding(true)}>
-                <Plus aria-hidden="true" />
-                Додати телефон
-              </Button>
-            </div>
+            <DialogTitle className="min-w-0 truncate">Телефони каси «{kasaName}»</DialogTitle>
           )}
         </DialogHeader>
         {adding ? (
@@ -191,24 +195,44 @@ export function TerminalPhonesDialog({ open, onOpenChange, networkId, kasaId, ka
                 {phones.error}
               </p>
             )}
-            {Array.isArray(phones) && !list.length && <p className="text-sm text-muted-foreground">Ще жоден телефон не підключено.</p>}
-            {list.length > 0 && (
-              <ul className="flex flex-col gap-3">
+            {Array.isArray(phones) && (
+              <ul aria-label="Підключені телефони" className={cn('flex flex-col gap-1 rounded-md p-1', SEGMENT_TRACK)}>
                 {list.map((phone) => (
-                  <li key={phone.id} className="flex min-h-10 items-center gap-3">
+                  <li key={phone.id} className="flex min-h-12 items-center gap-2 rounded-sm py-1 pr-1 pl-3">
                     <Smartphone className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                     <span className="flex min-w-0 flex-1 flex-col gap-1">
-                      <span className="truncate text-sm font-medium">{phone.userName || 'Працівник'}</span>
+                      <span className="truncate text-sm font-medium text-foreground">{phone.userName || 'Працівник'}</span>
                       <span className="truncate text-xs text-muted-foreground">
                         {[phone.deviceName, `підключено ${dateFormat.format(new Date(phone.at))}`, phone.active ? '' : 'немає права продавати в цьому магазині'].filter(Boolean).join(' · ')}
                       </span>
                     </span>
-                    <Button type="button" variant="danger" className="shrink-0" disabled={removing === phone.id} onClick={() => remove(phone.id)}>
-                      {removing === phone.id && <Loader2 className="animate-spin" aria-hidden="true" />}
-                      Відключити
+                    <Button
+                      type="button"
+                      variant="bare"
+                      size="icon"
+                      className="rounded-sm text-muted-foreground hover:text-gs-red-fg"
+                      disabled={removing === phone.id}
+                      onClick={() => remove(phone.id)}
+                      aria-label={`Відключити телефон «${phone.userName || 'Працівник'}»`}
+                    >
+                      {removing === phone.id ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Trash2 aria-hidden="true" />}
                     </Button>
                   </li>
                 ))}
+                {/* «Додати телефон» — останнім рядком списку (власник 2026-12-10, варіант C: у шапці біля хрестика кнопок не буває) */}
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => setAdding(true)}
+                    className="flex min-h-12 w-full items-center gap-2 rounded-sm px-3 py-2 text-left font-medium text-muted-foreground outline-none transition-colors hover:bg-gs-a200 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
+                  >
+                    <Plus className="size-4 shrink-0" aria-hidden="true" />
+                    <span className="flex min-w-0 flex-1 flex-col gap-1">
+                      <span className="truncate text-sm">Додати телефон</span>
+                      <span className="truncate text-xs font-normal text-muted-foreground">QR-код або код з 8 знаків</span>
+                    </span>
+                  </button>
+                </li>
               </ul>
             )}
           </div>

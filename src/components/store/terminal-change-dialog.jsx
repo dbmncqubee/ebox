@@ -4,7 +4,7 @@ import { CircleCheck, CircleOff, Loader2, Plus, Search, Trash2, Usb, Wifi } from
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormField } from '@/components/form-field'
 import { FieldRow, FormBox } from '@/components/list-box'
-import { SEGMENT_ACTIVE, SEGMENT_TRACK } from '@/components/segmented'
+import { Segmented, SEGMENT_ACTIVE, SEGMENT_TRACK } from '@/components/segmented'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -79,7 +79,8 @@ function TerminalRow({ icon: Icon, title, description, current, busy, disabled, 
         // рамка фокусу — на всьому рядку (з кошиком — на обгортці, інакше тло вибраного виходить за рамку)
         !onRemove && 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue',
         disabled && !busy && 'opacity-50',
-        onRemove ? 'min-w-0 flex-1' : current && SEGMENT_ACTIVE
+        // наведення — тло всього рядка, не лише текст (власник 2026-12-10: «при наведение … и сам фон елемента чтобы было понятнее»)
+        onRemove ? cn('min-w-0 flex-1', current && 'text-gs-seg-active-fg hover:text-gs-seg-active-fg') : current ? SEGMENT_ACTIVE : 'hover:bg-gs-a200'
       )}
     >
       <Icon className="size-4 shrink-0" aria-hidden="true" />
@@ -99,7 +100,7 @@ function TerminalRow({ icon: Icon, title, description, current, busy, disabled, 
     <div
       className={cn(
         'flex items-center gap-1 rounded-sm pr-1 has-[[role=radio]:focus-visible]:outline-2 has-[[role=radio]:focus-visible]:-outline-offset-2 has-[[role=radio]:focus-visible]:outline-gs-blue',
-        current && SEGMENT_ACTIVE
+        current ? SEGMENT_ACTIVE : 'hover:bg-gs-a200'
       )}
     >
       {pick}
@@ -116,10 +117,18 @@ const portError = (port) => (Number.isInteger(port) && port >= 1024 && port <= 6
 /**
  * «Додати вручну» (власник 2026-12-09: «можно добавить кнопку добавить вручную … откроется окно для заполнения терминал
  * добавится только в том случае если действительно будет ответ от терминала»). Лише мережа (Wi-Fi чи кабель до роутера):
- * USB знаходить «Знайти в мережі». «Додати» → перевіряємо зв’язок; відповів (чи зайнятий оплатою — теж відповідь) — термінал
+ * USB — вкладка «USB» (власник 2026-12-10: «через провод разве ничего ненужно выбирать?! … сделай 2 вкладки переключатели вайфай
+ * и усб»): термінал кабелем до ЦЬОГО комп’ютера, зв’язок — через драйвер ПриватБанку тут же (localhost), вибрати лише порт драйвера.
+ * «Додати» → перевіряємо зв’язок; відповів (чи зайнятий оплатою — теж відповідь) — термінал
  * додається до цього комп’ютера й одразу прив’язується до каси; не відповів — нічого не додаємо, кажемо чому.
  */
+const KINDS = [
+  { value: 'network', label: 'Wi-Fi чи мережа', icon: Wifi },
+  { value: 'usb', label: 'USB', icon: Usb },
+]
+
 function ManualTerminalDialog({ open, onOpenChange, list, onAdded }) {
+  const [kind, setKind] = useState('network')
   const [name, setName] = useState('')
   const [address, setAddress] = useState('')
   const [port, setPort] = useState(String(TERMINAL_PORT.network))
@@ -130,6 +139,7 @@ function ManualTerminalDialog({ open, onOpenChange, list, onAdded }) {
   const close = (next) => {
     if (checking) return
     if (!next) {
+      setKind('network')
       setName('')
       setAddress('')
       setPort(String(TERMINAL_PORT.network))
@@ -139,14 +149,22 @@ function ManualTerminalDialog({ open, onOpenChange, list, onAdded }) {
     onOpenChange(next)
   }
 
+  const usb = kind === 'usb'
+  const pickKind = (next) => {
+    setKind(next)
+    setPort(String(TERMINAL_PORT[next]))
+    setError('')
+    setPortWrong('')
+  }
+
   const submit = async (event) => {
     event.preventDefault()
-    const hostError = checkTerminalHost(address)
+    const hostError = usb ? '' : checkTerminalHost(address)
     const wrongPort = portError(Number(port))
     setError(hostError)
     setPortWrong(wrongPort)
     if (hostError || wrongPort) return
-    const terminal = { connection: 'network', host: address.trim(), port: Number(port) }
+    const terminal = usb ? { connection: 'usb', port: Number(port) } : { connection: 'network', host: address.trim(), port: Number(port) }
     if (list.some((t) => sameTerminal(t, terminal))) return setError('Цей термінал уже додано — виберіть його в списку.')
     setError('')
     setChecking(true)
@@ -156,7 +174,11 @@ function ManualTerminalDialog({ open, onOpenChange, list, onAdded }) {
     } catch (err) {
       if (!err?.busy) {
         setChecking(false)
-        return setError(`Термінал за адресою ${terminalAddress(terminal)} не відповідає. Перевірте IP-адресу й чи він увімкнений.`)
+        return setError(
+          usb
+            ? 'Термінал через USB не відповідає. Перевірте кабель і що драйвер ПриватБанку запущений на цьому комп’ютері.'
+            : `Термінал за адресою ${terminalAddress(terminal)} не відповідає. Перевірте IP-адресу й чи він увімкнений.`
+        )
       }
       reply = null // зайнятий оплатою — значить, відповідає
     }
@@ -178,10 +200,30 @@ function ManualTerminalDialog({ open, onOpenChange, list, onAdded }) {
           <DialogTitle>Додати термінал</DialogTitle>
         </DialogHeader>
         <form id="manual-terminal" onSubmit={submit} className="flex flex-col gap-6">
+          <Segmented label="Як під’єднано термінал" options={KINDS} value={kind} onChange={pickKind} disabled={checking} />
           <FormField id="manual-terminal-name" label="Назва" optional>
             {(field) => <Input {...field} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="off" placeholder="Наприклад, Біля входу" disabled={checking} />}
           </FormField>
-          {/* IP і порт — в один ряд (власник 2026-12-09: «сделай айпи поле короче и размести с права порт»): порт своєї ширини, між ними 12px */}
+          {usb ? (
+            <FormField id="manual-terminal-usb-port" label="Порт драйвера" error={portWrong || error} description="Термінал під’єднано кабелем до цього комп’ютера. Порт видно в драйвері ПриватБанку, зазвичай 3000">
+              {(field) => (
+                <Input
+                  {...field}
+                  value={port}
+                  onChange={(e) => {
+                    setPort(e.target.value.replace(/[^0-9]/g, '').slice(0, 5))
+                    setPortWrong('')
+                    setError('')
+                  }}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  className="font-mono"
+                  disabled={checking}
+                />
+              )}
+            </FormField>
+          ) : (
+          // IP і порт — в один ряд (власник 2026-12-09: «сделай айпи поле короче и размести с права порт»): порт своєї ширини, між ними 12px
           <div className="grid grid-cols-[minmax(0,1fr)_8rem] items-start gap-3">
             <FormField id="manual-terminal-ip" label="IP-адреса" error={error} description="Видно в налаштуваннях термінала">
               {(field) => (
@@ -221,9 +263,10 @@ function ManualTerminalDialog({ open, onOpenChange, list, onAdded }) {
               )}
             </FormField>
           </div>
+          )}
         </form>
         <DialogFooter>
-          <Button type="submit" form="manual-terminal" disabled={checking || !address.trim() || !port}>
+          <Button type="submit" form="manual-terminal" disabled={checking || (!usb && !address.trim()) || !port}>
             {checking && <Loader2 className="animate-spin" aria-hidden="true" />}
             {checking ? 'Перевіряємо зв’язок…' : 'Додати'}
           </Button>
@@ -306,12 +349,11 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
   return (
     <Dialog open={open} onOpenChange={reset}>
       <DialogContent
-        // фокус — на рядку, вибраному зараз (а не на першому: інакше перший здається вибраним)
+        // фокус — на самому вікні: без синьої рамки на рядку при відкритті (власник 2026-12-10: «не окантовку а именно фон»);
+        // вибраний видно за тлом, Tab веде до рядків
         onOpenAutoFocus={(event) => {
-          const current = event.currentTarget.querySelector('[role=radio][aria-checked=true]')
-          if (!current) return
           event.preventDefault()
-          current.focus()
+          event.currentTarget.focus()
         }}
       >
         <DialogHeader>

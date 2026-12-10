@@ -926,7 +926,8 @@ export function MobileTabBar() {
         <button type="button" aria-haspopup="dialog" aria-expanded={moreOpen} className={cn(tab, moreActive ? 'bg-gs-accent text-gs-accent-fg' : 'text-gs-900 hover:text-gs-1000 dark:text-[#fafafa]/70 dark:hover:text-[#fafafa]')} onClick={() => setMoreOpen(true)}>
           <span className={pill(moreActive)}>
             <Ellipsis aria-hidden="true" />
-            <CountBadge count={moreCount} dot className="top-1 right-1 ring-surface dark:ring-[#1c1c1f]" />
+            {/* у куті значка, не на третій крапці «⋯» (власник 2026-12-10: «кнопку в панели навигации ещё нужно пометить красной точкой») */}
+            <CountBadge count={moreCount} dot className="-top-0.5 -right-1 size-2.5 ring-surface dark:ring-[#1c1c1f]" />
           </span>
           <span>Ще</span>
         </button>
