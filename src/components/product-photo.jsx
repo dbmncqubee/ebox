@@ -18,10 +18,20 @@ export function ProductPhoto({ thumb = false, ...props }) {
  * появляется»): нове фото спершу готується (з бази пристрою чи з сервера) й розпаковується — до того на місці лишається
  * попереднє, а не порожнеча.
  */
-function FullPhoto({ src, alt = '', fallback = null, pending, ...props }) {
+/*
+ * slot — місце, де фото міняється разом з товаром (права панель): панель для іншого товару будується наново, і без пам’яті
+ * фото на мить зникало (власник 2026-12-10: «при смене фото или товаров в правой панели елемент фото тоже пропадает
+ * моментами … чтобы не моргала панель»). Тут — останнє показане фото кожного такого місця: нове готується поверх нього.
+ */
+const lastInSlot = new Map()
+
+function FullPhoto({ src, alt = '', fallback = null, pending, slot, ...props }) {
   const url = usePhotoSrc(src)
   const [failed, setFailed] = useState('')
-  const [ready, setReady] = useState('') // фото, яке вже розпаковане й показане
+  const [ready, setReady] = useState(() => (slot && lastInSlot.get(slot)) || '') // фото, яке вже розпаковане й показане
+  useEffect(() => {
+    if (slot && ready) lastInSlot.set(slot, ready)
+  }, [slot, ready])
   useEffect(() => {
     if (!url || url === ready) return
     let alive = true

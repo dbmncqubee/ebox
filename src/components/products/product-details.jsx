@@ -122,9 +122,10 @@ export function ProductDetails({ network, store, places = null, product, showPur
             {...swipe}
             onClick={() => setViewing(true)}
             aria-label="Відкрити фото на весь екран"
-            data-keep-frame="" className="cursor-pointer overflow-hidden surface rounded-xl bg-white outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
+            // місце під фото 4:3 — завжди, і поки фото готується (панель не стрибає)
+            data-keep-frame="" className="block aspect-[4/3] w-full cursor-pointer overflow-hidden surface rounded-xl bg-white outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
           >
-            <ProductPhoto src={photos[current]} alt={product.name} className="aspect-[4/3] w-full object-contain" />
+            <ProductPhoto slot="panel" src={photos[current]} alt={product.name} className="size-full object-contain" />
           </button>
           {photos.length > 1 && (
             <ul className="flex flex-wrap gap-3" aria-label="Усі фото">
