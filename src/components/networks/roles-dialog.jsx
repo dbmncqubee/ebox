@@ -160,7 +160,7 @@ function RoleForm({ network, roles, role, onDone }) {
             />
           )}
         </FormField>
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3">
           <Sections
             sections={ROLE_SECTIONS}
             values={values}

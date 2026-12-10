@@ -1,10 +1,10 @@
 import { useId, useState } from 'react'
 import {
-  Boxes, Check, ChevronRight, ClipboardList, Clock, Contact, CopyPlus, History, KeyRound, Loader2, MapPin, Package, Receipt, Settings, Settings2, ShoppingCart, Store, Truck, UserCog, UserMinus, Users, Warehouse,
+  Boxes, Check, ClipboardList, Clock, Contact, CopyPlus, Eye, History, Loader2, MapPin, Network, Package, Receipt, Settings, Settings2, ShoppingCart, Store, Truck, UserCog, UserMinus, Users, Warehouse,
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DialogFooter } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -19,16 +19,17 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
-import { Pill, PillRow } from '@/components/pill'
 import { Segmented } from '@/components/segmented'
-import { FormBox, SettingRow } from '@/components/list-box'
+import { FormBox, NoteRow, SettingRow } from '@/components/list-box'
+import { SettingsDialog, SettingsLayout } from '@/components/settings-dialog'
+import { PAGE } from '@/components/networks/settings-blocks'
 import { MenuPreview } from '@/components/networks/menu-preview'
 import { RolesDialog } from '@/components/networks/roles-dialog'
 import { DEFAULT_TIME, ScheduleEditor } from '@/components/networks/work-hours-section'
 import { useAuth } from '@/hooks/use-auth'
 import { setMemberStatus } from '@/lib/members'
 import { getNetworkPeople, memberHoursAt, normalizePermissions, setMemberHours, soloOf, updateMemberPermissions } from '@/lib/networks'
-import { grantedRules, matchingPreset, NETWORK_SECTIONS, onlyHaveHere, presetRules, presetsFor, RULE_SHORT, ruleKeysFor, sectionRules, sectionsFor, STOCK_EXACT_RULES, STOCK_HERE_RULES } from '@/lib/rules'
+import { grantedRules, matchingPreset, NETWORK_SECTIONS, onlyHaveHere, presetRules, presetsFor, RULE_SHORT, ruleKeysFor, sectionRules, sectionsFor, STOCK_EXACT_RULES, STOCK_HERE_RULES, workplaceOf } from '@/lib/rules'
 import { formatShortName } from '@/lib/user-name'
 import { hoursSummary, pointHoursOf, presetDays } from '@/lib/work-hours'
 import { cn } from '@/lib/utils'
@@ -46,7 +47,7 @@ const HERE_SIGHTS = [
   { value: 'have', label: 'Є чи немає' },
 ]
 
-const KIND_LABEL = { stores: 'магазинів', warehouses: 'складів' }
+const KIND_LABEL = { stores: 'в усіх магазинах', warehouses: 'на всіх складах' }
 const SECTION_ICONS = {
   sale: ShoppingCart, receipts: Receipt, customers: Users, products: Package, stock: ClipboardList, place: Settings2,
   networkStock: Boxes, suppliers: Truck, points: MapPin, people: Contact, journal: History, settings: Settings,
@@ -78,43 +79,24 @@ function sameRules(a, b) {
 }
 
 /**
- * Вікно «Що бачить і може» (власник або довірений — правило «Працівники»), рішення власника 2026-11-25: правила розділами, як
- * пункти меню. Точка — «пігулкою» (крапка — доступ є) → швидкі набори → «Продаж», «Товар», «Точка»: перемикач розділу, «Детально» —
- * окремі правила → «Скопіювати з…», «Застосувати до всіх…» → для всієї мережі: «Гроші», «Керування».
- * Праворуч (від 1024px) — «Так бачить …»: його ліва панель одразу, як вона буде.
- * Довірений бачить і змінює лише те, що має сам (lib/rules grantedRules; так само вирішує сервер).
- * staffMember — ще вкладка «Робочий час».
+ * Вікно «Доступ» працівника — варіант B (власник 2026-12-10: «обьедени эти кнопки в 1 окно … настройка ролей и действий в каждом
+ * магазине может быть разной»; вибрав «вариант Б»). Замість двох вікон («Місце роботи й роль» і «Що бачить і може») — одне, як
+ * «Налаштування»: ліворуч магазини й склади мережі (крапка — доступ є), у кожному — своя роль, розділи (увімкнений — одразу з окремими правилами),
+ * залишок і робочий час; нижче — «Уся мережа» (Гроші, Керування) і «Так бачить …» (його ліва панель). «Звільнити» — внизу ліворуч.
+ * placeId — відкрити одразу на цій точці (необов’язково).
+ * Довірений бачить і змінює лише те, що має сам (lib/rules grantedRules; так само вирішує сервер). Робочий час — лише власник.
  */
-export function MemberPermissionsDialog({ network, member, open, onOpenChange, staffMember = false }) {
-  // поки вікно закривається — показуємо останнього учасника (навіть якщо його вже видалили)
-  const [shown, setShown] = useState(member)
-  if (member && member !== shown) setShown(member)
-  // кожне відкриття — з чистого аркуша
-  const [session, setSession] = useState(0)
-  const [wasOpen, setWasOpen] = useState(open)
-  if (open !== wasOpen) {
-    setWasOpen(open)
-    if (open) setSession((value) => value + 1)
-  }
-
+export function MemberPermissionsDialog({ network, member, open, onOpenChange, staffMember = false, placeId = null }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl lg:max-w-4xl">
-        {shown && (
-          <MemberEditor
-            key={`${shown.id}:${session}`}
-            network={network}
-            member={shown}
-            staffMember={staffMember}
-            onClose={() => onOpenChange(false)}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+    <SettingsDialog item={member} open={open} onOpenChange={onOpenChange}>
+      {(shown) => <MemberEditor network={network} member={shown} staffMember={staffMember} placeId={placeId} onClose={() => onOpenChange(false)} />}
+    </SettingsDialog>
   )
 }
 
-function MemberEditor({ network, member, staffMember, onClose }) {
+const NONE_ITEM = '__none'
+
+function MemberEditor({ network, member, staffMember, placeId, onClose }) {
   const { currentUser } = useAuth()
   const [initial] = useState(() => normalizePermissions(network.memberPermissions?.[member.id], network))
   const [draft, setRawDraft] = useState(initial)
@@ -125,12 +107,13 @@ function MemberEditor({ network, member, staffMember, onClose }) {
       const next = fn(prev)
       return mine ? grantedRules({ before: initial, after: next, mine }) : next
     })
-  // робочий час працівника — свої графіки по точках { [точка]: days } (немає точки — як у неї самої)
-  const [hoursInitial] = useState(() => (staffMember ? memberHoursAt(network, member.id) : null))
+  // робочий час людини змінює лише власник (сервер інших не приймає — server/access.js mergeNetwork)
+  const withHours = staffMember && Boolean(network.access?.isOwner)
+  const [hoursInitial] = useState(() => (withHours ? memberHoursAt(network, member.id) : null))
   const [hours, setHours] = useState(hoursInitial)
   // старе «Без обмежень» (до 2026-12-04) — збереження прибере його
-  const legacyAny = staffMember && network.staffAccess?.[member.id]?.hours === 'any'
-  const hoursDirty = staffMember && (legacyAny || JSON.stringify(hours) !== JSON.stringify(hoursInitial))
+  const legacyAny = withHours && network.staffAccess?.[member.id]?.hours === 'any'
+  const hoursDirty = withHours && (legacyAny || JSON.stringify(hours) !== JSON.stringify(hoursInitial))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const rulesDirty = !sameRules(draft, initial)
@@ -139,50 +122,20 @@ function MemberEditor({ network, member, staffMember, onClose }) {
   const others = members.filter((m) => m.id !== member.id)
   const solo = soloOf(network)
   const name = formatShortName(member)
+  const seen = new Set(workplaceOf(network, draft).sees)
 
   const locations = [
     ...network.stores.map((item) => ({ item, kind: 'stores' })),
     ...network.warehouses.map((item) => ({ item, kind: 'warehouses' })),
   ]
-
-  const [tab, setTab] = useState('access')
-  // точка: перша з доступом → перша
-  const [placeId, setPlaceId] = useState(() => {
-    const pick = locations.find((l) => initial.locations[l.item.id]) ?? locations[0]
-    return pick?.item.id ?? null
-  })
-  const current = locations.find((l) => l.item.id === placeId)
+  // відкрити: точка, з якої прийшли → перша з доступом → перша
+  const [startTab] = useState(() => (locations.some((l) => l.item.id === placeId) ? placeId : (locations.find((l) => initial.locations[l.item.id]) ?? locations[0])?.item.id ?? 'network'))
 
   const setLocation = (id, rules, kind) =>
     setDraft((prev) => {
       const next = { ...prev.locations }
       if (rules && hasRules(rules, kind)) next[id] = rules
       else delete next[id]
-      return { ...prev, locations: next }
-    })
-  const rules = current ? draft.locations[current.item.id] : null
-  const copySources = current
-    ? [
-        // ця ж людина в інших точках того ж виду
-        ...locations
-          .filter((o) => o.kind === current.kind && o.item.id !== current.item.id && draft.locations[o.item.id])
-          .map((o) => ({ id: `loc:${o.item.id}`, group: 'Інші точки', label: o.item.name, rules: draft.locations[o.item.id] })),
-        // інші учасники в цій точці
-        ...others
-          .map((m) => ({ m, rules: normalizePermissions(network.memberPermissions?.[m.id], network).locations[current.item.id] }))
-          .filter((x) => x.rules)
-          .map(({ m, rules: r }) => ({ id: `member:${m.id}`, group: 'Інші працівники тут', label: formatShortName(m), rules: r })),
-      ]
-    : []
-  const setHere = (next) => setLocation(current.item.id, next, current.kind)
-  const applyToAll = () =>
-    setDraft((prev) => {
-      const next = { ...prev.locations }
-      for (const o of locations) {
-        if (o.kind !== current.kind) continue
-        // правила — ті самі; старий «Продає від імені» точки (лише для переходу на каси магазину) — як був
-        next[o.item.id] = keepCashier(withoutCashier(rules), next[o.item.id])
-      }
       return { ...prev, locations: next }
     })
 
@@ -194,155 +147,162 @@ function MemberEditor({ network, member, staffMember, onClose }) {
       if (hoursDirty) await setMemberHours(network.id, member.id, hours)
       onClose()
     } catch (err) {
-      setError(err?.message || 'Не вдалося зберегти правила. Спробуйте ще раз.')
+      setError(err?.message || 'Не вдалося зберегти. Спробуйте ще раз.')
       setSaving(false)
     }
   }
 
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle>{name} — що бачить і може</DialogTitle>
-      </DialogHeader>
+  const placeTab = (current) => {
+    const id = current.item.id
+    const rules = draft.locations[id] ?? null
+    const setHere = (next) => setLocation(id, next, current.kind)
+    const sameKind = locations.filter((o) => o.kind === current.kind)
+    const copySources = [
+      // ця ж людина в інших точках того ж виду
+      ...sameKind
+        .filter((o) => o.item.id !== id && draft.locations[o.item.id])
+        .map((o) => ({ id: `loc:${o.item.id}`, group: 'Інші точки', label: o.item.name, rules: draft.locations[o.item.id] })),
+      // інші працівники в цій точці
+      ...others
+        .map((m) => ({ m, rules: normalizePermissions(network.memberPermissions?.[m.id], network).locations[id] }))
+        .filter((x) => x.rules)
+        .map(({ m, rules: r }) => ({ id: `member:${m.id}`, group: 'Інші працівники тут', label: formatShortName(m), rules: r })),
+    ]
+    const applyToAll = () =>
+      setDraft((prev) => {
+        const next = { ...prev.locations }
+        // правила — ті самі; старий «Продає від імені» точки — як був
+        for (const o of sameKind) next[o.item.id] = keepCashier(withoutCashier(rules), next[o.item.id])
+        return { ...prev, locations: next }
+      })
+    // з якого магазину видно залишки цього складу (lib/rules workplaceOf: склад свого магазину без обліку)
+    const seenFrom = !rules && seen.has(id) ? network.stores.filter((s) => draft.locations[s.id]?.stockOthersIds?.includes(id)).map((s) => s.name) : []
+    return (
+      <div className={PAGE}>
+        {/* «Дозволити на сьогодні» зі сповіщення: доступ сам зникне в кінці дня */}
+        {rules?.until && (
+          <NoteRow icon={Clock}>
+            <span className="flex flex-wrap items-center justify-between gap-3">
+              Тимчасовий доступ — до кінця дня
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  const { until: _until, ...rest } = rules
+                  setHere(rest)
+                }}
+              >
+                Лишити назавжди
+              </Button>
+            </span>
+          </NoteRow>
+        )}
 
-      {/* робочий час людини змінює лише власник (сервер інших не приймає — server/access.js mergeNetwork) */}
-      {staffMember && network.access?.isOwner && (
-        <Segmented
-          label={`Налаштування: ${name}`}
-          options={[
-            { value: 'access', label: 'Доступ', icon: KeyRound },
-            { value: 'hours', label: 'Робочий час', icon: Clock },
-          ]}
-          value={tab}
-          onChange={setTab}
-        />
-      )}
-
-      {tab === 'hours' && hours && (
-        <MemberHoursPanel
+        <Presets
           network={network}
-          name={name}
-          places={locations.filter((l) => Object.values(draft.locations[l.item.id] ?? {}).some(Boolean))}
-          hours={hours}
-          legacyAny={legacyAny}
-          onChange={setHours}
+          kind={current.kind}
+          none={!rules}
+          current={rules ? matchingPreset(rules, current.kind, network) : null}
+          onPick={(p) => setHere(p ? keepSees(keepCashier(presetRules(p, current.kind), rules), rules) : null)}
+          hint={seenFrom.length ? `Бачить залишки цього складу з «${seenFrom.join('», «')}». Роль дасть роботу на складі.` : 'Роль вмикає розділи нижче. Змінили перемикач — стане «Свої правила».'}
         />
-      )}
 
-      {tab === 'access' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-          <div className="flex min-w-0 flex-col gap-3">
-            {current && (
-              <>
-                {locations.length > 1 && (
-                  <PillRow label="Точка" wrap>
-                    {locations.map((l) => {
-                      const Icon = l.kind === 'stores' ? Store : Warehouse
-                      const open = Boolean(draft.locations[l.item.id])
-                      return (
-                        <Pill key={l.item.id} selected={l.item.id === placeId} onClick={() => setPlaceId(l.item.id)}>
-                          <Icon aria-hidden="true" />
-                          {l.item.name}
-                          {open && <span role="img" aria-label="є доступ" className="size-1.5 shrink-0 rounded-full bg-gs-green" />}
-                        </Pill>
-                      )
-                    })}
-                  </PillRow>
-                )}
+        <div className="flex flex-col gap-3">
+          <Sections
+            key={id}
+            sections={sectionsFor(current.kind).map((x) => (x.key === 'place' ? { ...x, label: solo ? 'Назва й адреса' : current.kind === 'stores' ? 'Налаштування магазину' : 'Налаштування складу' } : x))}
+            values={rules ?? {}}
+            canGive={(key) => !mine || Boolean(mine.locations[id]?.[key])}
+            onChange={setHere}
+            others={locations.filter((o) => o.item.id !== id)}
+            alerts={{}}
+            extra={{
+              // «Продає від імені» прибрано (рішення власника 2026-12-02): від чийого імені — вирішує каса
+              sale: current.kind === 'stores' && rules?.sell ? <p className="text-xs text-muted-foreground">Від чийого імені продає — залежить від каси, за якою працює (налаштування магазину → «Каса»).</p> : null,
+            }}
+          />
 
-                {/* «Дозволити на сьогодні» зі сповіщення: доступ сам зникне в кінці дня */}
-                {rules?.until && (
-                  <div className="surface flex flex-wrap items-center gap-3 rounded-xl p-3">
-                    <Clock aria-hidden="true" className="size-4.5 shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 flex-1 text-sm">Тимчасовий доступ — до кінця дня</span>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      onClick={() => {
-                        const { until: _until, ...rest } = rules
-                        setHere(rest)
-                      }}
-                    >
-                      Лишити назавжди
-                    </Button>
-                  </div>
-                )}
+          {/* «Залишок у цьому магазині»: кількість чи лише «є / немає» — для всіх, хто тут бачить залишок; лінія — як між групами */}
+          {rules && STOCK_HERE_RULES.some((key) => rules[key]) && (
+            <div className="border-t border-gs-line pt-3">
+              <StockHereChoice
+                rules={rules}
+                kind={current.kind}
+                // довірений сам бачить лише «є / немає» — кількості не дасть (якщо її вже дав власник — лишається)
+                qtyLocked={Boolean(mine) && onlyHaveHere(mine.locations[id]) && rules.stockMode === 'have'}
+                onChange={setHere}
+              />
+            </div>
+          )}
 
-                <Presets network={network} kind={current.kind} current={rules ? matchingPreset(rules, current.kind, network) : null} onPick={(p) => setHere(keepCashier(presetRules(p, current.kind), rules))} />
+          {withHours && rules && hours && (
+            <div className="border-t border-gs-line pt-3">
+              <PlaceHours network={network} name={name} place={current} hours={hours} legacyAny={legacyAny} onChange={setHours} />
+            </div>
+          )}
+        </div>
 
-                <Sections
-                  key={current.item.id}
-                  sections={sectionsFor(current.kind).map((x) => (x.key === 'place' ? { ...x, label: solo ? 'Назва й адреса' : current.kind === 'stores' ? 'Налаштування магазину' : 'Налаштування складу' } : x))}
-                  values={rules ?? {}}
-                  canGive={(key) => !mine || Boolean(mine.locations[current.item.id]?.[key])}
-                  onChange={setHere}
-                  others={locations.filter((o) => o.item.id !== current.item.id)}
-                  alerts={{}}
-                  extra={{
-                    sale: (
-                      <>
-                        {/* «Продає від імені» прибрано (рішення власника 2026-12-02): від чийого імені — вирішує каса */}
-                        {current.kind === 'stores' && rules?.sell && (
-                          <p className="text-xs text-muted-foreground">Від чийого імені продає — залежить від каси, за якою працює (налаштування магазину → «Каса»).</p>
-                        )}
-                      </>
-                    ),
-                  }}
-                />
-
-                {/* «Залишок у цьому магазині»: кількість чи лише «є / немає» — для всіх, хто тут бачить залишок */}
-                {rules && STOCK_HERE_RULES.some((key) => rules[key]) && (
-                  <StockHereChoice
-                    rules={rules}
-                    kind={current.kind}
-                    // довірений сам бачить лише «є / немає» — кількості не дасть (якщо її вже дав власник — лишається)
-                    qtyLocked={Boolean(mine) && onlyHaveHere(mine.locations[current.item.id]) && rules.stockMode === 'have'}
-                    onChange={setHere}
-                  />
-                )}
-
-                {/* «Забрати доступ» прибрано (рішення власника 2026-12-01): доступ знімають перемикачами розділів */}
-                {(copySources.length > 0 || (rules && locations.filter((o) => o.kind === current.kind).length > 1)) && (
-                  <div className="flex flex-wrap items-center gap-3">
-                    {copySources.length > 0 && (
-                      <Select
-                        value=""
-                        onValueChange={(value) => {
-                          const source = copySources.find((x) => x.id === value)
-                          if (source) setHere(keepCashier(withoutCashier(source.rules), rules))
-                        }}
-                      >
-                        <SelectTrigger aria-label="Скопіювати правила з…" className="w-full sm:w-52">
-                          <SelectValue placeholder="Скопіювати з…" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {[...new Set(copySources.map((x) => x.group))].map((group) => (
-                            <SelectGroup key={group}>
-                              <SelectLabel>{group}</SelectLabel>
-                              {copySources
-                                .filter((x) => x.group === group)
-                                .map((x) => (
-                                  <SelectItem key={x.id} value={x.id}>
-                                    {x.label}
-                                  </SelectItem>
-                                ))}
-                            </SelectGroup>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    )}
-                    {rules && locations.filter((o) => o.kind === current.kind).length > 1 && (
-                      <Button type="button" variant="secondary" className="max-sm:w-full" onClick={applyToAll}>
-                        <CopyPlus aria-hidden="true" />
-                        Застосувати до всіх {KIND_LABEL[current.kind]}
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </>
+        {(copySources.length > 0 || (rules && sameKind.length > 1)) && (
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {copySources.length > 0 && (
+              <Select
+                value=""
+                onValueChange={(value) => {
+                  const source = copySources.find((x) => x.id === value)
+                  if (source) setHere(keepCashier(withoutCashier(source.rules), rules))
+                }}
+              >
+                <SelectTrigger aria-label="Скопіювати правила з…" className="w-full sm:w-56">
+                  <SelectValue placeholder="Скопіювати з…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {[...new Set(copySources.map((x) => x.group))].map((group) => (
+                    <SelectGroup key={group}>
+                      <SelectLabel>{group}</SelectLabel>
+                      {copySources
+                        .filter((x) => x.group === group)
+                        .map((x) => (
+                          <SelectItem key={x.id} value={x.id}>
+                            {x.label}
+                          </SelectItem>
+                        ))}
+                    </SelectGroup>
+                  ))}
+                </SelectContent>
+              </Select>
             )}
+            {rules && sameKind.length > 1 && (
+              <Button type="button" variant="ghost" className="max-sm:w-full" onClick={applyToAll}>
+                <CopyPlus aria-hidden="true" />
+                Так само {KIND_LABEL[current.kind]}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
 
-            {!solo && <h3 className="border-t border-gs-line pt-3 text-sm font-semibold">Для всієї мережі</h3>}
+  const tabs = [
+    ...locations.map((l) => ({
+      value: l.item.id,
+      group: solo ? undefined : 'Магазини й склади',
+      label: l.item.name,
+      icon: l.kind === 'stores' ? Store : Warehouse,
+      keywords: ['роль', 'каса', 'чеки', 'товари', 'облік', 'робочий час'],
+      // крапка — тут є доступ (як «пігулки» раніше)
+      badge: draft.locations[l.item.id] ? <span role="img" aria-label="є доступ" className="ml-auto size-1.5 shrink-0 rounded-full bg-gs-green" /> : null,
+      content: placeTab(l),
+    })),
+    {
+      value: 'network',
+      group: solo ? undefined : 'Мережа',
+      label: solo ? 'Загальне' : 'Уся мережа',
+      icon: Network,
+      keywords: ['постачальники', 'працівники', 'журнал', 'налаштування'],
+      content: (
+        <div className={PAGE}>
+          <div className="flex flex-col gap-3">
             <Sections
               sections={NETWORK_SECTIONS.map((x) => (x.key === 'settings' && solo ? { ...x, label: 'Налаштування' } : x))}
               values={draft.network}
@@ -350,30 +310,35 @@ function MemberEditor({ network, member, staffMember, onClose }) {
               onChange={(next) => setDraft((prev) => ({ ...prev, network: next }))}
             />
           </div>
-
-          <aside className="hidden min-w-0 lg:block">
-            <div className="sticky top-0 flex flex-col gap-3">
-              <h3 className="flex h-9 items-center text-sm font-medium">Так бачить {member.firstName || name}</h3>
-              <MenuPreview network={network} rules={draft} />
-            </div>
-          </aside>
         </div>
-      )}
+      ),
+    },
+    {
+      value: 'preview',
+      group: solo ? undefined : 'Мережа',
+      label: `Так бачить ${member.firstName || name}`,
+      icon: Eye,
+      content: (
+        <div className={PAGE}>
+          <p className="text-sm text-muted-foreground">Меню працівника з тим, що вибрано, ще до збереження.</p>
+          <MenuPreview network={network} rules={draft} />
+        </div>
+      ),
+    },
+  ]
 
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-
-      <DialogFooter split>
-        {/* те саме, що «⋯ → Звільнити» в панелі: людей прибирає лише сервер (server/members.js). Раніше кнопка прибирала людину
-            тільки на пристрої — сервер такого запису мережі не приймає, і людина поверталась у список уже без правил
-            (власник 2026-12-03: «при видаленні працівника він знову з’являється») */}
+  return (
+    <SettingsLayout
+      titlePrefix={`${name} — доступ: `}
+      place={{ icon: Contact, name, sub: 'Доступ працівника' }}
+      tabs={tabs}
+      defaultTab={startTab}
+      search={false}
+      // те саме, що «⋯ → Звільнити» в панелі: людей прибирає лише сервер (server/members.js)
+      bottomAction={
         <ConfirmDeleteButton
+          look="panel"
           icon={UserMinus}
-          iconOnly
-          look="panelIcon"
           label="Звільнити"
           title={`Звільнити ${name}?`}
           description={
@@ -387,75 +352,71 @@ function MemberEditor({ network, member, staffMember, onClose }) {
           onDelete={() => setMemberStatus(network.id, member.id, 'fired')}
           onDeleted={onClose}
         />
-        <Button type="button" className="max-sm:flex-1" disabled={saving || !dirty} onClick={onSave}>
-          {saving && <Loader2 className="animate-spin" aria-hidden="true" />}
-          {saving ? 'Зберігаємо…' : 'Зберегти'}
-        </Button>
-      </DialogFooter>
-    </>
+      }
+      footer={
+        <DialogFooter>
+          {error && (
+            <p role="alert" className="text-sm text-destructive sm:me-auto">
+              {error}
+            </p>
+          )}
+          <Button type="button" className="max-sm:flex-1" disabled={saving || !dirty} onClick={onSave}>
+            {saving && <Loader2 className="animate-spin" aria-hidden="true" />}
+            {saving ? 'Зберігаємо…' : 'Зберегти'}
+          </Button>
+        </DialogFooter>
+      }
+    />
   )
 }
 
+/** Роль змінили — «бачить залишки складу свого магазину» (місце роботи, lib/rules workplaceRules) лишається. */
+function keepSees(next, rules) {
+  if (!next || next.stockOthers || !rules?.stockOthers || !Array.isArray(rules.stockOthersIds)) return next
+  return { ...next, stockOthers: true, stockOthersIds: rules.stockOthersIds }
+}
+
 /**
- * Вкладка «Робочий час» (кожна людина мережі, крім власника). Рішення власника 2026-12-04: «завжди як у магазину, якщо вручну не
- * вказано; час людини налаштовується на кожному магазині окремо». Рядок на кожну точку, де людина працює (з вкладки «Доступ»):
- * «Як у магазину» (його графік коротко) / «Свій графік» → дні й час під рядком. hours — { [точка]: days } лише свої.
+ * Робочий час у цій точці (рішення власника 2026-12-04: «завжди як у магазину, якщо вручну не вказано; час людини налаштовується на
+ * кожному магазині окремо»): «Як у магазину» (його графік коротко) / «Свій графік» → дні й час нижче. hours — { [точка]: days } лише свої.
  * Поза графіком (± 30 хв) працівник не працює (пристрій блокується, профіль не відкривається). Зберігається кнопкою «Зберегти».
  */
-function MemberHoursPanel({ network, name, places, hours, legacyAny, onChange }) {
-  const set = (id, days) => {
+function PlaceHours({ network, name, place, hours, legacyAny, onChange }) {
+  const { item, kind } = place
+  const point = pointHoursOf(network, item).days
+  const own = hours[item.id]
+  const as = kind === 'stores' ? 'Як у магазину' : 'Як у складу'
+  const set = (days) => {
     const next = { ...hours }
-    if (days) next[id] = days
-    else delete next[id]
+    if (days) next[item.id] = days
+    else delete next[item.id]
     onChange(next)
   }
   return (
-    <section className="flex flex-col gap-3" aria-label={`Робочий час: ${name}`}>
-      {legacyAny && (
-        <p className="text-sm text-gs-amber-fg">Зараз {name} може працювати будь-коли (старе налаштування). Збережіть — і діятиме графік нижче.</p>
-      )}
-      {places.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {name} ще не працює в жодному магазині чи складі. Дайте доступ на вкладці «Доступ» — і тут з’явиться графік кожного.
-        </p>
-      ) : (
-        <FormBox>
-          {places.map(({ item, kind }) => {
-            const point = pointHoursOf(network, item).days
-            const own = hours[item.id]
-            const as = kind === 'stores' ? 'Як у магазину' : 'Як у складу'
-            return (
-              <div key={item.id} className="flex min-w-0 flex-col">
-                <SettingRow
-                  label={item.name}
-                  hint={own ? 'Свій графік у цьому місці — дні й час нижче' : `${as}: ${point ? hoursSummary(point) : 'цілодобово'}`}
-                  control={
-                    <Segmented
-                      label={`Графік: ${name}, ${item.name}`}
-                      options={[
-                        { value: 'point', label: as },
-                        { value: 'own', label: 'Свій графік' },
-                      ]}
-                      value={own ? 'own' : 'point'}
-                      onChange={(v) => set(item.id, v === 'own' ? (point ?? presetDays('weekdays', DEFAULT_TIME)) : null)}
-                    />
-                  }
-                />
-                {own && (
-                  <div className="flex flex-col pb-3">
-                    <ScheduleEditor id={`member-hours-${item.id}`} label={`${name}, ${item.name}`} days={own} onChange={(days) => set(item.id, days)} />
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </FormBox>
-      )}
-      <p className="text-xs text-muted-foreground">
-        Поза графіком (із запасом 30 хв) працівник не може працювати: програма блокується, а його профіль не відкривається до початку
-        робочого часу. Графік магазину чи складу змінюють на його сторінці («Магазини й склади»).
-      </p>
-    </section>
+    <FormBox>
+      <SettingRow
+        label="Робочий час"
+        hint={
+          legacyAny
+            ? `Зараз ${name} може працювати будь-коли (старе налаштування). Збережіть — і діятиме графік.`
+            : own
+              ? 'Поза графіком (із запасом 30 хв) програма блокується.'
+              : `${as}: ${point ? hoursSummary(point) : 'цілодобово'}`
+        }
+        control={
+          <Segmented
+            label={`Робочий час: ${name}, ${item.name}`}
+            options={[
+              { value: 'point', label: as },
+              { value: 'own', label: 'Свій графік' },
+            ]}
+            value={own ? 'own' : 'point'}
+            onChange={(v) => set(v === 'own' ? (point ?? presetDays('weekdays', DEFAULT_TIME)) : null)}
+          />
+        }
+      />
+      {own && <ScheduleEditor id={`member-hours-${item.id}`} label={`${name}, ${item.name}`} days={own} onChange={set} />}
+    </FormBox>
   )
 }
 
@@ -467,21 +428,23 @@ const CUSTOM_ITEM = '__custom'
  * поле 40px з назвою ролі, якій точно відповідають правила (інакше «Свої правила»); у списку — ролі, а внизу за лінією —
  * «Налаштування ролей» (те саме вікно ролей, що на «Працівниках»). Роль лише проставляє галочки нижче.
  */
-function Presets({ network, kind, current, onPick }) {
+function Presets({ network, kind, current, none = false, hint, onPick }) {
   const presets = presetsFor(kind, network)
   const [rolesOpen, setRolesOpen] = useState(false)
   const id = useId()
   // шаблони ролей змінює лише власник (server/access.js NETWORK_FIELDS — аудит 2026-12-04)
   const canRoles = Boolean(network?.access?.isOwner)
   return (
+    // назва над полем, пояснення під ним (CLAUDE.md, правило 5); «Без доступу» — точку прибрати (рішення 2026-12-10, вікно «Доступ»)
     <section aria-label="Роль" className="flex flex-col gap-2">
-      <label htmlFor={id} className="text-xs font-medium text-gs-900">
-        Роль
+      <label htmlFor={id} className="text-sm font-medium">
+        {kind === 'stores' ? 'Роль у цьому магазині' : 'Роль на цьому складі'}
       </label>
       <Select
-        value={current?.key ?? CUSTOM_ITEM}
+        value={none ? NONE_ITEM : (current?.key ?? CUSTOM_ITEM)}
         onValueChange={(value) => {
           if (value === ROLES_ITEM) return setRolesOpen(true)
+          if (value === NONE_ITEM) return onPick(null)
           const preset = presets.find((p) => p.key === value)
           if (preset) onPick(preset)
         }}
@@ -490,7 +453,7 @@ function Presets({ network, kind, current, onPick }) {
           <SelectValue />
         </SelectTrigger>
         <SelectContent position="popper">
-          {!current && (
+          {!current && !none && (
             <SelectItem value={CUSTOM_ITEM} disabled>
               Свої правила
             </SelectItem>
@@ -500,6 +463,7 @@ function Presets({ network, kind, current, onPick }) {
               {p.label}
             </SelectItem>
           ))}
+          <SelectItem value={NONE_ITEM}>Без доступу</SelectItem>
           {canRoles && (
             <>
               <SelectSeparator />
@@ -511,6 +475,7 @@ function Presets({ network, kind, current, onPick }) {
           )}
         </SelectContent>
       </Select>
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
       {canRoles && <RolesDialog network={network} open={rolesOpen} onOpenChange={setRolesOpen} />}
     </section>
   )
@@ -578,7 +543,7 @@ function PlacesPicker({ id, others, value, onChange }) {
             const boxId = `${id}-${o.item.id}`
             return (
               <li key={o.item.id}>
-                <label htmlFor={boxId} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-gs-a100">
+                <label htmlFor={boxId} className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-gs-a100">
                   <span className="relative flex size-4 shrink-0 items-center justify-center">
                     <input
                       id={boxId}
@@ -646,16 +611,18 @@ function summaryOf(section, values) {
 }
 
 /**
- * Розділи правил групами («Продаж», «Товар»…): рядок — значок, назва й що саме дозволено, «Детально» (окремі правила) і перемикач.
+ * Розділи правил групами («Продаж», «Товар»…): рядок — значок, назва й перемикач; увімкнений — одразу під ним окремі правила.
  * Чого не можна дати (довірений сам не має) — не показуємо; якщо в людини воно є — видно, але не змінити. extra — поля всередині
  * розділу, alerts — червоний підпис.
+ * Розділювачі (власник 2026-12-10: «все сливается … разделителями сделай»): суцільна лінія між розділами й між групами, назва групи —
+ * як назва розділу сторінки (18/600); від лінії до вмісту — 12px з обох боків.
  */
 export function Sections({ sections, values, canGive, onChange, others = [], extra = {}, alerts = {} }) {
   const shown = sections.filter((x) => x.rules.some((key) => canGive(key) || values[key]))
-  return byGroup(shown).map(({ group, sections: list }) => (
-    <section key={group} aria-label={group} className="flex flex-col gap-1">
-      <h4 className="text-xs font-medium text-gs-900">{group}</h4>
-      <ul className="flex flex-col">
+  return byGroup(shown).map(({ group, sections: list }, index) => (
+    <section key={group} aria-label={group} className={cn('flex flex-col gap-3', index > 0 && 'border-t border-gs-line pt-3')}>
+      <h4 className="text-lg leading-6 font-semibold">{group}</h4>
+      <ul className="flex flex-col divide-y divide-gs-line">
         {list.map((section) => (
           <SectionRow key={section.key} section={section} values={values} canGive={canGive} onChange={onChange} others={others} extra={extra[section.key]} alert={alerts[section.key]} />
         ))}
@@ -666,7 +633,6 @@ export function Sections({ sections, values, canGive, onChange, others = [], ext
 
 function SectionRow({ section, values, canGive, onChange, others, extra, alert }) {
   const id = useId()
-  const [open, setOpen] = useState(false)
   // розділ без свого значка (новий) — загальний, щоб вікно не падало
   const Icon = SECTION_ICONS[section.key] ?? Settings
   const rules = sectionRules(section).filter((r) => canGive(r.key) || values[r.key])
@@ -699,30 +665,27 @@ function SectionRow({ section, values, canGive, onChange, others, extra, alert }
     onChange(next)
   }
   return (
-    <li className="flex flex-col">
-      <div className="flex min-h-12 items-center gap-3 py-1.5">
+    <li className="flex flex-col py-3 first:pt-0 last:pb-0">
+      <div className="flex min-h-10 items-center gap-3">
         <Icon aria-hidden="true" className={cn('size-4 shrink-0', !on && 'text-muted-foreground')} />
         <label htmlFor={`${id}-on`} className="flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5">
           <span className={cn('truncate text-sm', on ? 'font-medium' : 'text-muted-foreground')}>{section.label}</span>
-          {on && (alert ? <span className="text-xs text-destructive">{alert}</span> : <span className="truncate text-xs text-muted-foreground">{summaryOf(section, values)}</span>)}
+          {/* підпис «що дозволено» — лише коли окремих правил під рядком немає (інакше їх і так видно) */}
+          {on && (alert ? <span className="text-xs text-destructive">{alert}</span> : !more && <span className="truncate text-xs text-muted-foreground">{summaryOf(section, values)}</span>)}
         </label>
-        {more && (
-          <Button type="button" variant="secondary" size="sm" aria-expanded={open} aria-controls={`${id}-rules`} aria-label={`${section.label}: детально`} onClick={() => setOpen((v) => !v)}>
-            <span className="max-sm:hidden">Детально</span>
-            <ChevronRight aria-hidden="true" className={cn('transition-transform', open && 'rotate-90')} />
-          </Button>
-        )}
         <Switch id={`${id}-on`} aria-label={section.label} checked={on} disabled={givable.length === 0} onCheckedChange={toggle} />
       </div>
-      {more && open && (
-        <div id={`${id}-rules`} className="flex flex-col gap-3 pt-1 pb-3">
+      {/* окремі правила — одразу під увімкненим розділом, поки він увімкнений (власник 2026-12-10: «когда включается параметр оно
+          само разворачивается … кнопку детально удали») */}
+      {more && (
+        <div id={`${id}-rules`} className="flex flex-col gap-3 pt-3">
           {extra}
-          <ul className="flex flex-col">
+          <ul className="flex flex-col gap-3">
             {rules.map((rule) => {
               const ruleId = `${id}-${rule.key}`
               const active = Boolean(values[rule.key])
               return (
-                <li key={rule.key} className="flex flex-col gap-3 py-1">
+                <li key={rule.key} className="flex flex-col gap-3">
                   {rule.places ? (
                     <Segmented
                       showLabel
@@ -743,8 +706,8 @@ function SectionRow({ section, values, canGive, onChange, others, extra, alert }
                       }}
                     />
                   ) : (
-                    <div className="flex min-h-9 items-center justify-between gap-3">
-                      <Label htmlFor={ruleId} className="min-w-0 cursor-pointer font-normal">
+                    <div className="flex min-h-10 items-center justify-between gap-3">
+                      <Label htmlFor={ruleId} className="min-w-0 cursor-pointer leading-5 font-normal text-foreground">
                         {rule.label}
                       </Label>
                       <Switch id={ruleId} checked={active} disabled={!canGive(rule.key)} onCheckedChange={(value) => set(rule.key, value)} />

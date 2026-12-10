@@ -330,15 +330,21 @@ export async function acceptInvite(body) {
 /**
  * Прибрати людину з мережі (звільнили чи вийшла сама). Акаунт працівника ЦІЄЇ мережі (users.staff_of) — видаляємо цілком
  * (рішення власника 2026-12-01): входи, кошики, запити, ключ КЕП. Ім’я лишається в чеках і журналі (там записане текстом).
+ * Ключ касира при звільненні видаляється повністю й у старих акаунтів (власник 2026-12-10: «при увольнение ключ тоже полностью
+ * удаляется») — крім тих, у кого своя мережа: там цей ключ — ключ його власної організації.
  */
 async function removeMember(network, userId, actorId) {
   const { [userId]: _p, ...memberPermissions } = network.memberPermissions ?? {}
   const { [userId]: _a, ...staffAccess } = network.staffAccess ?? {}
-  await save({ ...network, memberIds: memberIdsOf(network).filter((id) => id !== userId), memberPermissions, staffAccess }, actorId)
+  const ownKeySigners = (network.ownKeySigners ?? []).filter((id) => id !== userId)
+  await save({ ...network, memberIds: memberIdsOf(network).filter((id) => id !== userId), memberPermissions, staffAccess, ownKeySigners }, actorId)
   await pool.query('DELETE FROM staff_requests WHERE staff_id = $1 AND network_id = $2', [userId, network.id])
+  await pool.query('DELETE FROM cashier_key_requests WHERE user_id = $1 AND network_id = $2', [userId, network.id])
   forgetRestrictions(userId)
   const staff = (await pool.query('SELECT staff_of FROM users WHERE id = $1', [userId])).rows[0]
-  if (staff?.staff_of === network.id) await deleteStaffAccount(userId)
+  if (staff?.staff_of === network.id) return deleteStaffAccount(userId)
+  const ownsNetwork = (await pool.query("SELECT 1 FROM records WHERE collection = 'networks' AND data->>'ownerId' = $1 AND NOT deleted LIMIT 1", [userId])).rows.length > 0
+  if (!ownsNetwork) await pool.query('DELETE FROM kep_orgs WHERE user_id = $1', [userId])
 }
 
 /** Акаунт працівника — геть: входи й ключ КЕП (каскадом), кошики, запити, робочі місця, а тоді сам акаунт. */

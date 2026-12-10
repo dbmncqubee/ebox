@@ -285,7 +285,16 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
           )}
         </div>
         {/* «Вийти з акаунта» / «Видалити …» — окремо від вкладок: лінія на всю ширину панелі, 8px */}
-        {action && <div className="shrink-0">{action}</div>}
+        {/* кнопка — своя (ConfirmDeleteButton під керуванням вікна кнопки не малює), червона, як пункт панелі; вікно підтвердження — action */}
+        {action && (
+          <div className="shrink-0">
+            <button type="button" aria-haspopup="dialog" className={cn(TAB_ITEM, 'text-destructive hover:text-destructive [&_svg]:text-destructive')} onClick={() => setActionOpen(true)}>
+              <ActionIcon aria-hidden="true" />
+              <span className="flex-1 truncate text-left">{bottomAction.props.label}</span>
+            </button>
+            {action}
+          </div>
+        )}
       </aside>
 
       {/* Права частина: верхня панель → вміст (прокручується лише він) → нижня панель */}

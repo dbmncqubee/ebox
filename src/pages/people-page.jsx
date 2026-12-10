@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
-import { Contact, MapPin, SlidersHorizontal } from 'lucide-react'
+import { Contact, SlidersHorizontal } from 'lucide-react'
 
 import { EmptyTableRow } from '@/components/empty-state'
 import { ListBox } from '@/components/list-box'
@@ -9,7 +9,6 @@ import { CashierKeyRow, cashierKeyState, useCashierKeyPage, useCashierKeys } fro
 import { menuLabels, MenuPreview } from '@/components/networks/menu-preview'
 import { RolesButton } from '@/components/networks/roles-dialog'
 import { InviteActions, InviteButton, StaffActions } from '@/components/networks/staff-controls'
-import { WorkplaceDialog } from '@/components/networks/workplace-dialog'
 import { SettingsHeader } from '@/components/networks/settings-header'
 import { NotFound } from '@/components/not-found'
 import { PANEL_HEADING } from '@/components/panel-styles'
@@ -46,7 +45,7 @@ const inviteMailText = (invite) =>
 
 /**
  * «Працівники» мережі чи окремої точки (рішення власника 2026-11-25): хто, де працює, які розділи бачить і стан. Натиснули — праворуч
- * подробиці, «Так бачить …» (його ліва панель) і «Що бачить і може» (components/networks/member-permissions-dialog).
+ * подробиці, «Так бачить …» (його ліва панель) і вікно «Доступ» (components/networks/member-permissions-dialog).
  * Бачать власник і довірені (правило мережі «Працівники»). Нових працівників реєструють посиланням (ПІБ і пошта — server/members.js), призупиняють і звільняють (акаунт працівника видаляється —
  * старий власний акаунт лише прибирається з мережі) власник і довірені; довірених і себе — лише власник; свої правила й правила
  * іншого довіреного довірений не змінює (lib/rules grantedRules).
@@ -57,8 +56,7 @@ export function PeoplePage() {
   const { currentUser } = useAuth()
   const [search, setSearch] = useSearchParams()
   const [query, setQuery] = useState('')
-  const [editing, setEditing] = useState(null) // людина, чиє вікно «Що бачить і може» відкрито
-  const [placing, setPlacing] = useState(null) // людина, чиє вікно «Місце роботи й роль» відкрито
+  const [editing, setEditing] = useState(null) // людина, чиє вікно «Доступ» відкрито
   const isOwner = Boolean(network?.access?.isOwner)
   const requests = useAccessRequests()
   // посилання для нових працівників, які ще не створили пароль (server/members.js listInvites)
@@ -200,17 +198,11 @@ export function PeoplePage() {
                 }}
               />
             ) : selected && !fixed ? (
-              // спершу просте — де працює і ким (те саме, що у вікні «Новий працівник»), далі тонке — окремі дозволи
-              <div className="flex w-full flex-col gap-3">
-                <Button type="button" variant="secondary" className="w-full" aria-haspopup="dialog" onClick={() => setPlacing(selected)}>
-                  <MapPin aria-hidden="true" />
-                  Місце роботи й роль
-                </Button>
-                <Button type="button" className="w-full" aria-haspopup="dialog" onClick={() => setEditing(selected)}>
-                  <SlidersHorizontal aria-hidden="true" />
-                  Що бачить і може
-                </Button>
-              </div>
+              // одне вікно «Доступ» — місце роботи, роль і дозволи в кожному магазині (власник 2026-12-10, варіант B)
+              <Button type="button" className="w-full" aria-haspopup="dialog" onClick={() => setEditing(selected)}>
+                <SlidersHorizontal aria-hidden="true" />
+                Доступ
+              </Button>
             ) : null
           }
         >
@@ -312,7 +304,6 @@ export function PeoplePage() {
         </Table>
       </div>
 
-      <WorkplaceDialog network={network} member={placing?.person ?? null} open={Boolean(placing)} onOpenChange={(open) => !open && setPlacing(null)} />
       <MemberPermissionsDialog
         network={network}
         member={editing?.person ?? null}

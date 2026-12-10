@@ -149,12 +149,9 @@ try {
   const mineAfter = await api('/api/kep/mine', { token: olena.token })
   check('у касира — його ключ, запиту немає', mineAfter.json?.requests?.length === 0 && mineAfter.json?.key?.taxId === '1234567891', JSON.stringify(mineAfter.json))
   check('працівник ключів інших не бачить', (await api(`/api/kep/people?networkId=${net.id}`, { token: olena.token })).status === 403)
-  // «Відкрити тут» і вкладка: новий запит → касир завантажує зі своєї вкладки
-  const hereLink = await api('/api/kep/request/here', { token: owner.token, body: { networkId: net.id, userId: olena.user.id } })
-  check('«Відкрити тут» — посилання для цього пристрою', hereLink.status === 200 && Boolean(hereLink.json?.token))
-  check('посилання «тут» — не запит у касира', ((await api('/api/kep/mine', { token: olena.token })).json?.requests?.length ?? 0) === 0)
-  await api('/api/kep/request/cancel', { token: owner.token, body: { networkId: net.id, userId: olena.user.id } })
-  check('скасований запит — посилання «тут» не діє', (await api('/api/kep/link/info', { body: { token: hereLink.json.token } })).status === 410)
+  // ключ — лише за посиланням чи зі свого акаунта: «Відкрити тут» на пристрої власника прибрано (власник 2026-12-10)
+  const hereLink = await apiRaw('/api/kep/request/here', { token: owner.token, body: { networkId: net.id, userId: olena.user.id } })
+  check('«Відкрити тут» більше немає', hereLink.status === 404, String(hereLink.status))
   const del = await api('/api/kep/delete', { token: owner.token, body: { taxId: '1234567891', networkId: net.id, forUserId: olena.user.id } })
   check('власник видалив ключ касира', del.status === 200 && (await api(`/api/kep/people?networkId=${net.id}`, { token: owner.token })).json.people.length === 0)
   const leave = await api('/api/members/leave', { token: olena.token, body: { networkId: net.id } })
@@ -243,11 +240,17 @@ try {
   await api('/api/members/request/answer', { token: owner.token, body: { networkId: net.id, userId: olena.user.id, allow: true } })
   check('власник дозволив — роботу відновлено', !(await api('/api/me', { token: olena.token })).ro[net.id] && !(await netOf()).staffAccess?.[olena.user.id]?.paused)
 
-  // звільнити — акаунт працівника видаляється цілком
+  // звільнити — акаунт працівника видаляється цілком, ключ касира теж
+  await api('/api/kep/request', { token: owner.token, body: { networkId: net.id, userId: olena.user.id } })
+  const keyAgain = await api('/api/kep/mine', { token: olena.token, body: { networkId: net.id, ...k('1234567891') } })
+  check('перед звільненням касир додав ключ зі свого акаунта', keyAgain.status === 200, JSON.stringify(keyAgain.json))
   const fired = await api('/api/members/status', { token: owner.token, body: { networkId: net.id, userId: olena.user.id, status: 'fired' } })
   const loginFired = await api('/api/auth/login', { body: { email: 'olena@staff.test', password: 'Olena1234' } })
   const meFired = await api('/api/me', { token: olena.token })
   check('звільнено — з мережі прибрано, акаунт видалено (увійти не вийде)', fired.status === 200 && !(await netOf()).memberIds.includes(olena.user.id) && loginFired.status === 401 && meFired.status === 401)
+  await wait(300)
+  const keysAfterFire = (await api(`/api/kep/people?networkId=${net.id}`, { token: owner.token })).json
+  check('звільнено — ключа касира більше немає, «від свого ключа» прибрано', !keysAfterFire?.people?.some((p) => p.userId === olena.user.id) && !(await netOf()).ownKeySigners?.includes(olena.user.id), JSON.stringify(keysAfterFire))
   const rehire = await api('/api/members/invite', { token: owner.token, body: { networkId: net.id, ...person, storeIds: ['st-b'], preset: null } })
   const back = (await api('/api/members/join', { body: { token: rehire.json?.token, password: 'Olena5678' } })).json
   check('повернути — новим посиланням на ту саму пошту (без ролі — без доступу)', Boolean(back?.user?.id) && back.user.id !== olena.user.id && Object.keys((await netOf()).memberPermissions[back.user.id].locations['st-b'] ?? {}).length === 0)

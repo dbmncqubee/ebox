@@ -22,11 +22,6 @@ const asKepError = (error) => (error instanceof KepError ? error : new KepError(
 export const loadCashierKeys = (networkId) => call(`/api/kep/people?networkId=${encodeURIComponent(networkId)}`)
 export const requestCashierKey = (networkId, userId) => call('/api/kep/request', { networkId, userId })
 export const cancelCashierKey = (networkId, userId) => call('/api/kep/request/cancel', { networkId, userId })
-/** «Відкрити тут» — посилання на годину для цього пристрою → шлях сторінки. */
-export async function cashierKeyHere(networkId, userId) {
-  const { token } = await call('/api/kep/request/here', { networkId, userId })
-  return `/cashier-key?token=${encodeURIComponent(token)}`
-}
 export const deleteCashierKey = (networkId, userId, taxId) => call('/api/kep/delete', { networkId, forUserId: userId, taxId })
 
 /* ---------- касир: за посиланням (без входу) ---------- */

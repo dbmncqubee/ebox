@@ -305,7 +305,6 @@ export async function handleApi(req, res, url) {
     if (route === 'GET /api/kep/people') return send(res, 200, await kepPeople(who, url)), true
     // запит ключа касира (власник) і «Ключ касира» у налаштуваннях працівника (server/cashier-keys.js)
     if (route === 'POST /api/kep/request') return send(res, 200, await cashierKeys.requestKey(who, await body(SMALL_BODY))), true
-    if (route === 'POST /api/kep/request/here') return send(res, 200, await cashierKeys.requestHere(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/kep/request/cancel') return send(res, 200, await cashierKeys.cancelRequest(who, await body(SMALL_BODY))), true
     if (route === 'GET /api/kep/mine') return send(res, 200, await cashierKeys.myRequests(who)), true
     if (route === 'POST /api/kep/mine') return send(res, 200, await cashierKeys.myUpload(who, await body())), true

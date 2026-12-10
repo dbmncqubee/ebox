@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { ChevronRight, KeyRound, Loader2, MonitorSmartphone, Send, X } from 'lucide-react'
+import { ChevronRight, KeyRound, Loader2, Send, X } from 'lucide-react'
 
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { IconBox, SwitchRow } from '@/components/list-box'
 import { PANEL_HEADING } from '@/components/panel-styles'
 import { Button } from '@/components/ui/button'
-import { cancelCashierKey, cashierKeyHere, deleteCashierKey, loadCashierKeys, maskedTaxId, requestCashierKey } from '@/lib/cashier-keys'
+import { cancelCashierKey, deleteCashierKey, loadCashierKeys, maskedTaxId, requestCashierKey } from '@/lib/cashier-keys'
 import { updateOwnNetwork } from '@/lib/networks'
 import { prroOf } from '@/lib/prro'
 import { cn } from '@/lib/utils'
@@ -59,7 +58,6 @@ export function CashierKeyRow({ state, onOpen }) {
  * кнопки — унизу панелі, як «Місце роботи й роль» на першій сторінці.
  */
 export function useCashierKeyPage({ network, person, data, onChanged }) {
-  const navigate = useNavigate()
   const [busy, setBusy] = useState(null)
   const [error, setError] = useState('')
   if (!person) return { content: null, footer: null }
@@ -78,7 +76,6 @@ export function useCashierKeyPage({ network, person, data, onChanged }) {
     }
   }
   const ask = act('ask', () => requestCashierKey(network.id, person.id))
-  const here = act('here', async () => navigate(await cashierKeyHere(network.id, person.id)))
   const cancel = act('cancel', () => cancelCashierKey(network.id, person.id))
 
   // каси, де ДПС підтвердила цього касира (server/fops.js probeMemberKey): за РНОКПП ключа
@@ -131,7 +128,7 @@ export function useCashierKeyPage({ network, person, data, onChanged }) {
         <section className="flex flex-col gap-3">
           <h3 className={PANEL_HEADING}>Чекаємо ключ</h3>
           <p className="text-sm text-muted-foreground">
-            Лист і сповіщення в EBox надіслано, посилання діє до {dayFormat.format(new Date(request.expiresAt))}. Якщо касир поруч — «Відкрити тут»: він сам вибере файл і введе пароль на цьому пристрої.
+            Лист і сповіщення в EBox надіслано, посилання діє до {dayFormat.format(new Date(request.expiresAt))}. Касир додає ключ сам: за посиланням із листа чи в EBox у своїх налаштуваннях.
           </p>
         </section>
       ) : (
@@ -165,11 +162,7 @@ export function useCashierKeyPage({ network, person, data, onChanged }) {
         )}
         {request && !key && (
           <>
-            <Button type="button" className="w-full" disabled={Boolean(busy)} onClick={here}>
-              {spin('here', MonitorSmartphone)}
-              Відкрити тут
-            </Button>
-            <Button type="button" variant="secondary" className="w-full" disabled={Boolean(busy)} onClick={ask}>
+            <Button type="button" className="w-full" disabled={Boolean(busy)} onClick={ask}>
               {spin('ask', Send)}
               Надіслати ще раз
             </Button>

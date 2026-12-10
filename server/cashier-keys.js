@@ -8,10 +8,10 @@
  * поки запит чекає. За посиланням (без входу) чи з вкладки (зі входом): «Хто видав ключ» → файл ключа → пароль. Ключ лягає
  * під акаунт людини (server/kep.js saveCashierKey) — власник файлу й пароля не бачить. Після цього: людина продає від свого
  * ключа (network.ownKeySigners — власник може вимкнути), EBox питає ДПС, на яких ПРРО цей касир є (server/fops.js).
- * «Відкрити тут» (власник на касі, касир сама вибирає файл і вводить пароль) — окреме посилання на годину, листа не чіпає.
+ * Ключ додають лише за посиланням із листа чи зі свого акаунта працівника — на пристрої власника ні (власник 2026-12-10:
+ * «возможность загрузить ключ с этого пк удали!!! только по ссылке или прямо из программы с аккаунта сотрудника»).
  *
  *   POST /api/kep/request { networkId, userId }          → { request } — запросити (лист + сповіщення); попередні посилання гаснуть
- *   POST /api/kep/request/here { networkId, userId }     → { token } — посилання на годину для цього пристрою
  *   POST /api/kep/request/cancel { networkId, userId }   → { ok }
  *   GET  /api/kep/people?networkId=                      → (server/kep.js) ключі й запити людей мережі — лише власнику
  *   GET  /api/kep/mine                                   → { requests: [{ networkId, network, owner, createdAt, expiresAt }], key }
@@ -100,19 +100,6 @@ export async function requestKey({ user }, body) {
   return { request: requestOf({ ...row, mail_at: mailed ? new Date() : null }), ...(mailMode() !== 'on' ? { token } : {}) }
 }
 
-/** POST /api/kep/request/here — «Відкрити тут»: посилання на годину для цього пристрою (лист не гасне). */
-export async function requestHere({ user }, body) {
-  const { network, id } = await ownerNetwork(user, body?.networkId, body?.userId)
-  if (overLimit(`cashier-key-here:${network.id}:${id}`, 20, 24 * HOUR)) throw new ApiError(429, 'Забагато спроб за день. Спробуйте завтра.', { code: 'TOO_MANY_REQUESTS' })
-  const token = randomBytes(24).toString('base64url')
-  await pool.query(
-    `INSERT INTO cashier_key_requests (hash, id, network_id, user_id, created_by, expires_at, here)
-     VALUES ($1, $2, $3, $4, $5, now() + interval '1 hour', true)`,
-    [sha256(token), randomUUID(), network.id, id, user.id]
-  )
-  return { token }
-}
-
 /** POST /api/kep/request/cancel */
 export async function cancelRequest({ user }, body) {
   const { network, id } = await ownerNetwork(user, body?.networkId, body?.userId)
@@ -142,7 +129,8 @@ const LINK_EXPIRED = () => new ApiError(410, 'Посилання вже вико
 
 async function byToken(token) {
   const row = (await pool.query('SELECT * FROM cashier_key_requests WHERE hash = $1', [sha256(String(token ?? ''))])).rows[0]
-  const network = await liveRequest(row)
+  // старі посилання «Відкрити тут» (до 2026-12-10) більше не діють
+  const network = row?.here ? null : await liveRequest(row)
   if (!network) throw LINK_EXPIRED()
   return { row, network }
 }

@@ -19,7 +19,7 @@ const dateTime = new Intl.DateTimeFormat('uk', { day: 'numeric', month: 'long', 
 export function CashierKeyPage() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
-  // × — туди, звідки прийшли («Відкрити тут» у власника); з листа — на головну
+  // × — туди, звідки прийшли (вкладка «Ключ касира»); з листа — на головну
   const close = () => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/', { replace: true }))
   const token = params.get('token') ?? ''
   const [request, setRequest] = useState(null)

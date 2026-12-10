@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { Building2, Clock, CreditCard, Ellipsis, PackageOpen, Store, Trash2, UsersRound, Warehouse, Wine } from 'lucide-react'
+import { Building2, Clock, CreditCard, Ellipsis, PackageOpen, Store, Trash2, Warehouse, Wine } from 'lucide-react'
 
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { SummaryList, SummaryRow, SummarySwitchRow } from '@/components/summary'
@@ -10,15 +10,13 @@ import { LinkedLocationsTab } from '@/components/networks/linked-locations-tab'
 import { STORE, WAREHOUSE } from '@/components/networks/location-dialogs'
 import { pointEdit } from '@/components/networks/network-actions'
 import { CreateNetworkDialog } from '@/components/networks/network-select'
-import { PlacePeopleTab } from '@/components/networks/place-people-tab'
-import { PointWorkers, useWorkers } from '@/components/networks/point-work'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { HeaderSlotProvider, SettingsHeader } from '@/components/networks/settings-header'
 import { PointHoursSection } from '@/components/networks/work-hours-section'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { kasaPrro, kasyOf } from '@/lib/kasy-core'
-import { archiveLocation, can, canCreateIn, canNetwork, deleteLocation, getNetworkPeople, linkedLocations, locationTotal, normalizePermissions, sellsAtZero, setSellAtZero } from '@/lib/networks'
+import { archiveLocation, can, canCreateIn, canNetwork, deleteLocation, linkedLocations, locationTotal, sellsAtZero, setSellAtZero } from '@/lib/networks'
 import { prroOf } from '@/lib/prro'
 import { locationPath, pointPartPath, pointSettingsPath, pointsPath } from '@/lib/routes'
 import { hoursSummary, pointHoursOf } from '@/lib/work-hours'
@@ -28,7 +26,7 @@ import { cn } from '@/lib/utils'
  * Сторінка магазину чи складу — «Зведення → подробиці» (варіант B; власник 2026-12-09: «нравится вариант б но чтобы не окнами
  * открывались а именно страницей в самом верху путь по которому можно перейти назад на любой шаг»):
  *   сторінка точки — шлях → назва ✎ ⋯ → адреса → рядки «назва — стан» (натиск — своя сторінка) і перемикач «Продавати, коли залишок 0»;
- *   підсторінка (…/settings/stores/:id/cash | people | hours | supply) — шлях «Магазини й склади › Точка › Каса» → назва → розділи.
+ *   підсторінка (…/settings/stores/:id/cash | hours | supply) — шлях «Магазини й склади › Точка › Каса» → назва → розділи.
  * Рідкісне («Винести в нову мережу», «Закрити або видалити») — у «⋯» біля назви.
  */
 
@@ -59,12 +57,6 @@ function hoursStatus(network, item) {
   return `Як у мережі · ${h.days ? hoursSummary(h.days) : 'цілодобово'}`
 }
 
-function peopleOf(network, item) {
-  const { owner, members } = getNetworkPeople(network)
-  const here = members.filter((m) => Object.values(normalizePermissions(network.memberPermissions?.[m.id], network).locations?.[item.id] ?? {}).some(Boolean))
-  return [owner, ...here].filter(Boolean)
-}
-
 /** Що людині можна на сторінці точки (ті самі права, що й раніше — розділ без права не показується). */
 function rightsOf(network, kind, item) {
   const isStore = kind === 'stores'
@@ -77,7 +69,6 @@ function rightsOf(network, kind, item) {
     // ліцензії на підакцизні — у кожного магазину свої (бачать усі з доступом до сторінки, змінює власник)
     excise: isStore,
     hours: owner,
-    people: canNetwork(network, 'members'),
     supply: can(network, item.id, 'editLocation') && (network[other].length > 0 || canCreateIn(network, other)),
     move: owner && locationTotal(network) > 1,
     remove: can(network, item.id, 'deleteLocation'),
@@ -86,7 +77,7 @@ function rightsOf(network, kind, item) {
 
 /**
  * Підсторінки точки: key — частина адреси; title — назва (і крок шляху); blocks — розділи сторінки (ті самі компоненти, що й раніше,
- * без «?»: що це — видно з назви). Працівники є завжди в магазині (хто сьогодні працює), у складі — з правом «Працівники».
+ * без «?»: що це — видно з назви).
  */
 function partsOf(network, kind, item) {
   const r = rightsOf(network, kind, item)
@@ -115,15 +106,7 @@ function partsOf(network, kind, item) {
         return { title, actions: <LicenseMenu network={network} store={item} licenseId={subKey} />, content: <LicenseView network={network} store={item} licenseId={subKey} /> }
       },
     },
-    (r.isStore || r.people) && {
-      key: 'people',
-      title: 'Працівники',
-      icon: UsersRound,
-      blocks: () => [
-        r.isStore && { title: 'Сьогодні працюють', content: <PointWorkers network={network} store={item} /> },
-        r.people && { title: r.isStore ? 'Доступ до магазину' : 'Доступ до складу', content: <PlacePeopleTab network={network} item={item} /> },
-      ],
-    },
+    // «Працівники» тут немає (власник 2026-12-10: «из магазинов удали працивныкив полностью, настройка только на странице участников»)
     r.hours && { key: 'hours', title: 'Робочий час', icon: Clock, blocks: () => [{ title: 'Робочий час', content: <PointHoursSection network={network} kind={kind} item={item} /> }] },
     r.supply && {
       key: 'supply',
@@ -136,17 +119,11 @@ function partsOf(network, kind, item) {
 
 /** Стан кожної підсторінки одним рядком (зведення). */
 function useStatuses(network, kind, item) {
-  const workers = useWorkers(network)(item.id)
-  const today = [...new Set(workers.map((w) => w.name))]
   const isStore = kind === 'stores'
   const kasa = isStore ? kasaStatus(network, item) : null
   const links = linkedLocations(network, kind, item.id)
-  const people = peopleOf(network, item)
   return {
     cash: { text: [kasa?.text, !prroOf(network) && 'податкову не підключено'].filter(Boolean).join(' · '), tone: kasa?.tone },
-    people: {
-      text: [isStore && (today.length ? `Сьогодні: ${today.join(', ')}` : 'Сьогодні ще ніхто'), canNetwork(network, 'members') && `доступ має ${people.length}`].filter(Boolean).join(' · '),
-    },
     hours: { text: hoursStatus(network, item) },
     excise: { text: isStore ? licensesStatus(item) : '' },
     supply: { text: links.length ? links.map((l) => l.name).join(', ') : 'Не вибрано' },

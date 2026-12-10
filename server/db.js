@@ -176,7 +176,7 @@ ALTER TABLE invites ADD COLUMN IF NOT EXISTS middle_name text;
 ALTER TABLE invites ADD COLUMN IF NOT EXISTS mail_at timestamptz;
 ALTER TABLE invites ADD COLUMN IF NOT EXISTS resends integer NOT NULL DEFAULT 0;
 
--- запит ключа касира (власник 2026-12-10, server/cashier-keys.js): лише sha256 посилання; here — «Відкрити тут» на годину
+-- запит ключа касира (власник 2026-12-10, server/cashier-keys.js): лише sha256 посилання; here — старе «Відкрити тут» (більше не діє)
 CREATE TABLE IF NOT EXISTS cashier_key_requests (
   hash        text PRIMARY KEY,
   id          text NOT NULL UNIQUE,
