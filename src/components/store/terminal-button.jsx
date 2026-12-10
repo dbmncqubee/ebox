@@ -51,8 +51,7 @@ function ChangeItem({ network, store, onOpen }) {
  * зв’язок» → «Змінити термінал…» (власник 2026-12-09: власник і хто має правило «Каси» міняють термінал тут же, у вікні) →
  * «Телефони каси…» (власник 2026-12-10, варіант B: які телефони підключені й QR, щоб додати ще один).
  */
-export function TerminalButton({ network, store, terminal, kasaId, kasaName, status, onCheck }) {
-  const [changing, setChanging] = useState(false)
+function TerminalButton({ network, store, terminal, kasaId, kasaName, status, onCheck, onChange }) {
   const [phones, setPhones] = useState(false)
   const state = shownTerminalState(status)
   const checking = status?.state === 'checking' || !status
@@ -93,14 +92,13 @@ export function TerminalButton({ network, store, terminal, kasaId, kasaName, sta
             <RefreshCw aria-hidden="true" />
             Перевірити зв’язок
           </DropdownMenuItem>
-          <ChangeItem network={network} store={store} onOpen={() => setChanging(true)} />
+          <ChangeItem network={network} store={store} onOpen={onChange} />
           <DropdownMenuItem onSelect={() => setPhones(true)}>
             <Smartphone aria-hidden="true" />
             Телефони каси…
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <TerminalChangeDialog open={changing} onOpenChange={setChanging} network={network} store={store} kasaId={kasaId} />
       <TerminalPhonesDialog open={phones} onOpenChange={setPhones} networkId={network.id} kasaId={kasaId} kasaName={kasaName} terminalName={terminalName(terminal)} />
     </>
   )
@@ -111,16 +109,32 @@ export function TerminalButton({ network, store, terminal, kasaId, kasaName, sta
  * вибору термінала (власник 2026-12-09: вкладку «Термінали» й рядок «Термінал» у магазині прибрано — термінал підключають лише
  * тут). Лише з правилом мережі «Каси»; з телефона й сайту термінали не змінюють (власник 2026-12-10, безпека).
  */
-export function NoTerminalButton({ network, store, kasaId }) {
-  const [changing, setChanging] = useState(false)
+function NoTerminalButton({ network, store, onChange }) {
   if (!canChangeTerminal(network, store)) return null
   return (
+    <Hint label="Термінал не підключено — підключити">
+      <Button type="button" variant="secondary" size="icon" className="shrink-0 text-muted-foreground" aria-label="Термінал не підключено. Підключити термінал" onClick={onChange}>
+        <CreditCard aria-hidden="true" />
+      </Button>
+    </Hint>
+  )
+}
+
+/**
+ * Термінал каси на касі (програма для Windows): кнопка з терміналом чи без — і ОДНЕ вікно «Термінал каси» для обох. Видалили
+ * вибраний термінал — кнопка стає «без термінала», а вікно лишається відкритим (власник 2026-12-10: «при удаление терминала
+ * окно закрывать не нужно»).
+ */
+export function KasaTerminalButton({ network, store, terminal, kasaId, kasaName, status, onCheck }) {
+  const [changing, setChanging] = useState(false)
+  const open = () => setChanging(true)
+  return (
     <>
-      <Hint label="Термінал не підключено — підключити">
-        <Button type="button" variant="secondary" size="icon" className="shrink-0 text-muted-foreground" aria-label="Термінал не підключено. Підключити термінал" onClick={() => setChanging(true)}>
-          <CreditCard aria-hidden="true" />
-        </Button>
-      </Hint>
+      {terminal ? (
+        <TerminalButton network={network} store={store} terminal={terminal} kasaId={kasaId} kasaName={kasaName} status={status} onCheck={onCheck} onChange={open} />
+      ) : (
+        <NoTerminalButton network={network} store={store} onChange={open} />
+      )}
       <TerminalChangeDialog open={changing} onOpenChange={setChanging} network={network} store={store} kasaId={kasaId} />
     </>
   )
@@ -138,8 +152,9 @@ export function NoTerminalButton({ network, store, kasaId }) {
 export function RemoteTerminalButton({ network, store }) {
   const [view, setView] = useState(null) // null | { loading } | { rows } | { failed }
   const [pairing, setPairing] = useState(null) // каса, до якої підключаємо
+  // кнопка є завжди (власник 2026-12-10: «на телефоне пропадает кнопка терминалы … она вообще не должна пропадать»):
+  // термінал видалили на комп’ютері каси — у меню «Термінал не підключено» і де його підключають
   const kasy = allKasy(network).filter((k) => k.storeId === store.id && (k.terminal || k.lastTerminal))
-  if (!kasy.length) return null
 
   const check = async () => {
     setView({ loading: true })
@@ -169,7 +184,7 @@ export function RemoteTerminalButton({ network, store }) {
 
   return (
     <>
-      <DropdownMenu onOpenChange={(open) => open && check()}>
+      <DropdownMenu onOpenChange={(open) => open && kasy.length > 0 && check()}>
         <Hint label="Термінали магазину — перевірити зв’язок">
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="secondary" size="icon-lg" className="relative shrink-0 text-muted-foreground" aria-label="Термінали магазину: перевірити зв’язок">
@@ -180,7 +195,13 @@ export function RemoteTerminalButton({ network, store }) {
         </Hint>
         <DropdownMenuContent side="bottom" align="end" className="w-72 rounded-md">
           <DropdownMenuLabel className="h-auto py-2 text-xs font-medium text-muted-foreground">Термінали магазину «{store.name}»</DropdownMenuLabel>
-          {view?.loading && (
+          {!kasy.length && (
+            <div role="status" className="flex flex-col gap-1 px-2 py-2">
+              <span className="text-sm font-medium">Термінал не підключено</span>
+              <span className="text-xs text-muted-foreground">Його підключають на комп’ютері каси: кнопка з карткою → «Змінити термінал». Потім тут — «Підключити до термінала».</span>
+            </div>
+          )}
+          {kasy.length > 0 && view?.loading && (
             <p role="status" className="px-2 py-2 text-sm text-muted-foreground">
               Питаємо комп’ютери каси…
             </p>
@@ -207,13 +228,14 @@ export function RemoteTerminalButton({ network, store }) {
               </span>
             </div>
           ))}
-          <DropdownMenuSeparator />
+          {kasy.length > 0 && <DropdownMenuSeparator />}
           {unpaired.map(({ kasa }) => (
             <DropdownMenuItem key={`pair:${kasa.id}`} onSelect={() => setPairing(kasa)}>
               <QrCode aria-hidden="true" />
               {unpaired.length > 1 ? `Підключити до каси «${kasa.name}»` : 'Підключити до термінала'}
             </DropdownMenuItem>
           ))}
+          {kasy.length > 0 && (
           <DropdownMenuItem
             disabled={Boolean(view?.loading)}
             onSelect={(event) => {
@@ -224,6 +246,7 @@ export function RemoteTerminalButton({ network, store }) {
             <RefreshCw aria-hidden="true" />
             Перевірити ще раз
           </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <TerminalPairDialog

@@ -57,7 +57,7 @@ export function remoteTroubleText(found) {
 /** Посилання в QR: камера телефона відкриває EBox і підключає (сторінка #/pair/КОД). */
 export const pairLink = (code) => `https://ebox.org.ua/#/pair/${code}`
 /** «4F7K9QZ2» → «4F7K 9QZ2» — читати й вводити вручну. */
-export const spacedCode = (code) => String(code ?? '').replace(/^(.{4})(.+)$/, '$1 $2')
+export const spacedCode = (code) => String(code ?? '').replace(/^(.{3})(.+)$/, '$1–$2')
 
 /** Телефон: віддати код з QR (чи введений) → { kasaId, kasaName, storeId, storeName }. */
 export const pairPhone = (code) => call('/api/terminal/pair', { code })

@@ -2,10 +2,9 @@ import { useEffect, useState } from 'react'
 import { Camera, Loader2, Usb, Wifi } from 'lucide-react'
 
 import { BarcodeScannerDialog } from '@/components/store/barcode-scanner-dialog'
-import { FormField } from '@/components/form-field'
+import { PinInput } from '@/components/profile-unlock'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { showNotice } from '@/lib/notices'
 import { terminalAddress } from '@/lib/terminal'
 import { pairPhone } from '@/lib/terminal-remote'
@@ -14,6 +13,8 @@ import { pairPhone } from '@/lib/terminal-remote'
  * «Підключити до термінала» з телефона (власник 2026-12-10, варіант B): кроки — на комп’ютері каси «Телефони каси» →
  * «Додати телефон», тут — «Сканувати QR» (камера) або код з екрана комп’ютера вручну. Підключено — до цієї каси назавжди
  * (поки не відключать на комп’ютері, людина не вийде з профілю чи не змінить пароль).
+ * Код — 6 цифр клітинками з тире посередині «123–456» (власник 2026-12-10: «каждый символ в своей поле», «после 3 первых
+ * символов тире автоматически»): набрали 6 — підключаємо самі, окремої кнопки немає.
  */
 
 const Step = ({ n, children }) => (
@@ -47,6 +48,7 @@ export function TerminalPairDialog({ kasa, onOpenChange, onPaired }) {
       onPaired?.(done)
     } catch (err) {
       setError(err?.message || 'Не вдалося підключити')
+      setCode('')
     } finally {
       setBusy(false)
     }
@@ -56,7 +58,14 @@ export function TerminalPairDialog({ kasa, onOpenChange, onPaired }) {
   return (
     <>
       <Dialog open={Boolean(kasa) && !scanning} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent
+          className="sm:max-w-md"
+          // без клавіатури при відкритті: спершу — «Сканувати QR»; клітинки коду — натиснути
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            event.currentTarget.focus()
+          }}
+        >
           <DialogHeader>
             <DialogTitle>Термінал каси «{kasa?.name}»</DialogTitle>
           </DialogHeader>
@@ -81,29 +90,21 @@ export function TerminalPairDialog({ kasa, onOpenChange, onPaired }) {
               <Step n={1}>На комп’ютері каси: кнопка з карткою → «Телефони каси» → «Додати телефон»</Step>
               <Step n={2}>Тут — «Сканувати QR» і наведіть камеру. Або введіть код з екрана</Step>
             </ol>
-            <FormField id="pair-code" label="Код з екрана комп’ютера" error={error}>
-              {(field) => (
-              <Input
-                {...field}
-                value={code}
-                onChange={(event) => setCode(event.target.value.toUpperCase())}
-                placeholder="XXXX XXXX"
-                autoComplete="one-time-code"
-                autoCapitalize="characters"
-                spellCheck={false}
-                maxLength={12}
-                className="tracking-widest uppercase tabular-nums"
-              />
+            <div className="flex flex-col gap-2">
+              <span id="pair-code-label" className="text-sm font-medium">
+                Код з екрана комп’ютера
+              </span>
+              <PinInput value={code} onChange={(next) => (setCode(next), setError(''))} onComplete={submit} disabled={busy} invalid={Boolean(error)} label="Код з екрана комп’ютера" length={6} reveal split={3} autoFocus={false} />
+              {error && (
+                <p role="alert" className="text-sm text-destructive">
+                  {error}
+                </p>
               )}
-            </FormField>
+            </div>
           </form>
           <DialogFooter>
-            <Button type="submit" form="terminal-pair" variant="secondary" disabled={busy || code.replace(/[\s-]/g, '').length < 8}>
-              {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
-              Підключити за кодом
-            </Button>
             <Button type="button" disabled={busy} onClick={() => setScanning(true)}>
-              <Camera aria-hidden="true" />
+              {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Camera aria-hidden="true" />}
               Сканувати QR
             </Button>
           </DialogFooter>

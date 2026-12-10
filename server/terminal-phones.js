@@ -41,18 +41,20 @@ CREATE TABLE IF NOT EXISTS terminal_pair_codes (
 `
 
 export const CODE_SEC = 120
-const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // без 0/O, 1/I — щоб легко ввести вручну
-const CODE_LEN = 8
+// 6 цифр «123-456» (власник 2026-12-10: «сократи код до 6 с 8»): на телефоні — цифрова клавіатура й клітинки, як код з листа.
+// Підібрати не вийде: код живе 2 хв, одноразовий, 10 невдалих спроб — пауза 10 хв
+const ALPHABET = '0123456789'
+const CODE_LEN = 6
 const MISS_LIMIT = 10 // невдалих спроб ввести код
 const MISS_WINDOW_MS = 10 * 60 * 1000
 
 const str = (v, max = 200) => String(v ?? '').trim().slice(0, max)
 const hash = (code) => createHash('sha256').update(`pair:${code}`).digest('hex')
-/** Код з QR чи з поля: «4F7K 9QZ2», «4f7k-9qz2», посилання …/#/pair/4F7K9QZ2 → «4F7K9QZ2». */
+/** Код з QR чи з поля: «123-456», «123 456», посилання …/#/pair/123456 → «123456». */
 export function normalizeCode(raw) {
   const text = str(raw, 300)
-  const fromLink = text.match(/pair\/([A-Za-z0-9-\s]+)/)?.[1] ?? text
-  return fromLink.toUpperCase().replace(/[\s-]/g, '')
+  const fromLink = text.match(/pair\/([A-Za-z0-9\-–\s]+)/)?.[1] ?? text
+  return fromLink.toUpperCase().replace(/[\s\-–—]/g, '')
 }
 /** Публічний id телефона в списку (сеанс не віддаємо). */
 const phoneId = (sessionId) => createHash('sha256').update(`phone:${sessionId}`).digest('hex').slice(0, 20)

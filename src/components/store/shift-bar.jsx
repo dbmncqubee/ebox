@@ -11,7 +11,7 @@ import { FormField } from '@/components/form-field'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FiscalStatus } from '@/components/store/fiscal-offline'
 import { ReceiptDialog } from '@/components/store/receipt-dialog'
-import { NoTerminalButton, TerminalButton } from '@/components/store/terminal-button'
+import { KasaTerminalButton } from '@/components/store/terminal-button'
 import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useAuth } from '@/hooks/use-auth'
 import { useKep } from '@/hooks/use-kep'
@@ -382,10 +382,9 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
         {/* термінал каси (програма для Windows): кнопка-іконка ліворуч від кнопки зміни — стан і «Змінити термінал…» (правило «Каси»). Немає
             термінала — та сама кнопка без крапки, відкриває вибір термінала (лише з правилом «Каси»). Телефон і сайт — кнопка
             «Термінали магазину» поруч із пошуком (pages/sale-page.jsx) */}
-        {(selling || autoOpen) && terminal && (
-          <TerminalButton network={network} store={store} terminal={terminal} kasaId={registrar.id} kasaName={registrar.name} status={terminalStatus.status} onCheck={terminalStatus.recheck} />
+        {(selling || autoOpen) && registrar && (
+          <KasaTerminalButton network={network} store={store} terminal={terminal} kasaId={registrar.id} kasaName={registrar.name} status={terminalStatus.status} onCheck={terminalStatus.recheck} />
         )}
-        {(selling || autoOpen) && !terminal && registrar && <NoTerminalButton network={network} store={store} kasaId={registrar.id} />}
         {afterTerminal}
         {autoOpen && <AutoOpenButton busy={busy} error={error} onOpen={() => onOpen()} />}
         {shiftMenu}

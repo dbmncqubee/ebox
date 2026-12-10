@@ -20,22 +20,22 @@ const LOCK_MS = 30000
  * з листа — цифра); поточна клітинка — рамка акценту, помилка — червона. Під клітинками — одне справжнє поле (прозоре): на ПК цифри з клавіатури, на телефоні —
  * цифрова клавіатура системи (inputMode numeric), вставка теж працює. Набрали 4 цифри — onComplete.
  */
-export function PinInput({ value, onChange, onComplete, disabled = false, invalid = false, label = 'ПІН-код', focusTick = 0, length = PIN_LENGTH, reveal = false }) {
+export function PinInput({ value, onChange, onComplete, disabled = false, invalid = false, label = 'ПІН-код', focusTick = 0, length = PIN_LENGTH, reveal = false, split = 0, autoFocus = true }) {
   const ref = useRef(null)
   const [focused, setFocused] = useState(false)
   // автофокус: одразу й ще кілька разів трохи згодом — вікно (Radix) і екран блокування ставлять свій фокус уже після
   // монтування вмісту; focusTick — людину вибрали (навіть ту саму плитку вдруге) — знову в поле
   useEffect(() => {
-    if (disabled) return undefined
+    if (disabled || !autoFocus) return undefined
     ref.current?.focus()
     const timers = [60, 250].map((ms) => setTimeout(() => ref.current?.focus(), ms))
     return () => timers.forEach(clearTimeout)
-  }, [disabled, focusTick])
+  }, [disabled, focusTick, autoFocus])
   // фокус пішов кудись (клік повз поле, плитка) — цифри з клавіатури однаково йдуть у ПІН-код, курсор повертається в поле
   const latest = useRef({ value, onChange, onComplete })
   latest.current = { value, onChange, onComplete }
   useEffect(() => {
-    if (disabled) return undefined
+    if (disabled || !autoFocus) return undefined
     const onKey = (event) => {
       const field = ref.current
       if (!field || document.activeElement === field || event.ctrlKey || event.metaKey || event.altKey) return
@@ -53,12 +53,18 @@ export function PinInput({ value, onChange, onComplete, disabled = false, invali
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [disabled, length])
+  }, [disabled, length, autoFocus])
   return (
     // проміжок 12px, як між полями всюди (власник 2026-12-09: «не почти вплотную»); 6 клітинок коду з листа — 40×40
     // (правило однієї висоти), щоб із проміжками вміщались на телефоні 375px
     <div className="relative flex justify-center gap-3">
-      {Array.from({ length: length }, (_, i) => (
+      {Array.from({ length: length }, (_, i) => [
+        // split — тире між групами (код підключення телефона «123-456», власник 2026-12-10)
+        split > 0 && i === split && (
+          <span key={`split-${i}`} aria-hidden="true" className="flex h-10 items-center text-xl font-semibold text-muted-foreground">
+            –
+          </span>
+        ),
         <span
           key={i}
           aria-hidden="true"
@@ -71,8 +77,8 @@ export function PinInput({ value, onChange, onComplete, disabled = false, invali
         >
           {/* код з листа (reveal) — цифри видно: його переписують; ПІН-код — крапки */}
           {i < value.length && (reveal ? value[i] : <span className="size-3 rounded-full bg-foreground" />)}
-        </span>
-      ))}
+        </span>,
+      ])}
       <input
         ref={ref}
         aria-label={label}
@@ -80,7 +86,7 @@ export function PinInput({ value, onChange, onComplete, disabled = false, invali
         inputMode="numeric"
         autoComplete="one-time-code"
         pattern="[0-9]*"
-        maxLength={length}
+        maxLength={split ? length + 4 : length}
         value={value}
         disabled={disabled}
         onFocus={() => setFocused(true)}

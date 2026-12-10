@@ -15,7 +15,7 @@ import { pairLink, spacedCode } from '@/lib/terminal-remote'
  *   Зведення — підключені телефони сірими рядками, як термінали (кошик — відключити), останній рядок «Додати телефон»
  *   (власник 2026-12-10, варіант C: «в шапке окна где кнопка закрыть окно не может быть елементов»).
  *   «Додати телефон» → крок «Телефони каси › Новий телефон»: QR (посилання …/#/pair/КОД) і той самий код 8 знаків — ввести
- *   вручну, якщо камери немає. Код одноразовий, діє 2 хв; щойно телефон підключився — назад до списку.
+ *   вручну, якщо камери немає. Код — 6 цифр «123-456», одноразовий, діє 2 хв і сам оновлюється; щойно телефон підключився — назад до списку.
  * Кожна каса окремо: телефон пам’ятає всі каси, до яких його підключили (server/terminal-phones.js).
  */
 
@@ -51,8 +51,9 @@ function NewPhone({ networkId, kasaId, known, onPaired }) {
   const [code, setCode] = useState(null) // { code, until } | { error }
   const left = useCountdown(code?.until)
 
-  const issue = useCallback(async () => {
-    setCode(null)
+  // quiet — код застарів: новий тихо, на місці старого (власник 2026-12-10: «если код устарел сам обновляется»)
+  const issue = useCallback(async (quiet = false) => {
+    if (!quiet) setCode(null)
     try {
       const next = await pairCodeFor(networkId, kasaId)
       setCode({ code: next.code, until: new Date(next.expiresAt).getTime() })
@@ -64,6 +65,11 @@ function NewPhone({ networkId, kasaId, known, onPaired }) {
   useEffect(() => {
     issue()
   }, [issue])
+
+  const expired = Boolean(code?.code) && left === 0
+  useEffect(() => {
+    if (expired) issue(true)
+  }, [expired, issue])
 
   // телефон підключився — у списку новий рядок (лічильник секунд таймер опитування не перезапускає)
   const live = Boolean(code?.code) && left > 0
@@ -88,34 +94,22 @@ function NewPhone({ networkId, kasaId, known, onPaired }) {
     return (
       <div role="alert" className="flex flex-col items-center gap-3 py-6 text-center">
         <p className="text-sm">{code.error}</p>
-        <Button type="button" onClick={issue}>
+        <Button type="button" onClick={() => issue()}>
           Спробувати ще раз
         </Button>
       </div>
     )
   }
-  const expired = left === 0
   return (
     <div className="flex flex-col items-center gap-3 text-center">
-      <div className={expired ? 'opacity-20' : undefined}>
-        <QrCode text={pairLink(code.code)} />
-      </div>
+      <QrCode text={pairLink(code.code)} />
       <p className="max-w-sm text-sm text-muted-foreground">На телефоні: «Каса» → кнопка з карткою → «Підключити до термінала» — і наведіть камеру. Або введіть код:</p>
       <p className="text-2xl font-semibold tracking-widest tabular-nums" aria-label={`Код ${code.code.split('').join(' ')}`}>
         {spacedCode(code.code)}
       </p>
-      {expired ? (
-        <div className="flex flex-col items-center gap-3">
-          <p className="text-sm text-muted-foreground">Код застарів</p>
-          <Button type="button" onClick={issue}>
-            Новий код
-          </Button>
-        </div>
-      ) : (
-        <p className="text-xs text-muted-foreground tabular-nums" aria-live="off">
-          Код діє ще {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')} · один телефон
-        </p>
-      )}
+      <p className="text-xs text-muted-foreground tabular-nums" aria-live="off">
+        Новий код через {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')} · один телефон
+      </p>
     </div>
   )
 }
@@ -196,9 +190,9 @@ export function TerminalPhonesDialog({ open, onOpenChange, networkId, kasaId, ka
               </p>
             )}
             {Array.isArray(phones) && (
-              <ul aria-label="Підключені телефони" className={cn('flex flex-col gap-1 rounded-md p-1', SEGMENT_TRACK)}>
+              <ul aria-label="Підключені телефони" className={cn('flex flex-col gap-2 rounded-md p-2', SEGMENT_TRACK)}>
                 {list.map((phone) => (
-                  <li key={phone.id} className="flex min-h-12 items-center gap-2 rounded-sm py-1 pr-1 pl-3">
+                  <li key={phone.id} className="flex min-h-12 items-center gap-2 rounded-md py-2 pr-2 pl-3 transition-colors hover:bg-gs-a200">
                     <Smartphone className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                     <span className="flex min-w-0 flex-1 flex-col gap-1">
                       <span className="truncate text-sm font-medium text-foreground">{phone.userName || 'Працівник'}</span>
@@ -210,7 +204,7 @@ export function TerminalPhonesDialog({ open, onOpenChange, networkId, kasaId, ka
                       type="button"
                       variant="bare"
                       size="icon"
-                      className="rounded-sm text-muted-foreground hover:text-gs-red-fg"
+                      className="text-muted-foreground hover:text-gs-red-fg"
                       disabled={removing === phone.id}
                       onClick={() => remove(phone.id)}
                       aria-label={`Відключити телефон «${phone.userName || 'Працівник'}»`}
@@ -224,12 +218,12 @@ export function TerminalPhonesDialog({ open, onOpenChange, networkId, kasaId, ka
                   <button
                     type="button"
                     onClick={() => setAdding(true)}
-                    className="flex min-h-12 w-full items-center gap-2 rounded-sm px-3 py-2 text-left font-medium text-muted-foreground outline-none transition-colors hover:bg-gs-a200 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
+                    className="flex min-h-12 w-full items-center gap-2 rounded-md px-3 py-2 text-left font-medium text-muted-foreground outline-none transition-colors hover:bg-gs-a200 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
                   >
                     <Plus className="size-4 shrink-0" aria-hidden="true" />
                     <span className="flex min-w-0 flex-1 flex-col gap-1">
                       <span className="truncate text-sm">Додати телефон</span>
-                      <span className="truncate text-xs font-normal text-muted-foreground">QR-код або код з 8 знаків</span>
+                      <span className="truncate text-xs font-normal text-muted-foreground">QR-код або код з 6 цифр</span>
                     </span>
                   </button>
                 </li>
