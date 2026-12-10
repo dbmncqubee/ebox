@@ -173,7 +173,7 @@ export function RemoteTerminalButton({ network, store, kasaId = null }) {
               <span className="text-sm font-medium">Перевірити не вдалося</span>
               <span className="text-xs text-muted-foreground">
                 {view.away
-                  ? 'Комп’ютер каси на зв’язку, але телефон в іншій мережі — підключіть його до Wi-Fi магазину'
+                  ? 'Комп’ютер каси на зв’язку, але телефон в іншій мережі — підключіть телефон до Wi-Fi магазину'
                   : 'Стан видно лише в мережі магазину (Wi-Fi магазину), коли на комп’ютері каси відкрита EBox'}
               </span>
             </div>
