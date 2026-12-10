@@ -10,7 +10,7 @@
 import { apiFetch } from '@/lib/api'
 import { getAccountToken, getAuthSnapshot, thisDevice } from '@/lib/auth'
 import { formatUah } from '@/lib/currencies'
-import { deviceTerminalFor, kasaTerminalHere } from '@/lib/device-terminals'
+import { deviceTerminalFor, kasaLastTerminalHere, kasaTerminalHere } from '@/lib/device-terminals'
 import { allKasy } from '@/lib/kasy-core'
 import { getNetworksSnapshot } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
@@ -29,26 +29,35 @@ const tokenNow = () => {
 }
 const call = (path, body) => apiFetch(path, { token: tokenNow(), body: { hostId: terminalHostId(), ...body } })
 
-/** Каси мережі, до яких прив’язано термінал ЦЬОГО комп’ютера (налаштування магазину → «Каса»): [{ id, terminal }]. */
+/**
+ * Каси мережі з терміналом ЦЬОГО комп’ютера: [{ id, terminal, last }]. last — термінал відв’язали («Без термінала»): телефон лише
+ * перевіряє його зв’язок (власник 2026-12-10: «проверить соединение только того терминала который был подключенный последний или
+ * сейчас»), оплати на нього немає.
+ */
 const kasyHere = (networkId) =>
   allKasy(getNetworksSnapshot().find((n) => n.id === networkId))
-    .map((k) => ({ id: k.id, terminal: kasaTerminalHere(k) }))
+    .map((k) => {
+      const terminal = kasaTerminalHere(k)
+      return terminal ? { id: k.id, terminal, last: false } : { id: k.id, terminal: kasaLastTerminalHere(k), last: true }
+    })
     .filter((k) => k.terminal)
 
 const addressOf = (terminal) => (terminal.connection === 'usb' ? 'usb' : `${terminal.host}:${terminal.port ?? 2000}`)
 
-/** Які термінали кас відповідають цьому комп’ютеру: [{ registrarId, state }] (той самий термінал — один раз). */
+/** Які термінали кас відповідають цьому комп’ютеру: [{ registrarId, state, last? }] (той самий термінал — один раз, прив’язаний першим). */
 async function reachable(networkId) {
   const byAddress = new Map()
-  for (const r of kasyHere(networkId)) if (!byAddress.has(addressOf(r.terminal))) byAddress.set(addressOf(r.terminal), r)
+  const kasy = kasyHere(networkId).sort((a, b) => Number(a.last) - Number(b.last))
+  for (const r of kasy) if (!byAddress.has(addressOf(r.terminal))) byAddress.set(addressOf(r.terminal), r)
   const checked = await Promise.all(
     [...byAddress.values()].map(async (r) => {
-      if (terminalBusyHere(r.terminal)) return { registrarId: r.id, state: 'busy' }
+      const row = (state) => ({ registrarId: r.id, state, ...(r.last ? { last: true } : {}) })
+      if (terminalBusyHere(r.terminal)) return row('busy')
       try {
         await pingTerminal(r.terminal, { waitMs: FIND_PING_MS })
-        return { registrarId: r.id, state: 'ok' }
+        return row('ok')
       } catch (err) {
-        return err?.busy ? { registrarId: r.id, state: 'busy' } : null
+        return err?.busy ? row('busy') : null
       }
     })
   )

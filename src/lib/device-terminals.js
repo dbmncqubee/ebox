@@ -192,6 +192,9 @@ export function deviceTerminalFor(network, kasaId) {
 /** Термінал цього комп’ютера, прив’язаний до каси kasa (з kasyOf / registrarsHere), або null — таку касу каса бере першою (lib/cash.js). */
 export const kasaTerminalHere = (kasa) => localOf(kasa?.terminal)
 
+/** Каса без термінала: останній відв’язаний термінал цього комп’ютера (lastTerminal) — лише щоб телефон перевірив зв’язок, не для оплати. */
+export const kasaLastTerminalHere = (kasa) => (kasa?.terminal ? null : localOf(kasa?.lastTerminal))
+
 /* ---------- перенесення ---------- */
 
 let moving = false

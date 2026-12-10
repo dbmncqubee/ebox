@@ -98,10 +98,9 @@ export function TerminalButton({ network, store, terminal, kasaId, kasaName, sta
 }
 
 /**
- * Каса без термінала: та сама кнопка-картка, без крапки — натиснули, і відразу вікно вибору термінала (власник 2026-12-09:
- * вкладку «Термінали» й рядок «Термінал» у магазині прибрано — термінал підключають лише тут). Програма для Windows — свої
- * термінали; телефон і сайт — термінали кас магазину, і відв’язані теж (власник 2026-12-10: «когда выбираю без терминала
- * кнопка пропадает»). Лише з правилом мережі «Каси».
+ * Каса без термінала на цьому комп’ютері (програма для Windows): та сама кнопка-картка, без крапки — натиснули, і відразу вікно
+ * вибору термінала (власник 2026-12-09: вкладку «Термінали» й рядок «Термінал» у магазині прибрано — термінал підключають лише
+ * тут). Лише з правилом мережі «Каси»; з телефона й сайту термінали не змінюють (власник 2026-12-10, безпека).
  */
 export function NoTerminalButton({ network, store, kasaId }) {
   const [changing, setChanging] = useState(false)
@@ -122,14 +121,14 @@ export function NoTerminalButton({ network, store, kasaId }) {
  * Стан терміналів магазину з телефона чи сайту (рішення власника 2026-12-02): перевірити можна лише в мережі магазину —
  * телефон питає комп’ютери з програмою EBox у тій самій локальній мережі (lib/terminal-remote.js). Натиснули — перевіряємо;
  * меню: каси магазину з терміналом і стан кожного («На зв’язку» / «Зайнятий» / «Не відповідає») або «Перевірити не вдалося»
- * (телефон не в мережі магазину чи на комп’ютері каси EBox не відкрита) → «Перевірити ще раз». Немає жодної каси з
- * терміналом — та сама кнопка без крапки: підключити термінал (NoTerminalButton), якщо є з чого вибрати.
+ * (телефон не в мережі магазину чи на комп’ютері каси EBox не відкрита) → «Перевірити ще раз». У каси — лише один термінал:
+ * прив’язаний зараз, а відв’язали («Без термінала») — останній, «відключено від каси» (власник 2026-12-10: «проверить соединение
+ * только того терминала который был подключенный последний или сейчас»). Змінити термінал з телефона не можна нікому (безпека).
  */
-export function RemoteTerminalButton({ network, store, kasaId = null }) {
+export function RemoteTerminalButton({ network, store }) {
   const [view, setView] = useState(null) // null | { loading } | { rows } | { failed }
-  const [changing, setChanging] = useState(false)
-  const kasy = allKasy(network).filter((k) => k.storeId === store.id && k.terminal)
-  if (!kasy.length) return <NoTerminalButton network={network} store={store} kasaId={kasaId} />
+  const kasy = allKasy(network).filter((k) => k.storeId === store.id && (k.terminal || k.lastTerminal))
+  if (!kasy.length) return null
 
   const check = async () => {
     setView({ loading: true })
@@ -137,6 +136,7 @@ export function RemoteTerminalButton({ network, store, kasaId = null }) {
       const found = await findRemoteTerminals({ networkId: network.id, storeId: store.id })
       if (!found.hosts) return setView({ failed: true, away: found.away > 0 })
       const stateOf = (k) => {
+        if (!k.terminal) return found.last?.find((t) => t.registrarId === k.id)?.state ?? 'down'
         const direct = found.terminals.find((t) => t.registrarId === k.id)
         if (direct) return direct.state
         // той самий термінал на кількох касах — сервер показує його раз
@@ -178,14 +178,15 @@ export function RemoteTerminalButton({ network, store, kasaId = null }) {
               </span>
             </div>
           )}
-          {view?.rows?.map(({ kasa, state }) => (
+          {/* який термінал — видно й тоді, коли перевірити не вдалося */}
+          {(view?.rows ?? (view?.failed ? kasy.map((kasa) => ({ kasa, state: null })) : [])).map(({ kasa, state }) => (
             <div key={kasa.id} className="flex flex-col gap-1 px-2 py-2">
               <span className="truncate text-sm font-medium">
-                Каса «{kasa.name}» · {kasa.terminal.name || terminalAddress(kasa.terminal)}
+                Каса «{kasa.name}» · {(kasa.terminal ?? kasa.lastTerminal).name || terminalAddress(kasa.terminal ?? kasa.lastTerminal)}
               </span>
               <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', DOT[state])} />
-                {state === 'ok' ? 'На зв’язку' : state === 'busy' ? 'Зайнятий оплатою' : 'Не відповідає'}
+                {state && <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', DOT[state])} />}
+                {[state === 'ok' ? 'На зв’язку' : state === 'busy' ? 'Зайнятий оплатою' : state ? 'Не відповідає' : '', kasa.terminal ? '' : 'відключено від каси'].filter(Boolean).join(' · ') || 'Не перевірено'}
               </span>
             </div>
           ))}
@@ -200,10 +201,8 @@ export function RemoteTerminalButton({ network, store, kasaId = null }) {
             <RefreshCw aria-hidden="true" />
             Перевірити ще раз
           </DropdownMenuItem>
-          <ChangeItem network={network} store={store} onOpen={() => setChanging(true)} />
         </DropdownMenuContent>
       </DropdownMenu>
-      <TerminalChangeDialog open={changing} onOpenChange={setChanging} network={network} store={store} kasaId={kasaId} />
     </>
   )
 }

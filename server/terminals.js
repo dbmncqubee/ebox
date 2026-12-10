@@ -112,7 +112,8 @@ export async function find(req, who, body) {
   const { network, storeId } = await saleNetwork(who, body)
   const now = Date.now()
   for (const [key, value] of finds) if (now - value.at > FIND_MS) finds.delete(key)
-  const configured = registrarsWithTerminal(network).length > 0
+  // і каса без термінала, але з останнім відв’язаним (lastTerminal) — телефон перевіряє його зв’язок
+  const configured = allKasy(network).some((k) => k.terminal || k.lastTerminal)
   const ip = clientIp(req)
   const all = configured ? hostsOf(`net:${network.id}`) : []
   const hosts = all.filter((h) => sameLan(h.ip, ip))
@@ -133,7 +134,7 @@ export async function found(req, who, body) {
   entry.answers.set(hostId, {
     ip: clientIp(req),
     name: str(body?.name, 60),
-    items: list.map((t) => ({ registrarId: str(t?.registrarId), state: t?.state === 'busy' ? 'busy' : 'ok' })),
+    items: list.map((t) => ({ registrarId: str(t?.registrarId), state: t?.state === 'busy' ? 'busy' : 'ok', last: t?.last === true })),
   })
   return { ok: true }
 }
@@ -145,6 +146,8 @@ function terminalsOf(entry) {
   for (const [hostId, answer] of entry.answers) {
     if (!sameLan(answer.ip, entry.ip)) continue
     for (const item of answer.items) {
+      // відв’язаний термінал — лише стан для телефона (lastOf), оплати на нього немає
+      if (item.last) continue
       const reg = regs.get(item.registrarId)
       if (!reg) continue
       const key = keyOf(entry.network.id, reg.terminal, hostId)
@@ -166,13 +169,25 @@ function findOf(who, id) {
   return entry
 }
 
-/** GET /api/terminal/find?id= → { done, terminals: [{ key, registrarId, name, storeName, host, here, state }] }. */
+/** Стан відв’язаних терміналів кас (lastTerminal) з тієї самої локальної мережі: [{ registrarId, state }] — лише показати. */
+function lastOf(entry) {
+  const off = new Set(allKasy(entry.network).filter((k) => !k.terminal && k.lastTerminal).map((k) => k.id))
+  const out = new Map()
+  for (const answer of entry.answers.values()) {
+    if (!sameLan(answer.ip, entry.ip)) continue
+    for (const item of answer.items) if (item.last && off.has(item.registrarId)) out.set(item.registrarId, { registrarId: item.registrarId, state: item.state })
+  }
+  return [...out.values()]
+}
+
+/** GET /api/terminal/find?id= → { done, terminals: [{ key, registrarId, name, storeName, host, here, state }], last: [{ registrarId, state }] }. */
 export async function findResult(who, url) {
   const entry = findOf(who, url.searchParams.get('id'))
   return {
     done: entry.answers.size >= entry.expect.size,
     // registrarId — каса з терміналом (телефон показує стан термінала кожної каси магазину)
     terminals: terminalsOf(entry).map(({ hostId: _hostId, ...t }) => t),
+    last: lastOf(entry),
   }
 }
 

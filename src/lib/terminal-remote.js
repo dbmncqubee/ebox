@@ -75,6 +75,7 @@ export async function findRemoteTerminals({ networkId, storeId }) {
   }
   const last = readJson(LAST_KEY)?.[storeId]
   let terminals = []
+  let lastStates = []
   if (started.hosts > 0) {
     const until = Date.now() + FIND_WAIT_MS
     for (;;) {
@@ -82,6 +83,7 @@ export async function findRemoteTerminals({ networkId, storeId }) {
       try {
         const page = await call(`/api/terminal/find?id=${encodeURIComponent(started.id)}`, undefined, findSignal())
         terminals = page.terminals
+        lastStates = page.last ?? []
         if (page.done) break
       } catch (err) {
         if (!err?.offline) throw new TerminalError(err?.message || 'Не вдалося знайти термінал.')
@@ -93,6 +95,8 @@ export async function findRemoteTerminals({ networkId, storeId }) {
     findId: started.id,
     hosts: started.hosts,
     away: started.away ?? 0,
+    // відв’язані термінали кас (lastTerminal): лише стан, оплати на них немає
+    last: lastStates,
     terminals: terminals.map((t) => ({ ...t, last: t.key === last })).sort((a, b) => Number(b.last) - Number(a.last)),
   }
 }

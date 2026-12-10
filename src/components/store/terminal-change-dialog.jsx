@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { bindKasaTerminal, getDeviceTerminalsSnapshot, kasaTerminalHere, sameTerminal, saveDeviceTerminal, subscribeDeviceTerminals } from '@/lib/device-terminals'
-import { allKasy, kasyOf } from '@/lib/kasy-core'
+import { kasyOf } from '@/lib/kasy-core'
 import { canNetwork } from '@/lib/networks'
 import { patchKasa } from '@/lib/prro'
 import { checkTerminalHost, findTerminals, pingTerminal, TERMINAL_PORT, terminalAddress, terminalsHere, terminalTitle } from '@/lib/terminal'
@@ -22,47 +22,20 @@ import { cn } from '@/lib/utils'
  *   Програма для Windows: термінали ЦЬОГО комп’ютера (через інший комп’ютер ця каса платити не вміє) і «Знайти в мережі» —
  *     знайдений термінал додається до цього комп’ютера («Термінал N») і прив’язується; «Додати вручну» — IP-адреса, додається
  *     лише якщо термінал відповів;
- *   телефон і сайт: термінали комп’ютерів цього магазину (ті, що вже прив’язані до його кас) — оплата й так іде через комп’ютер
- *     каси. Таких немає — пункту в меню немає.
+ *   телефон і сайт — нічого не змінюють, лише бачать стан (власник 2026-12-10, безпека).
  * Завжди є «Без термінала».
  */
 
 const NONE = 'none'
-const bindingKey = (b) => `${b.deviceId}:${b.terminalId ?? terminalAddress(b)}`
 
 /**
- * Прив’язки терміналів кас цього магазину (по разу на термінал): що можна вибрати з телефона. І відв’язані («Без
- * термінала») — каса їх пам’ятає, інакше з телефона термінал уже не повернути.
+ * Чи показувати «Змінити термінал…»: лише програма для Windows (термінали цього комп’ютера) і правило мережі «Каси». З телефона
+ * й сайту термінали не змінює ніхто (власник 2026-12-10: «сделай чтобы с телефона нельзя была изменять терминалы никому в целях
+ * безопасности»).
  */
-function storeTerminals(network, storeId) {
-  const out = new Map()
-  for (const k of allKasy(network)) {
-    if (k.storeId !== storeId) continue
-    for (const b of [k.terminal, k.lastTerminal]) {
-      if (!b?.deviceId) continue
-      const key = bindingKey(b)
-      if (!out.has(key)) out.set(key, b)
-    }
-  }
-  return [...out.values()]
-}
-
-/** Чи показувати «Змінити термінал…»: є право й є з чого вибирати. */
 export function canChangeTerminal(network, store) {
-  if (!canNetwork(network, 'cash') || !store) return false
-  return terminalsHere() || storeTerminals(network, store.id).length > 0
+  return terminalsHere() && Boolean(store) && canNetwork(network, 'cash')
 }
-
-/** Лише поля прив’язки (без зайвого з мережі). */
-const cleanBinding = ({ deviceId, deviceName, terminalId, name, connection, host, port }) => ({
-  deviceId,
-  deviceName,
-  terminalId,
-  name,
-  connection,
-  ...(connection === 'network' ? { host } : {}),
-  port,
-})
 
 /**
  * Вибір — як «Знайдені термінали» в налаштуваннях термінала (власник 2026-12-09: «выбор терминала сделай красивей типо такого»):
@@ -228,13 +201,13 @@ function ManualTerminalDialog({ open, onOpenChange, list, onAdded }) {
 }
 
 /**
- * Вікно «Термінал каси». kasaId — каса цього місця; на телефоні в магазині з кількома касами вгорі — поле «Каса».
+ * Вікно «Термінал каси» (лише програма для Windows). kasaId — каса цього комп’ютера; кілька кас магазину — вгорі поле «Каса».
  */
 export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaId }) {
   const app = terminalsHere()
   const { list } = useSyncExternalStore(subscribeDeviceTerminals, getDeviceTerminalsSnapshot, getDeviceTerminalsSnapshot)
   const storeKasy = kasyOf(network, store.id)
-  // програма — каса цього комп’ютера (вибір каси лише на телефоні й сайті)
+  // каса цього комп’ютера; її немає серед кас магазину — вибір каси
   const kasy = app && storeKasy.some((k) => k.id === kasaId) ? storeKasy.filter((k) => k.id === kasaId) : storeKasy
   const [chosenKasa, setChosenKasa] = useState(null)
   const kasa = kasy.find((k) => k.id === (chosenKasa ?? kasaId)) ?? kasy[0] ?? null
@@ -279,28 +252,19 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
     }
   }
 
-  if (!kasa) return null
+  if (!kasa || !app) return null
   const bound = kasa.terminal
   const here = app ? kasaTerminalHere(kasa) : null
   const locked = Boolean(busy)
 
-  const rows = app
-    ? list.map((t) => ({
-        key: `local:${t.id}`,
-        icon: t.connection === 'usb' ? Usb : Wifi,
-        title: terminalTitle(t),
-        description: terminalAddress(t),
-        current: here?.id === t.id,
-        pick: () => bindKasaTerminal(network.id, store.id, kasa.id, t.id),
-      }))
-    : storeTerminals(network, store.id).map((b) => ({
-        key: bindingKey(b),
-        icon: b.connection === 'usb' ? Usb : Wifi,
-        title: terminalTitle(b),
-        description: `${terminalAddress(b)} · комп’ютер «${b.deviceName || 'каси'}»`,
-        current: Boolean(bound) && bound.deviceId === b.deviceId && (bound.terminalId === b.terminalId || sameTerminal(bound, b)),
-        pick: () => patchKasa(network.id, store.id, kasa.id, { terminal: cleanBinding(b) }),
-      }))
+  const rows = list.map((t) => ({
+    key: `local:${t.id}`,
+    icon: t.connection === 'usb' ? Usb : Wifi,
+    title: terminalTitle(t),
+    description: terminalAddress(t),
+    current: here?.id === t.id,
+    pick: () => bindKasaTerminal(network.id, store.id, kasa.id, t.id),
+  }))
 
   return (
     <Dialog open={open} onOpenChange={reset}>
