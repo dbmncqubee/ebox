@@ -56,11 +56,15 @@ export function Block({ title, actions, as: Tag = 'section', className, children
   )
 }
 
-/** Список рядків у блоці: лінії між рядками, тло наведення не виходить за заокруглення. */
+/**
+ * Список рядків у блоці: без ліній — рядки через 8px і 8px від країв блоку, тло наведення заокруглене 12px, як пункти
+ * випадного списку (власник 2026-12-10, варіант C).
+ */
 export function ListBox({ as: Tag = 'div', className, children, ...props }) {
   return (
-    <Tag data-list-box="" className={cn('flex flex-col divide-y divide-gs-line overflow-hidden rounded-xl bg-gs-bg text-gs-1000 shadow-gs-border', className)} {...props}>
-      {/* список у картці-формі — знову рядки з лініями (назва ліворуч), не поля форми */}
+    <Tag data-list-box="" className={cn(// рядки — 8px від краю блоку й 8px від тла наведення до тексту (разом 16px, як пункти випадного списку)
+      'flex flex-col gap-2 overflow-hidden rounded-xl bg-gs-bg p-2 text-gs-1000 shadow-gs-border [&>*]:rounded-md [&>*]:px-2 [&>li:has(>:is(button,a))]:px-0 [&>li>:is(button,a)]:rounded-md [&>li>:is(button,a)]:px-2', className)} {...props}>
+      {/* список у картці-формі — знову рядки (назва ліворуч), не поля форми */}
       <FormContext.Provider value={false}>
         <PairContext.Provider value={false}>{children}</PairContext.Provider>
       </FormContext.Provider>

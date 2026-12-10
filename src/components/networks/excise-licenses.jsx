@@ -187,9 +187,9 @@ export function LicenseFacts({ network, store, license }) {
   ].filter(Boolean)
   return (
     <div className="flex flex-col gap-3">
-      <dl className="flex flex-col divide-y divide-gs-line border-y border-gs-line text-sm">
+      <dl className="flex flex-col gap-3 text-sm">
         {rows.map(([k, v]) => (
-          <div key={k} className="flex items-baseline justify-between gap-3 py-3">
+          <div key={k} className="flex items-baseline justify-between gap-3">
             <dt className="shrink-0 text-muted-foreground">{k}</dt>
             <dd className="min-w-0 text-right font-medium tabular-nums [overflow-wrap:anywhere]">{v}</dd>
           </div>

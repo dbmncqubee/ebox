@@ -122,15 +122,14 @@ export function UktzedField({ id, value, onChange, onBlur, inputRef, ...props })
       </PopoverAnchor>
       <PopoverContent
         ref={listRef}
-        sideOffset={8}
         collisionPadding={12}
         // не вище за місце на екрані (невисоке вікно, телефон з клавіатурою) — інакше верх списку ховався за край
-        className="flex max-h-[min(18rem,var(--radix-popover-content-available-height))] w-(--radix-popover-trigger-width) min-w-72 max-w-[calc(100vw-1.5rem)] flex-col p-1"
+        className="flex max-h-[min(18rem,var(--radix-popover-content-available-height))] w-(--radix-popover-trigger-width) min-w-72 max-w-[calc(100vw-1.5rem)] flex-col p-2"
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
         onInteractOutside={(event) => event.preventDefault()}
       >
-        <div id={`${id}-list`} role="listbox" aria-label="Коди УКТЗЕД" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <div id={`${id}-list`} role="listbox" aria-label="Коди УКТЗЕД" className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
           {shown.map((item, index) => (
             <button
               key={item.code}

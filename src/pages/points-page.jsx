@@ -118,7 +118,7 @@ function PointsList({ network }) {
       {shown.length === 0 ? (
         <EmptyState icon={MapPin} plain title={points.length === 0 ? 'Магазинів і складів поки немає' : 'Нічого не знайдено'} />
       ) : (
-        <ul aria-label={ROOT} className="@container flex flex-col divide-y divide-gs-line border-y border-gs-line">
+        <ul aria-label={ROOT} className="@container flex flex-col gap-3">
           {shown.map(({ key, kind, item }) => {
             const Icon = kind === 'stores' ? Store : Warehouse
             const kasa = kind === 'stores' ? kasaStatus(network, item) : null
@@ -131,7 +131,7 @@ function PointsList({ network }) {
               <li key={key}>
                 <Link
                   to={pointSettingsPath(network.id, kind, item.id)}
-                  className="flex min-h-16 w-full items-center gap-3 px-3 py-3 outline-none transition-colors hover:bg-gs-a100 focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
+                  className="flex min-h-16 w-full items-center gap-3 rounded-md px-3 py-3 outline-none transition-colors hover:bg-gs-a100 focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
                 >
                   <Icon aria-hidden="true" className="size-5 shrink-0 self-start text-muted-foreground @[34rem]:self-center" />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">

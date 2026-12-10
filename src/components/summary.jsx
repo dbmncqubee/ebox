@@ -41,7 +41,8 @@ export function useClearDialogSub() {
 }
 
 /** Рядок зведення: 64px, поля 12px (як клітинки «Чистої» таблиці), значок 20px (чи media 40px) → назва й стан → ›. */
-export const SUMMARY_ROW = 'flex min-h-16 w-full items-center gap-3 px-3 py-3'
+// заокруглений 12px: тло наведення — як у пунктів випадного списку (власник 2026-12-10, варіант C)
+export const SUMMARY_ROW = 'flex min-h-16 w-full items-center gap-3 rounded-md px-3 py-3'
 
 /** Рядок зведення, що веде на свою сторінку (to). tone="warning" — стан жовтим (чеки не фіскальні, немає каси). */
 export function SummaryRow({ icon: Icon, media, title, status, tone, to }) {
@@ -88,10 +89,10 @@ export function IconSlot({ icon: Icon }) {
   )
 }
 
-/** Рядки зведення — пласкою стрічкою з лініями згори й знизу (як «Чиста» таблиця без шапки). */
+/** Рядки зведення — без ліній, через 12px, як від краю сторінки (власник 2026-12-10, варіант C: як пункти випадного списку й рядки таблиць). */
 export function SummaryList({ label, children }) {
   return (
-    <ul aria-label={label} className="flex flex-col divide-y divide-gs-line border-y border-gs-line">
+    <ul aria-label={label} className="flex flex-col gap-3">
       {Children.toArray(children)
         .filter(Boolean)
         .map((child) => (

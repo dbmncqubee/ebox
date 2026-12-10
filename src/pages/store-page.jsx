@@ -492,12 +492,13 @@ function ProductCards({ items, ctx, checked, onCheck, onSelect, empty, emptyActi
     )
   }
   return (
-    <ul ref={listRef} aria-label="Товари" className="flex flex-col divide-y divide-gs-line">
+    // без ліній: картки через 12px (pb-3 у рядку — віртуальний список міряє висоту разом з ним), заокруглені 12px (власник 2026-12-10, варіант C)
+    <ul ref={listRef} aria-label="Товари" className="flex flex-col">
       <VirtualGap height={virtual.top} />
       {virtual.rows.map(({ index, key }) => {
         const x = items[index]
         return (
-          <li key={key} ref={virtual.virtualizer.measureElement} data-index={index}>
+          <li key={key} ref={virtual.virtualizer.measureElement} data-index={index} className="pb-3">
             <ProductCard product={x} ctx={ctx} checked={checked} onCheck={onCheck} onSelect={onSelect} />
           </li>
         )
@@ -537,7 +538,7 @@ function CardCheck({ checked, label, on, indeterminate, onChange }) {
 function ProductCard({ product, ctx, checked, onCheck, onSelect }) {
   const { network, currencies, rates } = ctx
   return (
-    <div className="flex items-stretch">
+    <div className="flex items-stretch overflow-hidden rounded-md">
       <CardCheck checked={checked} label={`Вибрати «${product.name}»`} on={Boolean(checked?.has(product.id))} onChange={(on) => onCheck([product.id], on)} />
       <button type="button" aria-label={`${product.name} — подробиці`} onClick={() => onSelect(product.id)} className={CARD_BUTTON}>
         <ProductThumb product={product} />

@@ -1519,7 +1519,7 @@ const SaleTile = memo(function SaleTile({ product, stockHere, uah, taken, onAdd,
   const dim = here === 0 && taken === 0 && !other && !stockHere.zero
   // смуга — картка товару (рішення власника 2026-12-03); у кошик — лише «+» праворуч
   return (
-    <div className={cn('flex min-h-16 w-full items-center gap-3 pr-3', taken > 0 && 'bg-gs-accent/10')}>
+    <div className={cn('flex min-h-16 w-full items-center gap-3 overflow-hidden rounded-md pr-3', taken > 0 && 'bg-gs-accent/10')}>
     <button
       type="button"
       aria-haspopup="dialog"
@@ -1548,7 +1548,7 @@ const SaleTile = memo(function SaleTile({ product, stockHere, uah, taken, onAdd,
 })
 
 /**
- * Товари для продажу на телефоні й планшеті — рядками в одній картці через лінію (новий вигляд 2026-12-02).
+ * Товари для продажу на телефоні й планшеті — рядками-картками через 12px, без ліній (2026-12-02; лінії прибрано 2026-12-10, варіант C).
  */
 function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd = true, emptyAction, elsewhere, onAsk, onOpen }) {
   // тисячі товарів — віртуальний список (components/virtual-rows): у сторінці лише видимі рядки й запас, без «Ще N…»
@@ -1565,12 +1565,13 @@ function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd
   }
   const tile = { stockHere, onAdd, canAdd, elsewhere, onAsk, onOpen }
   return (
-    <ul ref={listRef} aria-label="Товари" className="flex flex-col divide-y divide-gs-line">
+    // без ліній: картки через 12px (pb-3 у рядку — віртуальний список міряє висоту разом з ним), заокруглені 12px (власник 2026-12-10, варіант C)
+    <ul ref={listRef} aria-label="Товари" className="flex flex-col">
       <VirtualGap height={virtual.top} />
       {virtual.rows.map(({ index, key }) => {
         const product = products[index]
         return (
-          <li key={key} ref={virtual.virtualizer.measureElement} data-index={index}>
+          <li key={key} ref={virtual.virtualizer.measureElement} data-index={index} className="pb-3">
             <SaleTile product={product} uah={priceUah(product)} taken={inCart(product.id)} {...tile} />
           </li>
         )
@@ -1641,12 +1642,12 @@ function LastSaleFooter({ sale, printing, onPrint }) {
 /** Склад замовлення з передоплатою (позиції чека передоплати): назва, кількість × ціна, знижка, сума — без змін (власник 2026-12-04). */
 function OrderLines({ lines }) {
   return (
-    <ul className="flex flex-col divide-y" aria-label="Товари замовлення">
+    <ul className="flex flex-col gap-3" aria-label="Товари замовлення">
       {lines.map((l, i) => {
         const gross = Math.round(l.price * l.quantity * 100) / 100
         const off = Number(l.discount) || 0
         return (
-          <li key={i} className="flex items-start justify-between gap-3 py-2.5 text-sm">
+          <li key={i} className="flex items-start justify-between gap-3 text-sm">
             <span className="min-w-0">
               <span className="block break-words font-medium">{l.name}</span>
               <span className="block text-xs text-muted-foreground tabular-nums">
@@ -1752,10 +1753,10 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
   )
 
   return (
-    // позиції — рядками через лінію, без окремих карток (новий вигляд, рішення власника 2026-12-02 «Все разом»)
-    <ul className="flex flex-col divide-y" aria-label="Товари в кошику">
+    // позиції — рядками без ліній і без окремих карток (власник 2026-12-02 «Все разом»; лінії прибрано 2026-12-10, варіант C)
+    <ul className="flex flex-col gap-3" aria-label="Товари в кошику">
       {lines.map((line) => (
-        <li key={line.key} className="flex flex-col gap-2 py-3 first:pt-0">
+        <li key={line.key} className="flex flex-col gap-2">
           {lineBody(line, line.product.name)}
           {onStamp && exciseOf(line.product)?.stamps && (
             <StampField line={line} focus={stampFor?.id === line.productId ? stampFor.n : 0} note={stampFor?.id === line.productId ? stampFor.note : ''} sold={stampFor?.id === line.productId ? stampFor.sold : ''} onStamp={(code, opts) => onStamp(line.key, code, opts)} onRemove={(code) => onStampRemove(line.key, code)} />

@@ -362,13 +362,13 @@ export function SavedCartsBody({ network, store, list, customers, productById, v
       {rows.length === 0 ? (
         <EmptyState icon={ShoppingCart} title={q ? 'Нічого не знайдено' : tab === 'waiting' ? 'Відкладених кошиків немає' : 'Поки порожньо'} plain />
       ) : (
-        <ul className="flex flex-col divide-y" aria-label="Відкладені кошики">
+        <ul className="flex flex-col gap-3" aria-label="Відкладені кошики">
           {rows.map((c) => (
             <li key={c.id}>
               <button
                 type="button"
                 onClick={() => onView(c.id)}
-                className="flex w-full flex-col gap-1 rounded-sm py-2.5 text-left outline-none focus-visible:outline-2 focus-visible:outline-gs-blue"
+                className="flex w-full flex-col gap-1 rounded-md px-3 py-2.5 text-left outline-none transition-colors hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-gs-blue"
               >
                 <span className="flex w-full items-center justify-between gap-3">
                   <span className="min-w-0 truncate text-sm font-medium">
@@ -417,11 +417,11 @@ function SavedCartDetails({ cart, network, customers, productById, returned, onB
           {cart.pickup ? `Забрати ${pickupLabel(cart.pickup)} · ` : ''}відклав{who ? ` ${formatShortName(who)}` : ''} {timeFormat.format(new Date(cart.createdAt))}
         </span>
       </section>
-      <ul className="flex flex-col divide-y" aria-label="Товари відкладеного кошика">
+      <ul className="flex flex-col gap-3" aria-label="Товари відкладеного кошика">
         {(cart.order ? [] : cart.lines).map((l) => {
           const p = productById.get(l.productId)
           return (
-            <li key={l.productId} className="flex items-center justify-between gap-3 py-2 text-sm">
+            <li key={l.productId} className="flex items-center justify-between gap-3 text-sm">
               <span className={cn('min-w-0 break-words', !p && 'text-muted-foreground')}>{p ? p.name : 'Товар видалено'}</span>
               <span className="shrink-0 tabular-nums text-muted-foreground">× {String(l.quantity).replace('.', ',')}</span>
             </li>
@@ -429,7 +429,7 @@ function SavedCartDetails({ cart, network, customers, productById, returned, onB
         })}
         {/* після передоплати — позиції з чека передоплати (назва, кількість, сума зі знижкою) */}
         {(cart.order?.lines ?? []).map((l, i) => (
-          <li key={i} className="flex items-center justify-between gap-3 py-2 text-sm">
+          <li key={i} className="flex items-center justify-between gap-3 text-sm">
             <span className="min-w-0 break-words">{l.name}</span>
             <span className="shrink-0 tabular-nums text-muted-foreground">
               × {String(l.quantity).replace('.', ',')} · {formatUah(Math.round((l.price * l.quantity - (Number(l.discount) || 0)) * 100) / 100)}

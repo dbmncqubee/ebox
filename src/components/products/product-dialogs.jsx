@@ -299,7 +299,7 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
             const open = expanded.includes(key)
             const bad = s.fields.some((f) => errors[f])
             return (
-              <div key={key} data-section={key} className={cn(open && 'bg-gs-a100')}>
+              <div key={key} data-section={key} className={cn('rounded-md', open && 'bg-gs-a100')}>
                 <SectionRow
                   icon={s.icon}
                   title={s.title}

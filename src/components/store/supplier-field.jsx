@@ -10,7 +10,7 @@ import { canAddSupplier, createSupplier, findSupplier } from '@/lib/suppliers'
 import { cn } from '@/lib/utils'
 
 const ROW =
-  'flex min-h-10 w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-sm outline-none transition-colors hover:bg-gs-a100 focus-visible:bg-gs-a100 [&_svg]:size-4 [&_svg]:shrink-0'
+  'flex min-h-10 w-full shrink-0 items-center gap-2 rounded-md px-2 py-2 text-left text-sm outline-none transition-colors hover:bg-gs-a100 focus-visible:bg-gs-a100 [&_svg]:size-4 [&_svg]:shrink-0'
 
 /**
  * Поле «Постачальник» (прихід, замовлення): кнопка з назвою → список карток мережі з пошуком; немає такого —
@@ -63,7 +63,7 @@ export function SupplierField({ id, network, value, onChange }) {
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         </button>
       </PopoverPrimitive.Trigger>
-      <PopoverContent className="flex w-(--radix-popover-trigger-width) min-w-64 max-w-[calc(100vw-1.5rem)] flex-col gap-1 p-1">
+      <PopoverContent className="flex w-(--radix-popover-trigger-width) min-w-64 max-w-[calc(100vw-1.5rem)] flex-col gap-2 p-2">
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input
@@ -85,7 +85,7 @@ export function SupplierField({ id, network, value, onChange }) {
             autoComplete="off"
           />
         </div>
-        <div role="listbox" aria-label="Постачальники" className="flex max-h-64 flex-col overflow-y-auto">
+        <div role="listbox" aria-label="Постачальники" className="flex max-h-64 flex-col gap-2 overflow-y-auto">
           {value.name && !needle && (
             <button type="button" role="option" aria-selected={false} className={cn(ROW, 'text-muted-foreground')} onClick={() => pick({ id: null, name: '' })}>
               <X aria-hidden="true" />
@@ -104,10 +104,10 @@ export function SupplierField({ id, network, value, onChange }) {
               <span className="min-w-0 flex-1 truncate">Створити «{needle}»</span>
             </button>
           )}
-          {shown.length === 0 && !canCreate && <p className="px-3 py-2 text-sm text-muted-foreground">{needle ? 'Нічого не знайдено' : 'Введіть назву — створиться картка'}</p>}
+          {shown.length === 0 && !canCreate && <p className="px-2 py-2 text-sm text-muted-foreground">{needle ? 'Нічого не знайдено' : 'Введіть назву — створиться картка'}</p>}
         </div>
         {error && (
-          <p role="alert" className="px-3 pb-2 text-sm text-destructive">
+          <p role="alert" className="px-2 text-sm text-destructive">
             {error}
           </p>
         )}

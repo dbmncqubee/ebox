@@ -3,8 +3,10 @@ import { cn } from "@/lib/utils"
 /* shadcn/ui Table 1 в 1 (рішення власника 2026-11-20): шапка ліворуч, клітинки p-2; числа праворуч — класами сторінок. */
 
 /*
- * Лінії таблиці — справжні рамки клітинок (border-separate): шапка й рядки однакової товщини на будь-якому масштабі
- * екрана (тінь 1px на 125% малювалась товщою — зауваження власника 2026-11-20), а прилипла шапка не губить лінію.
+ * Лінія під шапкою — справжня рамка клітинки (border-separate): однакової товщини на будь-якому масштабі екрана (тінь 1px
+ * на 125% малювалась товщою — зауваження власника 2026-11-20), а прилипла шапка не губить лінію.
+ * Рядки — без ліній, через 12px, як від краю сторінки (прозора рамка клітинок), тло наведення заокруглене 12px, як пункти випадного списку (власник 2026-12-10, варіант C:
+ * «как везде также и в таблицах всех и края элементов с закруглениями»).
  */
 function Table({
   className,
@@ -44,7 +46,7 @@ function TableBody({
   return (
     <tbody
       data-slot="table-body"
-      className={cn("[&_tr:last-child>td]:border-b-0", className)}
+      className={className}
       {...props}
     />
   )
@@ -91,8 +93,10 @@ function TableCell({
       data-slot="table-cell"
       className={cn(
         // як у shadcn/ui: p-2 (рядок ~40px), крайні клітинки — 16px від заокругленої рамки
-        // тонка лінія між рядками (вигляд «1 · Чіткі групи», 2026-12-03); під останнім — немає (TableBody)
-        "h-10 border-b border-gs-line px-2 py-2.5 align-middle whitespace-nowrap text-gs-1000 transition-colors group-hover/row:bg-(--table-row-hover) group-has-aria-expanded/row:bg-(--table-row-hover) group-data-[state=selected]/row:bg-(--table-row-hover) [&:has([role=checkbox])]:pr-0",
+        // без ліній між рядками; рядки через 12px, як від краю сторінки (власник 2026-12-10: «отступы между елементами должны
+        // быть такие самые как от краев») — прозора рамка 6px згори й знизу (висоту рядка міряє віртуальна прокрутка, тож не
+        // border-spacing), тло — лише всередині неї, кут 12px (варіант C)
+        "h-10 border-y-6 border-transparent bg-clip-padding px-2 py-2.5 first:[border-radius:12px_0_0_12px/18px_0_0_18px] last:[border-radius:0_12px_12px_0/0_18px_18px_0] align-middle whitespace-nowrap text-gs-1000 transition-colors group-hover/row:bg-(--table-row-hover) group-has-aria-expanded/row:bg-(--table-row-hover) group-data-[state=selected]/row:bg-(--table-row-hover) [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}

@@ -65,7 +65,7 @@ function useSpecCatalog(networkId) {
 }
 
 const OPTION =
-  'flex min-h-10 w-full items-center rounded-md px-3 py-1.5 text-left text-sm outline-none transition-colors hover:bg-gs-a100 data-[active=true]:bg-gs-a100'
+  'flex min-h-10 w-full shrink-0 items-center rounded-md px-2 py-2 text-left text-sm outline-none transition-colors hover:bg-gs-a100 data-[active=true]:bg-gs-a100'
 
 /**
  * Поле з підказками: пишете — нижче варіанти, що вже були (стрілки ↑ / ↓ і Enter — вибрати, Esc — сховати). Можна вписати своє.
@@ -129,9 +129,9 @@ function SuggestInput({ value, onChange, options, label, placeholder, autoFocus 
       <PopoverContent
         onOpenAutoFocus={(e) => e.preventDefault()}
         onCloseAutoFocus={(e) => e.preventDefault()}
-        className="w-(--radix-popover-trigger-width) min-w-48 p-1"
+        className="w-(--radix-popover-trigger-width) min-w-48 p-2"
       >
-        <div role="listbox" aria-label={label} className="flex max-h-64 flex-col overflow-y-auto">
+        <div role="listbox" aria-label={label} className="flex max-h-64 flex-col gap-2 overflow-y-auto">
           {list.map((option, i) => (
             <button
               key={option}
@@ -279,7 +279,7 @@ export function SpecsList({ product, headingClass }) {
           {section.group && <h4 className="pt-3 pb-1 text-xs font-medium text-muted-foreground">{section.group}</h4>}
           <dl className="text-sm">
             {section.items.map((s) => (
-              <div key={s.name} className="flex items-baseline justify-between gap-4 py-2.5 shadow-[inset_0_-1px_0_var(--gs-line)] last:shadow-none">
+              <div key={s.name} className="flex items-baseline justify-between gap-4 py-2.5">
                 <dt className="min-w-0 flex-1 text-muted-foreground">{s.name}</dt>
                 <dd className="max-w-[60%] text-right break-words">{s.value}</dd>
               </div>

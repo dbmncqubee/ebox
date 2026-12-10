@@ -166,9 +166,9 @@ function Rejected() {
           Повторити
         </Button>
       </div>
-      <ul className="flex max-h-60 flex-col overflow-y-auto">
+      <ul className="flex max-h-60 flex-col gap-3 overflow-y-auto">
         {broken.slice(0, 50).map((op) => (
-          <li key={op.opId} className="flex items-center gap-2 border-t border-gs-line py-2 first:border-t-0">
+          <li key={op.opId} className="flex items-center gap-2">
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="truncate text-xs">{describeOp(op, data)}</span>
               <span className="text-xs text-destructive">{op.error}</span>

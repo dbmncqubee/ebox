@@ -163,7 +163,7 @@ export function ProductDetails({ network, store, places = null, product, showPur
         </div>
       </div>
 
-      {/* Дані: назва → значення, лінія під кожним рядком */}
+      {/* Дані: назва → значення, без ліній (власник 2026-12-10, варіант C) */}
       <dl className={PANEL_DL}>
         {/* ціна закупівлі — лише з правилом «Бачити ціну закупівлі» */}
         {showPurchase && (

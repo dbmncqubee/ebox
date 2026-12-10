@@ -27,10 +27,11 @@ Read `CLAUDE.md` (section «Дизайн — актуальні правила»
 4. **12px padding from the card or dialog edge on all sides.**
    - That means `p-3` or an equal inset, not mixed values like `px-4 py-2`.
    - Gaps between blocks and rows follow the same 12px grid (`gap-3`).
-5. **Tables are «Чиста».**
-   - No frame or card around the table.
-   - A grey line under the header and hairline lines between rows.
-   - Square hover.
+5. **Rows without lines — variant C (owner 2026-12-10).**
+   - No frame or card around the table. Only a grey line under the table header.
+   - No lines between rows anywhere: tables, summary lists, cart, panels, dropdowns.
+   - The gap between rows equals the gap from the edge: 12px on a page or in a dialog; 8px from the edge and 8px between items in a dropdown or a ListBox card.
+   - Hover / selected background is rounded 12px (`rounded-md`), never square. Table rows get the gap from a transparent 6px cell border (`ui/table.jsx`), not border-spacing.
    - Every column is centred (`text-center`). Only the «Товар» column in «Товари» and in «Каса» is left-aligned.
 6. **Settings and management pages look like the Claude Settings window.**
    - The page uses the full width of the work area, like «Товари». No narrow centred column.

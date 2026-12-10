@@ -12,11 +12,11 @@ function SelectGroup({
   className,
   ...props
 }) {
-  // EBox: пункти групи — впритул, як у списку
+  // EBox: пункти групи — через 8px, як у всьому списку (власник 2026-12-10: рівні відступи в усіх випадних списках)
   return (
     <SelectPrimitive.Group
       data-slot="select-group"
-      className={cn("flex flex-col", className)}
+      className={cn("flex flex-col gap-2", className)}
       {...props}
     />
   )

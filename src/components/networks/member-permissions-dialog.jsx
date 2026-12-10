@@ -654,7 +654,7 @@ export function Sections({ sections, values, canGive, onChange, others = [], ext
   return byGroup(shown).map(({ group, sections: list }) => (
     <section key={group} aria-label={group} className="flex flex-col gap-1">
       <h4 className="text-xs font-medium text-gs-900">{group}</h4>
-      <ul className="flex flex-col divide-y">
+      <ul className="flex flex-col">
         {list.map((section) => (
           <SectionRow key={section.key} section={section} values={values} canGive={canGive} onChange={onChange} others={others} extra={extra[section.key]} alert={alerts[section.key]} />
         ))}
@@ -716,7 +716,7 @@ function SectionRow({ section, values, canGive, onChange, others, extra, alert }
       {more && open && (
         <div id={`${id}-rules`} className="flex flex-col gap-3 pt-1 pb-3">
           {extra}
-          <ul className="flex flex-col divide-y">
+          <ul className="flex flex-col">
             {rules.map((rule) => {
               const ruleId = `${id}-${rule.key}`
               const active = Boolean(values[rule.key])

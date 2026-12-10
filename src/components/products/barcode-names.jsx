@@ -6,7 +6,7 @@ import { fetchBarcodeNames, isGlobalBarcode } from '@/lib/barcode-names'
 import { cn } from '@/lib/utils'
 
 const ROW =
-  'flex min-h-10 w-full items-center gap-3 rounded-md px-2 text-left text-sm outline-none transition-colors hover:bg-gs-a100 data-[active=true]:bg-gs-a100'
+  'flex min-h-10 w-full shrink-0 items-center gap-3 rounded-md px-2 py-2 text-left text-sm outline-none transition-colors hover:bg-gs-a100 data-[active=true]:bg-gs-a100'
 
 const networksLabel = (n) => {
   const tens = n % 100
@@ -116,14 +116,13 @@ export function BarcodeNames({ form, networkId, inputId, code: codeProp, childre
       </PopoverAnchor>
       <PopoverContent
         ref={listRef}
-        sideOffset={8}
         className="flex w-max min-w-(--radix-popover-trigger-width) max-w-[min(30rem,calc(100vw-1.5rem))] flex-col gap-2 p-2"
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
         onInteractOutside={(event) => event.preventDefault()}
       >
-        <p className="px-2 pt-1 text-xs text-muted-foreground">Так цей товар називають в інших мережах</p>
-        <div role="listbox" aria-label="Назви товару з інших мереж" className="flex max-h-64 flex-col overflow-y-auto">
+        <p className="px-2 text-xs text-muted-foreground">Так цей товар називають в інших мережах</p>
+        <div role="listbox" aria-label="Назви товару з інших мереж" className="flex max-h-64 flex-col gap-2 overflow-y-auto">
           {names.map((item, index) => (
             <button
               key={item.name}

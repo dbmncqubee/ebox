@@ -28,9 +28,9 @@ function Column({ label, items, value, onPick }) {
     if (el) el.scrollIntoView({ block: 'center' })
   }, [])
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-2">
       <span className="px-1 text-center text-xs text-muted-foreground">{label}</span>
-      <div ref={ref} role="listbox" aria-label={label} className="flex h-56 w-16 flex-col gap-1 overflow-y-auto pr-1">
+      <div ref={ref} role="listbox" aria-label={label} className="flex h-56 w-16 flex-col gap-2 overflow-y-auto pr-1">
         {items.map((x) => (
           <button key={x} type="button" role="option" aria-selected={x === value} data-on={x === value} className={CELL} onClick={() => onPick(x)}>
             {x}
