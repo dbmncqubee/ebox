@@ -46,7 +46,7 @@ export const isRemote = (terminal) => terminal?.connection === 'remote'
 export function remoteTroubleText(found) {
   if (!found) return 'Немає зв’язку з сервером EBox. Перевірте інтернет на телефоні.'
   if (found.configured === false) return 'До кас магазину не підключено термінал. Підключіть його в програмі EBox на комп’ютері каси.'
-  if (!found.hosts && found.away > 0) return 'Комп’ютер каси на зв’язку, але телефон в іншій мережі. Підключіть телефон до Wi-Fi магазину (не мобільний інтернет).'
+  if (!found.hosts && found.away > 0) return 'Комп’ютер каси на зв’язку, але телефон виходить в інтернет через іншу адресу: мобільний інтернет, інший Wi-Fi чи VPN (на телефоні або на комп’ютері). Підключіть телефон до Wi-Fi магазину й вимкніть VPN.'
   if (!found.hosts) return 'Комп’ютер каси не на зв’язку з EBox. Відкрийте на ньому програму EBox (не сайт у браузері) і перевірте інтернет.'
   if (!found.answered) return 'Комп’ютер каси знайдено, але програма EBox на ньому не відповіла. Перезапустіть її.'
   return null

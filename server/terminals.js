@@ -99,6 +99,14 @@ export function lanOf(ip) {
   return full.slice(0, 4).map((x) => parseInt(x || '0', 16).toString(16)).join(':')
 }
 const sameLan = (a, b) => Boolean(a && b && lanOf(a) === lanOf(b))
+/** IPv4 чи IPv6 — адреси різних видів порівняти не можна. */
+const ipKind = (ip) => (lanOf(ip).includes(':') ? 'IPv6' : 'IPv4')
+/**
+ * Та сама мережа магазину — або не можна сказати: телефон вийшов в інтернет через IPv6, а комп’ютер через IPv4 (чи навпаки) —
+ * у тій самій Wi-Fi так буває постійно (iPhone надає перевагу IPv6). Тоді вважаємо, що мережа та сама (власник 2026-12-10:
+ * «каса правильная но нету почему-то связи на телефоне сеть локальная 1»); картку однаково прикладають до термінала.
+ */
+const maybeSameLan = (a, b) => sameLan(a, b) || Boolean(a && b && ipKind(a) !== ipKind(b))
 
 /* ---------- пошук ---------- */
 
@@ -116,7 +124,7 @@ export async function find(req, who, body) {
   const configured = allKasy(network).some((k) => k.terminal || k.lastTerminal)
   const ip = clientIp(req)
   const all = configured ? hostsOf(`net:${network.id}`) : []
-  const hosts = all.filter((h) => sameLan(h.ip, ip))
+  const hosts = all.filter((h) => maybeSameLan(h.ip, ip))
   const id = crypto.randomUUID()
   // хто «тримає» кожен комп’ютер (акаунт його живого каналу): відповідати за нього й виконувати оплати може лише він (аудит 2026-12-08)
   finds.set(id, { userId: who.user.id, network, storeId, ip, expect: new Map(hosts.map((h) => [h.hostId, h.userId])), answers: new Map(), at: now })
