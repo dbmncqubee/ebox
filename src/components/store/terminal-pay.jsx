@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useRef, useState } from 'react'
+import { Fragment, useCallback, useRef, useState, useSyncExternalStore } from 'react'
 import { CircleAlert, CreditCard, Loader2, ScanSearch, TriangleAlert, Undo2, XIcon } from 'lucide-react'
 
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from '@/components/ui/alert-dialog'
@@ -40,12 +40,40 @@ function knownDown(terminal) {
 }
 
 /**
+ * Стан операції на терміналі: { state, pending, subs }. keep — спільний для сторінки (живе поза компонентом): панель «Оплата»
+ * може перемалюватись заново (блимнув зв’язок із сервером, змінили розмір вікна) — операція на терміналі триває, і нова панель
+ * одразу показує те саме очікування, поки термінал не відповість (власник 2026-12-10: «не закрывала его пока не получит ответ
+ * от терминала оплата прошла скасована или тд»).
+ */
+const makeStore = () => ({ state: null, pending: { current: null }, subs: new Set() })
+const keptStores = new Map()
+function useOpStore(keep) {
+  const own = useRef(null)
+  if (!keep && !own.current) own.current = makeStore()
+  if (keep && !keptStores.has(keep)) keptStores.set(keep, makeStore())
+  const store = keep ? keptStores.get(keep) : own.current
+  const subscribe = useCallback((fn) => {
+    store.subs.add(fn)
+    return () => store.subs.delete(fn)
+  }, [store])
+  const state = useSyncExternalStore(subscribe, () => store.state)
+  const setState = useCallback(
+    (next) => {
+      store.state = typeof next === 'function' ? next(store.state) : next
+      store.subs.forEach((fn) => fn())
+    },
+    [store]
+  )
+  return [state, setState, store.pending]
+}
+
+/**
  * inline — без вікна (каса, власник 2026-12-05: «не окно для терминала… прямо в правой панели было ожидание терминала»):
  * стан термінала — у panel, яку сторінка ставить у панель «Оплата»; active — операція йде (кнопку «Оплатити» ховаємо).
+ * keep — назва спільного стану (каса: 'sale'): перемальована панель не губить операцію на терміналі (див. useOpStore).
  */
-export function useTerminalPay({ inline = false } = {}) {
-  const [state, setState] = useState(null) // { kind, amount, stage, error }
-  const pending = useRef(null) // { terminal, kind, amount, rrn, resolve, op, interrupted }
+export function useTerminalPay({ inline = false, keep = null } = {}) {
+  const [state, setState, pending] = useOpStore(keep) // state: { kind, amount, stage, error }; pending.current: { terminal, kind, amount, rrn, resolve, op, interrupted }
 
   // операція пішла: стан вікна за її кроками, підсумок
   const track = useCallback((job, op) => {

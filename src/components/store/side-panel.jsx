@@ -102,7 +102,7 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
  * onBack — «‹» перед назвою (друга сторінка панелі, напр. «Оплата» кошика); backLabel — її назва для читачів екрана.
  * Без вмісту (children — null) панель — лише низ: він починається під шапкою й займає всю висоту (сторінка «Оплата»).
  */
-export function SidePanel({ open, onOpenChange, title, closable = true, actions, subheader, footer, children, onBack, backLabel = 'Назад' }) {
+export function SidePanel({ open, onOpenChange, title, closable = true, locked = false, actions, subheader, footer, children, onBack, backLabel = 'Назад' }) {
   const wide = useWideScreen()
   const overlayCtx = useContext(OverlayContext)
   const overlay = Boolean(overlayCtx)
@@ -151,9 +151,10 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
           </Button>
         </Hint>
       )}
-      <h2 className="min-w-20 flex-1 self-center text-xl leading-snug font-bold tracking-tight break-words">{title}</h2>
+      <h2 className="flex min-h-10 min-w-20 flex-1 items-center self-center text-xl leading-snug font-bold tracking-tight break-words">{title}</h2>
       {actions && <div className="flex shrink-0 items-center gap-3">{actions}</div>}
-      {(closable || !wide) && (
+      {/* locked — панель не закривається (каса: термінал ще не відповів) */}
+      {(closable || !wide) && !locked && (
         <Hint label="Закрити">
         <Button
           type="button"

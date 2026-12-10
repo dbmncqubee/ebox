@@ -77,10 +77,14 @@ export function licenseNotice(check, { store, fiscal, kasaName, product }) {
   }
 }
 
+/** Номер ліцензії в Єдиному реєстрі ліцензіатів ДПС — рівно 17 цифр (код органу, вид, рік, порядковий: 26150318202600962). */
+export const LICENSE_DIGITS = 17
+export const LICENSE_NUMBER = /^\d{17}$/
+
 /** «01.03.2025» з «2025-03-01». */
 export const licenseDate = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso ?? '') ? iso.split('-').reverse().join('.') : '')
 
-/** Рядок стану ліцензії: «№ 990012345678 · з 01.03.2025». */
+/** Рядок стану ліцензії: «№ 26150318202600962 · з 01.03.2025». */
 export const licenseLine = (l) => [l.number && `№ ${l.number}`, l.from && `з ${licenseDate(l.from)}`].filter(Boolean).join(' · ') || 'Номер не вписано'
 
 /**

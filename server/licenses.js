@@ -23,9 +23,9 @@
  *   { found: true, license: { number, kind, from, address, prros, ended, endedAt, holder } } |
  *   { found: false, reason: 'NO_KEP' | 'NOT_FOUND' | 'DPS_ERROR' | 'OTHER_OWNER' | 'OTHER_STORE' | 'NO_STORE_DATA' | 'ENDED', message, license? }
  *
- * Локально (scripts/dev-api-local.mjs, LICENSE_DEMO=1) — тестові номери без ДПС: 990012345678 (усе гаразд),
- * 990012345679 (каси магазину немає в ліцензії), 990012345670 (припинена), 990012345671 (чужий ФОП),
- * 990012345672 (інший магазин); інші — «не знайдено».
+ * Локально (scripts/dev-api-local.mjs, LICENSE_DEMO=1) — тестові номери без ДПС: 99000318202600001 (усе гаразд),
+ * 99000318202600002 (каси магазину немає в ліцензії), 99000318202600003 (припинена), 99000318202600004 (чужий ФОП),
+ * 99000318202600005 (інший магазин); інші — «не знайдено».
  */
 import { ApiError } from './auth.js'
 import { loadNetwork } from './db.js'
@@ -34,6 +34,7 @@ import { loadKepForSigning, orgsOf } from './kep.js'
 
 const CABINET = (process.env.DPS_CABINET_BASE || 'https://cabinet.tax.gov.ua').replace(/\/+$/, '')
 const TIMEOUT_MS = 20_000
+const LICENSE_NUMBER = /^\d{17}$/ // як у src/lib/licenses.js
 const PAGES = 5 // останні ~50 вхідних документів
 const DEMO = process.env.LICENSE_DEMO === '1' && process.env.NODE_ENV !== 'production'
 
@@ -51,11 +52,11 @@ const unitPrros = (unit) => (unit?.registrars ?? []).filter((r) => !r.closed && 
 function demoExtract(unit, number) {
   const here = unitPrros(unit)
   const base = { number, address: unit?.address ?? '', from: '2025-03-12', ended: false, endedAt: null, holder: '' }
-  if (number === '990012345678') return { ...base, kind: 'alcohol', prros: here.length ? here : ['4000123456'] }
-  if (number === '990012345679') return { ...base, kind: 'tobacco', from: '2025-06-01', prros: ['4000999999'] }
-  if (number === '990012345670') return { ...base, kind: 'alcohol', from: '2024-01-15', prros: here, ended: true, endedAt: '2026-10-01' }
-  if (number === '990012345671') return { ...base, kind: 'alcohol', holder: '3000000001', prros: ['4000555555'] }
-  if (number === '990012345672') return { ...base, kind: 'alcohol', address: '79000, м. Львів, пл. Ринок, буд. 1', prros: ['4000777777'] }
+  if (number === '99000318202600001') return { ...base, kind: 'alcohol', prros: here.length ? here : ['4000123456'] }
+  if (number === '99000318202600002') return { ...base, kind: 'tobacco', from: '2025-06-01', prros: ['4000999999'] }
+  if (number === '99000318202600003') return { ...base, kind: 'alcohol', from: '2024-01-15', prros: here, ended: true, endedAt: '2026-10-01' }
+  if (number === '99000318202600004') return { ...base, kind: 'alcohol', holder: '3000000001', prros: ['4000555555'] }
+  if (number === '99000318202600005') return { ...base, kind: 'alcohol', address: '79000, м. Львів, пл. Ринок, буд. 1', prros: ['4000777777'] }
   return null
 }
 
@@ -189,7 +190,8 @@ export async function licenses({ user }, body) {
   const store = (network.stores ?? []).find((s) => s.id === String(body.storeId ?? ''))
   if (!store) throw new ApiError(404, 'Магазин не знайдено', { code: 'NOT_FOUND' })
   const number = cleanNumber(body.number)
-  if (!/^\d{6,20}$/.test(number)) throw new ApiError(400, 'Номер ліцензії — лише цифри, від 6', { code: 'BAD_NUMBER' })
+  // номер ліцензії з Єдиного реєстру ліцензіатів — рівно 17 цифр (код органу, вид, рік, порядковий: 26150318202600962)
+  if (!LICENSE_NUMBER.test(number)) throw new ApiError(400, 'Номер ліцензії — 17 цифр', { code: 'BAD_NUMBER' })
   const unit = unitOf(network, store.id)
   if (!unit) return verdict({ unit })
   if (DEMO) return verdict({ license: demoExtract(unit, number), unit, taxId: '' })

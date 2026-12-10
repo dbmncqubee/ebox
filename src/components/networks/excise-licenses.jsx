@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { LICENSE_KINDS, LICENSE_ORDER, deleteLicense, licenseDate, licenseLine, kasaLabel, kasasMissing, licensesOf, lookupLicense, refreshLicense, saveLicense } from '@/lib/licenses'
+import { LICENSE_DIGITS, LICENSE_KINDS, LICENSE_NUMBER, LICENSE_ORDER, deleteLicense, licenseDate, licenseLine, kasaLabel, kasasMissing, licensesOf, lookupLicense, refreshLicense, saveLicense } from '@/lib/licenses'
 import { showNotice } from '@/lib/notices'
 import { unitOfStore } from '@/lib/prro'
 import { pointPartPath } from '@/lib/routes'
@@ -233,9 +233,9 @@ function NewLicenseForm({ network, store, onSaved }) {
   // ліцензію звіряють лише з місцем торгівлі з ДПС (власник 2026-12-10: «только официальные»): без нього — нічим
   const unit = unitOfStore(network, store.id)
 
-  // пошук за номером: 6+ цифр і пауза 0,6 с; відповідь на старий номер — не показуємо
+  // пошук за номером: усі 17 цифр і пауза 0,6 с; відповідь на старий номер — не показуємо
   useEffect(() => {
-    if (!unit || !/^\d{6,20}$/.test(digits)) return undefined
+    if (!unit || !LICENSE_NUMBER.test(digits)) return undefined
     const my = ++ask.current
     const timer = setTimeout(async () => {
       setPhase('searching')
@@ -289,8 +289,10 @@ function NewLicenseForm({ network, store, onSaved }) {
       </span>
     ) : phase === 'refused' ? (
       <span className="text-destructive">{why}</span>
+    ) : digits ? (
+      `${digits.length} з ${LICENSE_DIGITS} цифр`
     ) : (
-      'Впишіть номер — EBox перевірить ліцензію у вашому кабінеті ДПС'
+      `Номер — ${LICENSE_DIGITS} цифр. EBox перевірить ліцензію у вашому кабінеті ДПС`
     )
 
   return (
@@ -303,15 +305,16 @@ function NewLicenseForm({ network, store, onSaved }) {
                 {...p}
                 value={number}
                 onChange={(e) => {
-                  setNumber(e.target.value)
+                  // лише цифри, не більше 17 (номер ліцензії в реєстрі ДПС — рівно 17)
+                  setNumber(e.target.value.replace(/\D/g, '').slice(0, LICENSE_DIGITS))
                   setError('')
                   setFound(null)
                   setPhase('idle')
                 }}
                 inputMode="numeric"
-                maxLength={30}
+                maxLength={LICENSE_DIGITS}
                 autoComplete="off"
-                placeholder="990012345678"
+                placeholder="17 цифр"
                 disabled={!unit}
                 className="tabular-nums"
               />

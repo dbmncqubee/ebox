@@ -409,7 +409,9 @@ function StoreSale({ networkId, itemId }) {
   const [payDesk, setPayDesk] = useState(null)
   // термінал каси проводить картку (його стан — у панелі «Оплата») — «‹ Назад» у шапці сховано, поки не закінчиться
   const [terminalBusy, setTerminalBusy] = useState(false)
-  const payStep = selling && lines.length > 0 && payDesk != null && payDesk === desks.active
+  // оплата йде (термінал чекає картку, чек проводиться) — панель «Оплата» лишається, навіть якщо на мить пропав зв’язок
+  // із сервером (selling) — інакше панель зникала разом з очікуванням термінала (власник 2026-12-10)
+  const payStep = (selling || terminalBusy) && lines.length > 0 && payDesk != null && payDesk === desks.active
   if (payDesk != null && lines.length === 0) setPayDesk(null)
   // «Відкласти кошик» — теж сторінка в панелі кошика, не вікно (власник 2026-12-04: «вместо окна… прямо в ней — удобнее»):
   // «‹ Відкласти кошик», поля, кнопка внизу. Поверх «Кошика» чи «Оплати» («Змінити» передоплату) — «‹» повертає туди ж
@@ -906,7 +908,9 @@ function StoreSale({ networkId, itemId }) {
         )}
       </div>
       {/* робочі столи — під пошуком на всю ширину, гортаються вбік (рішення власника 2026-12-01) */}
-      {selling && (
+      {/* поки йде оплата — столи не перемикаються (інший стіл — інша панель «Оплата», очікування термінала зникло б) */}
+      {(selling || terminalBusy) && (
+        <div inert={terminalBusy || undefined} className={cn(terminalBusy && 'opacity-50')}>
         <DeskBar
           storeId={store.id}
           desks={desks}
@@ -915,6 +919,7 @@ function StoreSale({ networkId, itemId }) {
           // кілька продавців — хто продає, вибирають на «пігулці» вибраного столу (власник 2026-12-04; раніше — кнопкою в шапці кошика)
           sellers={manySellers && seller ? { people: sellerPeople, current: sellerId, desks: sellerDesks, meId: currentUser?.id, onChoose: (id) => chooseSeller(store.id, id) } : null}
         />
+        </div>
       )}
       <GroupPills groups={groupList} products={products} value={activeGroup} onChange={setGroupId} />
       <p role="status" className="sr-only">
@@ -1057,6 +1062,8 @@ function StoreSale({ networkId, itemId }) {
         <SidePanel
           open={wide || cartOpen}
           onOpenChange={(open) => {
+            // термінал чекає картку чи чек проводиться — шторку не закрити (ні ×, ні свайпом, ні Escape), доки термінал не відповість
+            if (!open && terminalBusy) return
             setCartOpen(open)
             // телефон / планшет: закрили панель з проведеним чеком — наступного разу знову кошик
             if (!open && showLast) setLastSale(null)
@@ -1065,6 +1072,7 @@ function StoreSale({ networkId, itemId }) {
           onBack={terminalBusy ? undefined : saveStep ? closeSave : payStep ? () => setPayDesk(null) : undefined}
           backLabel={saveStep && payStep ? 'Назад до оплати' : 'Назад до кошика'}
           closable={false}
+          locked={terminalBusy}
           // телефон: зміна — рядком під назвою (у шапці поруч зі значками й × вона не вміщається, 2026-12-04)
           // (з проведеним чеком — лише чек, без рядка зміни: власник 2026-12-05)
           subheader={phone && !showLast ? <ShiftBar network={network} store={store} layout="header" /> : undefined}
@@ -1126,7 +1134,7 @@ function StoreSale({ networkId, itemId }) {
               <Button type="submit" form={saveFormId} size="xl">
                 {saveLabelNow}
               </Button>
-            ) : selling ? (
+            ) : selling || terminalBusy ? (
               cartFooter
             ) : undefined
           }
@@ -2052,7 +2060,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   const [error, setError] = useState('')
   // банківський термінал каси: оплата, схвалена банком, але ще без чека — { amount, info }
   // стан термінала — прямо в панелі «Оплата», без вікна (власник 2026-12-05)
-  const terminalPay = useTerminalPay({ inline: true })
+  const terminalPay = useTerminalPay({ inline: true, keep: 'sale' })
   // оплата йде (зміна відкривається, чек перевіряється чи проводиться) — у панелі лише очікування: 'shift' | 'quote' | 'receipt'
   const [waiting, setWaiting] = useState(null)
   const panelBusy = terminalPay.active || waiting != null
