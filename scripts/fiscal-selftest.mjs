@@ -132,6 +132,32 @@ assert.match(vatSale, /<CHECKTAX><ROW ROWNUM="1"><TYPE>0<\/TYPE><NAME>ПДВ<\/N
 const vatZ = zReportXml(head, { uid: 'H', ...stamp, localNum: 12, realiz: { sum: 279, count: 1, payForms: [{ code: 1, name: 'Картка', sum: 279 }], taxes: sumTaxes([taxes, taxes]) }, ret: null })
 assert.deepEqual(validateDpsXml(vatZ), [], vatZ)
 assert.match(vatZ, /<TAXES><ROW ROWNUM="1"><TYPE>0<\/TYPE><NAME>ПДВ<\/NAME><LETTER>А<\/LETTER><PRC>20\.00<\/PRC><TURNOVER>200\.00<\/TURNOVER><SOURCESUM>180\.00<\/SOURCESUM><SUM>30\.00<\/SUM>/)
+// роздрібний акциз 5 % усередині ціни, база ПДВ — без акцизу (офіційний приклад ДПС «Два податки»: 259,90 → 12,38 і 41,25)
+const exciseTaxes = receiptTaxes([{ price: 259.9, quantity: 1, vat: '20', excise: 5 }])
+assert.deepEqual(
+  exciseTaxes.map((t) => [t.type, t.name, t.letter, t.prc, t.turnover, t.sourceSum, t.sum]),
+  [
+    [0, 'ПДВ', 'А', 20, 259.9, 247.52, 41.25],
+    [1, 'Акциз', 'Е', 5, 259.9, 259.9, 12.38],
+  ]
+)
+// неплатник ПДВ — лише акциз; без підакцизного — нічого
+assert.deepEqual(receiptTaxes([{ price: 105, quantity: 1, excise: 5 }, { price: 10, quantity: 1 }], 0, { vatPayer: false }).map((t) => [t.letter, t.turnover, t.sum]), [['Е', 105, 5]])
+assert.deepEqual(receiptTaxes([{ price: 10, quantity: 1 }], 0, { vatPayer: false }), [])
+// чек з горілкою: УКТЗЕД, марки (ROW / EXCISELABEL), літери «АЕ», податки TYPE 0 і 1 — за схемою ДПС
+const exciseDoc = checkDocument({ head: { ...head, ipn: '301234567890' } }, {
+  type: 'sale',
+  total: 519.8,
+  method: 'card',
+  vatPayer: true,
+  lines: [{ name: 'Горілка 0,5 л', unit: 'pcs', quantity: 2, price: 259.9, vat: '20', excise: 5, uktzed: '2208601100', stamps: ['AATE508932 0000412167', 'AATE508933 0000412168'] }],
+})({ uid: 'X', ...stamp, localNum: 20 })
+const exciseXml = exciseDoc.build(false)
+assert.deepEqual(validateDpsXml(exciseXml), [], exciseXml)
+assert.match(exciseXml, /<UKTZED>2208601100<\/UKTZED><NAME>/)
+assert.match(exciseXml, /<LETTERS>АЕ<\/LETTERS>/)
+assert.match(exciseXml, /<EXCISELABELS><ROW ROWNUM="1"><EXCISELABEL>AATE508932 0000412167<\/EXCISELABEL><\/ROW><ROW ROWNUM="2"><EXCISELABEL>AATE508933 0000412168<\/EXCISELABEL><\/ROW><\/EXCISELABELS><\/ROW>/)
+assert.match(exciseXml, /<ROW ROWNUM="2"><TYPE>1<\/TYPE><NAME>Акциз<\/NAME><LETTER>Е<\/LETTER><PRC>5\.00<\/PRC><TURNOVER>519\.80<\/TURNOVER><SOURCESUM>519\.80<\/SOURCESUM><SUM>24\.75<\/SUM>/)
 const storno = serviceDocXml(head, { docType: DOC.SALE, docSubtype: SUBTYPE.STORNO, uid: 'I', ...stamp, localNum: 13, stornoNum: '1006' })
 assert.deepEqual(validateDpsXml(storno), [], storno)
 assert.match(storno, /<DOCSUBTYPE>5<\/DOCSUBTYPE>.*<ORDERSTORNUM>1006<\/ORDERSTORNUM>/)

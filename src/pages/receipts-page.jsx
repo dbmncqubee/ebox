@@ -631,7 +631,7 @@ function Receipts({ network, stores, picker = null }) {
       </div>
       )}
       <EReceiptDialog receipt={selected?.receipt} place={place} open={sharing} onOpenChange={setSharing} />
-      <ReceiptDialog network={network} doc={doc} place={place} open={printOpen && Boolean(doc)} onOpenChange={setPrintOpen} />
+      <ReceiptDialog doc={doc} place={place} open={printOpen && Boolean(doc)} onOpenChange={setPrintOpen} />
     </StoreLayout>
   )
 }

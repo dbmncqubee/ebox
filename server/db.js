@@ -289,6 +289,17 @@ CREATE INDEX IF NOT EXISTS client_errors_user ON client_errors(user_id, at DESC)
 -- електронний чек: пошук чека за publicId у змінах (server/ereceipt.js)
 CREATE INDEX IF NOT EXISTS records_shift_receipts ON records USING gin ((data->'receipts') jsonb_path_ops) WHERE collection IN ('shifts', 'shiftsHistory');
 
+-- марки акцизу, з якими вже продали товар (server/cash.js): одна марка — одна пляшка на весь EBox, у всіх мережах;
+-- повернення марку звільняє (пляшка повернулась на полицю). scope: 'real' — робоча каса й каса без ДПС, 'test' — тестова каса ДПС
+CREATE TABLE IF NOT EXISTS excise_stamps (
+  scope      text NOT NULL,
+  stamp      text NOT NULL,
+  network_id text NOT NULL,
+  receipt_id text NOT NULL,
+  sold_at    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (scope, stamp)
+);
+
 -- установник програми для Windows (server/desktop.js): окремо від деплою сайту, шматками по 4 МБ
 CREATE TABLE IF NOT EXISTS desktop_releases (
   file        text PRIMARY KEY,

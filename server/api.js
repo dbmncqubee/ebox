@@ -297,6 +297,7 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/cash/open') return send(res, 200, await cash.openShift(who, await body())), true
     if (route === 'POST /api/cash/find-sale') return send(res, 200, await cash.findSales(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/cash/check') return send(res, 200, await cash.checkReceiptDraft(who, await body())), true
+    if (route === 'POST /api/cash/stamp') return send(res, 200, await cash.checkStamp(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/cash/receipt') return send(res, 200, await cash.addReceipt(who, await body())), true
     if (route === 'POST /api/cash/service') return send(res, 200, await cash.serviceCash(who, await body())), true
     if (route === 'POST /api/cash/close') return send(res, 200, await cash.closeShift(who, await body())), true

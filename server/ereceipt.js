@@ -29,7 +29,6 @@ function placeOf(network, storeId, prroId) {
     // назва каси — назва ПРРО з ДПС (src/lib/kasy-core.js)
     registrarName: registrar ? String(registrar.name ?? '').trim() || `ФН ${registrar.fiscalNumber}` : null,
     storeName: store?.name ?? null,
-    layoutRaw: network?.receiptLayout ?? {},
   }
 }
 
@@ -42,7 +41,7 @@ const pick = (obj, keys) => {
 }
 
 const RECEIPT_FIELDS = ['type', 'number', 'localNumber', 'fiscalNumber', 'offline', 'controlNumber', 'mac', 'mode', 'createdAt', 'total', 'subtotal', 'discount', 'manualDiscount', 'vatPayer', 'nofiscal', 'publicId', 'method', 'cashierName']
-const LINE_FIELDS = ['name', 'code', 'sku', 'quantity', 'price', 'discount', 'unit', 'vat', 'serials']
+const LINE_FIELDS = ['name', 'code', 'sku', 'quantity', 'price', 'discount', 'unit', 'vat', 'serials', 'uktzed', 'excise', 'stamps']
 
 /**
  * Чек для покупця — ЛИШЕ те, що надруковано на чеку (аудит 2026-12-06: раніше віддавали все, крім кількох полів, — і залишок бонусів

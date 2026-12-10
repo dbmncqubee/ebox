@@ -82,6 +82,7 @@ import { useCustomers } from '@/hooks/use-customers'
 import { can, canSellIn, sellsAtZero } from '@/lib/networks'
 import { kasaPrro } from '@/lib/kasy-core'
 import { licenseCheck, licenseNotice } from '@/lib/licenses'
+import { exciseOf, isStampCode, normalizeStamp, stampsMissing, uktzedDigits } from '@/lib/excise'
 import { isFiscalMode } from '@/lib/fiscal/docs'
 import { Checkbox } from '@/components/checkbox-cell'
 import { productMatcher, warmProductSearch } from '@/lib/product-search'
@@ -95,7 +96,7 @@ import { networkPath, productsPath, salePath } from '@/lib/routes'
 import { usesWorkplace, useWorkplace } from '@/lib/workplace'
 import { isShiftHere, networkEvents, openShift, payReceipt, quoteSale, returnsByReceipt, roundCash } from '@/lib/shifts'
 import { roundingOf, roundPrice } from '@/lib/rounding'
-import { autoOpenRegistrar, isServerShift, myShiftOf, useCashStatus, useServerOnline } from '@/lib/cash'
+import { autoOpenRegistrar, cashApi, isServerShift, myShiftOf, useCashStatus, useServerOnline } from '@/lib/cash'
 import { getPublicProfile } from '@/lib/auth'
 import { cn } from '@/lib/utils'
 import { StockBadge } from '@/components/stock-badge'
@@ -153,6 +154,9 @@ function StoreSale({ networkId, itemId }) {
   const desks = useCartDesks(itemId)
   const cart = cartState.lines // [{ productId, quantity }]
   const setCart = (next) => setCartLines(itemId, next)
+  // марка акцизу: { id — товар, чию марку зараз сканують (поле в кошику з фокусом), n — щоразу новий }; після марки — фокус у пошук
+  const [stampFor, setStampFor] = useState(null)
+  const searchRef = useRef(null)
   const [cartOpen, setCartOpen] = useState(false)
   // звук сканера — наготові до першого скану (lib/scan-sound)
   useEffect(() => warmScanSound(), [])
@@ -178,6 +182,7 @@ function StoreSale({ networkId, itemId }) {
   const [receiptDoc, setReceiptDoc] = useState(null)
 
   const [receiptOpen, setReceiptOpen] = useState(false)
+  const [lastPrinting, setLastPrinting] = useState(false)
   const [clearing, setClearing] = useState(false)
   // відкладені кошики (власник 2026-12-03, варіант «К»): вікно «Відкласти кошик», панель «Відкладені кошики» (null | 'list' | id) на
   // місці кошика, і «оплатити й відкласти» — після чека кошик цього столу відкладається оплаченим ({ desk, name, phone, pickup })
@@ -366,13 +371,22 @@ function StoreSale({ networkId, itemId }) {
   if (lastSale && lines.length > 0) setLastSale(null)
   // кошик порожній після оплати — у панелі лише проведений чек (без «Кошика», значків, «Разом» і «Провести оплату»)
   const showLast = Boolean(selling && lines.length === 0 && lastSale)
-  // «Друкувати» після продажу — вікно друку чека: принтер, шаблон, копій (власник 2026-12-09)
+  // «Друкувати» після продажу: увімкнено «Друкувати одразу» — одразу на принтер, без вікна, з принтером і шириною
+  // стрічки з останнього друку (власник 2026-12-10); вимкнено — вікно друку (принтер, ширина стрічки)
   const lastPrint = {
-    busy: false,
+    busy: lastPrinting,
     print: () => {
       if (!lastSale) return
-      setReceiptDoc({ doc: { kind: 'receipt', receipt: lastSale.receipt }, place: lastSale.place })
-      setReceiptOpen(true)
+      const doc = { kind: 'receipt', receipt: lastSale.receipt }
+      if (!getPrinterSettings().receiptOnSale) {
+        setReceiptDoc({ doc, place: lastSale.place })
+        setReceiptOpen(true)
+        return
+      }
+      setLastPrinting(true)
+      printDocument(doc, lastSale.place)
+        .catch((err) => showNotice({ title: 'Чек не надруковано', text: err?.message || 'Перевірте принтер і спробуйте ще раз.', tone: 'error' }))
+        .finally(() => setLastPrinting(false))
     },
   }
   const discountLine = discountFor && discountFor !== 'receipt' ? lines.find((l) => l.key === discountFor) : null
@@ -513,14 +527,55 @@ function StoreSale({ networkId, itemId }) {
         ? prev.map((l) => (l.productId === productId ? { ...l, quantity: l.quantity + n } : l))
         : [...prev, { productId, quantity: n }]
     )
+    // товар з маркою акцизу — у кошику одразу поле марки з фокусом (власник 2026-12-10)
+    if (exciseOf(productById.get(productId))?.stamps) setStampFor({ id: productId, n: Date.now() })
   }
   addRef.current = add
+  /**
+   * Марка акцизу до позиції кошика (key — lineKey): перевіряємо, що це марка й що її ще немає в кошику; дописуємо;
+   * фокус — знову в пошук. Повертає текст помилки або null.
+   */
+  const addStamp = (key, raw) => {
+    const code = normalizeStamp(raw)
+    if (!isStampCode(code)) return 'Це не марка акцизу — відскануйте марку на пляшці чи пачці'
+    const all = getCartSnapshot(itemId).lines
+    if (all.some((l) => (l.stamps ?? []).includes(code))) return 'Ця марка вже в кошику'
+    const line = all.find((l) => lineKey(l) === key)
+    if (!line) return 'Позиції вже немає в кошику'
+    if (!stampsMissing(productById.get(line.productId), line)) return 'Марки вже є на всі одиниці'
+    setCart((prev) => prev.map((l) => (lineKey(l) === key ? { ...l, stamps: [...(l.stamps ?? []), code] } : l)))
+    setStampFor(null)
+    playScanSignal('found')
+    requestAnimationFrame(() => searchRef.current?.focus())
+    verifyStamp(key, line.productId, code)
+    return null
+  }
+  // марку вже продано (з нею пляшку продали раніше — у будь-якому магазині EBox): прибираємо з кошика, кажемо чому,
+  // фокус знову в поле марки. Немає зв’язку — остаточно перевірить сервер, коли проводитимуть чек
+  const verifyStamp = (key, productId, code) => {
+    if (!sellKasa) return
+    cashApi('stamp', { networkId: network.id, storeId: store.id, registrarId: sellKasa.id, stamp: code })
+      .then((result) => {
+        if (!result?.sold) return
+        setCart((prev) => prev.map((l) => (lineKey(l) === key ? { ...l, stamps: (l.stamps ?? []).filter((s) => s !== code) } : l)))
+        playScanSignal('notFound')
+        setStampFor({ id: productId, n: Date.now(), note: result.text })
+      })
+      .catch(() => {})
+  }
+  const removeStamp = (key, code) =>
+    setCart((prev) => prev.map((l) => (lineKey(l) === key ? { ...l, stamps: (l.stamps ?? []).filter((s) => s !== code) } : l)))
   // key — рядок кошика (lineKey)
   const setQuantity = (key, quantity) =>
     setCart((prev) =>
       quantity <= 0
         ? prev.filter((l) => lineKey(l) !== key)
-        : prev.map((l) => (lineKey(l) === key ? { ...l, quantity: Math.min(quantity, available(l.productId)) } : l))
+        : prev.map((l) => {
+            if (lineKey(l) !== key) return l
+            const next = Math.min(quantity, available(l.productId))
+            // менше одиниць — менше марок (останні відскановані — геть)
+            return { ...l, quantity: next, ...(l.stamps?.length ? { stamps: l.stamps.slice(0, Math.ceil(next)) } : {}) }
+          })
     )
 
   const inCart = (id) => cartQty.get(id) ?? 0
@@ -536,6 +591,20 @@ function StoreSale({ networkId, itemId }) {
     const code = String(raw ?? '').trim()
     if (!code) return
     const found = productsByBarcode(products, code)
+    // не товар, а марка акцизу — до позиції, якій її бракує (спершу та, чию марку чекаємо)
+    if (!found.length && isStampCode(code)) {
+      const waiting = getCartSnapshot(itemId).lines.filter((l) => stampsMissing(productById.get(l.productId), l) > 0)
+      const line = waiting.find((l) => l.productId === stampFor?.id) ?? waiting[0]
+      if (line) {
+        const error = addStamp(lineKey(line), code)
+        if (error) {
+          playScanSignal('notFound')
+          setStampFor({ id: line.productId, n: Date.now(), note: error })
+          return { error, name: productById.get(line.productId)?.name }
+        }
+        return { name: productById.get(line.productId)?.name, note: 'марку акцизу додано' }
+      }
+    }
     if (!found.length && hasProductSku(products, code)) {
       setQuery(code)
       if (camera) playScanSignal('found')
@@ -645,6 +714,9 @@ function StoreSale({ networkId, itemId }) {
         onDiscount={(key) => setDiscountFor(key)}
         canPrice={canPrice}
         onPrice={setLinePrice}
+        stampFor={stampFor}
+        onStamp={addStamp}
+        onStampRemove={removeStamp}
       />
       )}
     </>
@@ -680,6 +752,14 @@ function StoreSale({ networkId, itemId }) {
       onStep={(step) => {
         // перед оплатою — ще раз ліцензії: товар міг потрапити в кошик раніше (відкладений кошик, код УКТЗЕД додали потім)
         if (step === 'pay') {
+          // кожна одиниця з маркою акцизу — з відсканованою маркою (номер іде в чек ДПС)
+          const unstamped = lines.find((l) => stampsMissing(l.product, l) > 0)
+          if (unstamped) {
+            const left = stampsMissing(unstamped.product, unstamped)
+            // не сповіщенням, а червоним під полем марки в кошику (власник 2026-12-10)
+            setStampFor({ id: unstamped.productId, n: Date.now(), note: `Без марки оплата не пройде — бракує ${plural(left, ['марки', 'марок', 'марок'])}` })
+            return
+          }
           const blocked = lines.map((l) => ({ l, check: licenseCheck(store, productById.get(l.productId), sellFiscal) })).find((x) => !x.check.ok)
           if (blocked) {
             const notice = licenseNotice(blocked.check, { store, fiscal: sellFiscal, kasaName: sellKasa?.name, product: productById.get(blocked.l.productId) })
@@ -746,7 +826,7 @@ function StoreSale({ networkId, itemId }) {
         // «Друкувати одразу» — чек на принтер без вікна
         if (getPrinterSettings().receiptOnSale) {
           printDocument({ kind: 'receipt', receipt }, place).catch((err) =>
-            showNotice({ title: 'Чек не надруковано', text: err?.message || 'Перевірте принтер і натисніть «Друкувати».' })
+            showNotice({ title: 'Чек не надруковано', text: err?.message || 'Перевірте принтер і натисніть «Друкувати».', tone: 'error' })
           )
         }
       }}
@@ -773,6 +853,7 @@ function StoreSale({ networkId, itemId }) {
         {/* «Вийти з каси» прибрано (власник 2026-12-03): каса — звичайна сторінка, ліва панель завжди ліворуч.
             Продавця вибирають у кошику («Продає … ⌄») */}
         <SearchField
+          fieldRef={searchRef}
           value={query}
           onChange={setQuery}
           onEnter={onScan}
@@ -1088,7 +1169,6 @@ function StoreSale({ networkId, itemId }) {
         onApply={(entry) => (discountLine ? setLineDiscount(discountLine.key, entry) : setCartDiscount(store.id, entry))}
       />
       <ReceiptDialog
-        network={network}
         doc={receiptDoc?.doc}
         place={receiptDoc?.place}
         open={receiptOpen}
@@ -1564,7 +1644,7 @@ function OrderLines({ lines }) {
   )
 }
 
-function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, canRemove = true, canDiscount = false, onDiscount, canPrice = false, onPrice }) {
+function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, canRemove = true, canDiscount = false, onDiscount, canPrice = false, onPrice, stampFor = null, onStamp, onStampRemove }) {
   if (lines.length === 0) {
     return (
       <EmptyState icon={ShoppingCart} title="Кошик порожній" plain />
@@ -1659,9 +1739,90 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
       {lines.map((line) => (
         <li key={line.key} className="flex flex-col gap-2 py-3 first:pt-0">
           {lineBody(line, line.product.name)}
+          {onStamp && exciseOf(line.product)?.stamps && (
+            <StampField line={line} focus={stampFor?.id === line.productId ? stampFor.n : 0} note={stampFor?.id === line.productId ? stampFor.note : ''} onStamp={(code) => onStamp(line.key, code)} onRemove={(code) => onStampRemove(line.key, code)} />
+          )}
         </li>
       ))}
     </ul>
+  )
+}
+
+/**
+ * Марки акцизу позиції (алкоголь; власник 2026-12-10: «сканируем водку появляется поле в корзине сразу с фокусом и сканируем
+ * марку и потом фокус снова на поле поиска товара»): відскановані — рядками (серія й номер → ×); бракує — поле «Марка акцизу
+ * · N з M» (назва над полем), щойно додали товар — з фокусом. Сканер надсилає марку й Enter — марка в позиції, фокус у пошук.
+ */
+function StampField({ line, focus, note = '', onStamp, onRemove }) {
+  const id = useId()
+  const [text, setText] = useState('')
+  const [error, setError] = useState('')
+  const fieldRef = useRef(null)
+  // щойно додали товар (focus — новий знак щоразу) — фокус у поле марки, щоб сканер писав марку, а не новий товар;
+  // note — що не так з маркою (продана, не марка, без марки не оплатити) — червоним під полем, не сповіщенням
+  useEffect(() => {
+    if (!focus) return
+    fieldRef.current?.focus()
+    setError(note || '')
+  }, [focus, note])
+  const stamps = line.stamps ?? []
+  const missing = stampsMissing(line.product, line)
+  const need = stamps.length + missing
+  const submit = () => {
+    if (!text.trim()) return
+    const problem = onStamp(text)
+    setError(problem ?? '')
+    if (problem) playScanSignal('notFound')
+    else setText('')
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      {stamps.length > 0 && (
+        <ul className="flex flex-col gap-1" aria-label={`Марки «${line.product.name}»`}>
+          {stamps.map((code, i) => (
+            <li key={code} className="flex min-h-10 items-center gap-2 text-xs text-muted-foreground">
+              <span className="shrink-0">Марка {i + 1}</span>
+              <span className="min-w-0 flex-1 font-mono break-all text-gs-1000">{code}</span>
+              <Hint label="Прибрати марку">
+                <Button type="button" variant="ghost" size="icon" className="shrink-0" aria-label={`Прибрати марку ${code}`} onClick={() => onRemove(code)}>
+                  <X aria-hidden="true" />
+                </Button>
+              </Hint>
+            </li>
+          ))}
+        </ul>
+      )}
+      {missing > 0 && (
+        <div className="flex flex-col gap-2">
+          <Label htmlFor={id}>
+            Марка акцизу · {stamps.length + 1} з {need}
+          </Label>
+          <Input
+            id={id}
+            value={text}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="Відскануйте марку на пляшці"
+            aria-invalid={Boolean(error) || undefined}
+            onChange={(event) => {
+              setText(event.target.value)
+              setError('')
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter') return
+              event.preventDefault()
+              submit()
+            }}
+            ref={fieldRef}
+          />
+          {error && (
+            <p role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -1961,7 +2122,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
 
   // позиції чека — одні й ті самі для перевірки перед карткою і для самого чека
   const receiptLines = () =>
-    lines.map(({ product, quantity, price, listPrice, priceManual, discount: lineDiscount }) => ({
+    lines.map(({ product, quantity, price, listPrice, priceManual, discount: lineDiscount, stamps }) => ({
       productId: product.id,
       name: product.name,
       sku: product.sku ?? '',
@@ -1975,6 +2136,10 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       ...(lineDiscount > 0 ? { discount: lineDiscount } : {}),
       // ціну ввели в кошику вручну (правило «Змінювати ціну товару в кошику»): listPrice — ціна з картки на цей момент
       ...(priceManual ? { priceManual: true, listPrice } : {}),
+      // підакцизний: код УКТЗЕД (у чек ДПС) і марки акцизу, по одній на одиницю
+      ...(exciseOf(product) ? { uktzed: uktzedDigits(product.uktzed) } : {}),
+      ...(exciseOf(product)?.retail5 ? { excise: 5 } : {}),
+      ...(stamps?.length ? { stamps } : {}),
     }))
   // згода сервера на ці ціни й знижки (перед терміналом) — чек з нею пройде, навіть якщо ціну тим часом змінили
   const quote = useRef(null)

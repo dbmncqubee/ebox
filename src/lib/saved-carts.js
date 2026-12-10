@@ -7,7 +7,7 @@
  * чека передоплати); скасувати — лише повернувши все внесене (повернення чеків), потім «Скасувати».
  *
  * Сховище: ebox.mock.savedCarts — [{ id, networkId, storeId, number ('ВК-N'), name, phone (10 цифр), pickup ('YYYY-MM-DD' | null),
- *   customer { phone, firstName, lastName } | null (покупець, введений у кошику), lines [{ productId, quantity, discount?, manualPrice? }] (як у кошику, lib/carts),
+ *   customer { phone, firstName, lastName } | null (покупець, введений у кошику), lines [{ productId, quantity, discount?, manualPrice?, stamps? }] (як у кошику, lib/carts),
  *   discount (знижка на чек | null), total (₴ до сплати на момент запису), count (позицій),
  *   payment 'none' | 'part' | 'full', paid { receiptId, fiscalNumber?, amount, at } | null (повністю),
  *   order (передоплата) { lines (позиції чека), subtotal, manualDiscount, customerDiscount, promoDiscount, total (сума замовлення),
@@ -130,7 +130,7 @@ export function saveCart({ id = null, networkId, storeId, name, phone, pickup = 
     // покупець кошика (знижка, бонуси) — лише якщо його ввели в кошику; номер клієнта відкладеного кошика — окремо (phone):
     // інакше на столі незнайомий номер став би «новим покупцем», і без імені не оплатити
     customer: phoneDigits(cart.customer?.phone) ? { phone: phoneDigits(cart.customer.phone), firstName: cart.customer.firstName ?? '', lastName: cart.customer.lastName ?? '' } : null,
-    lines: cart.lines.map(({ productId, quantity, discount, manualPrice }) => ({ productId, quantity, ...(discount ? { discount } : {}), ...(manualPrice ? { manualPrice } : {}) })),
+    lines: cart.lines.map(({ productId, quantity, discount, manualPrice, stamps }) => ({ productId, quantity, ...(discount ? { discount } : {}), ...(manualPrice ? { manualPrice } : {}), ...(stamps?.length ? { stamps } : {}) })),
     discount: cart.discount ?? null,
     total: Math.round(Number(total ?? 0) * 100) / 100,
     count: cart.lines.length,

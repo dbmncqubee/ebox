@@ -36,6 +36,7 @@ import { canBeSeller } from '../src/lib/sellers.js'
 import { orgOfItem, OWNER_FOP } from '../src/lib/fop-core.js'
 import { kasaMode, kasaOf, kasyOf } from '../src/lib/kasy-core.js'
 import { formatShortName } from '../src/lib/user-name.js'
+import { exciseOf, normalizeStamp, uktzedDigits } from '../src/lib/excise.js'
 
 const round2 = (v) => Math.round(Number(v) * 100) / 100
 // ім’я людини для чека: «Прізвище І. П.» (запис користувача з бази → профіль)
@@ -690,15 +691,72 @@ function checkSaleRules(network, user, storeId, draft, customer, products) {
 // унікальних номерів (екземплярів) більше немає (рішення власника 2026-12-01): instanceId / serials з пристрою не приймаємо
 // ціна вручну (priceManual): ознака — лише true; listPrice («замість …») — з картки товару на сервері, пристрою віримо, лише коли курсу немає
 // unstocked (продано понад залишок) рахує лише сервер (server/stock.js) — з пристрою не приймаємо
-const saleLine = ({ cost: claimed, instanceId: _i, serials: _s, unstocked: _u, priceManual, listPrice: claimedList, ...line }, cost, list = null) => ({
+/**
+ * Акциз рядка продажу — лише з картки товару (пристрою не віримо): код УКТЗЕД, роздрібний акциз 5 % (excise: 5) і марки акцизу —
+ * для алкоголю по одній на одиницю, без повторів (Закон 265/95 ст. 3 п. 11); марки — рядки до 64 знаків, як відскановано.
+ */
+function exciseFields(line, product) {
+  const excise = exciseOf(product)
+  if (!excise) return {}
+  const stamps = Array.isArray(line.stamps) ? line.stamps.map(normalizeStamp).filter((s) => s && s.length <= 64) : []
+  const need = excise.stamps ? Math.ceil(Number(line.quantity) || 0) : 0
+  if (stamps.length < need) throw new ApiError(400, `«${line.name}»: відскануйте марку акцизу кожної одиниці`)
+  if (new Set(stamps).size !== stamps.length) throw new ApiError(400, `«${line.name}»: одна марка двічі`)
+  return {
+    uktzed: uktzedDigits(product.uktzed),
+    ...(excise.retail5 ? { excise: 5 } : {}),
+    ...(need ? { stamps: stamps.slice(0, need) } : {}),
+  }
+}
+const saleLine = ({ cost: claimed, instanceId: _i, serials: _s, unstocked: _u, priceManual, listPrice: claimedList, uktzed: _k, excise: _e, stamps: _m, ...line }, cost, list = null, product = null, raw = line) => ({
   ...line,
   ...(cost != null ? { cost } : Number(claimed) > 0 ? { cost: round2(claimed) } : {}),
   ...(priceManual === true ? { priceManual: true, ...(list != null ? { listPrice: list } : Number(claimedList) > 0 ? { listPrice: round2(claimedList) } : {}) } : {}),
+  ...exciseFields(raw, product),
 })
-const returnLine = ({ cost: _c, instanceId: _i, serials: _s, unstocked: _u, ...line }, sold) => ({
+/** Марки тестової каси ДПС не займають марок справжнього продажу (і навпаки). */
+const stampScope = (mode) => (modeOf(mode) === 'test' ? 'test' : 'real')
+// коротко, червоним під полем марки в кошику (власник 2026-12-10: «прямо в корзине красным и короче»)
+const STAMP_SOLD = 'Марку вже продано — ймовірно, підробка. Не продавайте цю пляшку'
+const draftStamps = (lines) => (lines ?? []).flatMap((l) => (Array.isArray(l?.stamps) ? l.stamps.map(normalizeStamp).filter(Boolean) : []))
+/** Які з марок уже продано (в усьому EBox) — до фіскалізації чека. */
+async function soldStamps(db, scope, stamps) {
+  if (!stamps.length) return []
+  const { rows } = await db.query('SELECT stamp FROM excise_stamps WHERE scope = $1 AND stamp = ANY($2::text[])', [scope, stamps])
+  return rows.map((r) => r.stamp)
+}
+async function refuseSoldStamps(scope, lines) {
+  const stamps = draftStamps(lines)
+  if (new Set(stamps).size !== stamps.length) throw new ApiError(400, 'Одна марка акцизу двічі в чеку', { code: 'STAMP_TWICE' })
+  const sold = await soldStamps(pool, scope, stamps)
+  if (sold.length) throw new ApiError(409, `${STAMP_SOLD} (марка ${sold[0]})`, { code: 'STAMP_SOLD' })
+}
+
+/**
+ * POST /api/cash/stamp { networkId, storeId, registrarId, stamp } → { sold } — касир відсканував марку: чи не продано вже пляшку
+ * з нею (у будь-якій мережі EBox; чия саме — не кажемо). Остаточно перевіряє чек (addReceipt).
+ */
+export async function checkStamp(who, body) {
+  const network = await loadNetwork(body?.networkId)
+  const storeId = String(body?.storeId ?? '')
+  const registrarId = String(body?.registrarId ?? '')
+  await requireWorkplace(who, network, storeId, registrarId)
+  await requireSeller(network, who.user, storeId, registrarId)
+  const stamp = normalizeStamp(String(body?.stamp ?? ''))
+  if (!stamp || stamp.length > 64) throw new ApiError(400, 'Марка акцизу — до 64 знаків')
+  const shift = await openShiftOf(registrarId, network.id)
+  const sold = await soldStamps(pool, stampScope(shift?.mode), [stamp])
+  return sold.length ? { sold: true, text: STAMP_SOLD } : { sold: false }
+}
+
+// повернення — акциз, код і марки як у чеку продажу (марки — перших одиниць, скільки повертають)
+const returnLine = ({ cost: _c, instanceId: _i, serials: _s, unstocked: _u, uktzed: _k, excise: _e, stamps: _m, ...line }, sold) => ({
   ...line,
   productId: sold.productId ?? line.productId,
   ...(sold.cost != null ? { cost: sold.cost } : {}),
+  ...(sold.uktzed ? { uktzed: sold.uktzed } : {}),
+  ...(sold.excise ? { excise: sold.excise } : {}),
+  ...(sold.stamps?.length ? { stamps: sold.stamps.slice(0, Math.ceil(Number(line.quantity) || 0)) } : {}),
 })
 
 /** Продаж не власника: правила «Знижка» й «Списувати бонуси», ціни й межі знижок — за картками товарів; ціна вручну — лише з правилом. */
@@ -764,6 +822,8 @@ export async function addReceipt(who, body) {
     const rates = await ratesFor(network, products)
     // доплата за замовленням: ціни й знижки — ті, що в чеку передоплати (checkPart звірив), не за картками товарів сьогодні
     if (draft.type === 'sale' && !agreed && !(part && part.kind !== 'prepay')) checkSale(network, user, storeId, draft, customer, products, rates)
+    // марка акцизу — одна на пляшку: з уже проданою маркою чек не проходить (ще до ДПС)
+    if (draft.type === 'sale') await refuseSoldStamps(stampScope(shift.mode), draft.lines)
     const returned = draft.type === 'return' ? await checkReturn(network, draft, original) : null
     // повернення — на касі в тому самому режимі, що й продаж: фіскальний чек не повертають без ДПС і навпаки
     if (draft.type === 'return' && modeOf(original.mode) !== modeOf(shift.mode)) throw new ApiError(409, returnModeText(original.mode), { code: 'MODE' })
@@ -793,7 +853,7 @@ export async function addReceipt(who, body) {
       customer: money.customer ?? undefined,
       bonus: money.bonus ? { ...money.bonus, balance: round2(customer?.bonus ?? 0) } : undefined,
       // товар повернення — той, що в чеку продажу; собівартість — з картки товару (повернення — як у продажу)
-      lines: draft.lines.map((l) => (draft.type === 'return' ? returnLine(l, original.lines[l.lineIndex]) : saleLine(l, costOf(network, products.get(String(l.productId ?? '')), rates), l.priceManual === true ? listPriceOf(network, products.get(String(l.productId ?? '')), rates) : null))),
+      lines: draft.lines.map((l) => (draft.type === 'return' ? returnLine(l, original.lines[l.lineIndex]) : saleLine(l, costOf(network, products.get(String(l.productId ?? '')), rates), l.priceManual === true ? listPriceOf(network, products.get(String(l.productId ?? '')), rates) : null, products.get(String(l.productId ?? '')) ?? null, l))),
       createdAt: new Date().toISOString(),
       // частка замовлення — лише з сервера: продаж — checkPart, повернення — як у чеку продажу
       partPay: part ? part.partPay : draft.type === 'return' && original?.partPay ? { ...original.partPay } : undefined,
@@ -823,6 +883,14 @@ export async function addReceipt(who, body) {
           receipt.lines = saleUnstocked(receipt.lines, have)
         }
         if (receipt.type === 'return') receipt.lines = returnUnstocked(receipt.lines, original, returned?.unstocked)
+        // марки: продаж — займає, повернення — звільняє (лише ті, що цей чек продажу й займав)
+        const stamps = draftStamps(receipt.lines)
+        if (stamps.length && receipt.type === 'sale') {
+          await client.query('INSERT INTO excise_stamps (scope, stamp, network_id, receipt_id) SELECT $1, s, $2, $3 FROM unnest($4::text[]) AS s ON CONFLICT DO NOTHING', [stampScope(shift.mode), network.id, receipt.id, stamps])
+        }
+        if (stamps.length && receipt.type === 'return' && original?.id) {
+          await client.query('DELETE FROM excise_stamps WHERE scope = $1 AND stamp = ANY($2::text[]) AND receipt_id = $3', [stampScope(shift.mode), stamps, original.id])
+        }
         return { entries, moves: receiptMoves(receipt, storeId), networkId: network.id }
       },
     })

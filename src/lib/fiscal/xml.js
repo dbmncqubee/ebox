@@ -129,8 +129,8 @@ export function serviceCashXml(head, doc) {
  *     сплата { type: 1 передплата / 2 остаточний / 3 чергова, sum: ця частина, percent?, prepayNum: фіскальний № чека
  *     передплати (для 2 і 3) } — тоді sum = уся сума замовлення, а pays — лише гроші цієї частини;
  *   pays: [{ code, name, sum, provided?, remains? }];
- *   rows: [{ code?, barcode?, name, unitName?, amount, price, letters?, cost, partPaySum? }];
- *   taxes: (платник ПДВ) [{ letter, prc, name, turnover, sourceSum, sum }] — lib/vat.js receiptTaxes.
+ *   rows: [{ code?, barcode?, uktzed?, name, unitName?, amount, price, letters?, cost, partPaySum?, stamps? }];
+ *   taxes: [{ type, letter, prc, name, turnover, sourceSum, sum }] — lib/vat.js receiptTaxes (ПДВ — TYPE 0, акциз — TYPE 1).
  * Заокруглення (як в офіційному прикладі): RNDSUM = NORNDSUM − SUM.
  */
 export function checkXml(head, doc) {
@@ -163,6 +163,7 @@ export function checkXml(head, doc) {
     [
       el('CODE', cut(r.code, 64)),
       el('BARCODE', cut(r.barcode, 64)),
+      el('UKTZED', r.uktzed),
       el('NAME', cut(r.name, 1024)),
       el('UNITNM', cut(r.unitName, 64)),
       el('AMOUNT', quantity(r.amount)),
@@ -170,6 +171,8 @@ export function checkXml(head, doc) {
       el('LETTERS', cut(r.letters, 15)),
       el('COST', money(r.cost)),
       r.partPaySum != null ? el('PARTPAYSUM', money(r.partPaySum)) : '',
+      // марки акцизу: серія й номер (до 64 знаків), рядком кожна (check01.xsd CExciseLabels → ROW / EXCISELABEL)
+      r.stamps?.length ? block('EXCISELABELS', rows(r.stamps, (s) => el('EXCISELABEL', cut(s, 64)))) : '',
     ].join('')
   )
   return root(
@@ -204,12 +207,12 @@ const paySysXml = (s) =>
 
 /**
  * Податки (CHECKTAX / TAXES): [{ letter, prc, name, turnover, sourceSum, sum }] → ROW:
- * TYPE 0 (ПДВ), NAME, LETTER, PRC, TURNOVER (обіг), SOURCESUM (база після знижки), SUM (податок).
+ * TYPE (0 — ПДВ, 1 — акциз), NAME, LETTER, PRC, TURNOVER (обіг), SOURCESUM (база після знижки), SUM (податок).
  */
 function taxRows(taxes) {
   return rows(taxes, (t) =>
     [
-      el('TYPE', 0),
+      el('TYPE', t.type ?? 0),
       el('NAME', t.name),
       el('LETTER', t.letter),
       el('PRC', money(t.prc)),

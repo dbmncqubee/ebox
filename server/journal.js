@@ -55,7 +55,6 @@ const NETWORK_FIELDS = {
   prro: 'каси ДПС',
   labelTemplates: 'шаблони етикеток',
   mainLabelTemplate: 'шаблони етикеток',
-  receiptLayout: 'вигляд чека',
   staffHours: 'робочий час працівників',
   hours: 'робочий час магазинів і складів',
   staffAccess: 'доступ працівників',

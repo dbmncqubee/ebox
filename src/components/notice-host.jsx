@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { CircleCheck, X } from 'lucide-react'
+import { CircleAlert, CircleCheck, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { getNotice, hideNotice, subscribeNotices } from '@/lib/notices'
@@ -21,8 +21,9 @@ export function NoticeHost() {
           key={notice.id}
           className={cn('pointer-events-auto flex w-full gap-3 surface-host rounded-xl bg-popover p-3 text-popover-foreground shadow-gs-menu sm:w-96', notice.action ? 'items-start' : 'items-center')}
         >
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gs-green/15 text-gs-green-fg">
-            <CircleCheck className="size-5" aria-hidden="true" />
+          {/* помилка — червоне коло зі знаком оклику (не зелена галочка) */}
+          <span className={cn('flex size-10 shrink-0 items-center justify-center rounded-full', notice.tone === 'error' ? 'bg-gs-red/15 text-gs-red-fg' : 'bg-gs-green/15 text-gs-green-fg')}>
+            {notice.tone === 'error' ? <CircleAlert className="size-5" aria-hidden="true" /> : <CircleCheck className="size-5" aria-hidden="true" />}
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-3">
             <div className="flex min-h-10 flex-col justify-center gap-1">

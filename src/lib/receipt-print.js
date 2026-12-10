@@ -18,26 +18,26 @@
  * Видатковий чек (розд. III) — ті самі реквізити; унизу «ВИДАТКОВИЙ ЧЕК» і назва програми.
  * Суми — з валютою («грн»). Тестовий режим каси — чек не фіскальний: позначка під продавцем,
  * без QR і фіскального номера.
- * place — реквізити продавця з receiptPlace() (lib/prro.js); place.layout — шаблон чека мережі
- * (lib/receipt-layout.js): папір і шрифт + блоки в порядку друку (обов’язкові реквізити — завжди,
- * «Фіскальні дані» — останні). Кожен блок загорнутий у <div data-block="<id блока>"> —
- * конструктор чека підсвічує вибраний і відкриває його натисканням.
+ * place — реквізити продавця з receiptPlace() (lib/prro.js).
+ * Вигляд чека один і будується сам (конструктор чеків прибрано — власник 2026-12-10: «полностью удаляй констурктор чеков…
+ * чек будем сам строится»): у чеку лише те, що є в цьому продажі (знижки, бонуси, картка, акциз, марки…).
+ * Ширина стрічки — з налаштувань принтера чеків цього пристрою (58 / 80 мм).
  */
 import qrcode from 'qrcode-generator'
 
 import { googleFontsUrl } from '@/lib/google-fonts'
-import { escapeHtml, getPrinterSettings, printHtml } from '@/lib/printers'
+import { escapeHtml, getPrinterSettings, printHtml, RECEIPT_WIDTHS } from '@/lib/printers'
 import { UNITS } from '@/lib/products'
 import { phoneLabel } from '@/lib/customers'
 import { receiptUrl } from '@/lib/ereceipt'
-import { normalizeReceiptLayout, TEXT_SIZES } from '@/lib/receipt-layout'
 import { receiptParts, serviceTotals, shiftNumberOf, shiftTotals } from '@/lib/shifts'
-import { receiptTaxes, sumTaxes, VAT_RATES, vatKey } from '@/lib/vat'
+import { lineLetters, receiptTaxes, sumTaxes, VAT_RATES } from '@/lib/vat'
+import { formatUktzed } from '@/lib/excise'
 import { round2 } from '@/lib/utils'
 import { qtyFormat as qty } from '@/lib/format'
 
 /** Назва програми (виробника) — останній рядок фіскального чека. */
-const SOFTWARE = 'EBox'
+const SOFTWARE = 'Сервіс EBox'
 
 const money2 = new Intl.NumberFormat('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const dateFmt = new Intl.DateTimeFormat('uk-UA', { day: '2-digit', month: '2-digit', year: 'numeric' })
@@ -95,15 +95,20 @@ const cardRows = (card, isReturn) =>
     .filter(([, value]) => value)
     .map(([label, value]) => row(label, escapeHtml(String(value))))
 
-/** Блок чека (обгортка для конструктора); порожній — не виводиться. */
-const wrap = (id, items) => {
+/** Блок чека; порожній — не виводиться. */
+const wrap = (items) => {
   const inner = items.filter(Boolean).join('')
-  return inner ? `<div class="blk" data-block="${escapeHtml(id)}">${inner}</div>` : null
+  return inner ? `<div class="blk">${inner}</div>` : null
 }
 
-export const layoutOf = (place) => normalizeReceiptLayout(place?.layout ?? {})
+/** Шрифт і поля чека — однакові для всіх (шрифт — відкритий Google, без системних запасних). */
+const TAPE = { font: 'JetBrains Mono', fontWeights: '12345678', fontSize: 11.5, margin: 3.5, feed: 6 }
 
-const sizeEm = (size) => TEXT_SIZES.find((s) => s.value === size)?.factor ?? 1
+/** Ширина стрічки, мм — з налаштувань принтера чеків цього пристрою (58 / 80 мм; типово 80). */
+export function tapeWidth() {
+  const value = getPrinterSettings().receiptWidth
+  return RECEIPT_WIDTHS.find((w) => w.value === value)?.width ?? 80
+}
 
 /** Реквізити продавця: суб’єкт → ГО → адреса → ПН/ІД (рядки 1–5). */
 function sellerLines(place, align = 'center') {
@@ -117,7 +122,7 @@ function sellerLines(place, align = 'center') {
 
 /** Шапка Z-звіту: продавець і (тестовий режим) позначка. */
 function header(place, testMode, testText) {
-  return [wrap('seller', sellerLines(place)), testMode && `<div class="center bold">${testText}</div>`]
+  return [wrap(sellerLines(place)), testMode && `<div class="center bold">${testText}</div>`]
 }
 
 /**
@@ -138,16 +143,13 @@ function fiscalTail(place, doc, title) {
 }
 
 function footer(place, doc, title) {
-  return [wrap('fiscal', fiscalTail(place, doc, title))]
+  return [wrap(fiscalTail(place, doc, title))]
 }
 
-/**
- * Чекова стрічка (ширина з шаблону, висота за вмістом): шрифт із шаблону —
- * лише відкриті шрифти Google, без системних запасних; розмір у px, поля збоку й відступ знизу в мм,
- * лінія-роздільник — пунктир / суцільна / крапки.
- */
-function tapeHtml(title, parts, layout = normalizeReceiptLayout()) {
-  const width = layout.width
+/** Чекова стрічка: ширина — з налаштувань принтера, висота — за вмістом. */
+function tapeHtml(title, parts) {
+  const layout = TAPE
+  const width = tapeWidth()
   return `<!doctype html><html lang="uk"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
 <link rel="stylesheet" href="${googleFontsUrl([{ family: layout.font, weights: layout.fontWeights }])}">
 <style>
@@ -158,29 +160,31 @@ function tapeHtml(title, parts, layout = normalizeReceiptLayout()) {
          color: #000; background: #fff; font-size: ${layout.fontSize}px; line-height: 1.35;
          display: flex; flex-direction: column; gap: 1.2mm; }
   .blk { display: flex; flex-direction: column; gap: 0.4mm; }
-  .logo { display: block; height: auto; max-width: 100%; margin: 0 auto; }
   .text { white-space: pre-line; overflow-wrap: anywhere; }
   .left { text-align: left; }
   .center { text-align: center; }
   .right { text-align: right; }
   .bold { font-weight: 700; }
   .big { font-size: 1.45em; font-weight: 700; }
+  .title { font-size: 1.3em; font-weight: 700; }
   .muted { color: #333; }
   .row { display: flex; justify-content: space-between; gap: 2mm; }
   .row span:last-child { text-align: right; white-space: nowrap; }
+  /* короткі підписи («Дата») і рядок кількості не переносяться і на 58 мм */
+  .row.keep span:first-child { white-space: nowrap; }
   .line { display: flex; flex-direction: column; gap: 0.2mm; }
   .line + .line { margin-top: 1mm; }
   .qr { align-self: center; width: min(32mm, 55%); }
   .qr svg { width: 100%; height: auto; display: block; }
-  hr { border: 0; border-top: 1px ${layout.separator} #000; }
+  hr { border: 0; border-top: 1px dashed #000; }
 </style></head><body>
 ${parts.filter(Boolean).join('\n')}
 </body></html>`
 }
 
-/** Рядок податку чека: «ПДВ А 20%» → податок; звільнені від ПДВ — «Без ПДВ Д» → обіг. */
+/** Рядок податку чека: «ПДВ А 20%» → податок; звільнені від ПДВ — «Без ПДВ Д» → обіг; акциз — «Акциз Е 5%» → податок. */
 function taxRow(t) {
-  return t.exempt ? row(`Без ПДВ ${t.letter}`, uah(t.sourceSum)) : row(`ПДВ ${t.letter} ${t.prc}%`, uah(t.sum))
+  return t.exempt ? row(`Без ПДВ ${t.letter}`, uah(t.sourceSum)) : row(`${t.name} ${t.letter} ${t.prc}%`, uah(t.sum))
 }
 
 /** QR-код як SVG: рівень корекції M, розмір — автоматично, «тиха зона» 4 модулі (за стандартом QR). */
@@ -192,7 +196,7 @@ export function qrSvg(text) {
 }
 
 /**
- * Фіскальний чек продажу (ФКЧ-1) або видатковий чек повернення (ФКЧ-2) — блоки в порядку шаблону.
+ * Фіскальний чек продажу (ФКЧ-1) або видатковий чек повернення (ФКЧ-2) — реквізити в порядку Положення № 13.
  * receipt — як у lib/shifts; place — receiptPlace().
  */
 export function receiptHtml(receipt, place = {}) {
@@ -200,7 +204,6 @@ export function receiptHtml(receipt, place = {}) {
   const testMode = isTestMode(receipt.mode)
   // вимкнена каса або чек не зареєстровано в ДПС — не «фіскальний»
   const unfiscal = !testMode && !receipt.fiscalNumber
-  const layout = layoutOf(place)
   const pay = receipt.payments ?? {}
   const parts = receiptParts(receipt)
   const title = isReturn ? 'ВИДАТКОВИЙ ЧЕК' : 'ФІСКАЛЬНИЙ ЧЕК'
@@ -211,17 +214,14 @@ export function receiptHtml(receipt, place = {}) {
   const siteUrl = !receipt.fiscalNumber && receipt.publicId && !place.publicView ? receiptUrl(receipt.publicId) : null
 
   const render = {
-    logo: (b) => layout.logo && `<img class="logo" style="width:${b.width}%" src="${escapeHtml(layout.logo)}" alt="">`,
-    storeName: (b) => {
-      const text = (b.text || place.storeName || place.unitName || '').trim()
-      return (
-        text &&
-        `<div class="text ${b.align}${b.bold ? ' bold' : ''}" style="font-size:${sizeEm(b.size)}em">${escapeHtml(text)}</div>`
-      )
+    // назва магазину — великим угорі, якщо не та сама, що назва господарської одиниці з ДПС (та — рядком нижче)
+    storeName: () => {
+      const text = (place.storeName || '').trim()
+      return text && text !== (place.unitName || '').trim() && `<div class="text center title">${escapeHtml(text)}</div>`
     },
-    seller: (b) =>
+    seller: () =>
       [
-        ...sellerLines(place, b.align),
+        ...sellerLines(place),
         // тестовий режим і повернення — одразу під продавцем
         testMode && `<div class="center bold">ТЕСТОВИЙ НЕФІСКАЛЬНИЙ ДОКУМЕНТ</div>`,
         unfiscal && `<div class="center bold">НЕФІСКАЛЬНИЙ ДОКУМЕНТ · БЕЗ ДПС</div>`,
@@ -241,28 +241,33 @@ export function receiptHtml(receipt, place = {}) {
       ]
         .filter(Boolean)
         .join(''),
-    lines: (b) =>
+    lines: () =>
       (receipt.lines ?? [])
         .map((l) => {
           const unit = escapeHtml(UNITS[l.unit]?.short ?? '')
           const sum = uah(Math.round((l.price ?? 0) * l.quantity * 100) / 100)
-          // артикул (рядок 8) і штрихкод — як налаштовано в блоці «Товари»
-          const ids = [
-            b.showSku && l.sku && `Арт. ${escapeHtml(l.sku)}`,
-            b.showCode && l.code && `ШК ${escapeHtml(l.code)}`,
-          ].filter(Boolean)
+          // артикул (рядок 8); немає артикула — штрихкод
+          const ids = [l.sku ? `Арт. ${escapeHtml(l.sku)}` : l.code && `ШК ${escapeHtml(l.code)}`].filter(Boolean)
           // старі чеки з унікальними номерами (прибрано 2026-12-01): копія — як оригінал, кожен номер рядком під назвою
           const serials = (Array.isArray(l.serials) ? l.serials : []).filter((x) => x?.value).map((x) => `<div class="muted">${escapeHtml(x.name)}: ${escapeHtml(x.value)}</div>`).join('')
-          return `<div class="line"><div${b.boldName ? ' class="bold"' : ''}>${escapeHtml(l.name)}</div>${
+          // підакцизний: код УКТЗЕД (рядок 7 Положення № 13) і марки акцизу — серія й номер (рядок 9), кожна рядком
+          const excise = [
+            l.uktzed && `<div class="muted">УКТЗЕД ${escapeHtml(formatUktzed(l.uktzed))}</div>`,
+            ...(Array.isArray(l.stamps) ? l.stamps : []).map((s) => `<div class="muted">Марка ${escapeHtml(String(s))}</div>`),
+          ]
+            .filter(Boolean)
+            .join('')
+          const letters = lineLetters(l, receipt.vatPayer)
+          return `<div class="line"><div class="bold">${escapeHtml(l.name)}</div>${
             ids.length ? `<div class="muted">${ids.join(' · ')}</div>` : ''
-          }${serials}${row(`${qty.format(l.quantity)} ${unit} × ${uah(l.price ?? 0)}`, receipt.vatPayer ? `${sum} ${VAT_RATES[vatKey(l.vat)].letter}` : sum)}${
+          }${serials}${excise}${row(`${qty.format(l.quantity)} ${unit} × ${money2.format(Math.round((l.price ?? 0) * 100) / 100)}`, letters ? `${sum} ${letters}` : sum, 'keep')}${
             // знижка позиції на касі — рядком під нею
             Number(l.discount) > 0 ? row('Знижка', `−${uah(l.discount)}`) : ''
           }</div>`
         })
         .join(''),
     // знижки: сума без знижок → «ЗНИЖКА» (на касі) → «ЗНИЖКА (бонуси)» → СУМА до сплати
-    total: (b) =>
+    total: () =>
       [
         receipt.discount > 0 && row('Сума', uah(receipt.subtotal ?? receipt.total)),
         receipt.manualDiscount > 0 && row('ЗНИЖКА', `−${uah(receipt.manualDiscount)}`),
@@ -275,10 +280,10 @@ export function receiptHtml(receipt, place = {}) {
               row(PART_LABEL[receipt.partPay.kind] ?? 'Часткова сплата', ''),
             ]
           : []),
-        row('СУМА', uah(receipt.total ?? 0), b.big ? 'big' : 'bold'),
+        row('СУМА', uah(receipt.total ?? 0), 'big'),
         receipt.partPay && receipt.partPay.kind !== 'final' && !isReturn && row('Залишок до сплати', uah(round2(receipt.partPay.order - receipt.partPay.paid - (receipt.total ?? 0)))),
-        // платник ПДВ: податок за кожною ставкою (літера як біля товарів), звільнені — обіг
-        ...(receipt.vatPayer ? receiptTaxes(receipt.lines, receipt.discount ?? 0).map(taxRow) : []),
+        // платник ПДВ: податок за кожною ставкою (літера як біля товарів), звільнені — обіг; підакцизне — акциз 5 % (будь-хто)
+        ...receiptTaxes(receipt.lines, receipt.discount ?? 0, { vatPayer: Boolean(receipt.vatPayer) }).map(taxRow),
       ]
         .filter(Boolean)
         .join(''),
@@ -317,20 +322,13 @@ export function receiptHtml(receipt, place = {}) {
         .filter(Boolean)
         .join('')
     },
-    text: (b) => {
-      const text = b.text?.trim()
-      return (
-        text &&
-        `<div class="text ${b.align}${b.bold ? ' bold' : ''}" style="font-size:${sizeEm(b.size)}em">${escapeHtml(text)}</div>`
-      )
-    },
-    separator: () => '<hr>',
+    thanks: () => `<div class="center">${isReturn ? 'Дякуємо!' : 'Дякуємо за покупку!'}</div>`,
     fiscal: () =>
       [
         // фіскальний чек — «ЧЕК №» (фіскальний номер, рядок 26 Положення № 13); «Локального №» на ньому немає — серед 35 реквізитів
         // його нема. Нефіскальний (тестовий, без ДПС) — лише «Локальний №»: «ЧЕК №» означає фіскальний (власник 2026-12-06)
         receipt.fiscalNumber ? row('ЧЕК №', escapeHtml(receipt.fiscalNumber)) : localNo(receipt),
-        row('Дата, час', at(receipt.createdAt)),
+        row('Дата', at(receipt.createdAt), 'keep'),
         url && `<div class="qr">${qrSvg(url)}</div>`,
         siteUrl && `<div class="qr">${qrSvg(siteUrl)}</div><div class="center">Чек на сайті EBox</div>`,
         ...fiscalTail(place, unfiscal ? { unfiscal: true } : receipt, testMode ? `${title} · ТЕСТОВИЙ` : unfiscal ? (isReturn ? 'ЧЕК ПОВЕРНЕННЯ · НЕ ФІСКАЛЬНИЙ' : 'ЧЕК · НЕ ФІСКАЛЬНИЙ') : title),
@@ -339,8 +337,10 @@ export function receiptHtml(receipt, place = {}) {
         .join(''),
   }
 
-  const html = layout.blocks.map((b) => wrap(b.id, [render[b.type]?.(b)]))
-  return tapeHtml(`${isReturn ? 'Видатковий чек' : 'Чек'} № ${number}`, html, layout)
+  // порядок чека — один для всіх; порожні частини (немає бонусів, картки…) не друкуються
+  const ORDER = ['storeName', 'seller', '|', 'cashier', '|', 'lines', '|', 'total', '|', 'payment', 'bonuses', 'thanks', '|', 'fiscal']
+  const html = ORDER.map((key) => (key === '|' ? '<hr>' : wrap([render[key]()])))
+  return tapeHtml(`${isReturn ? 'Видатковий чек' : 'Чек'} № ${number}`, html)
 }
 
 /**
@@ -387,11 +387,16 @@ export function zReportHtml(fullShift, place = {}, { x = false, at: madeAt = nul
   // групи оподаткування: без даних про ПДВ товарів — одна група «Без ПДВ»
   const group = place.vatPayer ? 'Група оподаткування' : 'Без ПДВ'
   // платник ПДВ: обіг і податок за кожною ставкою (з рядків чеків); інакше — одна група «Без ПДВ»
-  const taxesOf = (list) => sumTaxes(list.filter((r) => r.vatPayer).map((r) => receiptTaxes(r.lines, r.discount ?? 0)))
+  const taxesOf = (list) => sumTaxes(list.map((r) => receiptTaxes(r.lines, r.discount ?? 0, { vatPayer: Boolean(r.vatPayer) })))
   const groups = (label, list, total) => {
     const taxes = taxesOf(list)
-    if (!taxes.length) return [row(`${label} · ${group}`, uah(total)), row('Податок', uah(0))]
-    return taxes.flatMap((t) => [row(`${label} · ${t.letter} ${VAT_RATES[t.key].label}`, uah(t.sourceSum)), row('Податок', uah(t.sum))])
+    // неплатник ПДВ: обіг «Без ПДВ» і, якщо продавали підакцизне, — акциз окремим рядком
+    const vatRows = taxes.filter((t) => t.key !== 'excise')
+    const base = vatRows.length
+      ? vatRows.flatMap((t) => [row(`${label} · ${t.letter} ${VAT_RATES[t.key].label}`, uah(t.sourceSum)), row('Податок', uah(t.sum))])
+      : [row(`${label} · ${group}`, uah(total)), row('Податок', uah(0))]
+    const excise = taxes.find((t) => t.key === 'excise')
+    return excise ? [...base, row(`${label} · ${excise.letter} ${excise.label}`, uah(excise.sourceSum)), row('Акциз', uah(excise.sum))] : base
   }
   const html = [
     ...header(
@@ -433,15 +438,14 @@ export function zReportHtml(fullShift, place = {}, { x = false, at: madeAt = nul
     place.registrarName && row('Каса', escapeHtml(place.registrarName)),
     // фіскальний номер Z-звіту — від ДПС (онлайн) або офлайн сесії
     !x && shift.fiscal?.zFiscalNumber && row('Z-ЗВІТ №', escapeHtml(shift.fiscal.zFiscalNumber)),
-    row('Дата, час', at(x ? madeAt : shift.closedAt)),
+    row('Дата', at(x ? madeAt : shift.closedAt), 'keep'),
     ...footer(
       place,
       unfiscal ? { unfiscal: true } : { offline: shift.fiscal?.zOffline, controlNumber: shift.fiscal?.zControlNumber },
       x ? 'X-ЗВІТ · НЕ ФІСКАЛЬНИЙ' : testMode ? 'ФІСКАЛЬНИЙ ЗВІТНИЙ ЧЕК · ТЕСТОВИЙ' : unfiscal ? 'ЗВІТ · НЕ ФІСКАЛЬНИЙ' : 'ФІСКАЛЬНИЙ ЗВІТНИЙ ЧЕК'
     ),
   ]
-  // звіт зміни — без блоків шаблону, але папір і шрифт ті самі
-  return tapeHtml(`${x ? 'X' : 'Z'}-звіт · зміна № ${shiftNumberOf(shift)}`, html, layoutOf(place))
+  return tapeHtml(`${x ? 'X' : 'Z'}-звіт · зміна № ${shiftNumberOf(shift)}`, html)
 }
 
 /** Номер чека для людей: фіскальний номер ДПС, а без ДПС — внутрішній номер EBox. */
@@ -478,21 +482,16 @@ export function serviceHtml(op, place = {}) {
     row('СУМА', uah(op.amount), 'bold'),
     '<hr>',
     op.fiscalNumber ? row('ЧЕК №', escapeHtml(op.fiscalNumber)) : localNo(op),
-    row('Дата, час', at(op.at)),
+    row('Дата', at(op.at), 'keep'),
     op.cashierName && row('Касир', escapeHtml(op.cashierName)),
     place.registrarName && row('Каса', escapeHtml(place.registrarName)),
     ...footer(place, unfiscal ? { unfiscal: true } : op, testMode ? 'СЛУЖБОВИЙ ЧЕК · ТЕСТОВИЙ' : unfiscal ? 'СЛУЖБОВИЙ ЧЕК · НЕ ФІСКАЛЬНИЙ' : 'СЛУЖБОВИЙ ЧЕК'),
   ]
-  return tapeHtml(`${op.type === 'in' ? 'Службове внесення' : 'Службова видача'} № ${number}`, html, layoutOf(place))
-}
-
-/** Ширина стрічки, мм — із шаблону чека мережі (place.layout). */
-export function tapeWidth(place) {
-  return layoutOf(place).width
+  return tapeHtml(`${op.type === 'in' ? 'Службове внесення' : 'Службова видача'} № ${number}`, html)
 }
 
 /** Надрукувати документ (чек або Z-звіт) принтером чеків цього пристрою. */
 export function printDocument(doc, place) {
   const settings = getPrinterSettings()
-  return printHtml(documentHtml(doc, place), { printer: settings.receiptPrinter, width: tapeWidth(place) })
+  return printHtml(documentHtml(doc, place), { printer: settings.receiptPrinter, width: tapeWidth() })
 }

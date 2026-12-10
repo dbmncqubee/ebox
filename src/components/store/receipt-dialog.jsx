@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AlertCircle, Loader2, Pencil, Printer } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { AlertCircle, Loader2, Printer } from 'lucide-react'
 
 import { FullscreenView } from '@/components/fullscreen-view'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -11,15 +11,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { CopiesField, copiesCount, PrinterField, SAMPLE_RECEIPT } from '@/components/print/print-parts'
-import { canNetwork } from '@/lib/networks'
-import { receiptLayoutOf } from '@/lib/receipt-layout'
+import { PrinterField, SAMPLE_RECEIPT } from '@/components/print/print-parts'
+import { Segmented } from '@/components/segmented'
+import { usePrinterSettings } from '@/hooks/use-printers'
+import { RECEIPT_WIDTHS, savePrinterSettings } from '@/lib/printers'
 import { documentHtml, printDocument, printReceipt, receiptNoOf, tapeWidth } from '@/lib/receipt-print'
 import { shiftNumberOf } from '@/lib/shifts'
 import { Hint } from '@/components/ui/tooltip'
-
-// конструктор чека — лише коли натиснули «Змінити шаблон»
-const ReceiptDesigner = lazy(() => import('@/components/networks/receipt-designer').then((m) => ({ default: m.ReceiptDesigner })))
 
 const PX_PER_MM = 96 / 25.4
 // на весь екран чек збільшуємо, але не більше ніж удвічі — далі стрічка розпливається
@@ -47,7 +45,7 @@ export function ReceiptPreview({ doc, place, actions }) {
     return () => observer.disconnect()
   }, [])
   // стрічка — на всю ширину панелі (2px — рамка картки); вузька панель — зменшуємо
-  const zoom = width > 0 ? Math.max(0.5, Math.min(MAX_ZOOM, (width - 2) / (tapeWidth(place) * PX_PER_MM))) : 1
+  const zoom = width > 0 ? Math.max(0.5, Math.min(MAX_ZOOM, (width - 2) / (tapeWidth() * PX_PER_MM))) : 1
   return (
     <>
       <Hint label="Відкрити на весь екран" follow>
@@ -83,7 +81,7 @@ function FullReceipt({ doc, place }) {
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
-  const tape = tapeWidth(place) * PX_PER_MM
+  const tape = tapeWidth() * PX_PER_MM
   const zoom = width > 0 ? Math.max(1, Math.min(MAX_ZOOM, (width - 32) / tape)) : 1
   return (
     <div ref={ref} className="min-h-0 flex-1 overflow-y-auto bg-gs-100 p-2">
@@ -109,16 +107,15 @@ export function titleOf(doc) {
  * Шапка: «Чек №…» / «Видатковий чек №…» / «Z-звіт · зміна №…» і ×.
  * Дві колонки (власник 2026-12-09, як «Друк етикетки»): ліворуч чек як на папері — та сама сторінка, що піде на принтер,
  * на сірому тлі (довгий — прокручується); праворуч «Принтер» (список → «Тест друку»; лише програма для Windows) →
- * «Шаблон» (вигляд чека мережі й ширина стрічки → «Змінити шаблон», з правилом «Друк») → «Копій». Знизу праворуч — «Друкувати».
- * На телефоні — одна колонка: чек, під ним шаблон і копії.
- * doc — { kind: 'receipt', receipt }, { kind: 'z', shift } або { kind: 'service', op }; place — { storeName, address, registrarName };
- * network — для «Змінити шаблон» (без неї кнопки немає) і щоб чек одразу мав новий вигляд після зміни шаблону.
+ * «Ширина стрічки» (58 / 80 мм, запам’ятовується на цьому пристрої). Знизу праворуч — «Друкувати» (один чек).
+ * Шаблонів і копій немає (власник 2026-12-10: «полностью удаляй констурктор чеков… количесво копий для чека удали»).
+ * На телефоні — одна колонка: чек, під ним ширина стрічки.
+ * doc — { kind: 'receipt', receipt }, { kind: 'z', shift } або { kind: 'service', op }; place — { storeName, address, registrarName }.
  */
-export function ReceiptDialog({ network = null, doc, place: rawPlace, open, onOpenChange }) {
+export function ReceiptDialog({ doc, place, open, onOpenChange }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [copies, setCopies] = useState('1')
-  const [editing, setEditing] = useState(false)
+  const printSettings = usePrinterSettings()
   // що показуємо — фіксуємо, поки вікно закривається (порівнюємо за id, а не за об’єктом)
   const [shown, setShown] = useState(doc)
   const idOf = (d) =>
@@ -130,22 +127,16 @@ export function ReceiptDialog({ network = null, doc, place: rawPlace, open, onOp
     setWasOpen(open)
     if (open) {
       setError('')
-      setCopies('1')
     }
   }
 
   if (!shown) return null
-  // вигляд чека — теперішній шаблон мережі (змінили в «Змінити шаблон» — чек тут же новий)
-  const place = network && rawPlace ? { ...rawPlace, layout: receiptLayoutOf(network) } : rawPlace
-  const count = copiesCount(copies)
-  const canEdit = Boolean(network) && canNetwork(network, 'print')
 
   const print = async () => {
-    if (!count) return
     setBusy(true)
     setError('')
     try {
-      for (let i = 0; i < count; i += 1) await printDocument(shown, place)
+      await printDocument(shown, place)
       onOpenChange(false)
     } catch (err) {
       setError(err?.message || 'Не вдалося надрукувати. Перевірте принтер.')
@@ -155,7 +146,6 @@ export function ReceiptDialog({ network = null, doc, place: rawPlace, open, onOp
   }
 
   return (
-    <>
       <Dialog open={open} onOpenChange={(value) => !busy && onOpenChange(value)}>
         <DialogContent className="sm:max-w-3xl">
           <DialogHeader>
@@ -178,27 +168,21 @@ export function ReceiptDialog({ network = null, doc, place: rawPlace, open, onOp
 
               <PrinterField kind="receipt" disabled={busy} onTest={() => printReceipt({ ...SAMPLE_RECEIPT, createdAt: new Date().toISOString() }, place)} />
 
-              {/* «Шаблон»: назва → «Змінити шаблон» праворуч (рядок 40px); під ним — який вигляд і ширина стрічки */}
-              <section className="flex flex-col gap-3">
-                <div className="flex min-h-10 items-center justify-between gap-2">
-                  <h3 className="text-sm font-medium">Шаблон</h3>
-                  {canEdit && (
-                    <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setEditing(true)}>
-                      <Pencil aria-hidden="true" />
-                      Змінити шаблон
-                    </Button>
-                  )}
-                </div>
-                <p className="text-sm text-muted-foreground">Чек мережі · стрічка {tapeWidth(place)} мм</p>
-              </section>
-
-              <CopiesField id="receipt-copies" value={copies} onChange={setCopies} onEnter={print} />
+              {/* ширина стрічки — властивість принтера цього пристрою; чек під неї підлаштовується сам */}
+              <Segmented
+                label="Ширина стрічки"
+                showLabel
+                options={RECEIPT_WIDTHS.map((w) => ({ value: w.value, label: w.label }))}
+                value={printSettings.receiptWidth}
+                onChange={(value) => savePrinterSettings({ receiptWidth: value })}
+                disabled={busy}
+              />
             </div>
           </div>
 
           <DialogFooter>
             <Hint label="Друкувати">
-              <Button type="button" className="max-sm:flex-1" disabled={busy || !count} onClick={print}>
+              <Button type="button" className="max-sm:flex-1" disabled={busy} onClick={print}>
                 {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Printer aria-hidden="true" />}
                 {busy ? 'Друкуємо…' : 'Друкувати'}
               </Button>
@@ -206,42 +190,22 @@ export function ReceiptDialog({ network = null, doc, place: rawPlace, open, onOp
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      {canEdit && editing && (
-        <Suspense fallback={null}>
-          <ReceiptDesigner network={network} open={editing} onOpenChange={setEditing} />
-        </Suspense>
-      )}
-    </>
   )
 }
 
 /**
- * Чек як на папері — та сама сторінка, що піде на принтер (ширина стрічки — із шаблону чека мережі),
+ * Чек як на папері — та сама сторінка, що піде на принтер (ширина стрічки — з налаштувань принтера цього пристрою),
  * на сірому тлі по центру (16px з боків, 24px зверху/знизу), з тінню, прямокутний з усіх боків.
- * Спільний для вікна чека, панелі чека в «Чеках» і конструктора чека.
- * Для конструктора: selected — id блока, який підсвітити (data-block); onPick(id) — натиснули блок.
+ * Спільний для вікна чека, панелі чека в «Чеках» і сторінки електронного чека.
  * card — чек одразу на панелі («Чеки»): без підкладки й тіні, кути прямі, тонка рамка, як фото товару; zoom — збільшення стрічки.
  */
-export function ReceiptPaper({ doc, place, selected, onPick, plain = false, card = false, zoom = 1 }) {
+export function ReceiptPaper({ doc, place, plain = false, card = false, zoom = 1 }) {
   const [height, setHeight] = useState(0)
-  const pickRef = useRef(onPick)
-  useEffect(() => {
-    pickRef.current = onPick
-  })
-  const width = tapeWidth(place)
-  let html = documentHtml(doc, place)
-  if (onPick || selected) {
-    const css = [
-      onPick && '[data-block] { cursor: pointer; } [data-block]:hover { outline: 1px dashed #93c5fd; outline-offset: 0.6mm; }',
-      selected &&
-        `[data-block="${selected}"] { outline: 1.5px solid #2563eb !important; outline-offset: 0.6mm; background: rgb(37 99 235 / 0.08); }`,
-    ]
-      .filter(Boolean)
-      .join(' ')
-    html = html.replace('</head>', `<style>${css}</style></head>`)
-  }
+  usePrinterSettings() // змінили ширину стрічки — чек тут же новий
+  const width = tapeWidth()
+  const html = documentHtml(doc, place)
   return (
-    // plain — без сірої підкладки (конструктор чека: своє тло з крапок)
+    // plain — без сірої підкладки (вікно на весь екран: своє сіре тло)
     <div className={plain || card ? 'flex shrink-0 justify-center' : 'flex shrink-0 justify-center rounded-md bg-gs-100 px-3 py-3'}>
       {/* Чек — прямокутний аркуш з усіх боків (рішення власника: без «відірваного» краю — і чеки, і звіти зміни).
           Чек (iframe) не кладемо під filter / mask: у програмі на Windows з масштабом 125–150% Chromium
@@ -258,7 +222,7 @@ export function ReceiptPaper({ doc, place, selected, onPick, plain = false, card
           <iframe
             title={titleOf(doc)}
             srcDoc={html}
-            // без скриптів; той самий origin — щоб узяти висоту чека (а в конструкторі — натискання)
+            // без скриптів; той самий origin — щоб узяти висоту чека
             sandbox="allow-same-origin"
             scrolling="no"
             tabIndex={-1}
@@ -268,10 +232,6 @@ export function ReceiptPaper({ doc, place, selected, onPick, plain = false, card
               measure()
               // шрифт Google підвантажується пізніше — висота може змінитися
               frameDoc?.fonts?.ready.then(measure)
-              frameDoc?.addEventListener('click', (e) => {
-                const name = e.target.closest?.('[data-block]')?.getAttribute('data-block')
-                if (name) pickRef.current?.(name)
-              })
             }}
             className="block border-0"
             style={{ width: width * PX_PER_MM, height: height || 240 }}

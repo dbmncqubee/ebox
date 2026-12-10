@@ -6,7 +6,6 @@ import { EmptyState } from '@/components/empty-state'
 import { ReceiptPaper } from '@/components/store/receipt-dialog'
 import { Button } from '@/components/ui/button'
 import { fetchPublicReceipt } from '@/lib/ereceipt'
-import { normalizeReceiptLayout } from '@/lib/receipt-layout'
 
 /**
  * ЕЛЕКТРОННИЙ ЧЕК для покупця (#/r/<publicId>, без входу; lib/ereceipt.js): чек як надрукований (той самий вигляд, що
@@ -20,7 +19,7 @@ export function ReceiptPublicPage() {
   const load = () => {
     setState({ status: 'loading' })
     fetchPublicReceipt(publicId)
-      .then(({ receipt, place }) => setState({ status: 'ready', receipt, place: { ...place, publicView: true, layout: normalizeReceiptLayout(place.layoutRaw ?? {}) } })) // publicView — без QR на саму цю сторінку
+      .then(({ receipt, place }) => setState({ status: 'ready', receipt, place: { ...place, publicView: true } })) // publicView — без QR на саму цю сторінку
       .catch((err) => setState({ status: 'error', message: err?.message || 'Не вдалося відкрити чек. Спробуйте ще раз.' }))
   }
   useEffect(load, [publicId])

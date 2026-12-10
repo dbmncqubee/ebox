@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
-import { Copy, Loader2, Pencil, Plus, ReceiptText, Star } from 'lucide-react'
+import { Copy, Loader2, Pencil, Plus, Star } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
@@ -13,29 +13,24 @@ import {
   setMainLabelTemplate,
   templateSize,
 } from '@/lib/label-templates'
-import { receiptLayoutOf, receiptLayoutSummary } from '@/lib/receipt-layout'
 import { Hint } from '@/components/ui/tooltip'
 import { ListBox } from '@/components/list-box'
 
-// конструктори етикетки й чека — окремими файлами: вантажаться, коли відкривають вкладку «Друк» (швидший запуск)
+// конструктор етикетки — окремим файлом: вантажиться, коли відкривають вкладку «Друк» (швидший запуск)
 const LabelDesigner = lazy(() => import('@/components/networks/label-designer').then((m) => ({ default: m.LabelDesigner })))
-const ReceiptDesigner = lazy(() => import('@/components/networks/receipt-designer').then((m) => ({ default: m.ReceiptDesigner })))
 
 /**
  * Вкладка «Друк» налаштувань мережі: шаблони етикеток (спільні для мережі).
  * Заголовок «Етикетки» → «Нова етикетка» праворуч; список шаблонів у рамці (рядки з лінією).
  * Рядок: мініатюра (64×48) → назва і розмір → ★ основний (зафарбована), копія, видалити
  * (іконки 40px через 4px) → «Редагувати» (конструктор етикетки). Щонайменше один шаблон; основним друкуємо.
- * Під етикетками (12px, без лінії) — «Чеки»: один вигляд чека на мережу (рядок у рамці: значок 64×48 →
- * «Чек, видатковий чек, Z-звіт» і «Стрічка N мм · шрифт» → «Редагувати» — конструктор чека).
+ * Чеків тут немає: чек будується сам (власник 2026-12-10: «полностью удаляй констурктор чеков»).
  */
 export function NetworkPrintTab({ network }) {
   const templates = labelTemplatesOf(network)
   const main = mainLabelTemplate(network)
   // null — закрито; 'new' — новий шаблон; id — редагування
   const [dialogFor, setDialogFor] = useState(null)
-  const [receiptOpen, setReceiptOpen] = useState(false)
-  const receiptLayout = receiptLayoutOf(network)
   const [busy, setBusy] = useState(null)
   const [error, setError] = useState('')
   const editing = templates.find((t) => t.id === dialogFor)
@@ -57,7 +52,7 @@ export function NetworkPrintTab({ network }) {
       <section aria-labelledby="print-labels-title" className="flex flex-col gap-3">
         <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
           <h3 id="print-labels-title" className="text-lg leading-6 font-semibold">
-            Етикетки
+            Шаблони
           </h3>
           {/* лише для етикеток (чек — один, стандартний): кнопка біля «Етикетки» й каже, що саме створюємо (рішення власника 2026-11-29) */}
           <Button type="button" aria-haspopup="dialog" onClick={() => setDialogFor('new')}>
@@ -166,41 +161,7 @@ export function NetworkPrintTab({ network }) {
         )}
       </section>
 
-      {/* Чеки: один вигляд на мережу — конструктор чека */}
-      <section aria-labelledby="print-receipts-title" className="flex flex-col gap-3">
-        <h3 id="print-receipts-title" className="flex min-h-9 items-center text-lg leading-6 font-semibold">
-          Чеки
-        </h3>
-        {/* рядок у рамці — як рядки етикеток вище */}
-        <ListBox>
-          <div className="flex flex-col gap-3 p-3 @lg:flex-row @lg:items-center @lg:gap-3">
-            <div className="flex min-w-0 flex-1 items-center gap-3">
-              {/* значок — білий «папірець» 64×48, як мініатюри етикеток */}
-              <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-md bg-white shadow-gs-border text-gs-700">
-                {receiptLayout.logo ? (
-                  <img src={receiptLayout.logo} alt="" className="max-h-10 max-w-14 object-contain" />
-                ) : (
-                  <ReceiptText className="size-6" aria-hidden="true" />
-                )}
-              </div>
-              <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
-                <span className="text-sm font-medium">Чек, видатковий чек, Z-звіт</span>
-                <span className="text-xs text-muted-foreground">{receiptLayoutSummary(receiptLayout)}</span>
-              </div>
-            </div>
-            <div className="flex justify-end">
-              <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setReceiptOpen(true)}>
-                <Pencil aria-hidden="true" />
-                Редагувати
-              </Button>
-            </div>
-          </div>
-        </ListBox>
-      </section>
-
       <Suspense fallback={null}>
-        <ReceiptDesigner network={network} open={receiptOpen} onOpenChange={setReceiptOpen} />
-
         <LabelDesigner
           network={network}
           template={editing ?? null}

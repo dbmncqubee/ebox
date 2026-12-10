@@ -12,12 +12,13 @@ let paused = false
 const emit = () => listeners.forEach((listener) => listener())
 
 /** Показати сповіщення: { title, text?, action? }. */
-export function showNotice({ title, text = '', action = null }) {
+// tone: 'error' — червоне коло зі знаком оклику й довше на екрані (10 с): касир має встигнути прочитати, що не так
+export function showNotice({ title, text = '', action = null, tone = 'ok' }) {
   if (paused) return
   clearTimeout(timer)
-  current = { id: Date.now(), title, text, action }
+  current = { id: Date.now(), title, text, action, tone }
   emit()
-  timer = setTimeout(hideNotice, 5000)
+  timer = setTimeout(hideNotice, tone === 'error' ? 10000 : 5000)
 }
 
 export function hideNotice() {

@@ -130,7 +130,7 @@ export const NETWORK_RULES = [
   { key: 'cash', label: 'Каси й касири ДПС' },
   { key: 'currencies', label: 'Валюти' },
   { key: 'bonuses', label: 'Бонусна програма' },
-  { key: 'print', label: 'Шаблони етикеток і чеків' },
+  { key: 'print', label: 'Шаблони етикеток' },
   { key: 'productGroups', label: 'Групи товарів і знижки' },
   { key: 'suppliers', label: 'Постачальники: картки, борги й оплати' },
   { key: 'networkStock', label: 'Таблиця «Уся мережа»: залишки всіх точок' },

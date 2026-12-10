@@ -5,7 +5,7 @@
  */
 
 import { UNITS } from '../units.js'
-import { receiptTaxes, sumTaxes, VAT_RATES, vatKey } from '../vat.js'
+import { lineLetters, receiptTaxes, sumTaxes } from '../vat.js'
 
 import { checkXml, DOC, money, PAY_FORMS, serviceCashXml, serviceDocXml, SUBTYPE, zReportXml } from './xml.js'
 
@@ -126,7 +126,10 @@ export function checkDocument(ctx, receipt) {
     amount: line.quantity,
     price: line.price,
     cost: round2(line.price * line.quantity),
-    letters: receipt.vatPayer ? VAT_RATES[vatKey(line.vat)].letter : null,
+    letters: lineLetters(line, receipt.vatPayer),
+    // підакцизний: код УКТЗЕД (обов’язковий, Закон 265/95 ст. 3 п. 11) і марки акцизу (алкоголь; серія й номер, як відскановано)
+    uktzed: /^\d{10}$/.test(String(line.uktzed ?? '')) ? String(line.uktzed) : null,
+    stamps: Array.isArray(line.stamps) ? line.stamps.filter((s) => typeof s === 'string' && s.trim()).map((s) => s.trim()) : [],
   }))
   // часткова сплата (відкладений кошик з передоплатою, PRRO-DPS.md «Часткова сплата»): SUM — уся сума замовлення, PARTPAYSUM —
   // гроші цієї частини (після заокруглення готівки), NORNDSUM — частина до заокруглення; у рядках — їхні частки цієї частини
@@ -164,8 +167,8 @@ export function checkDocument(ctx, receipt) {
     })
   }
   const total = { sum, noRndSum: receipt.total, discountSum: receipt.discount ?? 0 }
-  // платник ПДВ: податки за ставками (ціни з ПДВ, знижка ділиться між ставками)
-  const taxes = receipt.vatPayer ? receiptTaxes(receipt.lines, receipt.discount ?? 0) : []
+  // платник ПДВ: податки за ставками (ціни з ПДВ, знижка ділиться між ставками); підакцизне — ще й акциз 5 % (будь-хто)
+  const taxes = receiptTaxes(receipt.lines, receipt.discount ?? 0, { vatPayer: Boolean(receipt.vatPayer) })
   return (doc) => ({
     sum: money(sum),
     build: (offline) =>
@@ -204,7 +207,7 @@ export function zReportDocument(ctx, shift) {
     return {
       sum: round2(cash + card),
       count: receipts.length,
-      taxes: sumTaxes(receipts.filter((r) => r.vatPayer).map((r) => receiptTaxes(r.lines, r.discount ?? 0))),
+      taxes: sumTaxes(receipts.map((r) => receiptTaxes(r.lines, r.discount ?? 0, { vatPayer: Boolean(r.vatPayer) }))),
       payForms: [
         { ...PAY_FORMS.cash, sum: round2(cash) },
         { ...PAY_FORMS.card, sum: round2(card) },

@@ -25,7 +25,6 @@ import { fopLabel, fopsOf, orgOfItem, orgOfStore, stripFop } from '@/lib/fop-cor
 import { getKepSnapshot } from '@/lib/kep'
 import { syncNow } from '@/lib/sync'
 import { getNetworksSnapshot, NetworkError, updateNetworkWithRule, updateOwnNetwork } from '@/lib/networks'
-import { receiptLayoutOf } from '@/lib/receipt-layout'
 import { OWNER_CASHIER } from '@/lib/rules'
 import { isLocalKasa, kasaMode, kasaOf, kasyOf, kasyProblem, LOCAL_KASA } from '@/lib/kasy-core'
 
@@ -303,7 +302,5 @@ export function receiptPlace(network, storeId, registrarId, prroId = null) {
     // назва ПРРО з ДПС, від якого чек (зміни, не каси зараз); та сама, що в налаштуваннях каси (lib/kasy-core.js)
     registrarName: (registrar ? String(registrar.name ?? '').trim() || `ФН ${registrar.fiscalNumber}` : null) ?? kasa?.name ?? null,
     storeName: store?.name ?? null,
-    // вигляд чека мережі (конструктор чека): логотип, тексти, шрифт…
-    layout: receiptLayoutOf(network),
   }
 }

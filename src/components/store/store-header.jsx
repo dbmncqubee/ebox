@@ -34,6 +34,8 @@ export function SearchField({
   // сканер камерою не закривається після коду (каса, документи); scanBottom(close) — що внизу сканера (каса: «Кошик · N»)
   scanContinuous = false,
   scanBottom = null,
+  // ref на саме поле — щоб повернути в нього фокус (каса: після марки акцизу)
+  fieldRef = null,
 }) {
   const [scanning, setScanning] = useState(false)
   // те, що в полі; Enter — стає пошуком (текст лишається)
@@ -44,6 +46,9 @@ export function SearchField({
   }, [value])
   // набір на клавіатурі (і ручний сканер) — одразу в це поле
   const inputRef = useRef(null)
+  useEffect(() => {
+    if (fieldRef) fieldRef.current = inputRef.current
+  })
   useTypeToFocus(inputRef)
   // ручний сканер: кожен скан — лише свій код (поле очищаємо, не дописуємо до того, що там було)
   useBarcodeScanner(

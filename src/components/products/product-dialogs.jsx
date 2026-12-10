@@ -513,7 +513,7 @@ function TaxFields({ formId, form, network, store, onLeave }) {
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="text-sm font-medium">Марка акцизу на кожній одиниці</span>
                   <span className="text-xs text-muted-foreground">
-                    {heading.stamps ? 'Касир сканує марку кожної пляшки чи пачки — номер іде в чек' : 'Пиво продають без марок'}
+                    {field.value ? 'Касир сканує марку кожної пляшки — серія й номер ідуть у чек' : heading.kind === 'tobacco' ? 'Марку тютюну в чек не вносять' : 'Без марок — як пиво'}
                   </span>
                 </span>
                 <Switch id={`${formId}-stamps`} checked={field.value} onCheckedChange={field.onChange} className="transition-shadow group-hover/row:ring-4 group-hover/row:ring-gs-line" />

@@ -395,7 +395,7 @@ function mergeSupplier(access, old, data) {
 const NETWORK_FIELDS = {
   currencies: ['currencies', 'rounding'],
   bonuses: ['bonusProgram'],
-  print: ['labelTemplates', 'mainLabelTemplate', 'receiptLayout'],
+  print: ['labelTemplates', 'mainLabelTemplate'],
   // акції (автоматична знижка на період, lib/discounts-core promos) — те саме правило «Групи товарів і знижки»
   productGroups: ['productGroups', 'discountPolicy', 'promos'],
   // devices — прив’язані комп’ютери магазинів (server/workplace.js); cashRegisters — каси магазинів (src/lib/kasy-core.js)
@@ -612,19 +612,13 @@ function restoreBefore(oldLines, lines) {
 const byLine = (lines) => new Map((lines ?? []).filter((l) => l.price != null).map((l) => [l.productId, l]))
 
 /**
- * Поля, що потрапляють у HTML друку на інших пристроях (аудит 2026-12-06): код валюти — лише A–Z / 0–9, логотип чека — лише картинка
- * base64. Інше — геть (запис приймаємо, чужий код — ні).
+ * Поля, що потрапляють у HTML друку на інших пристроях (аудит 2026-12-06): код валюти — лише A–Z / 0–9. Інше — геть
+ * (запис приймаємо, чужий код — ні). Шаблону чека більше немає (2026-12-10) — старий network.receiptLayout ніде не читається.
  */
 const CURRENCY_RE = /^[A-Z0-9]{2,10}$/
-const LOGO_RE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/
 const badCurrency = (code) => code != null && code !== '' && !CURRENCY_RE.test(String(code))
 function cleanPrintable(collection, data) {
   if (!data || typeof data !== 'object') return data
-  if (collection === 'networks' && data.receiptLayout && typeof data.receiptLayout === 'object') {
-    const logo = data.receiptLayout.logo
-    const src = typeof logo === 'string' ? logo : logo?.src
-    if (src != null && !(typeof src === 'string' && LOGO_RE.test(src))) data = { ...data, receiptLayout: { ...data.receiptLayout, logo: null } }
-  }
   if (collection === 'products') {
     for (const key of ['purchaseCurrency', 'saleCurrency']) if (badCurrency(data[key])) data = { ...data, [key]: 'UAH' }
   }

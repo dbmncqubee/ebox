@@ -349,7 +349,6 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
       )}
       {/* Z-звіт, X-звіт, внесення / видача; після Z-звіту пристрій НЕ блокується (рішення власника 2026-11-16) */}
       <ReceiptDialog
-        network={network}
         doc={zReport?.doc}
         place={zReport?.place}
         open={zOpen}
