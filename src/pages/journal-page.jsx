@@ -210,8 +210,8 @@ export function JournalPage() {
 
       {status === 'error' ? (
         <EmptyState icon={WifiOff} title={error}>
-          <Button variant="secondary" onClick={() => load()}>
-            Спробувати ще раз
+          <Button variant="secondary" onClick={() => window.location.reload()}>
+            Оновити сторінку
           </Button>
         </EmptyState>
       ) : (

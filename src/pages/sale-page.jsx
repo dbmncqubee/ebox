@@ -80,7 +80,8 @@ import { RequestStockDialog } from '@/components/products/stock-elsewhere'
 import { createCustomer, customerDiscountOf, findCustomer, formatPhone, phoneDigits } from '@/lib/customers'
 import { useCustomers } from '@/hooks/use-customers'
 import { can, canSellIn, sellsAtZero } from '@/lib/networks'
-import { licenseCheck } from '@/lib/licenses'
+import { kasaPrro } from '@/lib/kasy-core'
+import { licenseCheck, licenseNotice } from '@/lib/licenses'
 import { isFiscalMode } from '@/lib/fiscal/docs'
 import { Checkbox } from '@/components/checkbox-cell'
 import { productMatcher, warmProductSearch } from '@/lib/product-search'
@@ -252,9 +253,13 @@ function StoreSale({ networkId, itemId }) {
   // без зв’язку із сервером EBox кошик блокується, як без відкритої зміни (позиції лишаються — з’являться, щойно зв’язок повернеться)
   // каса для мене (lib/cash pickRegistrar): на ній моя зміна чи вона відкриється сама
   const here = myShiftOf(registrars, shifts, cash, { userId: currentUser?.id, legacyHere: isShiftHere })
+  const autoKasa = autoOpenRegistrar(registrars, shifts, cash, { online: serverOnline, userId: currentUser?.id, legacyHere: isShiftHere })
   const selling = (here ? (isServerShift(here) ? serverOnline && Boolean(cash.cashier?.hasKey) : Boolean(key)) : false) ||
     // зміни ще немає — вона відкриється сама з першим чеком (lib/cash autoOpenRegistrar): кошик працює одразу
-    Boolean(autoOpenRegistrar(registrars, shifts, cash, { online: serverOnline, userId: currentUser?.id, legacyHere: isShiftHere }))
+    Boolean(autoKasa)
+  // фіскальний номер каси, з якої продаємо (null — каса без ПРРО): підакцизне — лише з каси, що є в ліцензії (lib/licenses)
+  const sellKasa = registrars.find((k) => k.id === (here?.registrarId ?? autoKasa?.id)) ?? null
+  const sellFiscal = sellKasa ? (kasaPrro(network, sellKasa)?.fiscalNumber ?? null) : null
 
   // продавці на касі (lib/sellers): хто може продавати тут; продає зараз — хазяїн вибраного столу (немає вже права — той, хто ввійшов)
   const sellerIds = sellersHere(network, store.id, currentUser?.id)
@@ -495,9 +500,9 @@ function StoreSale({ networkId, itemId }) {
       return false
     }
     // підакцизний без ліцензії магазину — не пробиваємо (закон № 3817-IX; власник 2026-12-09: «касса не даст пробить»)
-    const license = licenseCheck(store, productById.get(productId))
+    const license = licenseCheck(store, productById.get(productId), sellFiscal)
     if (!license.ok) {
-      showNotice({ title: `Немає ліцензії на ${license.need}`, text: `${store.name} не може продати цей товар. Ліцензію додає власник: «Магазини й склади» › ${store.name} › «Підакцизні товари».` })
+      showNotice(licenseNotice(license, { store, fiscal: sellFiscal, kasaName: sellKasa?.name, product: productById.get(productId) }))
       return false
     }
     // скільки вже в кошику — з самого кошика (а не з останнього малювання сторінки): два скани поспіль не проходять повз залишок
@@ -675,9 +680,10 @@ function StoreSale({ networkId, itemId }) {
       onStep={(step) => {
         // перед оплатою — ще раз ліцензії: товар міг потрапити в кошик раніше (відкладений кошик, код УКТЗЕД додали потім)
         if (step === 'pay') {
-          const blocked = lines.map((l) => ({ l, check: licenseCheck(store, productById.get(l.productId)) })).find((x) => !x.check.ok)
+          const blocked = lines.map((l) => ({ l, check: licenseCheck(store, productById.get(l.productId), sellFiscal) })).find((x) => !x.check.ok)
           if (blocked) {
-            showNotice({ title: `Немає ліцензії на ${blocked.check.need}`, text: `«${productById.get(blocked.l.productId)?.name ?? 'Товар'}» не можна продати в цьому магазині — приберіть його з кошика.` })
+            const notice = licenseNotice(blocked.check, { store, fiscal: sellFiscal, kasaName: sellKasa?.name, product: productById.get(blocked.l.productId) })
+            showNotice({ ...notice, text: `${notice.text} Приберіть товар з кошика.` })
             return
           }
         }

@@ -493,7 +493,8 @@ function mergeNetwork(access, old, data) {
       allowed = true
       for (const [id, item] of incoming) {
         if (oldPlaces.has(id) || archived.has(id)) continue
-        const { hours: _h, ...place } = item
+        // ліцензії додає лише власник після перевірки в ДПС (server/licenses.js) — у новому магазині від учасника їх не приймаємо
+        const { hours: _h, licenses: _l, ...place } = item
         next[kind].push(place)
         added.add(id)
         next.memberPermissions = {

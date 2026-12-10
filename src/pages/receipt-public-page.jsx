@@ -11,7 +11,7 @@ import { normalizeReceiptLayout } from '@/lib/receipt-layout'
 /**
  * ЕЛЕКТРОННИЙ ЧЕК для покупця (#/r/<publicId>, без входу; lib/ereceipt.js): чек як надрукований (той самий вигляд, що
  * на касі й у «Чеках»: реквізити, позиції, знижки, оплата, QR ДПС для фіскального) по центру сторінки — лише чек, без кнопки
- * друку (власник 2026-12-05). Немає чека — «Чек ще не надійшов…» і «Спробувати ще раз».
+ * друку (власник 2026-12-05). Немає чека — «Чек ще не надійшов…» і «Оновити сторінку».
  */
 export function ReceiptPublicPage() {
   const { publicId } = useParams()
@@ -42,8 +42,8 @@ export function ReceiptPublicPage() {
       )}
       {state.status === 'error' && (
         <EmptyState icon={ReceiptText} title={state.message}>
-          <Button type="button" variant="secondary" onClick={load}>
-            Спробувати ще раз
+          <Button type="button" variant="secondary" onClick={() => window.location.reload()}>
+            Оновити сторінку
           </Button>
         </EmptyState>
       )}

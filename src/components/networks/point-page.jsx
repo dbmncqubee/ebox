@@ -5,7 +5,7 @@ import { Building2, Clock, CreditCard, Ellipsis, PackageOpen, Store, Trash2, Use
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { SummaryList, SummaryRow, SummarySwitchRow } from '@/components/summary'
 import { StoreCashSection, StoreTaxSection } from '@/components/networks/cash-registers'
-import { LicenseForm, LicenseMenu, licenseBlocks, licenseTitle, licensesStatus } from '@/components/networks/excise-licenses'
+import { LicenseMenu, LicenseView, licenseBlocks, licenseTitle, licensesStatus } from '@/components/networks/excise-licenses'
 import { LinkedLocationsTab } from '@/components/networks/linked-locations-tab'
 import { STORE, WAREHOUSE } from '@/components/networks/location-dialogs'
 import { pointEdit } from '@/components/networks/network-actions'
@@ -112,7 +112,7 @@ function partsOf(network, kind, item) {
       sub: (subKey) => {
         const title = licenseTitle(item, subKey)
         if (!title || !network.access?.isOwner) return null
-        return { title, actions: <LicenseMenu network={network} store={item} licenseId={subKey} />, content: <LicenseForm network={network} store={item} licenseId={subKey} /> }
+        return { title, actions: <LicenseMenu network={network} store={item} licenseId={subKey} />, content: <LicenseView network={network} store={item} licenseId={subKey} /> }
       },
     },
     (r.isStore || r.people) && {

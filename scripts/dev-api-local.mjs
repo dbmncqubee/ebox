@@ -26,8 +26,9 @@ function devKepSecret() {
   return readFileSync(file, 'utf8').trim()
 }
 const server = spawn(process.execPath, ['server.js'], {
+  // LICENSE_DEMO: тестові номери ліцензій без кабінету ДПС (server/licenses.js)
   // MAIL_DEV_ECHO: без ключів пошти листи (коди входу, посилання) — у консоль, а код ще й у відповіді (server/outbox.js devEcho)
-  env: { ...process.env, MAIL_DEV_ECHO: '1', KEP_SECRET: devKepSecret(), PORT: API_PORT, DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/postgres` },
+  env: { ...process.env, MAIL_DEV_ECHO: '1', LICENSE_DEMO: '1', KEP_SECRET: devKepSecret(), PORT: API_PORT, DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/postgres` },
   stdio: 'inherit',
 })
 const stop = async () => {

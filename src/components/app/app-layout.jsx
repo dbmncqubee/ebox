@@ -70,7 +70,7 @@ function AppShell() {
           <main className="flex flex-1 flex-col p-3 max-lg:pb-[6.125rem] lg:p-3">
             {/* Ошибка страницы ломает только контент — левая панель остаётся.
               key: при переходе на другую страницу ошибка сбрасывается. */}
-            <ErrorBoundary key={pathname} fallback={(reset) => <PageError onRetry={reset} />}>
+            <ErrorBoundary key={pathname} fallback={() => <PageError />}>
               {/* сторінка вантажиться окремим файлом (App.jsx) — панель лишається, вміст на мить порожній */}
               <Suspense fallback={null}>
                 <Outlet />

@@ -18,6 +18,7 @@ import * as sync from './sync.js'
 import { proxyTsp } from './tsp.js'
 import { adoptLegacyUnits, dropNetworkFops, fops } from './fops.js'
 import { kepDelete, kepInfo, kepOrgs, kepSave, kepSync } from './kep.js'
+import { licenses } from './licenses.js'
 import * as cash from './cash.js'
 import { listJournal, unreadJournal } from './journal.js'
 import { publicReceiptById } from './ereceipt.js'
@@ -310,6 +311,8 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/kep/sync') return send(res, 200, await kepSync(who, await body(SMALL_BODY))), true
     // каси й касири організацій власника з ДПС (server/fops.js)
     if (route === 'POST /api/fops') return send(res, 200, await fops(who, await body(SMALL_BODY))), true
+    // ліцензія магазину за номером — з витягу в кабінеті ДПС ключем організації (server/licenses.js)
+    if (route === 'POST /api/licenses') return send(res, 200, await licenses(who, await body(SMALL_BODY))), true
     throw new ApiError(404, 'Немає такої дії')
   } catch (err) {
     if (err instanceof ApiError) {
