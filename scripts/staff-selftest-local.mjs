@@ -145,7 +145,7 @@ try {
   const ownOrgs = (await api('/api/kep/orgs', { token: owner.token })).json?.orgs ?? []
   check('власник бачить ключ касира, запиту вже немає', seen.json?.people?.some((p) => p.userId === olena.user.id && p.taxId === '1234567891') && !seen.json.requests[olena.user.id], JSON.stringify(seen.json))
   check('ключ касира не в «Організаціях» власника, без файлу й пароля', !ownOrgs.some((o) => o.taxId === '1234567891') && !JSON.stringify(seen.json).includes('password'))
-  check('після ключа — «від свого ключа» увімкнено', (await netOf()).ownKeySigners?.includes(olena.user.id), JSON.stringify((await netOf()).ownKeySigners))
+  check('після ключа «від свого імені» сам не вмикається — вибирає власник', !(await netOf()).ownKeySigners?.includes(olena.user.id), JSON.stringify((await netOf()).ownKeySigners))
   const mineAfter = await api('/api/kep/mine', { token: olena.token })
   check('у касира — його ключ, запиту немає', mineAfter.json?.requests?.length === 0 && mineAfter.json?.key?.taxId === '1234567891', JSON.stringify(mineAfter.json))
   check('працівник ключів інших не бачить', (await api(`/api/kep/people?networkId=${net.id}`, { token: olena.token })).status === 403)

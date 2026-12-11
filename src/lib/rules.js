@@ -14,9 +14,9 @@
  * stockOthersMode 'have' (з тим самим правилом) — лише «є / немає», без кількості (сервер числа не віддає); немає — кількість.
  * stockOthersIds (з правилом «Бачити залишки в інших точках») — у яких саме точках мережі; немає — в усіх
  * (рішення власника 2026-11-20). Свою точку й точки, де в учасника є «Бачити товари й залишки», видно завжди.
- * stockMode 'have' (рішення власника 2026-11-26) — залишок САМОЇ точки лише «є / немає», без кількості: сервер чисел цієї точки
- * не віддає (ні в товарах, ні в касі, ні в таблиці «Уся мережа»). Не діє, якщо людина тут працює з обліком (STOCK_EXACT_RULES):
- * прихід, списання, інвентаризація й переміщення без кількості не зробити.
+ * stockMode (до 2026-12-10: залишок САМОЇ точки лише «є / немає») прибрано (власник 2026-12-10: «отсток в этом магазине вообще
+ * удали функцию в этом магазине всегда да полное количество») — у своїй точці людина бачить кількість завжди; старе поле
+ * нормалізація відкидає.
  */
 
 /** «Продає від імені» власника: чеки підписує КЕП власника (ФОП). */
@@ -114,7 +114,7 @@ export const VIEW_RULES = new Set(['productsView', 'stockOthers', 'purchasePrice
 export function viewOnlyRules(rules) {
   const locations = {}
   for (const [id, r] of Object.entries(rules.locations)) {
-    locations[id] = Object.fromEntries(Object.entries(r).filter(([k]) => VIEW_RULES.has(k) || ((k === 'stockOthersIds' || k === 'stockOthersMode') && r.stockOthers) || (k === 'stockMode' && r[k] === 'have')))
+    locations[id] = Object.fromEntries(Object.entries(r).filter(([k]) => VIEW_RULES.has(k) || ((k === 'stockOthersIds' || k === 'stockOthersMode') && r.stockOthers)))
   }
   // журнал дій і таблиця «Уся мережа» — лише перегляд, лишаються
   const network = Object.fromEntries(['journal', 'networkStock'].filter((k) => rules.network?.[k]).map((k) => [k, true]))
@@ -225,7 +225,6 @@ export function normalizeRules(raw, network) {
       if (cashierId && isStore(id)) out.cashierId = cashierId
       const limit = Number(rules.discountLimit)
       if (out.discount && Number.isFinite(limit) && limit > 0 && limit < 100) out.discountLimit = Math.round(limit * 100) / 100
-      if (rules.stockMode === 'have') out.stockMode = 'have'
       if (out.stockOthers && rules.stockOthersMode === 'have') out.stockOthersMode = 'have'
       if (out.stockOthers && Array.isArray(rules.stockOthersIds)) {
         out.stockOthersIds = [...new Set(rules.stockOthersIds.map(String))].filter((x) => x !== id && keep(x)).slice(0, 500)
@@ -252,8 +251,6 @@ export function normalizeRules(raw, network) {
       if (cashierId && isStore(id)) locations[id].cashierId = cashierId
       const limit = Number(rules.discountLimit)
       if (locations[id].discount && Number.isFinite(limit) && limit > 0 && limit < 100) locations[id].discountLimit = Math.round(limit * 100) / 100
-      // залишок самої точки — лише «є / немає»
-      if (rules.stockMode === 'have') locations[id].stockMode = 'have'
       // «Бачити залишки в інших точках»: лише «є / немає» чи кількість
       if (locations[id].stockOthers && rules.stockOthersMode === 'have') locations[id].stockOthersMode = 'have'
       // …лише вибрані точки (ті, що ще є, без самої точки); немає списку — усі
@@ -335,9 +332,6 @@ export function grantedRules({ before, after, mine }) {
       const had = was?.stockOthers && was.stockOthersMode !== 'have'
       if (asked === 'have' || (own.stockOthers && own.stockOthersMode === 'have' && !had)) rules.stockOthersMode = 'have'
     }
-    // залишок точки: сам бачить лише «є / немає» — кількості не дасть (якщо її вже дав власник — лишаємо)
-    const askedMode = want ? want.stockMode : was?.stockMode
-    if (askedMode === 'have' || (onlyHaveHere(own) && !(was && was.stockMode !== 'have'))) rules.stockMode = 'have'
     // свій доступ тимчасовий — і дати можна лише до того часу
     const until = was && !was.until ? want?.until : earliest(want ? want.until : was?.until, own.until)
     if (until) rules.until = until
@@ -353,12 +347,12 @@ export const allRulesFor = (kind) => Object.fromEntries(ruleKeysFor(kind).map((k
 
 /** Розділи точки за правилами учасника (власник бачить усе). */
 export const STOCK_RULES = ['stockView', 'receipt', 'writeoff', 'inventory', 'transferSend', 'transferReceive', 'transferRequest']
-/** З цими правилами людина працює з обліком точки — їй потрібна точна кількість («є / немає», stockMode, не діє). */
+/** З цими правилами людина працює з обліком точки. */
 export const STOCK_EXACT_RULES = [...STOCK_RULES, 'stockPost']
 /** Залишок своєї точки бачить кожен, хто в ній щось робить із товаром (так само server/access.js). */
 export const STOCK_HERE_RULES = ['productsView', 'sell', 'refund', 'productsAdd', 'productsEdit', 'labelsPrint', ...STOCK_EXACT_RULES]
-/** Правила точки rules: залишок тут лише «є / немає» (stockMode 'have' і жодного правила обліку). */
-export const onlyHaveHere = (rules) => Boolean(rules?.stockMode === 'have' && !STOCK_EXACT_RULES.some((key) => rules[key]))
+/** Залишок своєї точки лише «є / немає» — більше не буває (stockMode прибрано 2026-12-10): у своїй точці завжди кількість. */
+export const onlyHaveHere = () => false
 /** Сторінка «Чеки»: будь-яке з цих правил відкриває її. */
 export const RECEIPT_RULES = ['reportsOwn', 'reportsAll', 'revenue', 'reprint', 'refund']
 

@@ -3,6 +3,7 @@ import { useId, useState } from 'react'
 import { TimeField } from '@/components/time-field'
 import { Switch } from '@/components/ui/switch'
 import { Segmented } from '@/components/segmented'
+import { ChoiceCards } from '@/components/choice-cards'
 import { FieldPair, FormBox, NoteRow, SettingRow, SwitchRow } from '@/components/list-box'
 import { setNetworkHours, setPointHours } from '@/lib/networks'
 import { DAY_FULL, daysOf, hoursSummary, pointHoursOf, presetDays, presetOf } from '@/lib/work-hours'
@@ -69,12 +70,6 @@ export function NetworkHoursSection({ network }) {
   )
 }
 
-const POINT_KINDS = [
-  { value: 'network', label: 'Як у мережі' },
-  { value: 'own', label: 'Свій графік' },
-  { value: 'any', label: 'Цілодобово' },
-]
-
 /** Графік магазину чи складу: як у мережі / свій / цілодобово (item.hours). Рамка: «Графік» (що діє — під назвою) → дні й час. */
 export function PointHoursSection({ network, kind, item }) {
   const hours = pointHoursOf(network, item)
@@ -85,19 +80,15 @@ export function PointHoursSection({ network, kind, item }) {
     <FormBox>
       <SettingRow
         label={`Графік ${kind === 'stores' ? 'магазину' : 'складу'}`}
-        hint={
-          hours.kind === 'own'
-            ? 'Свій графік — дні й час нижче'
-            : hours.kind === 'any'
-              ? `${place} працює цілодобово, без вихідних`
-              : common
-                ? `Як у мережі: ${hoursSummary(common)}`
-                : 'У мережі графік не задано — цілодобово. Задати його можна в «Магазини й склади»'
-        }
         control={
-          <Segmented
+          // картками з поясненням (власник 2026-12-10)
+          <ChoiceCards
             label={`Графік: ${item.name}`}
-            options={POINT_KINDS}
+            options={[
+              { value: 'network', label: 'Як у мережі', description: common ? hoursSummary(common) : 'У мережі графік не задано — цілодобово. Задати можна в «Магазини й склади»' },
+              { value: 'own', label: 'Свій графік', description: 'Дні й час — нижче' },
+              { value: 'any', label: 'Цілодобово', description: `${place} працює без вихідних` },
+            ]}
             value={hours.kind}
             onChange={(next) => save(next === 'own' ? { days: hours.days ?? common ?? presetDays('everyday', DEFAULT_TIME) } : next === 'any' ? 'any' : null)}
           />

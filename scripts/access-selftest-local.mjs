@@ -321,21 +321,11 @@ try {
   await others({}, { networkStock: true })
   const table = await pull(seller)
   check('«Уся мережа»: кількість у кожній точці', table.stock.map((s) => s.locationId).sort().join() === 's1,w1' && table.have.length === 0, table.stock)
-  // «Залишок у цій точці: лише є чи немає» (stockMode, рішення власника 2026-11-26): чисел свого магазину пристрій не отримує
+  // «Залишок у цій точці: лише є чи немає» прибрано (власник 2026-12-10): старе stockMode 'have' відкидається — у своїй точці кількість
   const CASHIER = { productsView: true, sell: true, refund: true, customersView: true, reportsOwn: true }
-  const ownMode = (rules, network = {}) => push(owner, put('networks', { ...n, memberPermissions: { ...n.memberPermissions, [id(seller)]: { v: 2, network, locations: { s1: { ...CASHIER, ...rules } } } } }))
-  await ownMode({ stockMode: 'have' })
-  const ownHave = await pull(seller)
-  check('свій магазин «є / немає»: залишку числом немає, лише позначка', ownHave.stock.length === 0 && ownHave.have.some((h) => h.locationId === 's1' && h.have === true && !('qty' in h)), [ownHave.stock, ownHave.have])
-  check('…відбиток інший, ніж із кількістю', ownHave.access.n1 !== table.access.n1)
-  await ownMode({ stockMode: 'have' }, { networkStock: true })
-  const ownTable = await pull(seller)
-  check('…і «Уся мережа» числа цього магазину не дає (склад — так)', ownTable.stock.map((s) => s.locationId).join() === 'w1' && ownTable.have.some((h) => h.locationId === 's1'), [ownTable.stock, ownTable.have])
-  await ownMode({ stockMode: 'have', stockOthers: true })
-  const ownOthers = await pull(seller)
-  check('…і «Бачити залишки в інших точках» свій магазин числом не відкриває', !ownOthers.stock.some((s) => s.locationId === 's1') && ownOthers.stock.some((s) => s.locationId === 'w1'), ownOthers.stock)
-  await ownMode({ stockMode: 'have', inventory: true })
-  check('…з інвентаризацією — кількість (без неї облік не зробити)', (await pull(seller)).stock.some((s) => s.locationId === 's1'))
+  await push(owner, put('networks', { ...n, memberPermissions: { ...n.memberPermissions, [id(seller)]: { v: 2, network: {}, locations: { s1: { ...CASHIER, stockMode: 'have' } } } } }))
+  const ownQty = await pull(seller)
+  check('старе «є / немає» у своєму магазині не діє — залишок числом', ownQty.stock.some((s) => s.locationId === 's1' && 'qty' in s) && !ownQty.have.some((h) => h.locationId === 's1'), [ownQty.stock, ownQty.have])
   // довірений із «є / немає» кількості не дасть
   await push(owner, put('networks', { ...n, memberPermissions: { ...n.memberPermissions, [id(keeper)]: { v: 2, network: { members: true }, locations: { w1: { ...KEEP, stockOthers: true, stockOthersMode: 'have' } } }, [id(guest)]: { v: 2, network: {}, locations: { w1: {} } } } }))
   const byKeeper = find(await pull(keeper), 'networks', 'n1')

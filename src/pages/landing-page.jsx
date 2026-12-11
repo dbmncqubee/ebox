@@ -415,7 +415,7 @@ export function LandingPage() {
   // сторінка відкривається й після входу: тоді замість «Увійти» / «Спробувати» — «Продовжити роботу»
   const signedIn = Boolean(useAuth().currentUser)
   useEffect(() => {
-    document.title = 'EBox — каса з ПРРО й облік для магазину'
+    document.title = 'EBox — каса з ПРРО й облік товару для магазину'
   }, [])
 
   return (

@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/form-field'
-import { Segmented } from '@/components/segmented'
+import { ChoiceCards } from '@/components/choice-cards'
 import { createNetwork, createNetworkFor, NetworkError } from '@/lib/networks'
 import { locationPath } from '@/lib/routes'
 
@@ -50,9 +50,9 @@ const TYPES = [
   { value: 'many', label: 'Кілька точок', icon: Building2 },
 ]
 const TYPE_TEXT = {
-  stores: 'Магазин створиться одразу. Стане більше — у налаштуваннях мережі виберіть «Кілька точок».',
-  warehouses: 'Склад створиться одразу. Стане більше — у налаштуваннях мережі виберіть «Кілька точок».',
-  many: 'Магазини й склади додасте в налаштуваннях мережі.',
+  stores: 'Магазин створиться одразу. Стане більше — у налаштуваннях мережі виберіть «Кілька точок»',
+  warehouses: 'Склад створиться одразу. Стане більше — у налаштуваннях мережі виберіть «Кілька точок»',
+  many: 'Магазини й склади додасте в налаштуваннях мережі',
 }
 
 /**
@@ -127,10 +127,8 @@ export function CreateNetworkDialog({ network, kind, item, open, onOpenChange, o
           </FormField>
           {!item && (
             <>
-              <div className="flex flex-col gap-2">
-                <Segmented showLabel label="Що в мережі" options={TYPES} value={type} onChange={setType} />
-                <p className="text-xs text-muted-foreground">{TYPE_TEXT[type]}</p>
-              </div>
+              {/* картками з поясненням (власник 2026-12-10) */}
+              <ChoiceCards title="Що в мережі" options={TYPES.map((t) => ({ ...t, description: TYPE_TEXT[t.value] }))} value={type} onChange={setType} />
               {type !== 'many' && (
                 <>
                   <FormField id={`${formId}-point`} label={type === 'stores' ? 'Назва магазину' : 'Назва складу'} optional>

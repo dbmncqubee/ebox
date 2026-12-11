@@ -3,12 +3,15 @@ import { AlertCircle } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
-import { Segmented } from '@/components/segmented'
+import { ChoiceCards } from '@/components/choice-cards'
 import { BONUS_LIMITS, BONUS_TYPES, bonusProgramOf, saveBonusProgram } from '@/lib/bonuses'
 import { FormBox, SettingRow, SwitchRow } from '@/components/list-box'
 
 const toText = (value) => String(value).replace('.', ',')
 const toNumber = (text) => Number(String(text).trim().replace(/\s/g, '').replace(',', '.'))
+
+/** Нарахування — картками з поясненням (власник 2026-12-10). */
+const BONUS_CARDS = BONUS_TYPES.map((t) => ({ ...t, description: t.value === 'percent' ? 'Скільки відсотків від суми чека повертається бонусами.' : 'Однакова сума бонусів за кожен чек.' }))
 
 /**
  * «Бонуси» (власник): бонусна програма мережі, 1 бонус = 1 ₴.
@@ -116,7 +119,7 @@ export function NetworkBonusTab({ network }) {
             {/* усе про програму — під перемикачем з відступом 28px; назва над полем (A1, 2026-12-09) */}
             <SettingRow
               label="Нарахування"
-              control={<Segmented label="Нарахування" options={BONUS_TYPES} value={form.type} onChange={(type) => save(set({ type }))} stretch={false} />}
+              control={<ChoiceCards label="Нарахування" options={BONUS_CARDS} value={form.type} onChange={(type) => save(set({ type }))} disabled={busy} />}
             />
             {isPercent ? (
                 <AmountField

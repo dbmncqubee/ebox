@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Segmented } from '@/components/segmented'
+import { ChoiceCards } from '@/components/choice-cards'
 import { FormBox, SettingRow, SwitchRow } from '@/components/list-box'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 
 /** Програма для комп’ютера (Electron) — лише там є вкладка «Система». */
 
 const CLOSE_OPTIONS = [
-  { value: 'ask', label: 'Питати' },
-  { value: 'tray', label: 'У трей' },
-  { value: 'quit', label: 'Закрити' },
+  { value: 'ask', label: 'Питати', description: 'Щоразу питати: згорнути в трей чи закрити' },
+  { value: 'tray', label: 'У трей', description: 'Програма працює далі, значок — біля годинника' },
+  { value: 'quit', label: 'Закрити', description: 'Програма закривається повністю' },
 ]
 
 /**
@@ -72,8 +72,8 @@ export function SystemTab() {
               <FormBox>
                 <SettingRow
                   label="Що робить хрестик вікна"
-                  hint="Згорнута в трей програма працює далі. Повністю вийти — меню значка в треї → «Вийти»."
-                  control={<Segmented label="Що робить хрестик вікна" options={CLOSE_OPTIONS} value={settings.closeAction} onChange={(closeAction) => save({ closeAction })} className="w-full" />}
+                  hint="Повністю вийти з трею — меню значка → «Вийти»."
+                  control={<ChoiceCards label="Що робить хрестик вікна" options={CLOSE_OPTIONS} value={settings.closeAction} onChange={(closeAction) => save({ closeAction })} />}
                 />
               </FormBox>
             ),

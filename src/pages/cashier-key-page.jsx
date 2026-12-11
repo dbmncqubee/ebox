@@ -8,6 +8,7 @@ import { AuthLayout } from '@/components/auth/auth-layout'
 import { IconBox } from '@/components/list-box'
 import { KepKeyForm } from '@/components/account/kep-tab'
 import { cashierKeyLinkInfo, uploadByLink } from '@/lib/cashier-keys'
+import { legalUrl } from '@/lib/legal-docs'
 
 const dateTime = new Intl.DateTimeFormat('uk', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 
@@ -63,10 +64,10 @@ export function CashierKeyPage() {
               </IconBox>
               <span className="flex min-w-0 flex-col gap-1">
                 <span className="text-sm font-medium">Ключ додано</span>
-                <span className="text-xs text-muted-foreground">Тепер чеки будуть від вашого імені там, де вас зареєстровано касиром у податковій.</span>
+                <span className="text-xs text-muted-foreground">Чеки будуть від вашого імені, коли власник це ввімкне, а вас зареєструють касиром у податковій.</span>
               </span>
             </div>
-            <p className="text-xs text-muted-foreground">Сторінку можна закрити. Ключ і пароль бачите лише ви — власник їх не бачить.</p>
+            <p className="text-xs text-muted-foreground">Сторінку можна закрити. Ключ і пароль не бачить ніхто — ні власник, ні працівники EBox.</p>
           </div>
         )}
         {request && !done && (
@@ -88,6 +89,13 @@ export function CashierKeyPage() {
               onSave={(form) => uploadByLink(token, form)}
               onDone={() => setDone(true)}
             />
+            {/* працівник не приймав оферту — тож тут, для чого ключ і де правила (власник 2026-12-11) */}
+            <p className="text-xs text-muted-foreground">
+              Ключ використовується лише для підписання чеків цієї мережі від вашого імені. Видалити його можна будь-коли, а після звільнення він стирається сам.{' '}
+              <a href={legalUrl('privacy')} target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-4">
+                Політика конфіденційності
+              </a>
+            </p>
           </div>
         )}
       </AuthCard>

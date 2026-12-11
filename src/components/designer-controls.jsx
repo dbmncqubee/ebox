@@ -4,7 +4,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Hint } from '@/components/ui/tooltip'
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
-import { SEGMENT_ACTIVE, SEGMENT_BAR, SEGMENT_ITEM } from '@/components/segmented'
+import { SEGMENT_BAR, SEGMENT_IDLE, SEGMENT_ITEM, SEGMENT_PICKED } from '@/components/segmented'
 import { cn } from '@/lib/utils'
 
 /*
@@ -79,8 +79,8 @@ export function SliderField({ id, label, unit, value, min, max, step = 1, onChan
 }
 
 /**
- * «Стиль»: смуга як у `Segmented` (40px, поле 4px), але кожна кнопка вмикається окремо (жирний, великими
- * літерами, білим по чорному…); увімкнена — як вибраний сегмент. Кнопки лише значками, назва — у підказці.
+ * «Стиль»: пігулки як у `Segmented` (40px, 8px між ними), але кожна кнопка вмикається окремо (жирний, великими
+ * літерами, білим по чорному…); увімкнена — як вибрана пігулка. Кнопки лише значками, назва — у підказці.
  * items — [{ key, label, icon, pressed, onClick }]; stretch={false} — за вмістом (кнопки 40px).
  */
 export function ToggleStrip({ label, items, stretch = true }) {
@@ -96,7 +96,7 @@ export function ToggleStrip({ label, items, stretch = true }) {
       >
         {items.map(({ key, label: name, icon: Icon, pressed, onClick }) => (
           <Hint key={key} label={name}>
-            <button type="button" aria-label={name} aria-pressed={pressed} onClick={onClick} className={cn(SEGMENT_ITEM, pressed && SEGMENT_ACTIVE)}>
+            <button type="button" aria-label={name} aria-pressed={pressed} onClick={onClick} className={cn(SEGMENT_ITEM, pressed ? SEGMENT_PICKED : SEGMENT_IDLE, 'px-0')}>
               <Icon aria-hidden="true" />
             </button>
           </Hint>

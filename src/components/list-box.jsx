@@ -1,5 +1,6 @@
-import { Children, cloneElement, createContext, isValidElement, useContext } from 'react'
+import { Children, cloneElement, createContext, isValidElement, useContext, useId } from 'react'
 
+import { ChoiceCards } from '@/components/choice-cards'
 import { DialogFooter } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
 import { useMediaQuery } from '@/hooks/use-media-query'
@@ -146,8 +147,8 @@ export function FieldPair({ className, children }) {
 }
 
 /** Пояснення під полем: 12px (у налаштуваннях 14px) сірим; tone="warning" — жовтим. */
-function Hint({ tone, children }) {
-  return <span className={cn('max-w-[42rem] text-xs', tone === 'warning' ? 'text-gs-amber-fg' : 'text-muted-foreground')}>{children}</span>
+function Hint({ id, tone, children }) {
+  return <span id={id} className={cn('max-w-[42rem] text-xs', tone === 'warning' ? 'text-gs-amber-fg' : 'text-muted-foreground')}>{children}</span>
 }
 
 /**
@@ -161,6 +162,12 @@ function Hint({ tone, children }) {
  */
 export function SettingRow({ label, hint, htmlFor, control, inline = false, wide = false, tone, media, invalid = false, as: Tag = 'div', className, children }) {
   const Name = htmlFor ? 'label' : 'span'
+  const rowId = useId()
+  // картки вибору: видима назва й пояснення рядка — їхні назва й опис для читачів екрана
+  const cards = isValidElement(control) && control.type === ChoiceCards
+  if (cards) control = cloneElement(control, { labelledBy: control.props.labelledBy ?? `${rowId}-name`, describedBy: hint ? `${rowId}-hint` : undefined })
+  const nameId = cards ? `${rowId}-name` : undefined
+  const hintId = cards && hint ? `${rowId}-hint` : undefined
   const inForm = useContext(FormContext)
   const inPair = useContext(PairContext)
   if ((inForm || inPair) && !media) {
@@ -183,14 +190,14 @@ export function SettingRow({ label, hint, htmlFor, control, inline = false, wide
     }
     return (
       <Tag className={cn('flex min-w-0 flex-col gap-2', className)}>
-        <Name htmlFor={htmlFor} className={cn('flex min-h-6 items-center text-sm font-medium break-words', htmlFor && 'cursor-pointer', invalid && 'text-destructive')}>
+        <Name id={nameId} htmlFor={htmlFor} className={cn('flex min-h-6 items-center text-sm font-medium break-words', htmlFor && 'cursor-pointer', invalid && 'text-destructive')}>
           {label}
         </Name>
         {/* сегменти — пункти за довжиною напису, а не порівну: «До ближчого» не обрізається */}
         {control && (
           <div className={cn('flex min-w-0 [&_[data-slot=segmented]]:grid-flow-col [&_[data-slot=segmented]]:[grid-template-columns:none]!', inline ? 'min-h-10 items-center' : 'flex-col')}>{control}</div>
         )}
-        {hint && <Hint tone={tone}>{hint}</Hint>}
+        {hint && <Hint id={hintId} tone={tone}>{hint}</Hint>}
         {children}
       </Tag>
     )

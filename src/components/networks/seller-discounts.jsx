@@ -9,6 +9,7 @@ import { FieldPair, FormBox, ListBox, ListRow, NoteRow, SettingRow, SwitchRow } 
 import { HeaderAction } from '@/components/networks/settings-header'
 import { SearchBox } from '@/components/search-box'
 import { Segmented } from '@/components/segmented'
+import { ChoiceCards } from '@/components/choice-cards'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -30,9 +31,9 @@ const UNITS = [
 ]
 // скільки може знизити продавець — одна відповідь замість двох перемикачів і поля
 const LEVELS = [
-  { value: 'off', label: 'Не можна' },
-  { value: 'limit', label: 'До межі' },
-  { value: 'free', label: 'Без меж' },
+  { value: 'off', label: 'Не можна', description: 'Продавець не дає знижку на касі' },
+  { value: 'limit', label: 'До межі', description: 'Не більше за межу нижче — відсоток чи сума' },
+  { value: 'free', label: 'Без меж', description: 'Будь-яку знижку на позицію чека' },
 ]
 const EXCEPTION_LEVELS = [
   { value: 'off', label: 'Без знижок' },
@@ -201,7 +202,7 @@ export function NetworkDiscountsTab({ network }) {
                 .
               </>
             }
-            control={<Segmented label="Скільки може знизити продавець" options={LEVELS} value={level} onChange={setLevel} disabled={busy} />}
+            control={<ChoiceCards label="Скільки може знизити продавець" options={LEVELS} value={level} onChange={setLevel} disabled={busy} />}
           />
           {level === 'limit' && (
             <SettingRow

@@ -4,20 +4,21 @@ import { Hint } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
 /*
- * Перемикач-сегменти — ОДИН вигляд для всіх виборів кнопками (як «Готівка / Картка / Змішана»
- * у кошику): смуга 36px — напівпрозоре затемнення без рамки (видно на склі вікна й на блоці), поле 4px з усіх боків;
- * пункт на всю висоту (32px, заокруглення 8px): іконка (16px) → назва через 8px, 14px, напівжирний, сірий;
- * наведення — темніший текст; вибраний — щільне тло (світла: біле, темна: сіре) й основний колір тексту, без рамки й тіні (тінь знизу робила
- * нижнє поле на вигляд іншим); недоступний — напівпрозорий. Рамка фокуса — всередину.
+ * Перемикач — «пігулки» (власник 2026-12-11, варіант B: «для елементів варіант Б»): окремі кнопки 40px, повністю заокруглені,
+ * між ними 8px, без сірої смуги. Невибрана — рамка 1px, сірий текст, тло лише при наведенні; вибрана — залита акцентом
+ * (як вибрана «пігулка» груп), білий текст. Іконка 16px → назва через 8px. Недоступна — напівпрозора; рамка фокуса — назовні.
  */
 export const SEGMENT_ITEM =
-  'relative inline-flex min-h-0 flex-1 items-center justify-center gap-1.5 rounded-sm border border-transparent px-3 py-0 text-sm font-semibold max-sm:px-2 max-sm:text-[0.8125rem] whitespace-nowrap text-gs-900 tabular-nums transition-all hover:text-gs-1000 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4'
-// вибраний — щільне тло без рамки й тіні, основний колір тексту (рішення власника 2026-11-30, 2026-12-01); невибраний — сірий
+  'inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-full border px-3 text-sm max-sm:px-2 font-medium whitespace-nowrap tabular-nums transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4'
+/** Невибрана пігулка: рамка, сірий текст, тло — при наведенні. */
+export const SEGMENT_IDLE = 'border-gs-line text-gs-900 hover:bg-gs-100 hover:text-gs-1000'
+/** Вибрана пігулка — акцентом. */
+export const SEGMENT_PICKED = 'accent-fill border-transparent'
+/** Ряд пігулок: 8px між ними. */
+export const SEGMENT_BAR = 'gap-2'
+// для списків на сірому тлі (телефони й термінали каси): вибраний рядок — біле тло, сама сіра підкладка
 export const SEGMENT_ACTIVE = 'bg-gs-seg-active text-gs-seg-active-fg shadow-[0_1px_2px_#0000001f] hover:text-gs-seg-active-fg'
-// смуга — напівпрозоре затемнення без рамки: видно на будь-якому тлі (рішення власника 2026-12-01)
 export const SEGMENT_TRACK = 'bg-gs-seg-track text-gs-900'
-// смуга з полем: 36px, поле 4px з усіх боків і МІЖ кнопками теж 4px (рішення власника 2026-11-26) — однакова для всіх перемикачів-сегментів
-export const SEGMENT_BAR = 'h-10 items-stretch gap-1 rounded-md p-1 bg-gs-seg-track text-gs-900'
 
 /**
  * options — [{ value, label, icon? }]; label — назва групи (видима над перемикачем, якщо
@@ -43,13 +44,8 @@ export function Segmented({
       data-slot="segmented"
       aria-labelledby={`${id}-label`}
       className={cn(
-        // смуга — 32px, як усі поля; пункти всередині — 24px, як «пігулки» значень у полі ознак (рішення власника 2026-11-21),
-        // поле 4px з усіх боків (кратне 4 — рівно на масштабі 125 %),
-        // тож тло вибраного рівне згори й знизу (рішення власника 2026-11-20). Смуга й пункт — «пігулки» зі спільним центром.
-        SEGMENT_TRACK,
-        // між кнопками — стільки ж, скільки від краю (4px)
-        'h-10 max-w-full items-stretch gap-1 rounded-md p-1',
-        stretch ? 'grid w-full' : 'inline-flex w-fit',
+        SEGMENT_BAR,
+        stretch ? 'grid w-full' : 'inline-flex w-fit max-w-full flex-wrap',
         !showLabel && className
       )}
       style={stretch ? { gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` } : undefined}
@@ -66,7 +62,7 @@ export function Segmented({
             aria-label={iconOnly ? option.label : undefined}
             disabled={disabled || option.disabled}
             onClick={() => onChange(option.value)}
-            className={cn(SEGMENT_ITEM, active && SEGMENT_ACTIVE)}
+            className={cn(SEGMENT_ITEM, active ? SEGMENT_PICKED : SEGMENT_IDLE, iconOnly && 'px-0')}
           >
             {Icon && <Icon aria-hidden="true" />}
             {!iconOnly && <span className="truncate">{option.label}</span>}

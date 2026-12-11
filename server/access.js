@@ -72,7 +72,7 @@ export function accessOf(network, userId) {
   }
   // таблиця «Уся мережа» — кількість у кожній точці
   if (net('networkStock')) for (const id of everywhere) stockAt.add(id)
-  // «Залишок у цій точці: лише є чи немає» (stockMode) — сильніше за все інше: чисел цієї точки людина не отримує ніде
+  // «Залишок у цій точці: лише є чи немає» (stockMode) прибрано 2026-12-10 — onlyHaveHere тепер завжди false; лишаємо як запобіжник
   for (const [id, r] of places) if (onlyHaveHere(r) && stockAt.delete(id)) haveAt.add(id)
   for (const id of stockAt) haveAt.delete(id)
   const access = {

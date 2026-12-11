@@ -3,7 +3,7 @@ import { AlertCircle } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Segmented } from '@/components/segmented'
+import { ChoiceCards } from '@/components/choice-cards'
 import { formatUah } from '@/lib/currencies'
 import { roundingOf, roundPrice, saveRounding } from '@/lib/rounding'
 import { FieldPair, FormBox, SettingRow, SwitchRow } from '@/components/list-box'
@@ -16,9 +16,9 @@ const STEPS = [
   { value: '10', label: 'До 10 ₴' },
 ]
 const MODES = [
-  { value: 'up', label: 'Вгору' },
-  { value: 'nearest', label: 'До ближчого' },
-  { value: 'down', label: 'Вниз' },
+  { value: 'up', label: 'Вгору', description: 'Завжди в більший бік' },
+  { value: 'nearest', label: 'До ближчого', description: 'У ближчий бік, як у математиці' },
+  { value: 'down', label: 'Вниз', description: 'Завжди в менший бік — на користь покупця' },
 ]
 const EXAMPLE = 323.4
 const STEP_WORD = { 0.1: 'до 10 коп.', 0.5: 'до 50 коп.', 1: 'до 1 ₴', 5: 'до 5 ₴', 10: 'до 10 ₴' }
@@ -109,7 +109,7 @@ export function NetworkRoundingTab({ network }) {
                 />
                 <SettingRow
                   label="Куди"
-                  control={<Segmented label="Як заокруглювати" options={MODES} value={rounding.mode} disabled={busy} onChange={(mode) => save({ mode })} />}
+                  control={<ChoiceCards label="Як заокруглювати" options={MODES} value={rounding.mode} disabled={busy} onChange={(mode) => save({ mode })} />}
                 />
               </FieldPair>
               {example}

@@ -164,17 +164,12 @@ export async function probeMemberKey(userId, taxId) {
 }
 
 /**
- * Касир додав свій ключ (server/cashier-keys.js): продає від свого ключа (власник потім може вимкнути) і — свіжі каси й касири
+ * Касир додав свій ключ (server/cashier-keys.js): свіжі каси й касири
  * з ДПС ключами організацій власника (там же probeAccess перевірить і ключ касира). Не вийшло — хоча б його ключем.
+ * «Від свого імені» сам не вмикається — вибирає власник у вкладці «Ключ касира» (власник 2026-12-10, варіант B).
  */
 export async function afterCashierKey(networkId, userId, taxId) {
-  const before = await loadNetwork(networkId)
-  if (!before) return
-  const network = await update(networkId, before.ownerId, (n) => {
-    const list = (n.ownKeySigners ?? []).map(String)
-    return list.includes(String(userId)) ? null : { ...n, ownKeySigners: [...list, String(userId)] }
-  })
-  const fresh = network ?? (await loadNetwork(networkId))
+  const fresh = await loadNetwork(networkId)
   if (!fresh?.prro) return
   // каси й касири з ДПС (касира могли щойно зареєструвати) — і його ключем: на яких ПРРО він є
   await sync({ id: fresh.ownerId }, fresh).catch((error) => console.error('afterCashierKey sync', error?.message))

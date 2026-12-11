@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import {
-  Boxes, Check, ClipboardList, Clock, Contact, CopyPlus, Eye, History, Loader2, MapPin, Network, Package, Receipt, Settings, Settings2, ShoppingCart, Store, Truck, UserCog, UserMinus, Users, Warehouse,
+  Boxes, Check, ClipboardList, Clock, Contact, CopyPlus, Eye, History, KeyRound, Loader2, MapPin, Network, Package, Receipt, Settings, Settings2, ShoppingCart, Store, Truck, UserCog, UserMinus, Users, Warehouse,
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -19,32 +19,27 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
-import { Segmented } from '@/components/segmented'
+import { ChoiceCards } from '@/components/choice-cards'
 import { FormBox, NoteRow, SettingRow } from '@/components/list-box'
 import { SettingsDialog, SettingsLayout } from '@/components/settings-dialog'
 import { PAGE } from '@/components/networks/settings-blocks'
 import { MenuPreview } from '@/components/networks/menu-preview'
+import { CashierKeyTab, useCashierKeys } from '@/components/networks/cashier-key-tab'
 import { RolesDialog } from '@/components/networks/roles-dialog'
 import { DEFAULT_TIME, ScheduleEditor } from '@/components/networks/work-hours-section'
 import { useAuth } from '@/hooks/use-auth'
 import { setMemberStatus } from '@/lib/members'
 import { getNetworkPeople, memberHoursAt, normalizePermissions, setMemberHours, soloOf, updateMemberPermissions } from '@/lib/networks'
-import { grantedRules, matchingPreset, NETWORK_SECTIONS, onlyHaveHere, presetRules, presetsFor, RULE_SHORT, ruleKeysFor, sectionRules, sectionsFor, STOCK_EXACT_RULES, STOCK_HERE_RULES, workplaceOf } from '@/lib/rules'
+import { grantedRules, matchingPreset, NETWORK_SECTIONS, presetRules, presetsFor, RULE_SHORT, ruleKeysFor, sectionRules, sectionsFor, workplaceOf } from '@/lib/rules'
 import { formatShortName } from '@/lib/user-name'
 import { hoursSummary, pointHoursOf, presetDays } from '@/lib/work-hours'
 import { cn } from '@/lib/utils'
 
-/** Що видно про залишки інших точок (stockOthers, stockOthersMode). */
+/** Що видно про залишки інших точок (stockOthers, stockOthersMode) — картками (власник 2026-12-10). */
 const SIGHTS = [
-  { value: 'no', label: 'Не бачить' },
-  { value: 'have', label: 'Є чи немає' },
-  { value: 'qty', label: 'Кількість' },
-]
-
-/** Залишок самої точки (stockMode): кількість чи лише «є / немає» (рішення власника 2026-11-26). */
-const HERE_SIGHTS = [
-  { value: 'qty', label: 'Кількість' },
-  { value: 'have', label: 'Є чи немає' },
+  { value: 'no', label: 'Не бачить', description: 'Лише залишки своєї точки' },
+  { value: 'have', label: 'Є чи немає', description: 'Видно, чи є товар в інших точках, — без кількості' },
+  { value: 'qty', label: 'Кількість', description: 'Видно, скільки товару в інших точках' },
 ]
 
 const KIND_LABEL = { stores: 'в усіх магазинах', warehouses: 'на всіх складах' }
@@ -72,7 +67,7 @@ function sameRules(a, b) {
       outside: r.outside ?? null,
       network: Object.keys(r.network).sort(),
       locations: Object.entries(r.locations)
-        .map(([id, rules]) => [id, rules.until ?? null, Object.keys(withoutCashier(rules)).sort(), rules.cashierId ?? null, rules.discountLimit ?? null, rules.stockOthersMode ?? null, rules.stockMode ?? null, [...(rules.stockOthersIds ?? [])].sort()])
+        .map(([id, rules]) => [id, rules.until ?? null, Object.keys(withoutCashier(rules)).sort(), rules.cashierId ?? null, rules.discountLimit ?? null, rules.stockOthersMode ?? null, [...(rules.stockOthersIds ?? [])].sort()])
         .sort(([x], [y]) => x.localeCompare(y)),
     })
   return canon(a) === canon(b)
@@ -113,6 +108,9 @@ function MemberEditor({ network, member, staffMember, placeId, onClose }) {
   const [hours, setHours] = useState(hoursInitial)
   // старе «Без обмежень» (до 2026-12-04) — збереження прибере його
   const legacyAny = withHours && network.staffAccess?.[member.id]?.hours === 'any'
+  // «Ключ касира» — лише власник і лише працівник (не власник мережі)
+  const withKey = withHours && member.id !== network.ownerId
+  const [cashierKeys, reloadKeys] = useCashierKeys(network.id, withKey)
   const hoursDirty = withHours && (legacyAny || JSON.stringify(hours) !== JSON.stringify(hoursInitial))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -222,19 +220,7 @@ function MemberEditor({ network, member, staffMember, placeId, onClose }) {
             }}
           />
 
-          {/* «Залишок у цьому магазині»: кількість чи лише «є / немає» — для всіх, хто тут бачить залишок; лінія — як між групами */}
-          {rules && STOCK_HERE_RULES.some((key) => rules[key]) && (
-            <div className="border-t border-gs-line pt-3">
-              <StockHereChoice
-                rules={rules}
-                kind={current.kind}
-                // довірений сам бачить лише «є / немає» — кількості не дасть (якщо її вже дав власник — лишається)
-                qtyLocked={Boolean(mine) && onlyHaveHere(mine.locations[id]) && rules.stockMode === 'have'}
-                onChange={setHere}
-              />
-            </div>
-          )}
-
+          {/* «Залишок у цьому магазині» прибрано (власник 2026-12-10): у своїй точці завжди кількість */}
           {withHours && rules && hours && (
             <div className="border-t border-gs-line pt-3">
               <PlaceHours network={network} name={name} place={current} hours={hours} legacyAny={legacyAny} onChange={setHours} />
@@ -313,6 +299,14 @@ function MemberEditor({ network, member, staffMember, placeId, onClose }) {
         </div>
       ),
     },
+    withKey && {
+      value: 'key',
+      group: solo ? undefined : 'Мережа',
+      label: 'Ключ касира',
+      icon: KeyRound,
+      keywords: ['кеп', 'ключ', 'касир', 'від імені', 'чек'],
+      content: <CashierKeyTab network={network} person={member} name={name} data={cashierKeys} onChanged={reloadKeys} />,
+    },
     {
       value: 'preview',
       group: solo ? undefined : 'Мережа',
@@ -331,7 +325,7 @@ function MemberEditor({ network, member, staffMember, placeId, onClose }) {
     <SettingsLayout
       titlePrefix={`${name} — доступ: `}
       place={{ icon: Contact, name, sub: 'Доступ працівника' }}
-      tabs={tabs}
+      tabs={tabs.filter(Boolean)}
       defaultTab={startTab}
       search={false}
       // те саме, що «⋯ → Звільнити» в панелі: людей прибирає лише сервер (server/members.js)
@@ -396,19 +390,13 @@ function PlaceHours({ network, name, place, hours, legacyAny, onChange }) {
     <FormBox>
       <SettingRow
         label="Робочий час"
-        hint={
-          legacyAny
-            ? `Зараз ${name} може працювати будь-коли (старе налаштування). Збережіть — і діятиме графік.`
-            : own
-              ? 'Поза графіком (із запасом 30 хв) програма блокується.'
-              : `${as}: ${point ? hoursSummary(point) : 'цілодобово'}`
-        }
+        hint={legacyAny ? `Зараз ${name} може працювати будь-коли (старе налаштування). Збережіть — і діятиме графік.` : undefined}
         control={
-          <Segmented
+          <ChoiceCards
             label={`Робочий час: ${name}, ${item.name}`}
             options={[
-              { value: 'point', label: as },
-              { value: 'own', label: 'Свій графік' },
+              { value: 'point', label: as, description: point ? hoursSummary(point) : 'Цілодобово' },
+              { value: 'own', label: 'Свій графік', description: 'Поза графіком (із запасом 30 хв) програма блокується' },
             ]}
             value={own ? 'own' : 'point'}
             onChange={(v) => set(v === 'own' ? (point ?? presetDays('weekdays', DEFAULT_TIME)) : null)}
@@ -527,11 +515,11 @@ function PlacesPicker({ id, others, value, onChange }) {
   const picked = Array.isArray(value) ? new Set(value) : null
   return (
     <div className="flex flex-col gap-3">
-      <Segmented
-        label="У яких точках"
+      <ChoiceCards
+        title="У яких точках"
         options={[
-          { value: 'all', label: 'Усі точки' },
-          { value: 'some', label: 'Лише вибрані' },
+          { value: 'all', label: 'Усі точки', description: 'І ті, що з’являться потім' },
+          { value: 'some', label: 'Лише вибрані', description: 'Позначте точки нижче' },
         ]}
         value={picked ? 'some' : 'all'}
         onChange={(mode) => onChange(mode === 'all' ? null : [])}
@@ -568,37 +556,6 @@ function PlacesPicker({ id, others, value, onChange }) {
           {picked.size === 0 && <li className="px-2 text-xs text-muted-foreground">Нічого не вибрано — інших точок не видно</li>}
         </ul>
       )}
-    </div>
-  )
-}
-
-/**
- * «Залишок у цьому магазині / складі»: кількість чи лише «є / немає» (lib/rules stockMode). З правилами обліку (прихід, списання,
- * інвентаризація, переміщення) — завжди кількість: без неї їх не зробити.
- */
-function StockHereChoice({ rules, kind, qtyLocked, onChange }) {
-  const exact = STOCK_EXACT_RULES.some((key) => rules[key])
-  const value = !exact && rules.stockMode === 'have' ? 'have' : 'qty'
-  const note = exact
-    ? 'Працює з обліком (прихід, списання, інвентаризація чи переміщення) — тому бачить точну кількість.'
-    : value === 'have'
-      ? 'Бачить лише, чи є товар — у касі, «Товарах» і на будь-якому пристрої. Скільки саме, програма йому не передає.'
-      : 'Бачить, скільки товару є.'
-  return (
-    // без своєї картки — по тому ж краю, що й інші перемикачі вікна (власник 2026-12-10)
-    <div className="flex flex-col gap-2">
-      <Segmented
-        showLabel
-        label={kind === 'stores' ? 'Залишок у цьому магазині' : 'Залишок на цьому складі'}
-        options={HERE_SIGHTS}
-        value={value}
-        disabled={exact || qtyLocked}
-        onChange={(sight) => {
-          const { stockMode: _mode, ...rest } = rules
-          onChange(sight === 'have' ? { ...rest, stockMode: 'have' } : rest)
-        }}
-      />
-      <p className="text-xs text-muted-foreground">{note}</p>
     </div>
   )
 }
@@ -687,9 +644,8 @@ function SectionRow({ section, values, canGive, onChange, others, extra, alert }
               return (
                 <li key={rule.key} className="flex flex-col gap-3">
                   {rule.places ? (
-                    <Segmented
-                      showLabel
-                      label="Залишки в інших точках"
+                    <ChoiceCards
+                      title="Залишки в інших точках"
                       options={SIGHTS}
                       value={!active ? 'no' : values.stockOthersMode === 'have' ? 'have' : 'qty'}
                       onChange={(sight) => {

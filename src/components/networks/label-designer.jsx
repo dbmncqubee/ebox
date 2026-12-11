@@ -922,7 +922,7 @@ function TemplatePanel({ template: t, nameError, onChange, onToggleAuto }) {
       <section className="flex flex-col gap-3">
         <h3 className={PANEL_HEADING}>Друк на принтері</h3>
         <Block as="div">
-        {/* Напрямок друку — сегменти 36px; сторінку для 90° / 270° друкуємо боком */}
+        {/* Напрямок друку — пігулки 40px; сторінку для 90° / 270° друкуємо боком */}
         <Segmented
           label="Напрямок друку"
           showLabel
@@ -1097,7 +1097,7 @@ function ElementPanel({ element: el, template, onChange, onDuplicate, onDelete }
         <>
           {/* завжди EAN-13: код товару 482… — як є, інакше внутрішній 2… (сканер програми його знаходить) */}
           {/* ширина модуля: авто — найширша, що влазить; на принтері — завжди ціле число точок */}
-          <Segmented label="Ширина смуги" showLabel options={BAR_WIDTHS} value={el.barWidth} onChange={(barWidth) => onChange({ barWidth })} />
+          <Segmented label="Ширина смуги" showLabel stretch={false} options={BAR_WIDTHS} value={el.barWidth} onChange={(barWidth) => onChange({ barWidth })} />
           {/* блідий термодрук: смуги ширші на 1–2 точки принтера (видно лише на друку) */}
           <Segmented label="Щільність смуг" showLabel options={BAR_GAINS} value={el.barGain} onChange={(barGain) => onChange({ barGain })} />
           <SwitchLine id={`${id}-digits`} label="Цифри під штрихкодом" checked={el.digits} onChange={(digits) => onChange({ digits })} />

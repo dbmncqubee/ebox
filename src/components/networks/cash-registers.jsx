@@ -1,9 +1,9 @@
 import { useEffect, useId, useState } from 'react'
-import { AlertCircle, CircleOff, FlaskConical, KeyRound, Loader2, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
+import { AlertCircle, KeyRound, Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
-import { Segmented } from '@/components/segmented'
+import { ChoiceCards } from '@/components/choice-cards'
 import {
   Select,
   SelectContent,
@@ -45,19 +45,16 @@ const NONE = '__none'
 
 /* ---------- каса і магазин ---------- */
 
-/** Три положення ПРРО (рішення власника 2026-11-26) — як перемикач столів у «Касі»: що робить кожне — під ним. */
+/**
+ * Режим ПРРО — картками (власник 2026-12-10: «такой самый елемент для режима работы кассы оставь только тестовый и боевой
+ * выключить удали если ключа нету и магазин не настроен то просто не доступна эта функция»). Без ПРРО чи касира каса й так
+ * нефіскальна (lib/kasy-core kasaMode) — тоді картки сірі. Старий режим «Вимкнена» — жодна картка не вибрана, поки не виберуть.
+ */
 const MODE_OPTIONS = [
-  { value: 'off', label: REGISTRAR_MODES.off, icon: CircleOff },
-  { value: 'test', label: REGISTRAR_MODES.test, icon: FlaskConical },
-  { value: 'production', label: REGISTRAR_MODES.production, icon: ShieldCheck },
+  { value: 'test', label: REGISTRAR_MODES.test, description: 'Щоб навчитися: чеки йдуть у податкову з позначкою «тестовий» і не рахуються як продаж' },
+  { value: 'production', label: REGISTRAR_MODES.production, description: 'Справжні фіскальні чеки: кожен продаж і повернення йдуть у податкову' },
 ]
-const MODE_TEXT = {
-  off: 'Продавати можна, але чеки нефіскальні: вони не йдуть у податкову й не друкуються як фіскальні.',
-  test: 'Щоб навчитися: чеки йдуть у податкову з позначкою «тестовий» і не рахуються як продаж.',
-  production: 'Справжні фіскальні чеки: кожен продаж і повернення йдуть у податкову.',
-}
 const MODE_CONFIRM = {
-  off: (name) => ({ title: `Вимкнути касу «${name}»?`, description: 'Продавати можна й далі, але чеки стануть нефіскальними й не підуть у податкову.', confirmLabel: 'Вимкнути' }),
   production: (name) => ({ title: `Зробити касу «${name}» робочою?`, description: 'Чеки на цій касі стануть фіскальними й підуть у податкову.', confirmLabel: 'Зробити робочою' }),
 }
 
@@ -214,25 +211,22 @@ function KasaCard({ network, store, kasa, index, count, shift, cashiers, canMana
           />
         </FieldPair>
         <FieldPair>
-          {prro && (
-            <SettingRow
-              label="Режим"
-              hint={MODE_TEXT[mode]}
-              tone={mode === 'off' ? 'warning' : undefined}
-              control={
-                <Segmented
-                  label={`Режим каси «${kasa.name}»`}
-                  options={MODE_OPTIONS}
-                  value={mode}
-                  onChange={onMode}
-                  // режим зміни фіксується, коли її відкривають (у ДПС зміна не міняє режиму): поки відкрита — не перемикаємо
-                  // (власник 2026-12-05: перемкнули на «Робочу» з відкритою тестовою зміною — чеки лишались тестовими)
-                  disabled={!canManage || busy || locked}
-                  className="max-sm:[&_svg]:hidden"
-                />
-              }
-            />
-          )}
+          <SettingRow
+            label="Режим"
+            hint={noPrro || noCashier ? 'Доступно після вибору каси й касира' : mode === 'off' ? 'Каса зараз вимкнена: чеки не фіскальні. Виберіть режим' : undefined}
+            tone={!noPrro && !noCashier && mode === 'off' ? 'warning' : undefined}
+            control={
+              <ChoiceCards
+                label={`Режим каси «${kasa.name}»`}
+                options={MODE_OPTIONS}
+                value={noPrro || noCashier ? null : mode}
+                onChange={onMode}
+                // режим зміни фіксується, коли її відкривають (у ДПС зміна не міняє режиму): поки відкрита — не перемикаємо
+                // (власник 2026-12-05: перемкнули на «Робочу» з відкритою тестовою зміною — чеки лишались тестовими)
+                disabled={noPrro || noCashier || !canManage || busy || locked}
+              />
+            }
+          />
         </FieldPair>
 
         {locked && canManage && <NoteRow>Зміна відкрита — касу, касира й режим можна змінити після її закриття.</NoteRow>}
