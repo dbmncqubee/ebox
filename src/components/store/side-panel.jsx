@@ -174,9 +174,10 @@ export function SidePanel({ open, onOpenChange, title, closable = true, locked =
   const sub = subheader && <div className="shrink-0 px-3 pb-3">{subheader}</div>
   const bodyless = children == null || children === false
   const body = !bodyless && (
-    // -mt-1 pt-1: рамка фокуса поля (4px) і лінія першої картки не зрізається краєм прокрутки. Знизу 12px до краю нижньої панелі,
-    // як збоку (власник 2026-12-11: «12 px до края нижней панели»); розміри верхньої й нижньої панелей ті самі
-    <div className="-mt-1 flex min-h-28 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-1 pb-3 [&>*]:shrink-0">
+    // 12px від краю верхньої панелі й до краю нижньої — як збоку (власник 2026-12-11: «12 px до края нижней панели», «от края
+    // верхней панели до элемента тоже сделай как снизу»); розміри верхньої й нижньої панелей ті самі. Рамка фокуса поля (4px)
+    // і тінь чека вміщаються в ці 12px і не зрізаються краєм прокрутки
+    <div className="flex min-h-28 flex-1 flex-col gap-3 overflow-y-auto p-3 [&>*]:shrink-0">
       {children}
     </div>
   )
