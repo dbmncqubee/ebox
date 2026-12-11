@@ -44,7 +44,7 @@ export function DocSheet({ html, title, width, flat = false }) {
       {sheets.map((sheet) => (
         <div
           key={sheet.top}
-          className={flat ? 'absolute inset-x-0 bg-white' : 'absolute inset-x-0 bg-white shadow-md ring-1 ring-gs-line'}
+          className={flat ? 'absolute inset-x-0 bg-white' : 'absolute inset-x-0 bg-white ring-1 ring-gs-line'}
           style={{ top: sheet.top * scale, height: sheet.height * scale }}
         />
       ))}

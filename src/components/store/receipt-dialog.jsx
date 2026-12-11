@@ -168,7 +168,7 @@ export function ReceiptDialog({ doc, place, open, onOpenChange }) {
           </DialogHeader>
 
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 sm:items-start">
-            {/* чек — як на папері; довгий прокручується в межах вікна */}
+            {/* чек — як на папері, прямо на тлі вікна; довгий прокручується в межах вікна */}
             <div className="min-w-0 sm:max-h-[min(55vh,560px)] sm:overflow-y-auto">
               <ReceiptPaper doc={shown} place={place} />
             </div>
@@ -205,7 +205,8 @@ export function ReceiptDialog({ doc, place, open, onOpenChange }) {
 
 /**
  * Чек як на папері — та сама сторінка, що піде на принтер (ширина стрічки — з налаштувань принтера цього пристрою),
- * на сірому тлі по центру (16px з боків, 24px зверху/знизу), з тінню, прямокутний з усіх боків.
+ * прямо на тлі вікна, без сірої підкладки (власник 2026-12-11: «удали из подобных окон панели … а напрямую сделай»): по центру,
+ * тонка суцільна рамка замість тіні, прямокутний з усіх боків.
  * Спільний для вікна чека, панелі чека в «Чеках» і сторінки електронного чека.
  * card — чек одразу на панелі («Чеки»): без підкладки й тіні, кути прямі, тонка рамка, як фото товару; zoom — збільшення стрічки.
  */
@@ -218,19 +219,18 @@ export function ReceiptPaper({ doc, place, plain = false, card = false, zoom = 1
   const height = measured.width === width ? measured.height : 0
   const html = documentHtml(doc, place)
   return (
-    // plain — без сірої підкладки (вікно на весь екран: своє сіре тло)
-    <div className={plain || card ? 'flex shrink-0 justify-center' : 'flex shrink-0 justify-center rounded-md bg-gs-100 px-3 py-3'}>
+    <div className="flex shrink-0 justify-center">
       {/* Чек — прямокутний аркуш з усіх боків (рішення власника: без «відірваного» краю — і чеки, і звіти зміни).
           Чек (iframe) не кладемо під filter / mask: у програмі на Windows з масштабом 125–150% Chromium
           тоді малює смужку чека за межею прокрутки. Тому тінь — окремий шар позаду, а чек лише обрізається. */}
       <div
         {...(card ? { 'data-keep-frame': '' } : {})}
         // кути прямі — аркуш паперу (рішення власника 2026-12-03: «чеки й документи в правій панелі — без заокруглень»)
-        className={card ? 'surface relative overflow-hidden rounded-none bg-white' : 'relative'}
+        className={card ? 'surface relative overflow-hidden rounded-none bg-white' : plain ? 'relative' : 'relative outline outline-gs-line -outline-offset-1'}
         // рамка картки не збільшується разом зі стрічкою — zoom лише на самому чеку
         style={card ? undefined : { width: width * PX_PER_MM }}
       >
-        {!card && <div aria-hidden="true" className="absolute inset-0" style={{ boxShadow: '0 1px 1px rgb(0 0 0 / 0.12), 0 6px 16px rgb(0 0 0 / 0.14)' }} />}
+        {plain && <div aria-hidden="true" className="absolute inset-0" style={{ boxShadow: '0 1px 1px rgb(0 0 0 / 0.12), 0 6px 16px rgb(0 0 0 / 0.14)' }} />}
         <div className="relative overflow-hidden bg-white" style={{ height: height || 240, ...(card ? { zoom } : {}) }}>
           <iframe
             title={titleOf(doc)}
