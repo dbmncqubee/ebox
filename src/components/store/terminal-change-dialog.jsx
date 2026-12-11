@@ -307,16 +307,16 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
     onOpenChange(next)
   }
 
+  // вибір не закриває вікно — вибраний просто позначається (власник 2026-12-11: «убери закрывание окна при выборе нового терминала»)
   const run = async (key, job) => {
     setBusy(key)
     setError('')
     try {
       await job()
-      reset(false)
     } catch (err) {
       setError(err?.message || 'Не вдалося зберегти. Спробуйте ще раз.')
-      setBusy(null)
     }
+    setBusy(null)
   }
 
   const find = async () => {
@@ -392,7 +392,7 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
               current={row.current}
               busy={busy === row.key}
               disabled={locked}
-              onPick={() => (row.current ? reset(false) : run(row.key, row.pick))}
+              onPick={() => !row.current && run(row.key, row.pick)}
               onRemove={() => setRemoving(row.terminal)}
             />
           ))}
@@ -403,7 +403,7 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
             current={!bound}
             busy={busy === NONE}
             disabled={locked}
-            onPick={() => (!bound ? reset(false) : run(NONE, () => patchKasa(network.id, store.id, kasa.id, { terminal: null })))}
+            onPick={() => bound && run(NONE, () => patchKasa(network.id, store.id, kasa.id, { terminal: null }))}
           />
         </TerminalChoices>
         {app && list.length === 0 && !search && <p className="text-sm text-muted-foreground">До цього комп’ютера ще не під’єднано терміналів — знайдіть їх у мережі.</p>}
@@ -438,6 +438,8 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
                         // знайдений — спершу до цього комп’ютера («Термінал N»), далі прив’язка каси
                         const id = saveDeviceTerminal({ ...terminal, ...(terminalId ? { tid: terminalId, pingTid: true } : {}) })
                         await bindKasaTerminal(network.id, store.id, kasa.id, id)
+                        // доданий — уже в списку вище, серед знайдених його більше немає
+                        setSearch((prev) => (prev?.found ? { found: prev.found.filter((f) => !sameTerminal(f.terminal, terminal)) } : prev))
                       })
                     }
                   />
@@ -484,10 +486,9 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
           onOpenChange={setManual}
           list={list}
           onAdded={async (terminal) => {
-            // відповів — до цього комп’ютера й одразу до каси; вікно каси теж закривається
+            // відповів — до цього комп’ютера й одразу до каси; вікно каси лишається відкритим, новий — вибраний у списку
             const id = saveDeviceTerminal(terminal)
             await bindKasaTerminal(network.id, store.id, kasa.id, id)
-            reset(false)
           }}
         />
       )}

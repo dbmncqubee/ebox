@@ -11,6 +11,13 @@ import { getCurrentUser } from '@/lib/auth'
 const keyOf = () => `ebox.hiddenNotes.${getCurrentUser()?.id ?? 'guest'}`
 export const noteKey = (n) => `${n.id}:${n.kind}`
 
+/**
+ * Важливі — оновлення сайту й програми для Windows: їх не видаляють, кошика немає (власник 2026-12-11: «для важных уведомлений
+ * удали удаление, такие как обновление сайта, программы для ПК»). Сховані раніше — знову видно.
+ */
+const IMPORTANT = new Set(['update-ready', 'update-downloading', 'update-available', 'web-ready'])
+export const canHide = (n) => !IMPORTANT.has(n.kind)
+
 let cache = { key: null, set: new Set() }
 const listeners = new Set()
 

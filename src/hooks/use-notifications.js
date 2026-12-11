@@ -7,7 +7,7 @@ import { buildNotifications } from '@/lib/notifications'
 import { useAccessRequests } from '@/lib/members'
 import { useWorkplaceNotices } from '@/lib/workplace'
 import { useMyCashierKey } from '@/lib/cashier-keys'
-import { noteKey, useHiddenNotifications } from '@/lib/hidden-notifications'
+import { canHide, noteKey, useHiddenNotifications } from '@/lib/hidden-notifications'
 
 /**
  * Оновлення програми для Windows як сповіщення (першим): доступне (автозавантаження вимкнено) /
@@ -111,7 +111,7 @@ export function useVisibleNotifications() {
   const all = useNotifications()
   const hiddenKeys = useHiddenNotifications()
   return useMemo(() => {
-    const list = all.filter((n) => !hiddenKeys.has(noteKey(n)))
+    const list = all.filter((n) => !canHide(n) || !hiddenKeys.has(noteKey(n)))
     return { list, hidden: all.length - list.length }
   }, [all, hiddenKeys])
 }

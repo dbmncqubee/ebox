@@ -6,7 +6,7 @@ import { PanelIconButton } from '@/components/panel-icon-button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useVisibleNotifications } from '@/hooks/use-notifications'
-import { hideNotification } from '@/lib/hidden-notifications'
+import { canHide, hideNotification } from '@/lib/hidden-notifications'
 import { applyFreshInterface, downloadUpdate, installUpdate } from '@/lib/desktop-update'
 import { pauseNotices, showNotice } from '@/lib/notices'
 import { locationStockPath } from '@/lib/routes'
@@ -314,9 +314,9 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
           )}
         </button>
         {/* «Видалити» — найтихіша, першою: сповіщення просто зникає (власник 2026-12-10: «если удалил оно пропало и все»);
-            справа лишається червоною крапкою на своєму місці, доки її не зроблено */}
+            справа лишається червоною крапкою на своєму місці, доки її не зроблено; важливі (оновлення) — без кошика */}
         <div className="relative z-10 flex shrink-0 items-center gap-3">
-          <PanelIconButton label="Видалити сповіщення" icon={Trash2} variant="ghost" disabled={Boolean(busy)} onClick={() => hideNotification(n)} />
+          {canHide(n) && <PanelIconButton label="Видалити сповіщення" icon={Trash2} variant="ghost" disabled={Boolean(busy)} onClick={() => hideNotification(n)} />}
           {actions.map((action) => (
               <PanelIconButton
                 key={action.key}
