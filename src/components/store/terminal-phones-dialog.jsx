@@ -4,9 +4,7 @@ import { Loader2, Plus, Smartphone, Trash2 } from 'lucide-react'
 
 import { Breadcrumbs } from '@/components/breadcrumbs'
 import { Button } from '@/components/ui/button'
-import { SEGMENT_TRACK } from '@/components/segmented'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { cn } from '@/lib/utils'
 import { kasaPhones, pairCodeFor, removeKasaPhone } from '@/lib/terminal-host'
 import { pairLink, spacedCode } from '@/lib/terminal-remote'
 
@@ -190,9 +188,9 @@ export function TerminalPhonesDialog({ open, onOpenChange, networkId, kasaId, ka
               </p>
             )}
             {Array.isArray(phones) && (
-              <ul aria-label="Підключені телефони" className={cn('flex flex-col gap-3 rounded-md p-3', SEGMENT_TRACK)}>
+              <ul aria-label="Підключені телефони" className="flex flex-col gap-3">
                 {list.map((phone) => (
-                  <li key={phone.id} className="flex min-h-12 items-center gap-3 rounded-md py-3 pr-3 pl-3 transition-colors hover:bg-gs-a200">
+                  <li key={phone.id} className="flex min-h-10 items-center gap-3 rounded-xl border border-gs-line p-3 transition-colors hover:bg-gs-100">
                     <Smartphone className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                     <span className="flex min-w-0 flex-1 flex-col gap-1">
                       <span className="truncate text-sm font-medium text-foreground">{phone.userName || 'Працівник'}</span>
@@ -218,7 +216,7 @@ export function TerminalPhonesDialog({ open, onOpenChange, networkId, kasaId, ka
                   <button
                     type="button"
                     onClick={() => setAdding(true)}
-                    className="flex min-h-12 w-full items-center gap-3 rounded-md px-3 py-3 text-left font-medium text-muted-foreground outline-none transition-colors hover:bg-gs-a200 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
+                    className="flex min-h-10 w-full items-center gap-3 rounded-xl border border-gs-line p-3 text-left font-medium text-muted-foreground outline-none transition-colors hover:bg-gs-100 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
                   >
                     <Plus className="size-4 shrink-0" aria-hidden="true" />
                     <span className="flex min-w-0 flex-1 flex-col gap-1">

@@ -1,10 +1,10 @@
 import { useState, useSyncExternalStore } from 'react'
-import { CircleCheck, CircleOff, Loader2, Plus, Search, Trash2, Usb, Wifi } from 'lucide-react'
+import { CircleOff, Loader2, Plus, Search, Trash2, Usb, Wifi } from 'lucide-react'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormField } from '@/components/form-field'
 import { FieldRow, FormBox } from '@/components/list-box'
-import { Segmented, SEGMENT_ACTIVE, SEGMENT_TRACK } from '@/components/segmented'
+import { Segmented } from '@/components/segmented'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -51,23 +51,35 @@ export function canChangeTerminal(network, store) {
 }
 
 /**
- * Вибір — як «Знайдені термінали» в налаштуваннях термінала (власник 2026-12-09: «выбор терминала сделай красивей типо такого»):
- * смуга, поле 12px, між рядками 12px і всередині рядка 12px, кошик 12px від правого краю — як скрізь (власник 2026-12-10: «отступы
- * … как от краев везде и между кнопками», «отсутпы между елментами и от краев в самом елементе меньше чем везде»); пункт — значок → назва й адреса → зелена галочка у вибраного; вибраний — тло сегмента.
+ * Вибір термінала — картки, як «Залишки в інших точках» (ChoiceCards; власник 2026-12-11: «это сделай как вот этот елемент»):
+ * кожен термінал — окрема картка з рамкою, 12px між картками; ліворуч кружечок вибору, далі назва й адреса; вибрана — рамка
+ * акцентного кольору й легке тло.
  */
 function TerminalChoices({ label, children }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn('flex flex-col gap-3 rounded-md p-3', SEGMENT_TRACK)}>
+    <div role="radiogroup" aria-label={label} className="flex flex-col gap-3">
       {children}
     </div>
   )
 }
 
+/** Кружечок вибору — як у ChoiceCards. */
+function RadioDot({ on }) {
+  return (
+    <span aria-hidden="true" className={cn('grid size-4 shrink-0 place-items-center rounded-full border', on ? 'border-gs-accent bg-gs-accent' : 'border-gs-900')}>
+      {on && <span className="size-1.5 rounded-full bg-white" />}
+    </span>
+  )
+}
+
+/** Картка: рамка 1px, заокруглення 12px; вибрана — акцентна рамка й тло. */
+const cardClass = (current) => cn('rounded-xl border transition-colors', current ? 'border-gs-accent bg-gs-a100' : 'border-gs-line hover:bg-gs-100')
+
 /**
- * Рядок термінала. onRemove — кошик праворуч (власник 2026-12-10: «не хватает удаление терминалов кнопка в виде иконки
- * корзинки»); кошик — окрема кнопка поруч із рядком-вибором (кнопка в кнопці не можна), тло вибраного — на всьому рядку.
+ * Рядок-картка термінала. onRemove — кошик праворуч (власник 2026-12-10: «не хватает удаление терминалов кнопка в виде иконки
+ * корзинки»); кошик — окрема кнопка поруч із вибором (кнопка в кнопці не можна), рамка й тло — на всій картці.
  */
-function TerminalRow({ icon: Icon, title, description, current, busy, disabled, onPick, onRemove }) {
+function TerminalRow({ title, description, current, busy, disabled, onPick, onRemove }) {
   const pick = (
     <button
       type="button"
@@ -76,34 +88,24 @@ function TerminalRow({ icon: Icon, title, description, current, busy, disabled, 
       disabled={disabled}
       onClick={onPick}
       className={cn(
-        'flex min-h-12 items-center gap-3 rounded-md px-3 py-3 text-left font-medium text-muted-foreground outline-none transition-colors hover:text-foreground disabled:pointer-events-none',
-        // рамка фокусу — на всьому рядку (з кошиком — на обгортці, інакше тло вибраного виходить за рамку)
-        !onRemove && 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue',
-        disabled && !busy && 'opacity-50',
-        // наведення — тло всього рядка, не лише текст (власник 2026-12-10: «при наведение … и сам фон елемента чтобы было понятнее»)
-        onRemove ? cn('min-w-0 flex-1', current && 'text-gs-seg-active-fg hover:text-gs-seg-active-fg') : current ? SEGMENT_ACTIVE : 'hover:bg-gs-a200'
+        'flex min-h-10 items-center gap-3 p-3 text-left outline-none disabled:pointer-events-none',
+        // рамка фокусу — на всій картці (з кошиком — на обгортці)
+        !onRemove && cn(cardClass(current), 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'),
+        onRemove && 'min-w-0 flex-1',
+        disabled && !busy && '[&>*]:opacity-50'
       )}
     >
-      <Icon className="size-4 shrink-0" aria-hidden="true" />
+      <RadioDot on={current} />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="truncate text-sm">{title}</span>
-        <span className="truncate text-xs font-normal text-muted-foreground">{description}</span>
+        <span className="truncate text-sm font-medium">{title}</span>
+        <span className="truncate text-xs text-muted-foreground">{description}</span>
       </span>
-      {busy ? (
-        <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-label="Зберігаємо…" />
-      ) : current ? (
-        <CircleCheck className="size-4 shrink-0 text-gs-green-fg" aria-label="Зараз" />
-      ) : null}
+      {busy && <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-label="Зберігаємо…" />}
     </button>
   )
   if (!onRemove) return pick
   return (
-    <div
-      className={cn(
-        'flex items-center gap-3 rounded-md pr-3 has-[[role=radio]:focus-visible]:outline-2 has-[[role=radio]:focus-visible]:-outline-offset-2 has-[[role=radio]:focus-visible]:outline-gs-blue',
-        current ? SEGMENT_ACTIVE : 'hover:bg-gs-a200'
-      )}
-    >
+    <div className={cn('flex items-center gap-3 pr-3 has-[[role=radio]:focus-visible]:outline-2 has-[[role=radio]:focus-visible]:outline-offset-2 has-[[role=radio]:focus-visible]:outline-gs-blue', cardClass(current))}>
       {pick}
       <Button type="button" variant="bare" size="icon" disabled={disabled} onClick={onRemove} aria-label={`Видалити термінал «${title}»`} className="text-muted-foreground hover:text-gs-red-fg">
         <Trash2 aria-hidden="true" />
