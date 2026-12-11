@@ -16,6 +16,7 @@ import { acceptStaffInvite, AuthError } from '@/lib/auth'
 import { getInviteInfo } from '@/lib/members'
 import { networkPath, salePath } from '@/lib/routes'
 import { createPasswordSchema } from '@/lib/validation'
+import { legalUrl } from '@/lib/legal-docs'
 
 const dateTime = new Intl.DateTimeFormat('uk', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 
@@ -121,6 +122,14 @@ export function JoinPage() {
               {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
               {isSubmitting ? 'Створюємо акаунт…' : 'Створити пароль і почати'}
             </Button>
+            {/* повідомлення про обробку даних під час збирання (Закон «Про захист персональних даних», ст. 12) */}
+            <p className="text-xs text-muted-foreground">
+              Створюючи пароль, ви погоджуєтеся з{' '}
+              <a href={legalUrl('privacy')} target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-4">
+                Політикою конфіденційності
+              </a>
+              . Ваші робочі дані (права, зміни, чеки) обробляє власник магазину.
+            </p>
             <p className="text-xs text-muted-foreground">Посилання діє один раз, до {dateTime.format(new Date(invite.expiresAt))}. ПІБ чи пошта неправильні — попросіть у власника нове посилання.</p>
           </form>
         )}

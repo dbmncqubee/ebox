@@ -42,8 +42,9 @@ export function cashierKeyState(data, userId) {
  * в настройки сотрудника в отдельную вкладку и сделай настройку типо продает от своего имени или от того кассира который выбран
  * на кассе»). Ключ завантажує сам касир (за посиланням з листа чи у своєму акаунті) — власник лише просить і вибирає, від чийого
  * імені чеки. Вибір діє одразу (як і запит ключа), без «Зберегти».
- * Варіант B «Спершу вибір» (власник 2026-12-10): дві картки «Від касира каси» / «Від свого імені»; ключ і запит — лише під
- * «Від свого імені». Поки ключа немає (чи ДПС не підтвердила касира на касі) — чеки від касира каси (server/cash.js ownCashier).
+ * Спершу ключ, потім вибір (власник 2026-12-11: «сперва ключ кассира видно всегда потом выбор если ключа нету то вариант
+ * продавать от своего имени не доступен»). Без чинного ключа «Від свого імені» вимкнено й показано «Від касира каси»; поки ДПС
+ * не підтвердила касира на касі — чеки однаково від касира каси (server/cash.js ownCashier).
  */
 export function CashierKeyTab({ network, person, name, data, onChanged }) {
   const [busy, setBusy] = useState(null)
@@ -65,7 +66,9 @@ export function CashierKeyTab({ network, person, name, data, onChanged }) {
   }
   const ask = act('ask', () => requestCashierKey(network.id, person.id))
   const cancel = act('cancel', () => cancelCashierKey(network.id, person.id))
-  const own = (network.ownKeySigners ?? []).includes(person.id)
+  const usable = Boolean(key) && !expired
+  // без чинного ключа «від свого імені» не діє — і не показуємо його вибраним
+  const own = usable && (network.ownKeySigners ?? []).includes(person.id)
   // поки щось зберігається — натискання ігноруємо (без disabled: фокус не злітає з картки)
   const setOwn = (next) =>
     !busy &&
@@ -155,12 +158,22 @@ export function CashierKeyTab({ network, person, name, data, onChanged }) {
 
   const options = [
     { value: false, label: 'Від касира каси', description: 'У чеку — касир, вибраний у налаштуваннях каси. Ключ не потрібен' },
-    { value: true, label: 'Від свого імені', description: `У чеку — ${key?.owner || name}; потрібен особистий ключ КЕП` },
+    {
+      value: true,
+      label: 'Від свого імені',
+      description: usable ? `У чеку — ${key.owner || name}` : expired ? 'Ключ прострочено — запросіть новий' : 'Доступно, коли працівник додасть ключ КЕП',
+      disabled: !usable,
+    },
   ]
   return (
     // розділ і лінія — по 12px з обох боків, як у вкладках точок
     <div className={cn(PAGE, 'gap-3')}>
       <section className="flex flex-col gap-3">
+        <h4 className={HEADING}>Ключ КЕП</h4>
+        {keyState}
+        {keyButtons}
+      </section>
+      <section className="flex flex-col gap-3 border-t border-gs-line pt-3">
         <h4 id={`${id}-own`} className={HEADING}>
           Від чийого імені продає
         </h4>
@@ -170,14 +183,6 @@ export function CashierKeyTab({ network, person, name, data, onChanged }) {
           <p id={`${id}-now`} className="text-xs text-muted-foreground">Вибір і запит ключа діють одразу, без «Зберегти»</p>
         </div>
       </section>
-      {own && (
-        <section className="flex flex-col gap-3 border-t border-gs-line pt-3">
-          <h4 className={HEADING}>Ключ КЕП</h4>
-          {keyState}
-          {!key && <p className="text-xs text-muted-foreground">Поки ключа немає — чеки від касира каси.</p>}
-          {keyButtons}
-        </section>
-      )}
       {errorText}
     </div>
   )
