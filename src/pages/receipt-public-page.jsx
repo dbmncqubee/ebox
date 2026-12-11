@@ -49,7 +49,7 @@ export function ReceiptPublicPage() {
       {state.status === 'ready' && (
         <>
           <h1 className="sr-only">Чек</h1>
-          <ReceiptPaper doc={doc} place={state.place} plain />
+          <ReceiptPaper doc={doc} place={state.place} />
         </>
       )}
       </div>

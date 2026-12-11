@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 
 import { FullscreenView } from '@/components/fullscreen-view'
 import { Hint } from '@/components/ui/tooltip'
+import { PAPER_SHADOW } from '@/lib/paper-look'
 
 const A4_PX = (210 * 96) / 25.4
 // на весь екран аркуш не ширший за 1,4 × A4 (≈ 1040px) — далі читати незручно
@@ -44,8 +45,9 @@ export function DocSheet({ html, title, width, flat = false }) {
       {sheets.map((sheet) => (
         <div
           key={sheet.top}
-          className={flat ? 'absolute inset-x-0 bg-white' : 'absolute inset-x-0 bg-white ring-1 ring-gs-line'}
-          style={{ top: sheet.top * scale, height: sheet.height * scale }}
+          // аркуш — заокруглений, з рамкою й тінню (варіант B «Рамка й тінь», lib/paper-look.js); flat — рамку й тінь дає картка
+          className={flat ? 'absolute inset-x-0 bg-white' : 'absolute inset-x-0 rounded-md bg-white ring-1 ring-gs-line'}
+          style={{ top: sheet.top * scale, height: sheet.height * scale, ...(flat ? {} : PAPER_SHADOW) }}
         />
       ))}
       <iframe
@@ -73,8 +75,8 @@ export function DocSheet({ html, title, width, flat = false }) {
 }
 
 /**
- * Документ A4 у панелі: білий аркуш одразу на панелі, на всю її ширину, без внутрішньої підкладки; тонка рамка, кути прямі —
- * аркуш паперу (рішення власника 2026-12-03: «чеки й документи в правій панелі — без заокруглень»). Висота — за вмістом. Натиснули — той самий аркуш у ПОВНОРОЗМІРНОМУ вікні (FullscreenView): верхня панель —
+ * Документ A4 у панелі: білий аркуш одразу на панелі, на всю її ширину, без внутрішньої підкладки; заокруглений, тонка рамка
+ * й м’яка тінь (варіант B «Рамка й тінь», власник 2026-12-11). Висота — за вмістом. Натиснули — той самий аркуш у ПОВНОРОЗМІРНОМУ вікні (FullscreenView): верхня панель —
  * назва → ×; вміст — аркуш по центру на сірому тлі на всю ширину (не ширше 1,4 × A4), прокручується;
  * нижня панель — actions (напр. «Друкувати»).
  */
@@ -92,7 +94,8 @@ export function DocPreview({ html, title, actions }) {
         onClick={() => setFull(true)}
         aria-label={`Відкрити «${title}» на весь екран`}
         data-keep-frame=""
-        className="surface block w-full shrink-0 cursor-pointer overflow-hidden rounded-none bg-white p-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
+        className="surface block w-full shrink-0 cursor-pointer overflow-hidden rounded-md bg-white p-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
+        style={PAPER_SHADOW}
       >
         {width > 0 && <DocSheet html={html} title={title} width={width} flat />}
       </button>

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { AlertCircle, CircleCheck, Loader2, Pencil, Printer, Star } from 'lucide-react'
+import { PAPER_SHADOW } from '@/lib/paper-look'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -117,9 +118,11 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 sm:items-start">
               {/* grid-cols-1 = minmax(0,1fr): у Safari (iPhone) стовпець без ширини розтягувався під етикетку й вилазив за вікно праворуч */}
               {/* перегляд — вибраний шаблон, так, як буде надрукована */}
-              {/* етикетка прямо на тлі вікна, без підкладки (власник 2026-12-11) */}
-              <div className="flex min-w-0 items-center justify-center p-px">
+              {/* етикетка прямо на тлі вікна, без підкладки; заокруглена, рамка й тінь — варіант B «Рамка й тінь» (власник 2026-12-11) */}
+              <div className="flex min-w-0 items-center justify-center p-3">
                 <LabelPreview
+                  frameClassName="rounded-md ring-1 ring-gs-line"
+                  frameStyle={PAPER_SHADOW}
                   template={template}
                   product={product}
                   priceText={priceText}

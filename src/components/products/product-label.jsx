@@ -14,7 +14,7 @@ const PX_PER_MM = 96 / 25.4
  *   fit="container" — на всю ширину батька (не вище maxHeight);
  *   fit={ width, height } — вписати в рамку цього розміру (мініатюра в списку).
  */
-export function LabelPreview({ template, product, priceText, context, fit = 'container', maxHeight = 480, label }) {
+export function LabelPreview({ template, product, priceText, context, fit = 'container', maxHeight = 480, label, frameClassName, frameStyle }) {
   const ref = useRef(null)
   const fixed = fit !== 'container'
   const [available, setAvailable] = useState(fixed ? fit.width : 0)
@@ -44,8 +44,8 @@ export function LabelPreview({ template, product, priceText, context, fit = 'con
       aria-label={label}
     >
       <div
-        className="relative overflow-hidden rounded-sm bg-white ring-1 ring-border"
-        style={{ width: width * scale, height: height * scale }}
+        className={cn('relative overflow-hidden bg-white', frameClassName ?? 'rounded-sm ring-1 ring-border')}
+        style={{ width: width * scale, height: height * scale, ...frameStyle }}
       >
         {scale > 0 && (
           <iframe
