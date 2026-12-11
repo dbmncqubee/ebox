@@ -90,7 +90,7 @@ function FullReceipt({ doc, place }) {
   const tape = tapeWidth() * PX_PER_MM
   const zoom = width > 0 ? Math.max(1, Math.min(MAX_ZOOM, (width - 32) / tape)) : 1
   return (
-    <div ref={ref} className="min-h-0 flex-1 overflow-y-auto bg-gs-100 p-2">
+    <div ref={ref} className="min-h-0 flex-1 overflow-y-auto bg-gs-100 p-3">
       {width > 0 && (
         <div className="flex justify-center" style={{ zoom }}>
           <ReceiptPaper doc={doc} place={place} />
@@ -171,7 +171,7 @@ export function ReceiptDialog({ doc, place, open, onOpenChange }) {
 
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 sm:items-start">
             {/* чек — як на папері, прямо на тлі вікна; довгий прокручується в межах вікна */}
-            <div className="min-w-0 sm:max-h-[min(55vh,560px)] sm:overflow-y-auto">
+            <div className="min-w-0 sm:max-h-[min(55vh,560px)] sm:overflow-y-auto sm:pb-3">
               <ReceiptPaper doc={shown} place={place} />
             </div>
 
@@ -208,7 +208,8 @@ export function ReceiptDialog({ doc, place, open, onOpenChange }) {
 /**
  * Чек як на папері — та сама сторінка, що піде на принтер (ширина стрічки — з налаштувань принтера цього пристрою),
  * прямо на тлі вікна, без сірої підкладки (власник 2026-12-11: «удали из подобных окон панели … а напрямую сделай»): по центру,
- * заокруглений 12px, тонка суцільна рамка й м’яка тінь (варіант B «Рамка й тінь», lib/paper-look.js); 12px довкола — для тіні.
+ * заокруглений 12px, тонка суцільна рамка й м’яка тінь (варіант B «Рамка й тінь», lib/paper-look.js). Відступи — як у вікна
+ * (12px від краю й до назви); місце під тінь знизу дає прокрутка (власник 2026-12-11: «чтобы был 1 концепт»).
  * Спільний для вікна чека, панелі чека в «Чеках» і сторінки електронного чека.
  * card — чек одразу на панелі («Чеки»): рамка картки, заокруглений, з тінню; zoom — збільшення стрічки.
  */
@@ -221,7 +222,7 @@ export function ReceiptPaper({ doc, place, card = false, zoom = 1 }) {
   const height = measured.width === width ? measured.height : 0
   const html = documentHtml(doc, place)
   return (
-    <div className={cn('flex shrink-0 justify-center', !card && 'p-3')}>
+    <div className="flex shrink-0 justify-center">
       {/* Чек — прямокутний аркуш з усіх боків (рішення власника: без «відірваного» краю — і чеки, і звіти зміни).
           Чек (iframe) не кладемо під filter / mask: у програмі на Windows з масштабом 125–150% Chromium
           тоді малює смужку чека за межею прокрутки. Тому тінь і заокруглення — на обгортці, а чек лише обрізається. */}

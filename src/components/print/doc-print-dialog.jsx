@@ -88,9 +88,9 @@ function Sheet({ html, title }) {
   const ref = useRef(null)
   const width = useWidth(ref)
   return (
-    // аркуш прямо на тлі вікна, без сірої підкладки (власник 2026-12-11); 12px довкола — щоб тінь аркуша не обрізало
-    <div ref={ref} className="min-w-0 p-3 sm:max-h-[min(55vh,560px)] sm:overflow-y-auto">
-      {html && width > 24 && <DocSheet html={html} title={title} width={width - 24} />}
+    // аркуш прямо на тлі вікна, без сірої підкладки (власник 2026-12-11); краї аркуша — урівень з полями вікна (1px — під рамку), знизу 12px — щоб тінь не обрізало прокруткою
+    <div ref={ref} className="min-w-0 p-px sm:max-h-[min(55vh,560px)] sm:overflow-y-auto sm:pb-3">
+      {html && width > 2 && <DocSheet html={html} title={title} width={width - 2} />}
     </div>
   )
 }

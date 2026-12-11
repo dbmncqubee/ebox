@@ -119,7 +119,7 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
               {/* grid-cols-1 = minmax(0,1fr): у Safari (iPhone) стовпець без ширини розтягувався під етикетку й вилазив за вікно праворуч */}
               {/* перегляд — вибраний шаблон, так, як буде надрукована */}
               {/* етикетка прямо на тлі вікна, без підкладки; заокруглена, рамка й тінь — варіант B «Рамка й тінь» (власник 2026-12-11) */}
-              <div className="flex min-w-0 items-center justify-center p-3">
+              <div className="flex min-w-0 items-center justify-center p-px">
                 <LabelPreview
                   frameClassName="rounded-md ring-1 ring-gs-line"
                   frameStyle={PAPER_SHADOW}
