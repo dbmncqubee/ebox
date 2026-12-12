@@ -175,10 +175,10 @@ export function inviteLetter({ inviter, network, places, role, url, expiresAt })
 /**
  * Електронний чек покупцю (власник 2026-12-12: «на почту приходит сообщение от EBox … название магазина сперва потом фоп сумму
  * чека … но без вложенного чека»): лист від EBox, у темі й тексті — магазин, ФОП, сума; сам чек — на сторінці за кнопкою
- * (там же «Перевірити в ДПС»). storeName — назва магазину; subject — ФОП / організація з ДПС; total — «245,00 ₴»; date — «12.12.2026 14:05».
+ * (там же «Перевірити в ДПС»). place — адреса точки з ДПС (без ДПС — назва магазину); subject — ФОП / організація з ДПС; total — «245,00 ₴»; date — «12.12.2026 14:05».
  */
-export function receiptLetter({ storeName, subject, total, date, number, url, fiscal = true }) {
-  const who = [storeName, subject].filter(Boolean).join(' · ')
+export function receiptLetter({ place, subject, total, date, number, url, fiscal = true }) {
+  const who = [place, subject].filter(Boolean).join(' · ')
   // «ФОП Тест Т.Т.» уже з крапкою — другої не ставимо
   const lead = who ? (who.endsWith('.') ? who : `${who}.`) : 'Магазин.'
   return {

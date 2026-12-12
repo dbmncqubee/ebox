@@ -37,7 +37,7 @@ const who = { user: owner }
 const nid = 'n' + t
 const net = {
   id: nid, ownerId: owner.id, memberIds: [], name: 'Мережа', stores: [{ id: 's1', name: 'Магазин 1', address: 'вул. Садова, 1' }], warehouses: [],
-  prro: { source: 'dps', units: [{ id: 'u1', storeId: 's1', name: 'Маркет', address: 'вул. Садова, 1', registrars: [{ id: 'reg1', fiscalNumber: '4000000099', name: 'Каса 1' }] }], subject: { name: 'ФОП Тест', taxId: '1234567890' } },
+  prro: { source: 'dps', units: [{ id: 'u1', storeId: 's1', name: 'Маркет', address: 'м. Київ, вул. Садова, буд. 1', registrars: [{ id: 'reg1', fiscalNumber: '4000000099', name: 'Каса 1' }] }], subject: { name: 'ФОП Тест', taxId: '1234567890' } },
 }
 const sale = { id: 'r1', publicId: 'AbCdEfGhIjKlMnOpQrStUv', type: 'sale', number: 7, total: 25.9, lines: [{ name: 'Хліб', price: 32.37, quantity: 1, discount: 6.47, cost: 11.5 }], sellerId: owner.id, customer: { id: 'c1', name: 'Анна Коваль', phone: '0671234567' }, createdAt: new Date().toISOString() }
 const shift = { id: 'sh1', runtime: 'server', networkId: nid, storeId: 's1', registrarId: 'reg1', mode: 'test', receipts: [sale], service: [] }
@@ -68,7 +68,7 @@ const fake = { ...sale, id: 'f1', publicId: 'FakeFakeFakeFakeFake12', total: 999
 await saveShift('shiftsHistory', 'shF', { ...shift, id: 'shF', runtime: undefined, receipts: [fake], closedAt: new Date().toISOString() })
 check('чек зі зміни від пристрою — 404', (await err(fake.publicId)) === 404)
 
-// е-чек на пошту (власник 2026-12-12): лист від EBox через Resend — тема «магазин · ФОП · чек на сума», у листі кнопка на сторінку
+// е-чек на пошту (власник 2026-12-12): лист від EBox через Resend — тема «адреса з ДПС · ФОП · чек на сума», у листі кнопка на сторінку
 // чека, самого чека немає; неправильна пошта — 400; більше 3 листів на чек — 429
 const { createServer } = await import('node:http')
 const mails = []
@@ -88,7 +88,7 @@ check('пошта з помилкою — 400', (await mailErr({ publicId: sale.
 await mailReceipt({ publicId: sale.publicId, email: 'Buyer@Example.com' })
 const m = mails[0]
 check('лист від EBox на пошту покупця', m?.from === 'EBox <noreply@ebox.org.ua>' && m.to?.[0] === 'buyer@example.com')
-check('тема — магазин, ФОП, сума', m?.subject === 'Магазин 1 · ФОП Тест · чек на 25,90 ₴')
+check('тема — адреса точки з ДПС (не назва магазину в EBox), ФОП, сума', m?.subject === 'м. Київ, вул. Садова, буд. 1 · ФОП Тест · чек на 25,90 ₴')
 check('у листі — кнопка на сторінку чека, без самого чека', m?.html.includes(`/#/r/${sale.publicId}`) && !m.html.includes('Хліб'))
 await mailReceipt({ publicId: sale.publicId, email: 'b@example.com' })
 await mailReceipt({ publicId: sale.publicId, email: 'c@example.com' })

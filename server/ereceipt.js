@@ -84,7 +84,7 @@ const mailsSent = new Map() // publicId → кількість (на час ро
 
 /**
  * POST /api/ereceipt/mail { publicId, email } — касир надсилає е-чек на пошту покупця листом від EBox через Resend (власник
- * 2026-12-12: «чек отправляй от нашего сервиса resend»). У листі — магазин, ФОП, сума й кнопка на сторінку чека (#/r/<publicId>),
+ * 2026-12-12: «чек отправляй от нашего сервиса resend»). У листі — адреса точки з ДПС, ФОП, сума й кнопка на сторінку чека (#/r/<publicId>),
  * самого чека в листі немає. Надсилає лише той, хто ввійшов; publicId — секрет посилання (хто його має, і так бачить чек).
  */
 export async function mailReceipt(body) {
@@ -101,7 +101,8 @@ export async function mailReceipt(body) {
     ? at.toLocaleString('uk-UA', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '')
     : ''
   const letter = receiptLetter({
-    storeName: place.storeName || place.unitName,
+    // адреса точки, як її зареєстровано в ДПС (власник 2026-12-13: «именно дпс адресс а не как мы назвали»); без ДПС — магазину
+    place: place.address || place.unitName || place.storeName,
     subject: place.subject,
     total: money(receipt.total),
     date,
