@@ -215,11 +215,19 @@ function shiftEvents(old, now) {
   return out
 }
 
+/** Чек окремим записом (зміна нового виду, server/receipts.js): новий — як новий чек у зміні; змінювати чеки ніхто не змінює. */
+function receiptRecordEvents(old, now) {
+  if (old || !now) return []
+  const e = receiptEvent(now, now.storeId)
+  return e ? [e] : []
+}
+
 function closedShiftEvents(old, now) {
   if (old || !now) return []
   const sign = (r) => (r.type === 'return' ? -1 : 1)
-  const net = (now.receipts ?? []).reduce((acc, r) => acc + sign(r) * (Number(r.total) || 0), 0)
-  const count = (now.receipts ?? []).filter((r) => r.type === 'sale').length
+  // зміна нового виду — підсумки в шапці (summary), чеки окремо
+  const net = now.summary ? Number(now.summary.net) || 0 : (now.receipts ?? []).reduce((acc, r) => acc + sign(r) * (Number(r.total) || 0), 0)
+  const count = now.summary ? Number(now.summary.sales) || 0 : (now.receipts ?? []).filter((r) => r.type === 'sale').length
   const how = now.autoClosed ? 'Зміну закрито автоматично' : 'Закрив зміну'
   return [{ kind: 'sale', text: `${how}: виручка ${money(net)}, чеків ${count} (касир ${now.cashierName ?? '—'})`, storeId: now.storeId, at: now.closedAt, important: true }]
 }
@@ -322,6 +330,8 @@ export function describe(collection, old, now, names = new Map()) {
       return shiftEvents(old, now)
     case 'shiftsHistory':
       return closedShiftEvents(old, now)
+    case 'receipts':
+      return receiptRecordEvents(old, now)
     case 'customers':
       return customerEvents(old, now)
     case 'savedCarts':

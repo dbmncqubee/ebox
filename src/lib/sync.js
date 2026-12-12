@@ -29,6 +29,7 @@ import { plural } from '@/lib/plural'
 import { terminalHostId } from '@/lib/terminal'
 import { cachePhotos, loadPendingPhotos, setPhotosOnline, setPhotoToken, uploadPendingPhotos } from '@/lib/photos'
 import { parsedOf, rememberParsed, stringifyList } from '@/lib/json-cache'
+import { apartShift, attachReceipts } from '@/lib/shift-receipts'
 
 const COLLECTIONS = [
   { name: 'networks', key: 'ebox.mock.networks', shape: 'list' },
@@ -48,6 +49,9 @@ const BY_KEY = new Map(COLLECTIONS.map((c) => [c.key, c]))
 const BY_NAME = new Map(COLLECTIONS.map((c) => [c.name, c]))
 
 const OUTBOX_KEY = 'ebox.sync.outbox'
+// чеки каси, що прийшли раніше за свою зміну (server/receipts.js): { shiftId: [чек] } — вкладаються, щойно зміна прийде
+const LOOSE_RECEIPTS_KEY = 'ebox.sync.looseReceipts'
+const LOOSE_MAX_MS = 2 * 24 * 60 * 60 * 1000 // чек без своєї зміни чекає її не довше (зміна — до 24 год)
 const DONE_KEY = 'ebox.sync.done' // виконані дії (останні 200): для вкладки «Виконані»
 const DONE_LIMIT = 200
 const STOCK_KEY = 'ebox.sync.stock' // залишки із сервера: { "товар|точка": кількість }
@@ -636,7 +640,8 @@ async function pullAll(token, since, scope) {
   let access = null
   let cursor = since
   for (;;) {
-    const query = `/api/sync?since=${cursor}${scope ? `&scope=${encodeURIComponent(scope)}` : ''}`
+    // rx=1 — чеки каси приходять окремими записами, у зміни їх вкладає applyRemote (server/receipts.js)
+    const query = `/api/sync?since=${cursor}&rx=1${scope ? `&scope=${encodeURIComponent(scope)}` : ''}`
     const page = await apiFetch(query, { token, timeout: PULL_TIMEOUT_MS })
     records.push(...page.records)
     stock.push(...page.stock)
@@ -732,6 +737,20 @@ function applyRemote({ records, stock, have = [] }, { userId = null, touch = [],
     if (!byCollection.has(r.collection)) byCollection.set(r.collection, [])
     byCollection.get(r.collection).push(r)
   }
+  // чеки каси окремими записами → у свої зміни (відкриту чи закриту); ті, що прийшли раніше за зміну, чекають (LOOSE_RECEIPTS_KEY)
+  const looseBefore = parseRaw(LOOSE_RECEIPTS_KEY, rawGet(LOOSE_RECEIPTS_KEY)) ?? {}
+  const receiptsIn = new Map()
+  for (const [shiftId, list] of Object.entries(looseBefore)) for (const data of list) receiptsIn.set(data.id, { id: data.id, data: { ...data, shiftId } })
+  for (const r of byCollection.get('receipts') ?? []) receiptsIn.set(r.id, r)
+  const hadLoose = Object.keys(looseBefore).length > 0
+  // чеки відкритих змін до цього отримання: зміну щойно закрили — її шапка в історії бере чеки звідси
+  const openBefore = new Map([...currentMap(BY_NAME.get('shifts')).values()].filter((x) => x?.id).map((x) => [x.id, x]))
+  /** Чеки, з якими лишається шапка зміни нового виду: мережу отримано цілком — лише ті, що прийшли (їх видно), інакше — відомі тут. */
+  const carried = (data, local) => {
+    if (replace.has(data.networkId)) return []
+    if (local?.id === data.id && Array.isArray(local.receipts)) return local.receipts
+    return openBefore.get(data.id)?.receipts ?? []
+  }
   // залишки сервера (розібрані один раз — lib/json-cache; змінюємо копію)
   const knownStock = parseRaw(STOCK_KEY, rawGet(STOCK_KEY))
   let serverStock = knownStock && typeof knownStock === 'object' ? knownStock : {}
@@ -786,7 +805,8 @@ function applyRemote({ records, stock, have = [] }, { userId = null, touch = [],
     const needsStock = collection.stock && touchedProducts.size
     const lostScopes = collection.scope ? removedScopes.filter((s) => s.startsWith(`${collection.scope}:`)) : []
     const clean = replace.size && !collection.scope && collection.name !== 'networks' && collection.name !== 'carts'
-    if (!incoming.length && !needsStock && !removedNets.length && !lostScopes.length && !clean) continue
+    const receiptsHere = collection.name === 'shifts' || collection.name === 'shiftsHistory'
+    if (!incoming.length && !needsStock && !removedNets.length && !lostScopes.length && !clean && !(receiptsHere && receiptsIn.size)) continue
     // копія: Map із lastWritten спільний, міняємо свою
     const map = new Map(currentMap(collection))
     // нічого не змінилось — колекцію не переписуємо (і сторінки не перемальовуються)
@@ -801,7 +821,9 @@ function applyRemote({ records, stock, have = [] }, { userId = null, touch = [],
       else {
         const local = map.get(r.id)
         const shared = others.has(collection.name === 'networks' ? r.id : r.data?.networkId)
-        const remote = shared ? keepHidden(collection.name, local, r.data) : r.data
+        let remote = shared ? keepHidden(collection.name, local, r.data) : r.data
+        // зміна нового виду приходить шапкою: чеки — ті, що вже тут (нові прийдуть окремими записами)
+        if (receiptsHere && apartShift(remote)) remote = { ...remote, receipts: carried(remote, local) }
         const data = waiting ? withPendingFields(remote, collection.stock ? withoutStock(local) : local, waiting) : remote
         if (collection.stock) touchedProducts.add(r.id)
         // сервер повернув те саме, що вже тут (наші ж зміни після відправлення, повторне отримання) — лишаємо той самий
@@ -812,6 +834,7 @@ function applyRemote({ records, stock, have = [] }, { userId = null, touch = [],
         changed = true
       }
     }
+    if (receiptsHere) changed = attachReceipts(map, receiptsIn, others, sameData) || changed
     // мережу отримано цілком — записів, яких людині більше не видно, тут бути не має
     if (clean) {
       const received = new Set(incoming.map((r) => r.id))
@@ -844,6 +867,21 @@ function applyRemote({ records, stock, have = [] }, { userId = null, touch = [],
       }
     }
     if (changed) writeRemote(collection, map)
+  }
+  // чеки, чиєї зміни ще немає, — чекати її (без мереж, яких людині більше не видно). Зміна була тут відкритою, а тепер її немає
+  // (закрили, а історії цієї зміни людині не видно) чи чек давній (зміна так і не прийшла) — не чекаємо: інакше сховище росте без кінця
+  const gone = new Set([...removedNets, ...replace])
+  const tooOld = Date.now() - LOOSE_MAX_MS
+  const loose = {}
+  for (const r of receiptsIn.values()) {
+    if (r.deleted || !r.data?.shiftId || gone.has(r.data.networkId) || openBefore.has(r.data.shiftId)) continue
+    if (Date.parse(r.data.createdAt ?? '') < tooOld) continue
+    ;(loose[r.data.shiftId] ??= []).push(r.data)
+  }
+  if (hadLoose || Object.keys(loose).length) {
+    const raw = JSON.stringify(loose)
+    rememberParsed(LOOSE_RECEIPTS_KEY, raw, loose)
+    rawSet(LOOSE_RECEIPTS_KEY, raw)
   }
 }
 

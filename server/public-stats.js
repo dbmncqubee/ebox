@@ -51,6 +51,11 @@ const SHIFTS_CTE = `
   sold AS (
     SELECT r->>'createdAt' AS at FROM s, jsonb_array_elements(CASE WHEN jsonb_typeof(s.data->'receipts') = 'array' THEN s.data->'receipts' ELSE '[]'::jsonb END) r
     WHERE r->>'type' = 'sale' AND r->>'createdAt' >= $1 AND r->>'createdAt' ~ '${ISO}'
+    -- чеки окремими записами (зміни з 2026-12-12, server/receipts.js)
+    UNION ALL
+    SELECT data->>'createdAt' FROM records
+    WHERE collection = 'receipts' AND NOT deleted AND data->>'type' = 'sale' AND data->>'mode' = ANY($2)
+      AND data->>'createdAt' >= $1 AND data->>'createdAt' ~ '${ISO}'
   )`
 
 async function compute(now = Date.now()) {

@@ -10,18 +10,20 @@ import { randomUUID } from 'node:crypto'
 import { underLocks } from './locks.js'
 import pg from 'pg'
 
-import { accessOf, forbidden, guardDelete, guardPut, isOpening, seesHave, seesStock, viewRecord, withoutPartial } from './access.js'
+import { accessOf, forbidden, guardDelete, guardPut, hideCost, isOpening, partialShift, seesForeignReturn, seesHave, seesStock, shiftSight, viewReceipt, viewRecord, withoutPartial } from './access.js'
 import { ApiError, toPublic } from './auth.js'
 import { clientIp } from './login-guard.js'
 import { nextSeq, pool, ssl } from './db.js'
 import { createJournal } from './journal.js'
+import { apart, findReceipts, receiptById, RECEIPTS, receiptsOfShifts, shiftHeaders } from './receipts.js'
 import { checkPhotoCount, droppedPhotos, dropUnused, markUsed, photoIds } from './photos.js'
 import { applyMoves, checkDocQty, countNow, currentStock, docMoves, guardMoves } from './stock.js'
 import { normalizeRules } from '../src/lib/rules.js'
 import { allKasy } from '../src/lib/kasy-core.js'
 
 // savedCarts — відкладені кошики (замовлення / бронь, власник 2026-12-03): видно й змінюють ті, хто продає в їхньому магазині (server/access.js)
-const NET_COLLECTIONS = new Set(['products', 'stockDocs', 'shifts', 'shiftsHistory', 'customers', 'suppliers', 'savedCarts'])
+// receipts — чеки каси окремими записами (server/receipts.js): пише лише сервер, видно — як їхню зміну (viewRows)
+const NET_COLLECTIONS = new Set(['products', 'stockDocs', 'shifts', 'shiftsHistory', 'receipts', 'customers', 'suppliers', 'savedCarts'])
 // гроші бізнесу — окремою областю мережі: лише власник і учасники з правилом мережі (інші їх не отримують і не змінять)
 const RULE_SCOPES = { sup: 'suppliers' } // префікс області → правило мережі (src/lib/rules.js)
 const RULE_COLLECTIONS = { supplierMoney: 'sup' }
@@ -99,6 +101,72 @@ function forPerson(row, access) {
   return data ? { ...base, data } : null
 }
 
+/* ---------- чеки й зміни для пристрою ---------- */
+
+const isShift = (collection) => collection === 'shifts' || collection === 'shiftsHistory'
+
+/**
+ * Сторінка записів очима людини. Чеки окремими записами (server/receipts.js) видно так само, як їхню зміну (shiftSight): уся зміна —
+ * чек приходить сам; лише повернення за чеками своїх магазинів (чужий магазин) — зміна приходить шапкою з цими поверненнями, як
+ * раніше; нічого — не приходить. legacy (стара вкладка) — зміна нового виду приходить зібраною з усіма чеками.
+ */
+async function viewRows(page, access, legacy) {
+  const receiptRows = page.filter((r) => r.collection === RECEIPTS && !r.deleted && r.data)
+  const apartRows = page.filter((r) => isShift(r.collection) && !r.deleted && apart(r.data))
+  if (!receiptRows.length && !apartRows.length) return page.map((r) => forPerson(r, access)).filter(Boolean)
+  const headers = await shiftHeaders(receiptRows.map((r) => r.data))
+  // зміни, які віддаємо зібраними: shiftId → { header, open, seq, sight }
+  const assemble = new Map()
+  const want = (header, open, seq, sight) => {
+    const was = assemble.get(header.id)
+    if (was && was.sight === 'full') return void (was.seq = Math.max(was.seq, seq))
+    assemble.set(header.id, { header, open, seq: Math.max(was?.seq ?? 0, seq), sight: was?.sight === 'full' ? 'full' : sight })
+  }
+  const out = []
+  for (const row of page) {
+    if (row.collection === RECEIPTS && !row.deleted && row.data) {
+      const a = access(row.data.networkId)
+      if (!a) continue
+      const known = headers.get(row.data.shiftId)
+      // шапки немає (не мало б бути) — як закрита зміна цього магазину
+      const header = known?.shift ?? { id: row.data.shiftId, registrarId: row.data.registrarId, storeId: row.data.storeId, networkId: row.data.networkId, receiptsApart: true }
+      const open = known?.open ?? false
+      const sight = shiftSight(a, header, !open)
+      if (sight === 'full') {
+        if (legacy) want(header, open, Number(row.seq), 'full')
+        else out.push({ collection: RECEIPTS, id: row.id, deleted: false, seq: Number(row.seq), data: viewReceipt(a, row.data) })
+      } else if (sight === 'returns' && seesForeignReturn(a, row.data)) want(header, open, Number(row.seq), 'returns')
+      continue
+    }
+    if (isShift(row.collection) && !row.deleted && apart(row.data)) {
+      const a = access(row.data.networkId)
+      if (!a) continue
+      const open = row.collection === 'shifts'
+      const sight = shiftSight(a, row.data, !open)
+      if (sight === 'full' && !legacy) out.push({ collection: row.collection, id: row.id, deleted: false, seq: Number(row.seq), data: row.data })
+      else if (sight) want(row.data, open, Number(row.seq), sight)
+      continue
+    }
+    const seen = forPerson(row, access)
+    if (seen) out.push(seen)
+  }
+  if (!assemble.size) return out
+  const receipts = await receiptsOfShifts([...assemble.keys()])
+  for (const [shiftId, { header, open, seq, sight }] of assemble) {
+    const a = access(header.networkId)
+    const all = receipts.get(shiftId) ?? []
+    const record = { collection: open ? 'shifts' : 'shiftsHistory', id: open ? header.registrarId : header.id, deleted: false, seq }
+    if (sight === 'full') {
+      const full = { ...header, receipts: all }
+      out.push({ ...record, data: a.owner || a.purchase ? full : hideCost(full) })
+      continue
+    }
+    const returns = all.filter((r) => seesForeignReturn(a, r))
+    if (returns.length) out.push({ ...record, data: a.purchase ? partialShift(header, returns) : hideCost(partialShift(header, returns)) })
+  }
+  return out
+}
+
 /* ---------- pull ---------- */
 
 /**
@@ -106,16 +174,19 @@ function forPerson(row, access) {
  * have — залишки точок, де людині видно лише «є / немає»: [{ productId, locationId, networkId, have }] (без кількості).
  * scope — лише ця область і з самого початку (нова мережа на пристрої або змінилися права).
  * access — { мережа: відбиток видимого }: змінився — пристрій отримує цю мережу заново (server/access.js).
+ * rx=1 — пристрій сам вкладає чеки (записи 'receipts') у зміни (src/lib/sync.js); без нього (стара вкладка) зміна нового виду
+ * приходить зібраною з чеками, як раніше (server/receipts.js).
  */
 export async function pull({ user }, url) {
   const since = Math.max(0, Number(url.searchParams.get('since')) || 0)
   const only = url.searchParams.get('scope')
-  if (since > 0) return pullPage(user, since, only)
+  const legacy = url.searchParams.get('rx') !== '1'
+  if (since > 0) return pullPage(user, since, only, legacy)
   const seq = Number((await pool.query('SELECT last_value FROM change_seq')).rows[0]?.last_value ?? 0)
-  const key = `${user.id}|${only ?? ''}`
+  const key = `${user.id}|${only ?? ''}|${legacy ? 'old' : 'rx'}`
   const hit = snapshots.get(key)
   if (hit && hit.seq === seq && Date.now() - hit.at < SNAPSHOT_TTL_MS) return hit.result
-  const result = await pullPage(user, 0, only)
+  const result = await pullPage(user, 0, only, legacy)
   snapshots.delete(key)
   if (!result.more) {
     snapshots.set(key, { seq, at: Date.now(), result })
@@ -124,7 +195,7 @@ export async function pull({ user }, url) {
   return result
 }
 
-async function pullPage(user, since, only) {
+async function pullPage(user, since, only, legacy) {
   const limit = since === 0 ? FIRST_PAGE : PAGE
   const { nets, scopes } = await scopesOf(pool, user.id)
   if (only && !scopes.includes(only)) throw new ApiError(403, 'Немає доступу до цих даних')
@@ -171,7 +242,7 @@ async function pullPage(user, since, only) {
   return {
     scopes,
     access: Object.fromEntries(nets.map((n) => [n.id, access(n.id).stamp])),
-    records: page.map((r) => forPerson(r, access)).filter(Boolean),
+    records: await viewRows(page, access, legacy),
     stock: stock.filter((s) => seesStock(access(s.network_id), s.location_id)).map((s) => ({ productId: s.product_id, locationId: s.location_id, networkId: s.network_id, qty: s.qty, seq: Number(s.seq) })),
     have: stock.filter((s) => seesHave(access(s.network_id), s.location_id)).map((s) => ({ productId: s.product_id, locationId: s.location_id, networkId: s.network_id, have: Number(s.qty) > 0 })),
     users,
@@ -397,13 +468,7 @@ async function checkCartPayments(client, old, data) {
   if (Array.isArray(data.payments)) fresh.push(...data.payments.slice((old?.payments ?? []).length))
   for (const p of fresh) {
     const receiptId = String(p?.receiptId ?? '')
-    const { rows } = await client.query(
-      `SELECT r FROM records, jsonb_array_elements(data->'receipts') r
-       WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'runtime' = 'server' AND data->>'networkId' = $1
-         AND data->'receipts' @> $2::jsonb AND r->>'id' = $3 LIMIT 1`,
-      [String(data.networkId), JSON.stringify([{ id: receiptId }]), receiptId]
-    )
-    const r = rows[0]?.r
+    const r = (await receiptById(data.networkId, receiptId, client))?.receipt
     if (!receiptId || !r || r.type === 'return' || Math.abs(Number(r.total) - Number(p.amount)) > 0.005) {
       throw forbidden('Оплату відкладеного кошика записує лише чек каси')
     }
@@ -412,11 +477,7 @@ async function checkCartPayments(client, old, data) {
 
 /** Бонуси покупця, якого каса вже записала в чек, а його картка прийшла щойно: за чеками відкритих змін. null — чеків немає. */
 async function earnedBonus(client, networkId, customerId) {
-  const { rows } = await client.query(
-    `SELECT r->>'type' AS type, r->'bonus' AS bonus FROM records, jsonb_array_elements(data->'receipts') r
-     WHERE collection = 'shifts' AND NOT deleted AND data->>'networkId' = $1 AND r->'customer'->>'id' = $2`,
-    [networkId, customerId]
-  )
+  const rows = (await findReceipts({ customer: { id: customerId } }, { networkId, openOnly: true, anyRuntime: true, db: client })).map(({ receipt }) => receipt)
   if (!rows.length) return null
   const sum = rows.reduce((acc, { type, bonus }) => acc + (type === 'return' ? (Number(bonus?.restored) || 0) - (Number(bonus?.withdrawn) || 0) : (Number(bonus?.accrued) || 0) - (Number(bonus?.spent) || 0)), 0)
   return Math.max(0, Math.round(sum * 100) / 100)

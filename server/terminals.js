@@ -20,6 +20,7 @@ import { loadNetwork, pool } from './db.js'
 import { clientIp } from './login-guard.js'
 import { hostsOf, sendToHost } from './sync.js'
 import { pairedKasy } from './terminal-phones.js'
+import { findReceipts } from './receipts.js'
 import { allKasy } from '../src/lib/kasy-core.js'
 import { normalizeRules } from '../src/lib/rules.js'
 import { formatShortName } from '../src/lib/user-name.js'
@@ -75,19 +76,10 @@ async function refundBasis(network, body, amount, db = pool) {
     Number((await db.query("SELECT COALESCE(SUM(amount), 0) AS s FROM terminal_jobs WHERE network_id = $1 AND kind = 'refund' AND refund_of = $2 AND state IN ('queued', 'running', 'approved')", [network.id, ref])).rows[0].s)
   const tooMuch = (max) => new ApiError(409, max > 0 ? `На картку можна повернути не більше ${max.toFixed(2).replace('.', ',')} ₴` : 'За цією оплатою на картку вже все повернуто', { code: 'TOO_MANY' })
   if (receiptId) {
-    const { rows } = await db.query(
-      `SELECT r AS receipt FROM records, jsonb_array_elements(data->'receipts') r
-        WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'networkId' = $1 AND data->'receipts' @> $2::jsonb
-          AND (r->>'id' = $3 OR r->'refundOf'->>'receiptId' = $3)`,
-      [network.id, JSON.stringify([{ id: receiptId }]), receiptId]
-    )
-    const sale = rows.map((x) => x.receipt).find((r) => r.id === receiptId && r.type === 'sale')
+    // чеки — окремими записами або всередині старих змін (server/receipts.js)
+    const sale = (await findReceipts({ id: receiptId, type: 'sale' }, { networkId: network.id, anyRuntime: true, limit: 1, db }))[0]?.receipt
     if (!sale?.card?.rrn) throw new ApiError(404, 'Чек продажу карткою не знайдено — повернути на картку можна лише за ним', { code: 'NOT_FOUND' })
-    const { rows: backRows } = await db.query(
-      `SELECT r AS receipt FROM records, jsonb_array_elements(data->'receipts') r
-        WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'networkId' = $1 AND data->'receipts' @> $2::jsonb AND r->'refundOf'->>'receiptId' = $3`,
-      [network.id, JSON.stringify([{ refundOf: { receiptId } }]), receiptId]
-    )
+    const backRows = await findReceipts({ refundOf: { receiptId } }, { networkId: network.id, anyRuntime: true, db })
     const byReceipts = backRows.reduce((acc, x) => acc + (Number(x.receipt.payments?.card) || 0), 0)
     const ref = `receipt:${receiptId}`
     const max = round2((Number(sale.payments?.card) || 0) - Math.max(byReceipts, await jobsBack(ref)))
@@ -100,11 +92,8 @@ async function refundBasis(network, body, amount, db = pool) {
     ).rows[0]
     if (!paid) throw new ApiError(404, 'Оплату карткою не знайдено — повернути на картку можна лише за нею', { code: 'NOT_FOUND' })
     // на цю оплату вже є чек — гроші повертають оформленим поверненням (інакше товар у покупця, а гроші — назад)
-    const { rows } = await db.query(
-      "SELECT 1 FROM records WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'networkId' = $1 AND data->'receipts' @> $2::jsonb LIMIT 1",
-      [network.id, JSON.stringify([{ type: 'sale', card: { rrn: purchaseRrn } }])]
-    )
-    if (rows.length) throw new ApiError(409, 'За цією оплатою вже є чек — оформіть повернення за чеком', { code: 'HAS_RECEIPT' })
+    const paidBy = await findReceipts({ type: 'sale', card: { rrn: purchaseRrn } }, { networkId: network.id, anyRuntime: true, limit: 1, db })
+    if (paidBy.length) throw new ApiError(409, 'За цією оплатою вже є чек — оформіть повернення за чеком', { code: 'HAS_RECEIPT' })
     const ref = `rrn:${purchaseRrn}`
     const max = round2(Number(paid.amount) - (await jobsBack(ref)))
     if (amount > max + 0.001) throw tooMuch(max)

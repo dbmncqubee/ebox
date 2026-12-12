@@ -13,14 +13,24 @@
 | `sessions` | вхід на пристрої: id, user_id, хеш токена, пристрій, коли створено / останній раз |
 | `records` | дані: (collection, id) → data jsonb, scope (`net:<мережа>` або `user:<користувач>`), deleted, seq |
 
-Колекції мережі (`net:<мережа>`): products, stockDocs, shifts, shiftsHistory, customers, suppliers, savedCarts; область `sup:<мережа>`: supplierMoney; особисті (`user:`): carts; invitations — обидві області.
+Колекції мережі (`net:<мережа>`): products, stockDocs, shifts, shiftsHistory, receipts, customers, suppliers, savedCarts; область `sup:<мережа>`: supplierMoney; особисті (`user:`): carts; invitations — обидві області.
 | `stock` | залишок: (product_id, location_id) → qty, network_id, seq — лише рухами (+/−) |
 | `ops` | застосовані дії з черг пристроїв (op_id) — повтор не задвоює |
+| `cash_pending` | документ каси «відправляється» в ДПС (чек, службова операція, відкриття зміни): чернетка до ДПС, локальний номер, відповідь ДПС — поки документ не записано (`server/cash-pending.js`, PRRO-DPS.md «ДПС прийняла, а база не записала») |
 | `photos` | фото товарів окремими файлами: id = sha256 вмісту, mime, bytes (bytea), size, owner_id (`server/photos.js`) |
-| (індекс) | `records_shift_receipts` — GIN по `data->'receipts'` змін: електронний чек за `publicId` (`server/ereceipt.js`, `GET /api/public/receipt/<id>` БЕЗ входу; телефону покупця й id людей не віддає) |
+| (індекс) | `records_receipts_data` (GIN по data чеків) і `records_receipts_shift` (`data->>'shiftId'`) — чеки окремими записами; `records_shift_receipts` — GIN по `data->'receipts'` старих змін: електронний чек за `publicId` (`server/ereceipt.js`, `GET /api/public/receipt/<id>` БЕЗ входу; телефону покупця й id людей не віддає) |
 | `journal` | **журнал дій мережі** (`server/journal.js`): network_id, store_id, at, user_id, user_name, kind (products · prices · stock · sale · customers · settings), text, important. Записи складає САМ СЕРВЕР, порівнюючи запис «до» і «після» в push і `writeServerRecords` (тією ж транзакцією) — з пристрою не підробити. Пристроям не синхронізується: читається запитом `GET /api/journal` (власник / правило мережі «Бачити журнал дій»), лічильник нових важливих — `GET /api/journal/unread?after=` |
 
 `seq` — один зростаючий номер змін на весь сервер: пристрій просить «усе після N».
+
+**Чеки каси — окремими записами** (2026-12-12, `server/receipts.js`): колекція `receipts`, id = id чека, data = чек + `shiftId`, `registrarId`, `storeId`, `networkId`.
+Пише лише сервер (`/api/cash/*`); з пристрою `receipts` не приймається (FORBIDDEN). Зміна нового виду (`receiptsApart: true`) — шапка з `receipts: []`,
+`receiptBase` (останній номер до зміни — нумерація без перечитування історії), `workers` (хто продавав чи повертав); закрита — ще й `summary`
+{ receipts, sales, net, lastNumber }. Продаж пише ОДИН запис чека (шапку — лише коли в зміні вперше продає нова людина) — і pull приносить лише його
+(було: усю зміну з усіма чеками, ~200 КБ на 300 чеках). Старі зміни з чеками всередині лишаються як є: пошук, повернення, е-чек, Z-звіт і журнал
+шукають в обох місцях (`findReceipts`, `receiptById`, `shiftReceipts`). Видно чек так само, як його зміну (`shiftSight`: уся / лише повернення за чеком свого магазину).
+Пристрій просить `GET /api/sync?since=N&rx=1` і сам вкладає чеки у свої зміни (`src/lib/shift-receipts.js`; чек раніше за зміну чекає в `ebox.sync.looseReceipts`);
+без `rx=1` (стара вкладка) сервер збирає зміну з чеками сам, як раніше. Локально зміни лежать у тому ж вигляді, що й раніше (чеки всередині).
 
 ## Дії (черга пристрою)
 
@@ -156,6 +166,8 @@
 
 ## Перевірки
 
+- `node scripts/shift-receipts-selftest.mjs` — чеки окремими записами вкладаються в зміни на пристрої (без дублів, по номеру, чек раніше за зміну чекає).
+- `node scripts/receipts-size-measure-local.mjs 300` — замір: скільки пише продаж і скільки тягне інший пристрій у зміні з 300 чеками.
 - `npm run test:sync` — сервер на вбудованому PostgreSQL (PGlite у пам’яті): реєстрація, вхід, права,
   запрошення, продажі з двох пристроїв (10 − 1 − 2 = 7), повтор черги, «живий» канал, сеанси (18 перевірок).
 - `node scripts/live-selftest-local.mjs` — «живий» канал: підписаний квиток (чужий ключ, прострочений, підмінена людина —

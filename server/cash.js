@@ -41,6 +41,8 @@ import { exciseOf, normalizeStamp, uktzedDigits } from '../src/lib/excise.js'
 import { paymentParts, refundSplitOf } from '../src/lib/refund-core.js'
 import { UNITS } from '../src/lib/units.js'
 import { underLocks } from './locks.js'
+import { apart, findReceipts, lastNumberOf, receiptById, receiptEntry, RECEIPTS, shiftHeaders, shiftReceipts, shiftSummary, withReceipts } from './receipts.js'
+import { answered, drop as dropPending, hold as holdPending, onLocalFor, pendingFor, pendingOf } from './cash-pending.js'
 
 const round2 = (v) => Math.round(Number(v) * 100) / 100
 const round3 = (v) => Math.round((Number(v) || 0) * 1000) / 1000
@@ -303,6 +305,87 @@ async function fiscal(action) {
 // mac — геш офлайн документа для QR чека (Положення № 13, рядок 29)
 const fiscalFields = (r) => ({ fiscalNumber: r.fiscalNumber, offline: r.offline, controlNumber: r.controlNumber ?? null, ...(r.mac ? { mac: r.mac } : {}), localNumber: r.localNum })
 
+/* ---------- документ «відправляється» (server/cash-pending.js): ДПС прийняла, а запис у базу впав ---------- */
+
+const openFiscal = (result) => ({ openFiscalNumber: result.fiscalNumber, offline: result.offline, openLocalNumber: result.localNum })
+const PENDING_UNKNOWN = 'ДПС не відповідає — не можемо перевірити, чи дійшов попередній документ каси. Спробуйте ще раз за хвилину.'
+
+/**
+ * Чи в ДПС документ чернетки p → { state: 'done', result } (дописати з цією відповіддю) | { state: 'gone' } (у ДПС немає —
+ * чернетку прибрано, можна надсилати знову) | { state: 'unknown' } (ДПС не відповідає).
+ */
+async function settleFiscal(ctx, p) {
+  if (p.result) return { state: 'done', result: p.result }
+  // до ДПС не дійшло (номера ще не було)
+  if (p.localNum == null) {
+    await dropPending(p.kind, p.id)
+    return { state: 'gone' }
+  }
+  if (!ctx) return { state: 'unknown' }
+  const info = await fiscal(() => fiscalEngine().documentByLocal(ctx, p.localNum, { offline: Boolean(p.offline) }))
+  if (info.status === 'unknown') return { state: 'unknown' }
+  if (info.status === 'no') {
+    await dropPending(p.kind, p.id)
+    return { state: 'gone' }
+  }
+  const at = p.createdAt ? new Date(p.createdAt).toISOString() : new Date().toISOString()
+  const result = p.offline && p.planned ? p.planned : { fiscalNumber: info.fiscalNumber ?? null, offline: false, localNum: p.localNum, at }
+  await answered(p.kind, p.id, result)
+  return { state: 'done', result }
+}
+
+/** Дописати документ чернетки з відповіддю ДПС: чек — у зміну (окремим записом), службову операцію — у зміну. → як addReceipt | null. */
+async function finishPending(network, p, result) {
+  const shift = await openShiftOf(p.registrarId, network.id)
+  if (p.kind === 'open') {
+    // зміну вже записано (впало прибирання чернетки) — лише прибрати
+    if (shift) await dropPending('open', p.id)
+    return null
+  }
+  // зміна документа — лише відкрита та сама (закриття дописує чернетки до Z-звіту, settlePending … strict)
+  if (!shift || shift.id !== p.body.shiftId) return null
+  if (p.kind === 'service') {
+    const op = { ...p.body.op, ...fiscalFields(result), at: result.at ?? p.body.op.at }
+    if ((shift.service ?? []).some((x) => x.id === op.id)) {
+      await dropPending('service', p.id)
+      return null
+    }
+    const updated = { ...shift, service: [...(shift.service ?? []), op] }
+    const records = await saveShift(updated, p.body.userId)
+    await dropPending('service', p.id)
+    return { op, shift: updated, records }
+  }
+  const { storeId, userId, delta, unstocked } = p.body
+  const receipt = { ...p.body.receipt, ...fiscalFields(result), createdAt: result.at ?? p.body.receipt.createdAt }
+  if (await receiptById(network.id, receipt.id)) {
+    await dropPending('receipt', p.id)
+    return null
+  }
+  const original = receipt.type === 'return' ? await findSale(network.id, receipt.refundOf?.receiptId) : null
+  return writeReceipt(network, userId, storeId, shift, receipt, { delta, original, unstocked, pendingId: p.id })
+}
+
+/**
+ * Чернетки каси (не цього запиту) — до наступної дії каси: у ДПС є — дописати, немає — прибрати. strict (закриття зміни): ДПС не
+ * відповідає чи дописати не вдалося — помилка (Z-звіт без цього документа не зійдеться з ДПС); інакше — продаж не блокуємо.
+ */
+async function settlePending(network, registrarId, ctx, { strict = false, except = null } = {}) {
+  for (const p of await pendingFor(registrarId)) {
+    if (p.networkId !== network.id || (except && p.kind === except.kind && p.id === except.id)) continue
+    try {
+      const settled = await settleFiscal(ctx, p)
+      if (settled.state === 'unknown') {
+        if (strict) throw new ApiError(503, PENDING_UNKNOWN, { code: 'DPS_PENDING' })
+        continue
+      }
+      if (settled.state === 'done') await finishPending(network, p, settled.result)
+    } catch (error) {
+      if (strict) throw error
+      console.error('[cash] чернетка', p.kind, p.id, error.message)
+    }
+  }
+}
+
 /* ---------- зміни (записи синхронізації) ---------- */
 
 /**
@@ -331,11 +414,21 @@ async function kasaTakenElsewhere(registrarId, networkId) {
  * тестова, робоча): чеки одного режиму не зсувають нумерацію іншого. Для людей у фіскальних чеках — номер ДПС.
  */
 async function counters(networkId, registrarId, mode) {
-  const history = await readRecords('shiftsHistory', { registrarId, networkId })
   const open = await openShiftOf(registrarId, networkId)
+  // відкрита зміна нового виду знає, з якого номера почала (receiptBase): історію каси на кожен чек не перечитуємо
+  if (open && apart(open) && Number.isFinite(open.receiptBase) && modeOf(open.mode) === modeOf(mode)) {
+    const service = (open.service ?? []).reduce((m, r) => Math.max(m, Number(r.number) || 0), 0)
+    return { nextShift: (Number(open.number) || 0) + 1, nextReceipt: Math.max(open.receiptBase, service, await lastNumberOf(open)) + 1 }
+  }
+  const history = await readRecords('shiftsHistory', { registrarId, networkId })
   const shifts = [...history.map((r) => r.data), ...(open ? [open] : [])].filter((s) => modeOf(s.mode) === modeOf(mode))
   const shiftNo = shifts.reduce((m, s) => Math.max(m, Number(s.number) || 0), 0)
-  const receiptNo = shifts.flatMap((s) => [...(s.receipts ?? []), ...(s.service ?? [])]).reduce((m, r) => Math.max(m, Number(r.number) || 0), 0)
+  let receiptNo = 0
+  for (const s of shifts) {
+    // закрита зміна нового виду — підсумок (summary.lastNumber), відкрита — її чеки окремими записами
+    const own = apart(s) ? (s.summary ? Number(s.summary.lastNumber) || 0 : await lastNumberOf(s)) : 0
+    receiptNo = [...(s.receipts ?? []), ...(s.service ?? [])].reduce((m, r) => Math.max(m, Number(r.number) || 0), Math.max(receiptNo, own))
+  }
   return { nextShift: shiftNo + 1, nextReceipt: receiptNo + 1 }
 }
 
@@ -352,7 +445,9 @@ function seenBy(network, user, result) {
     ...seen,
     ...(result.shift ? { shift: hideCost(result.shift) } : {}),
     ...(result.receipt ? { receipt: receiptWithoutCost(result.receipt) } : {}),
-    records: (result.records ?? []).map((r) => (r.data && (r.collection === 'shifts' || r.collection === 'shiftsHistory') ? { ...r, data: hideCost(r.data) } : r)),
+    records: (result.records ?? []).map((r) =>
+      !r.data ? r : r.collection === RECEIPTS ? { ...r, data: { ...receiptWithoutCost(r.data), noCost: true } } : r.collection === 'shifts' || r.collection === 'shiftsHistory' ? { ...r, data: hideCost(r.data) } : r
+    ),
   }
 }
 
@@ -369,11 +464,7 @@ function recordsFor(network, user, records) {
  */
 async function safePublicId(asked) {
   if (typeof asked === 'string' && /^[A-Za-z0-9_-]{22}$/.test(asked)) {
-    const { rows } = await pool.query(
-      "SELECT 1 FROM records WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->'receipts' @> $1::jsonb LIMIT 1",
-      [JSON.stringify([{ publicId: asked }])]
-    )
-    if (!rows.length) return asked
+    if (!(await findReceipts({ publicId: asked }, { limit: 1, anyRuntime: true })).length) return asked
   }
   return randomBytes(16).toString('base64url')
 }
@@ -413,7 +504,10 @@ export async function openShift(who, body) {
   return inQueue(registrarId, async () => {
     // зміна каси вже відкрита (будь-ким, з будь-якого пристрою) — приєднатися
     const current = await openShiftOf(registrarId, network.id)
-    if (current) return seenBy(network, user, { shift: current, joined: true, records: [] })
+    if (current) {
+      await dropPending('open', registrarId).catch(() => {})
+      return seenBy(network, user, { shift: current, joined: true, records: [] })
+    }
     if (await kasaTakenElsewhere(registrarId, network.id)) {
       throw new ApiError(409, 'Каса з таким номером уже працює в іншому бізнесі.', { code: 'KASA_TAKEN' })
     }
@@ -430,26 +524,8 @@ export async function openShift(who, body) {
       if (busy) throw new ApiError(409, 'Цей ПРРО ще працює в зміні іншої каси — спершу закрийте її', { code: 'PRRO_BUSY' })
     }
     const ctx = contextFor(network, storeId, prroId, mode, cashier)
-    let fiscalShift = null
-    if (ctx) {
-      const e = fiscalEngine()
-      const state = await fiscal(() => e.registrarState(ctx))
-      if (state) {
-        const registered = await fiscal(() => e.registerDevice(ctx, serverDeviceId(prroId), { forced: Boolean(body?.move) }))
-        if (registered && registered !== serverDeviceId(prroId)) {
-          throw new ApiError(409, 'У ДПС ця каса записана на інший пристрій (інша програма або EBox на пристрої). Якщо там зміну закрито й усі чеки надіслано — перенесіть касу на сервер EBox.', {
-            code: 'DPS_OTHER_DEVICE',
-          })
-        }
-        if (state.ShiftState === 1) {
-          throw new ApiError(409, `У ДПС на цій касі вже відкрита зміна${state.Name ? ` (${state.Name})` : ''}. Закрийте її там, де відкривали.`, { code: 'DPS_SHIFT_OPEN' })
-        }
-      }
-      const result = await fiscal(() => e.register(ctx, serviceDocument(ctx, DOC.OPEN_SHIFT), { financial: false, kind: 'open' }))
-      fiscalShift = { openFiscalNumber: result.fiscalNumber, offline: result.offline, openLocalNumber: result.localNum }
-    }
-    const { nextShift } = await counters(network.id, registrarId, mode)
-    const shift = {
+    const { nextShift, nextReceipt } = await counters(network.id, registrarId, mode)
+    const base = {
       id: randomUUID(),
       number: nextShift,
       // registrarId — каса EBox (id зміни); prroId — ПРРО, від якого документи в ДПС (без нього — зміна без ДПС)
@@ -466,11 +542,57 @@ export async function openShift(who, body) {
       cashierId: cashier.cashierId,
       signerId: cashier.signerId,
       cashierName: cashier.name ?? personName(user),
+      // чеки — окремими записами 'receipts' (server/receipts.js); тут — порожньо для коду, що читає shift.receipts
+      receiptsApart: true,
+      // останній номер чека каси до цієї зміни (цього режиму): нумерація далі — без перечитування історії
+      receiptBase: nextReceipt - 1,
+      // хто працював у зміні (продавав, повертав) — видимість закритої зміни (server/access.js), не перебираючи чеки
+      workers: [user.id],
       receipts: [],
       service: [],
-      ...(fiscalShift ? { fiscal: fiscalShift } : {}),
     }
+    let fiscalShift = null
+    if (ctx) {
+      const e = fiscalEngine()
+      // відкриття вже «відправлялось» (ДПС відкрила зміну, а запис упав, server/cash-pending.js) — записати ту зміну, а не
+      // відкривати другу (ДПС відмовила б «вже відкрита зміна»)
+      const held = await pendingOf('open', registrarId)
+      if (held && held.networkId === network.id) {
+        const settled = await settleFiscal(ctx, held)
+        if (settled.state === 'unknown') throw new ApiError(503, PENDING_UNKNOWN, { code: 'DPS_PENDING' })
+        if (settled.state === 'done') {
+          const shift = { ...held.body.shift, fiscal: openFiscal(settled.result) }
+          const records = await saveShift(shift, user.id)
+          await dropPending('open', registrarId)
+          return { shift, joined: false, records }
+        }
+      }
+      const state = await fiscal(() => e.registrarState(ctx))
+      if (state) {
+        const registered = await fiscal(() => e.registerDevice(ctx, serverDeviceId(prroId), { forced: Boolean(body?.move) }))
+        if (registered && registered !== serverDeviceId(prroId)) {
+          throw new ApiError(409, 'У ДПС ця каса записана на інший пристрій (інша програма або EBox на пристрої). Якщо там зміну закрито й усі чеки надіслано — перенесіть касу на сервер EBox.', {
+            code: 'DPS_OTHER_DEVICE',
+          })
+        }
+        if (state.ShiftState === 1) {
+          throw new ApiError(409, `У ДПС на цій касі вже відкрита зміна${state.Name ? ` (${state.Name})` : ''}. Закрийте її там, де відкривали.`, { code: 'DPS_SHIFT_OPEN' })
+        }
+      }
+      await holdPending({ kind: 'open', id: registrarId, registrarId, networkId: network.id, body: { shift: base } })
+      let result
+      try {
+        result = await fiscal(() => e.register(ctx, serviceDocument(ctx, DOC.OPEN_SHIFT), { financial: false, kind: 'open', onLocal: onLocalFor('open', registrarId) }))
+      } catch (error) {
+        if (error.code === 'DPS_REJECTED') await dropPending('open', registrarId)
+        throw error
+      }
+      await answered('open', registrarId, result)
+      fiscalShift = openFiscal(result)
+    }
+    const shift = { ...base, ...(fiscalShift ? { fiscal: fiscalShift } : {}) }
     const records = await saveShift(shift, user.id)
+    if (ctx) await dropPending('open', registrarId)
     return { shift, joined: false, records }
   })
 }
@@ -528,13 +650,7 @@ async function checkPart(network, draft, shift) {
   const part = draft.partPay
   const cartId = typeof part.savedCartId === 'string' ? part.savedCartId : ''
   if (!cartId) throw new ApiError(400, 'Немає відкладеного кошика для часткової сплати')
-  const { rows } = await pool.query(
-    `SELECT r AS receipt FROM records, jsonb_array_elements(data->'receipts') r
-     WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'runtime' = 'server' AND data->>'networkId' = $1
-       AND data->'receipts' @> $2::jsonb AND r->'partPay'->>'savedCartId' = $3`,
-    [String(network.id), JSON.stringify([{ partPay: { savedCartId: cartId } }]), cartId]
-  )
-  const all = rows.map((x) => x.receipt)
+  const all = (await findReceipts({ partPay: { savedCartId: cartId } }, { networkId: network.id })).map((x) => x.receipt)
   const sales = all.filter((r) => r.type === 'sale' && r.id !== draft.id)
   const returned = new Set(all.filter((r) => r.type === 'return').map((r) => r.refundOf?.receiptId))
   const live = sales.filter((r) => !returned.has(r.id))
@@ -573,13 +689,8 @@ async function checkPartReturn(network, draft, original) {
   if (original.partPay.kind === 'final') throw new ApiError(409, 'Це остаточний чек замовлення з передоплатою — його повернення поки недоступне', { code: 'PART_RETURN' })
   const cartId = String(original.partPay.savedCartId ?? '')
   if (cartId) {
-    const { rows } = await pool.query(
-      `SELECT 1 FROM records, jsonb_array_elements(data->'receipts') r
-       WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'runtime' = 'server' AND data->>'networkId' = $1
-         AND data->'receipts' @> $2::jsonb AND r->'partPay'->>'savedCartId' = $3 AND r->'partPay'->>'kind' = 'final' AND r->>'type' = 'sale' LIMIT 1`,
-      [String(network.id), JSON.stringify([{ partPay: { savedCartId: cartId, kind: 'final' } }]), cartId]
-    )
-    if (rows.length) throw new ApiError(409, 'Замовлення вже доплачено й видано — передоплату окремо не повертають', { code: 'PART_RETURN' })
+    const final = await findReceipts({ type: 'sale', partPay: { savedCartId: cartId, kind: 'final' } }, { networkId: network.id, limit: 1 })
+    if (final.length) throw new ApiError(409, 'Замовлення вже доплачено й видано — передоплату окремо не повертають', { code: 'PART_RETURN' })
   }
   const whole = (draft.lines ?? []).length === original.lines.length && draft.lines.every((l) => Math.abs(Number(l.quantity) - Number(original.lines[l.lineIndex]?.quantity)) < 0.0001)
   if (!whole || Math.abs(round2(draft.total) - round2(original.total)) > 0.011) throw new ApiError(400, 'Передоплату повертають лише всю', { code: 'PART_RETURN' })
@@ -608,26 +719,27 @@ async function sameReceipt(networkId, storeId, shift, draft) {
   const id = typeof draft?.id === 'string' && draft.id ? draft.id : null
   const rrn = draft?.type === 'sale' && typeof draft?.card?.rrn === 'string' && draft.card.rrn.trim() ? draft.card.rrn.trim() : null
   const here = (shift.receipts ?? []).find((x) => (id && x.id === id) || (rrn && x.type === 'sale' && x.card?.rrn === rrn))
-  if (here || !id) return here ?? null
-  const { rows } = await pool.query(
-    `SELECT data FROM records WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'runtime' = 'server'
-       AND data->>'networkId' = $1 AND data->'receipts' @> $2::jsonb LIMIT 1`,
-    [String(networkId), JSON.stringify([{ id }])]
-  )
-  const found = rows[0]?.data
-  if (!found) return null
+  if (here) return here
+  // зміна нового виду: та сама оплата карткою (RRN) — серед чеків цієї зміни
+  if (rrn && apart(shift)) {
+    const paid = (await findReceipts({ shiftId: shift.id, type: 'sale', card: { rrn } }, { networkId, limit: 1 }))[0]
+    if (paid) return paid.receipt
+  }
+  if (!id) return null
+  const found = await receiptById(networkId, id)
+  if (!found) {
+    // чеки — окремі записи з id на весь EBox: чек іншої мережі з тим самим id не перезаписуємо (рецензія 2026-12-12)
+    const { rows } = await pool.query("SELECT 1 FROM records WHERE collection = 'receipts' AND id = $1 LIMIT 1", [id])
+    if (rows.length) throw new ApiError(409, 'Чек з таким номером уже є — оновіть сторінку', { code: 'DUPLICATE' })
+    return null
+  }
   if (found.storeId !== storeId) throw new ApiError(409, 'Чек з таким номером уже є — оновіть сторінку', { code: 'DUPLICATE' })
-  return found.receipts.find((x) => x.id === id) ?? null
+  return found.receipt
 }
 
 async function findSale(networkId, receiptId) {
-  if (typeof receiptId !== 'string' || !receiptId) return null
-  const { rows } = await pool.query(
-    `SELECT data FROM records WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'runtime' = 'server'
-       AND data->>'networkId' = $1 AND data->'receipts' @> $2::jsonb LIMIT 1`,
-    [String(networkId), JSON.stringify([{ id: receiptId }])]
-  )
-  return rows[0]?.data?.receipts?.find((r) => r.id === receiptId && r.type !== 'return') ?? null
+  const found = await receiptById(networkId, receiptId)
+  return found && found.receipt.type !== 'return' ? found.receipt : null
 }
 
 /**
@@ -636,12 +748,7 @@ async function findSale(networkId, receiptId) {
  */
 async function returnedOf(networkId, receiptId) {
   // .receipts — самі чеки повернення (скільки вже повернуто на картку — lib/refund-core); позиція — число (старі записи могли мати "0")
-  const { rows } = await pool.query(
-    `SELECT r AS receipt FROM records, jsonb_array_elements(data->'receipts') r
-     WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'runtime' = 'server' AND data->>'networkId' = $1
-       AND data->'receipts' @> $2::jsonb AND r->'refundOf'->>'receiptId' = $3`,
-    [String(networkId), JSON.stringify([{ refundOf: { receiptId } }]), receiptId]
-  )
+  const rows = await findReceipts({ type: 'return', refundOf: { receiptId } }, { networkId })
   const out = new Map()
   out.unstocked = new Map()
   out.receipts = rows.map((r) => r.receipt)
@@ -783,7 +890,7 @@ export async function findSales({ user }, body) {
   const raw = String(body?.query ?? '').trim()
   const query = /\/r\/([\w-]{8,64})/.exec(raw)?.[1] ?? raw.replace(/^№\s*/, '')
   if (!query || query.length > 100) return { shifts: [] }
-  const wanted = [[{ fiscalNumber: query }], [{ publicId: query }], ...(/^\d{1,9}$/.test(query) ? [[{ number: Number(query) }]] : [])]
+  const wanted = [{ fiscalNumber: query }, { publicId: query }, ...(/^\d{1,9}$/.test(query) ? [{ number: Number(query) }] : [])]
   const slim = ({ data }, receipts) => ({
     id: data.id, number: data.number, registrarId: data.registrarId, networkId: data.networkId, storeId: data.storeId, mode: data.mode,
     openedAt: data.openedAt, cashierName: data.cashierName, runtime: data.runtime, fiscal: data.fiscal ? { openFiscalNumber: data.fiscal.openFiscalNumber } : undefined,
@@ -794,22 +901,30 @@ export async function findSales({ user }, body) {
     }),
     service: [], partial: true,
   })
-  const select = (needles) =>
-    pool.query(
-      `SELECT data FROM records WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'networkId' = $1
-         AND (${needles.map((_, i) => `data->'receipts' @> $${i + 2}::jsonb`).join(' OR ')}) ORDER BY seq DESC LIMIT 30`,
-      [network.id, ...needles.map((n) => JSON.stringify(n))]
-    )
+  // чеки обох місць (старі зміни з чеками всередині й окремі записи) → як зміни: [{ data: шапка, receipts }], до 30 змін
+  const select = async (needles) => {
+    const hits = new Map() // id чека → { receipt, shiftId, storeId }
+    for (const like of needles) for (const hit of await findReceipts(like, { networkId: network.id, limit: 60 })) hits.set(hit.receipt.id, hit)
+    const headers = await shiftHeaders([...hits.values()])
+    const shifts = new Map()
+    for (const h of hits.values()) {
+      const header = headers.get(h.shiftId)?.shift
+      if (!header) continue
+      if (!shifts.has(h.shiftId)) shifts.set(h.shiftId, { data: header, receipts: [] })
+      shifts.get(h.shiftId).receipts.push(h.receipt)
+    }
+    return [...shifts.values()].slice(0, 30)
+  }
   // звичайний номер нефіскального чека (1, 2, 3…) легко перебрати — за ним шукаємо лише в магазинах, де людина сама оформлює
   // повернення (аудит 2026-12-08); фіскальний номер і посилання е-чека — по всій мережі, як і було
   const ownPlace = (sid) => hasRule(network, user.id, String(sid ?? ''), 'refund')
   const isWanted = (r, sid) =>
     r.type !== 'return' && (r.fiscalNumber ? String(r.fiscalNumber) === query || r.publicId === query : r.publicId === query || (String(r.number) === query && ownPlace(sid)))
-  const found = (await select(wanted)).rows.map((row) => slim(row, (row.data.receipts ?? []).filter((r) => isWanted(r, row.data.storeId)))).filter((s) => s.receipts.length)
+  const found = (await select(wanted)).map((row) => slim(row, row.receipts.filter((r) => isWanted(r, row.data.storeId)))).filter((s) => s.receipts.length)
   const ids = found.flatMap((s) => s.receipts.map((r) => r.id)).slice(0, 20)
   if (!ids.length) return { shifts: [] }
-  const returns = (await select(ids.map((id) => [{ refundOf: { receiptId: id } }]))).rows
-    .map((row) => slim(row, (row.data.receipts ?? []).filter((r) => r.type === 'return' && ids.includes(r.refundOf?.receiptId))))
+  const returns = (await select(ids.map((id) => ({ type: 'return', refundOf: { receiptId: id } }))))
+    .map((row) => slim(row, row.receipts.filter((r) => r.type === 'return' && ids.includes(r.refundOf?.receiptId))))
     .filter((s) => s.receipts.length)
   return { shifts: [...found, ...returns] }
 }
@@ -979,8 +1094,21 @@ export async function addReceipt(who, body) {
   const seller = draft?.type === 'sale' ? await sellerOf(network, user, storeId, draft.sellerId) : user
   // черга каси, а всередині — замки між касами (залишок магазину, чек продажу, покупець): перевірка й запис — одне ціле
   return inQueue(registrarId, () => underLocks(lockKeys(network, storeId, draft), async () => {
-    const { cashier, shift } = await requireShiftSeller(network, user, storeId, registrarId)
+    const { cashier, shift: opened } = await requireShiftSeller(network, user, storeId, registrarId)
+    let shift = opened
+    const shiftCtx = shift.fiscal ? contextFor(network, storeId, shiftPrro(shift), shift.mode, cashier) : null
     const existing = await sameReceipt(network.id, storeId, shift, draft)
+    // той самий чек уже «відправлявся» (ДПС прийняла, а запис упав): дописати з відповіддю ДПС, а не слати в ДПС другий
+    const own = !existing && typeof draft?.id === 'string' && draft.id ? await pendingOf('receipt', draft.id) : null
+    if (own && (own.networkId !== network.id || own.registrarId !== registrarId)) throw new ApiError(409, 'Чек з таким номером уже є — оновіть сторінку', { code: 'DUPLICATE' })
+    if (own) {
+      const settled = await settleFiscal(shiftCtx, own)
+      if (settled.state === 'unknown') throw new ApiError(503, PENDING_UNKNOWN, { code: 'DPS_PENDING' })
+      if (settled.state === 'done') {
+        const done = await finishPending(network, own, settled.result)
+        if (done) return seenBy(network, user, { receipt: done.receipt, shift: done.updated, records: recordsFor(network, user, done.written), stock: done.stock })
+      }
+    }
     if (existing) {
       // той самий id повернення, але інші позиції (відповідь загубилась, касир змінив вибір) — не видаємо чужий чек за «успіх»
       if (existing.type === 'return' && draft?.type === 'return' && returnKey(existing) !== returnKey(draft)) {
@@ -989,6 +1117,11 @@ export async function addReceipt(who, body) {
       // повтор запиту (відповідь загубилась): залишки й бонуси вже пораховано — віддаємо, що є
       const stock = await currentStock(pool, network.id, receiptPlaces(existing, storeId))
       return seenBy(network, user, { receipt: existing, shift, records: [], stock })
+    }
+    // інші чернетки каси (ДПС прийняла, запис упав) — дописати до нового чека: номери, залишки й Z-звіт без пропусків
+    if (shiftCtx) {
+      await settlePending(network, registrarId, shiftCtx)
+      shift = (await openShiftOf(registrarId, network.id)) ?? shift
     }
     // стара зміна, відкрита без ДПС (до 2026-12-12), — нових продажів у ній немає: лише закрити (повернення її чеків — можна)
     if (draft?.type === 'sale' && !shift.fiscal) throw new ApiError(409, 'Зміна відкрита без ДПС — закрийте її. Продавати можна лише через ДПС (робочий або тестовий режим).', { code: 'NO_DPS' })
@@ -1041,42 +1174,70 @@ export async function addReceipt(who, body) {
       // повернення старого продажу без ДПС не йшло в ДПС — не входить у Z-звіт
       ...(shift.fiscal && !fiscalize ? { nofiscal: true } : {}),
     }
-    const ctx = shift.fiscal && fiscalize ? contextFor(network, storeId, shiftPrro(shift), shift.mode, cashier) : null
+    const ctx = fiscalize ? shiftCtx : null
     if (ctx) {
       await fiscalEngine().syncOffline(ctx).catch(() => {})
-      const result = await fiscal(() => fiscalEngine().register(ctx, checkDocument(ctx, receipt), { kind: 'check' }))
+      // чернетка ДО ДПС: упаде запис після ДПС — повтор і наступна дія каси дописують чек з неї (server/cash-pending.js)
+      const body = { receipt, storeId, userId: user.id, shiftId: shift.id, delta: money.delta, unstocked: returned?.unstocked ?? null }
+      await holdPending({ kind: 'receipt', id: receipt.id, registrarId, networkId: network.id, body })
+      let result
+      try {
+        result = await fiscal(() => fiscalEngine().register(ctx, checkDocument(ctx, receipt), { kind: 'check', onLocal: onLocalFor('receipt', receipt.id) }))
+      } catch (error) {
+        // ДПС відмовила — документа там немає (інше — обрив: перевіримо за номером під час повтору)
+        if (error.code === 'DPS_REJECTED') await dropPending('receipt', receipt.id)
+        throw error
+      }
+      await answered('receipt', receipt.id, result)
       Object.assign(receipt, fiscalFields(result), { createdAt: result.at })
     }
-    const updated = { ...shift, receipts: [...shift.receipts, receipt] }
-    // чек, залишки й бонуси покупця — однією транзакцією
-    const { written, stock } = await writeServer([{ collection: 'shifts', id: updated.registrarId, data: updated }], user.id, {
-      within: async (client) => {
-        const entries = []
-        if (receipt.bonus) {
-          const fresh = await findCustomer(client, network.id, receipt.customer.id)
-          const balance = Math.max(0, round2((Number(fresh?.bonus) || 0) + money.delta))
-          receipt.bonus.balance = balance
-          if (fresh && money.delta !== 0) entries.push({ collection: 'customers', id: receipt.customer.id, data: { ...fresh, bonus: balance } })
-        }
-        // «Продавати товар, якого немає» (store.sellAtZero, власник 2026-12-05): понад залишок — без руху (server/stock.js)
-        if (receipt.type === 'sale' && sellsAtZero(network, storeId) && receiptMoves(receipt, storeId).length) {
-          const have = new Map((await currentStock(client, network.id, receiptPlaces(receipt, storeId))).map((s) => [s.productId, s.qty]))
-          receipt.lines = saleUnstocked(receipt.lines, have)
-        }
-        if (receipt.type === 'return') receipt.lines = returnUnstocked(receipt.lines, original, returned?.unstocked)
-        // марки: продаж — займає, повернення — звільняє (лише ті, що цей чек продажу й займав)
-        const stamps = draftStamps(receipt.lines)
-        if (stamps.length && receipt.type === 'sale') {
-          await client.query('INSERT INTO excise_stamps (scope, stamp, network_id, receipt_id) SELECT $1, s, $2, $3 FROM unnest($4::text[]) AS s ON CONFLICT DO NOTHING', [stampScope(shift.mode), network.id, receipt.id, stamps])
-        }
-        if (stamps.length && receipt.type === 'return' && original?.id) {
-          await client.query('DELETE FROM excise_stamps WHERE scope = $1 AND stamp = ANY($2::text[]) AND receipt_id = $3', [stampScope(shift.mode), stamps, original.id])
-        }
-        return { entries, moves: receiptMoves(receipt, storeId), networkId: network.id }
-      },
-    })
-    return seenBy(network, user, { receipt, shift: updated, records: recordsFor(network, user, written), stock })
+    const done = await writeReceipt(network, user.id, storeId, shift, receipt, { delta: money.delta, original, unstocked: returned?.unstocked, pendingId: ctx ? receipt.id : null })
+    return seenBy(network, user, { receipt: done.receipt, shift: done.updated, records: recordsFor(network, user, done.written), stock: done.stock })
   }))
+}
+
+/**
+ * Запис чека: окремий запис зміни нового виду (чи в шапку старої), залишки, бонуси покупця, марки — однією транзакцією. pendingId —
+ * чернетка цього чека (server/cash-pending.js) зникає тією ж транзакцією. → { receipt, updated (зміна), written, stock }.
+ */
+async function writeReceipt(network, userId, storeId, shift, receipt, { delta = 0, original = null, unstocked = null, pendingId = null } = {}) {
+  // зміна нового виду: чек — окремий невеликий запис; шапка зміни змінюється лише тоді, коли в ній уперше працює ця людина
+  // (видимість закритої зміни). Стара зміна (відкрита до 2026-12-12) — як раніше, чек усередині, до її закриття
+  const people = [receipt.sellerId, receipt.refundedById].filter((id) => id && !(shift.workers ?? []).includes(id))
+  const updated = apart(shift) ? (people.length ? { ...shift, workers: [...new Set([...(shift.workers ?? []), ...people])] } : shift) : { ...shift, receipts: [...shift.receipts, receipt] }
+  const receiptRow = apart(shift) ? receiptEntry(receipt, shift) : null
+  const entries = receiptRow ? [...(updated !== shift ? [{ collection: 'shifts', id: updated.registrarId, data: updated }] : []), receiptRow] : [{ collection: 'shifts', id: updated.registrarId, data: updated }]
+  // чек, залишки й бонуси покупця — однією транзакцією
+  const { written, stock } = await writeServer(entries, userId, {
+    within: async (client) => {
+      const entries = []
+      if (pendingId) await dropPending('receipt', pendingId, client)
+      if (receipt.bonus) {
+        const fresh = await findCustomer(client, network.id, receipt.customer.id)
+        const balance = Math.max(0, round2((Number(fresh?.bonus) || 0) + delta))
+        receipt.bonus.balance = balance
+        if (fresh && delta !== 0) entries.push({ collection: 'customers', id: receipt.customer.id, data: { ...fresh, bonus: balance } })
+      }
+      // «Продавати товар, якого немає» (store.sellAtZero, власник 2026-12-05): понад залишок — без руху (server/stock.js)
+      if (receipt.type === 'sale' && sellsAtZero(network, storeId) && receiptMoves(receipt, storeId).length) {
+        const have = new Map((await currentStock(client, network.id, receiptPlaces(receipt, storeId))).map((s) => [s.productId, s.qty]))
+        receipt.lines = saleUnstocked(receipt.lines, have)
+      }
+      if (receipt.type === 'return') receipt.lines = returnUnstocked(receipt.lines, original, unstocked)
+      // марки: продаж — займає, повернення — звільняє (лише ті, що цей чек продажу й займав)
+      const stamps = draftStamps(receipt.lines)
+      if (stamps.length && receipt.type === 'sale') {
+        await client.query('INSERT INTO excise_stamps (scope, stamp, network_id, receipt_id) SELECT $1, s, $2, $3 FROM unnest($4::text[]) AS s ON CONFLICT DO NOTHING', [stampScope(shift.mode), network.id, receipt.id, stamps])
+      }
+      if (stamps.length && receipt.type === 'return' && original?.id) {
+        await client.query('DELETE FROM excise_stamps WHERE scope = $1 AND stamp = ANY($2::text[]) AND receipt_id = $3', [stampScope(shift.mode), stamps, original.id])
+      }
+      // запис чека — з тим, що щойно дописали (бонуси, продане понад залишок)
+      if (receiptRow) receiptRow.data = receiptEntry(receipt, shift).data
+      return { entries, moves: receiptMoves(receipt, storeId), networkId: network.id }
+    },
+  })
+  return { receipt, updated, written, stock }
 }
 
 /** Магазин продає товар, якого немає (залишок 0 і менше): налаштування store.sellAtZero, вмикає лише власник. */
@@ -1161,18 +1322,35 @@ export async function serviceCash(who, body) {
   const registrarId = String(body?.registrarId ?? '')
   await requireWorkplace(who, network, storeId, registrarId)
   return inQueue(registrarId, async () => {
-    const { cashier, shift } = await requireShiftSeller(network, user, storeId, registrarId)
+    const { cashier, shift: opened } = await requireShiftSeller(network, user, storeId, registrarId)
+    let shift = opened
     const draft = body?.op ?? {}
     // повтор тієї самої операції (відповідь загубилась; пристрій тримає id, поки вона не пройде — lib/shifts serviceCash) — та сама
     // операція, а не друга в ДПС і в касі (власник 2026-12-12: «исправь служебные внесения и выдача»)
     const opId = typeof draft.id === 'string' && /^[\w-]{1,64}$/.test(draft.id) ? draft.id : null
     const existing = opId ? await sameServiceOp(network.id, storeId, shift, opId) : null
     if (existing) return seenBy(network, user, { op: existing, shift, records: [] })
+    const shiftCtx = shift.fiscal ? contextFor(network, storeId, shiftPrro(shift), shift.mode, cashier) : null
+    // та сама операція вже «відправлялась» (ДПС прийняла, запис упав) — дописати, а не слати в ДПС другу
+    const own = opId ? await pendingOf('service', opId) : null
+    if (own && (own.networkId !== network.id || own.registrarId !== registrarId)) throw new ApiError(409, 'Операція з таким номером уже є — оновіть сторінку', { code: 'DUPLICATE' })
+    if (own) {
+      const settled = await settleFiscal(shiftCtx, own)
+      if (settled.state === 'unknown') throw new ApiError(503, PENDING_UNKNOWN, { code: 'DPS_PENDING' })
+      if (settled.state === 'done') {
+        const done = await finishPending(network, own, settled.result)
+        if (done) return seenBy(network, user, done)
+      }
+    }
+    if (shiftCtx) {
+      await settlePending(network, registrarId, shiftCtx)
+      shift = (await openShiftOf(registrarId, network.id)) ?? shift
+    }
     if (draft.type !== 'in' && draft.type !== 'out') throw new ApiError(400, 'Невідома операція')
     const amount = round2(draft.amount)
     if (!(amount > 0)) throw new ApiError(400, 'Введіть суму більше нуля')
     if (draft.type === 'out') {
-      const cash = shift.receipts.reduce((acc, r) => acc + (r.type === 'return' ? -1 : 1) * (r.payments?.cash ?? (r.method === 'card' ? 0 : r.total)), 0)
+      const cash = (await shiftReceipts(shift)).reduce((acc, r) => acc + (r.type === 'return' ? -1 : 1) * (r.payments?.cash ?? (r.method === 'card' ? 0 : r.total)), 0)
       const service = (shift.service ?? []).reduce((acc, s) => acc + (s.type === 'in' ? s.amount : -s.amount), 0)
       const inDrawer = round2(cash + service)
       if (amount > inDrawer) throw new ApiError(409, `У касі лише ${inDrawer.toFixed(2).replace('.', ',')} грн готівки`, { code: 'NOT_ENOUGH_CASH' })
@@ -1191,13 +1369,22 @@ export async function serviceCash(who, body) {
       at: new Date().toISOString(),
       fiscalNumber: null,
     }
-    const ctx = shift.fiscal ? contextFor(network, storeId, shiftPrro(shift), shift.mode, cashier) : null
+    const ctx = shiftCtx
     if (ctx) {
-      const result = await fiscal(() => fiscalEngine().register(ctx, serviceCashDocument(ctx, op.type, amount), { kind: 'service' }))
+      await holdPending({ kind: 'service', id: op.id, registrarId, networkId: network.id, body: { op, shiftId: shift.id, userId: user.id } })
+      let result
+      try {
+        result = await fiscal(() => fiscalEngine().register(ctx, serviceCashDocument(ctx, op.type, amount), { kind: 'service', onLocal: onLocalFor('service', op.id) }))
+      } catch (error) {
+        if (error.code === 'DPS_REJECTED') await dropPending('service', op.id)
+        throw error
+      }
+      await answered('service', op.id, result)
       Object.assign(op, fiscalFields(result), { at: result.at })
     }
     const updated = { ...shift, service: [...(shift.service ?? []), op] }
     const records = await saveShift(updated, user.id)
+    if (ctx) await dropPending('service', op.id)
     return seenBy(network, user, { op, shift: updated, records })
   })
 }
@@ -1217,7 +1404,7 @@ export async function closeShift({ user }, body) {
  */
 async function closeShiftNow(network, user, storeId, registrarId, { auto = false, system = false } = {}) {
   return inQueue(registrarId, async () => {
-    const shift = await openShiftOf(registrarId, network.id)
+    let shift = await openShiftOf(registrarId, network.id)
     if (!shift || shift.storeId !== storeId) return { shift: null, records: [] } // уже закрито
     if (!system && !isPerson(network, user.id)) throw new ApiError(403, 'Немає доступу до цієї мережі')
     // зміна каси — спільна для всіх, хто продає в магазині: закриває будь-хто з них (або з правилом «Закривати чужу зміну»)
@@ -1232,9 +1419,13 @@ async function closeShiftNow(network, user, storeId, registrarId, { auto = false
     if (ctx) {
       const e = fiscalEngine()
       await e.syncOffline(ctx).catch(() => {})
+      // документи, які ДПС прийняла, а база не записала, — у зміну ДО Z-звіту: інакше Z-звіт менший, ніж у ДПС
+      await settlePending(network, registrarId, ctx, { strict: true })
+      shift = (await openShiftOf(registrarId, network.id)) ?? shift
       if (!shift.fiscal.zRegistered) {
         try {
-          const z = await fiscal(() => e.register(ctx, zReportDocument(ctx, shift), { financial: false, kind: 'z' }))
+          const full = await withReceipts(shift)
+          const z = await fiscal(() => e.register(ctx, zReportDocument(ctx, full), { financial: false, kind: 'z' }))
           fiscalClose = { zRegistered: true, zFiscalNumber: z.fiscalNumber, zOffline: z.offline, zControlNumber: z.controlNumber ?? null }
         } catch (error) {
           if (error.dpsCode !== 8) throw error // 8 — Z-звіт уже зареєстровано (попередня спроба)
@@ -1250,8 +1441,11 @@ async function closeShiftNow(network, user, storeId, registrarId, { auto = false
       }
     }
     const latest = (await openShiftOf(registrarId, network.id)) ?? shift
+    // зміна нового виду: в історію — шапка з підсумками (чеки вже лежать окремими записами й нікуди не переносяться)
+    const receipts = apart(latest) ? await shiftReceipts(latest) : null
     const closed = {
       ...latest,
+      ...(receipts ? { summary: shiftSummary(receipts) } : {}),
       ...(latest.fiscal ? { fiscal: { ...latest.fiscal, ...fiscalClose } } : {}),
       closedAt: new Date().toISOString(),
       autoClosed: auto,
@@ -1267,7 +1461,9 @@ async function closeShiftNow(network, user, storeId, registrarId, { auto = false
       ],
       actorId
     )
-    return user ? seenBy(network, user, { shift: closed, records }) : { shift: closed, records }
+    // у відповіді — зміна з чеками: пристрій друкує Z-звіт одразу (src/lib/receipt-print.js)
+    const answer = receipts ? { ...closed, receipts } : closed
+    return user ? seenBy(network, user, { shift: answer, records }) : { shift: answer, records }
   })
 }
 

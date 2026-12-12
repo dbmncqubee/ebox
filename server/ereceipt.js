@@ -8,6 +8,7 @@
  */
 import { ApiError } from './auth.js'
 import { pool } from './db.js'
+import { findReceipts, shiftHeaders } from './receipts.js'
 
 const ID_RE = /^[A-Za-z0-9_-]{22}$/ // 16 випадкових байтів base64url (server/cash.js safePublicId)
 
@@ -62,15 +63,10 @@ function publicReceipt(r) {
 
 export async function publicReceiptById(id) {
   if (!ID_RE.test(String(id ?? ''))) throw new ApiError(404, 'Чек не знайдено', { code: 'NOT_FOUND' })
-  const { rows } = await pool.query(
-    `SELECT data FROM records
-     WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'runtime' = 'server'
-       AND data->'receipts' @> $1::jsonb
-     LIMIT 1`,
-    [JSON.stringify([{ publicId: id }])]
-  )
-  const shift = rows[0]?.data
-  const receipt = shift?.receipts?.find((r) => r.publicId === id)
+  // чек — окремим записом або всередині старої зміни (server/receipts.js); зміна — заради мережі, магазину й ПРРО
+  const hit = (await findReceipts({ publicId: id }, { limit: 1 }))[0]
+  const shift = hit ? (await shiftHeaders([hit])).get(hit.shiftId)?.shift : null
+  const receipt = shift ? hit.receipt : null
   if (!receipt) throw new ApiError(404, 'Чек ще не надійшов. Спробуйте за хвилину.', { code: 'NOT_FOUND' })
   const network = (await pool.query("SELECT data FROM records WHERE collection = 'networks' AND id = $1 AND NOT deleted", [shift.networkId])).rows[0]?.data
   return {

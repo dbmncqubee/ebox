@@ -262,6 +262,141 @@ try {
   await assert.rejects(api(twin.token, 'POST', '/api/cash/find-sale', { ...base, query: sold.fiscalNumber }), (e) => e.code === 'FORBIDDEN')
   ok('чек для повернення — за точним фіскальним номером (разом із поверненнями), без правила — відмова')
 
+  /* ---------- чеки окремими записами (server/receipts.js, 2026-12-12): продаж пише один чек, pull приносить один чек ---------- */
+  {
+    const head = (await db.query("SELECT data FROM records WHERE collection = 'shifts' AND id = $1", [base.registrarId])).rows[0].data
+    assert.equal(head.receiptsApart, true)
+    assert.deepEqual(head.receipts, [])
+    const stored = (await db.query("SELECT count(*)::int AS n FROM records WHERE collection = 'receipts' AND data->>'shiftId' = $1", [head.id])).rows[0].n
+    assert.ok(stored >= 14, `чеків окремими записами: ${stored}`)
+    let cursor = 0
+    for (;;) {
+      const page = await api(seller.token, 'GET', `/api/sync?since=${cursor}&rx=1`)
+      cursor = page.next
+      if (!page.more) break
+    }
+    const seqBefore = Number((await db.query('SELECT max(seq) AS s FROM records')).rows[0].s)
+    const rxSold = (await api(owner.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(15, 5), id: 'rx-1' } })).receipt
+    const written = (await db.query('SELECT collection, id FROM records WHERE seq > $1', [seqBefore])).rows
+    assert.deepEqual(written.map((r) => `${r.collection}:${r.id}`), ['receipts:rx-1'], 'продаж пише лише чек')
+    const fresh = await api(seller.token, 'GET', `/api/sync?since=${cursor}&rx=1`)
+    assert.deepEqual(fresh.records.map((r) => `${r.collection}:${r.id}`), ['receipts:rx-1'])
+    assert.equal(fresh.records[0].data.shiftId, head.id)
+    assert.ok(!('cost' in fresh.records[0].data.lines[0]), 'продавцю — без собівартості')
+    // стара вкладка (без rx=1) — та сама продаж приходить зміною з усіма чеками, як раніше
+    const oldTab = await api(seller.token, 'GET', `/api/sync?since=${cursor}`)
+    assert.deepEqual(oldTab.records.map((r) => `${r.collection}:${r.id}`), [`shifts:${base.registrarId}`])
+    assert.equal(oldTab.records[0].data.receipts.length, stored + 1)
+    assert.ok(oldTab.records[0].data.receipts.some((r) => r.id === 'rx-1' && !('shiftId' in r)))
+    ok(`продаж пише один запис чека (шапка зміни не змінюється); пристрій отримує лише його; стара вкладка — зміну з ${stored + 1} чеками`)
+
+    // стара закрита зміна з чеками всередині (до 2026-12-12): повернення її чека, е-чек, пошук — як і раніше
+    const legacyReceipt = {
+      id: 'lg-1', number: 1, type: 'sale', method: 'cash', total: 15, mode: 'test', fiscalNumber: 'LG-777', publicId: 'LegacyPublicId00000001',
+      payments: { cash: 15, card: 0 }, lines: [{ productId: 'p5', name: 'Товар 5', sku: 'S5', unit: 'pcs', quantity: 1, price: 15, cost: 7 }], createdAt: '2026-12-10T10:00:00.000Z',
+    }
+    const legacyShift = { id: 'legacy-sh', number: 1, registrarId: 'prro-old', networkId, storeId: 's1', mode: 'test', runtime: 'server', openedAt: '2026-12-10T09:00:00.000Z', closedAt: '2026-12-10T20:00:00.000Z', cashierName: 'Старий', receipts: [legacyReceipt], service: [] }
+    await db.query("INSERT INTO records (collection, id, scopes, data, seq) VALUES ('shiftsHistory', 'legacy-sh', $1, $2, nextval('change_seq'))", [[`net:${networkId}`], JSON.stringify(legacyShift)])
+    const lgFound = await api(seller.token, 'POST', '/api/cash/find-sale', { ...base, query: 'LG-777' })
+    assert.deepEqual(lgFound.shifts.map((s) => [s.id, s.receipts.map((r) => r.id).join()]), [['legacy-sh', 'lg-1']])
+    const lgPublic = await api(null, 'GET', '/api/public/receipt/LegacyPublicId00000001')
+    assert.equal(lgPublic.receipt.fiscalNumber, 'LG-777')
+    const lgBack = { id: 'lg-r1', type: 'return', method: 'cash', total: 15, payments: { cash: 15, card: 0 }, lines: [{ ...legacyReceipt.lines[0], lineIndex: 0 }], refundOf: { receiptId: 'lg-1', number: 1, fiscalNumber: 'LG-777' } }
+    const lgRet = await api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: lgBack })
+    assert.ok(lgRet.receipt.fiscalNumber && lgRet.receipt.lines[0].cost === undefined)
+    await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...lgBack, id: 'lg-r2' } }), (e) => e.code === 'TOO_MANY')
+    // повернення нового чека — шукається серед окремих записів; повтор того самого id — той самий чек
+    const rxBack = { id: 'rx-r1', type: 'return', method: 'cash', total: 15, payments: { cash: 15, card: 0 }, lines: [{ ...receipt(15, 5).lines[0], lineIndex: 0 }], refundOf: { receiptId: 'rx-1', number: rxSold.number, fiscalNumber: rxSold.fiscalNumber } }
+    const rxRet = await api(owner.token, 'POST', '/api/cash/receipt', { ...base, receipt: rxBack })
+    assert.equal((await api(owner.token, 'POST', '/api/cash/receipt', { ...base, receipt: rxBack })).receipt.number, rxRet.receipt.number)
+    await assert.rejects(api(owner.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...rxBack, id: 'rx-r2' } }), (e) => e.code === 'TOO_MANY')
+    ok('стара зміна з чеками всередині: пошук за номером, е-чек, повернення (і вдруге — ні); новий чек — повернення й повтор')
+  }
+
+  /* ---------- ДПС прийняла, а база не записала (власник 2026-12-12: «Налоговая чек приняла, а наша база не записала исправь») ---------- */
+  {
+    // «падіння» бази — тригер: запис документа (records) чи відповіді ДПС у чернетку (cash_pending) кидає помилку
+    await db.exec(`
+      CREATE TABLE IF NOT EXISTS test_fail (what text PRIMARY KEY);
+      CREATE OR REPLACE FUNCTION test_fail_records() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF EXISTS (SELECT 1 FROM test_fail WHERE what = NEW.collection || ':' || NEW.id) THEN RAISE EXCEPTION 'тест: запис упав'; END IF;
+        RETURN NEW;
+      END $$;
+      CREATE OR REPLACE FUNCTION test_fail_pending() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF NEW.result IS NOT NULL AND EXISTS (SELECT 1 FROM test_fail WHERE what = 'answer:' || NEW.id) THEN RAISE EXCEPTION 'тест: сервер упав після ДПС'; END IF;
+        RETURN NEW;
+      END $$;
+      DROP TRIGGER IF EXISTS test_fail_records ON records;
+      CREATE TRIGGER test_fail_records BEFORE INSERT OR UPDATE ON records FOR EACH ROW EXECUTE FUNCTION test_fail_records();
+      DROP TRIGGER IF EXISTS test_fail_pending ON cash_pending;
+      CREATE TRIGGER test_fail_pending BEFORE UPDATE ON cash_pending FOR EACH ROW EXECUTE FUNCTION test_fail_pending();
+    `)
+    const fail = (what) => db.query('INSERT INTO test_fail (what) VALUES ($1) ON CONFLICT DO NOTHING', [what])
+    const heal = () => db.query('DELETE FROM test_fail')
+    const dpsLog = async () => (await (await fetch(`http://localhost:${DPS_PORT}/__state`)).json()).registrars['4000000009'].log
+    const dpsChecks = async () => (await dpsLog()).filter((d) => d.kind === 0).length
+    const ebox = async (id) => (await db.query("SELECT data FROM records WHERE collection = 'receipts' AND id = $1 AND NOT deleted", [id])).rows[0]?.data ?? null
+
+    // чек іншої мережі з тим самим id (id чеків — на весь EBox) — не перезаписується
+    await db.query("INSERT INTO records (collection, id, scopes, data, seq) VALUES ('receipts', 'foreign-1', '{net:other-net}', $1, nextval('change_seq'))", [JSON.stringify({ id: 'foreign-1', networkId: 'other-net', shiftId: 'x', type: 'sale', total: 1 })])
+    await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(11, 1), id: 'foreign-1' } }), (e) => e.code === 'DUPLICATE')
+    assert.equal((await db.query("SELECT data->>'networkId' AS n FROM records WHERE collection = 'receipts' AND id = 'foreign-1'")).rows[0].n, 'other-net')
+    ok('чек з id чека іншої мережі — відмова DUPLICATE, чужий чек на місці')
+
+    // 1) ДПС відповіла, запис чека в базу впав → повтор з тим самим id: той самий фіскальний номер, у ДПС другого чека немає
+    let before = await dpsChecks()
+    await fail('receipts:crash-1')
+    await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(11, 1), id: 'crash-1' } }))
+    await heal()
+    assert.equal(await dpsChecks(), before + 1, 'у ДПС чек є')
+    assert.equal(await ebox('crash-1'), null, 'а в базі — ні')
+    const dpsFiscal = (await dpsLog()).at(-1).fiscal
+    const retried = await api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(11, 1), id: 'crash-1' } })
+    assert.equal(retried.receipt.fiscalNumber, dpsFiscal)
+    assert.equal(await dpsChecks(), before + 1, 'повтор не дав другого чека в ДПС')
+    assert.equal((await ebox('crash-1')).fiscalNumber, dpsFiscal)
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM cash_pending WHERE id = 'crash-1'")).rows[0].n, 0)
+    ok('ДПС прийняла чек, запис у базу впав → повтор: той самий номер ДПС, другого чека в ДПС немає')
+
+    // 2) сервер «упав» одразу після відповіді ДПС (відповідь не встигла в чернетку) → повтор питає ДПС за локальним номером
+    before = await dpsChecks()
+    await fail('answer:crash-2')
+    await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(12, 2), id: 'crash-2' } }))
+    await heal()
+    const lost = (await db.query("SELECT local_num, result FROM cash_pending WHERE id = 'crash-2'")).rows[0]
+    assert.ok(lost && lost.local_num && !lost.result, 'у чернетці — лише локальний номер')
+    const asked = await api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(12, 2), id: 'crash-2' } })
+    assert.equal(asked.receipt.fiscalNumber, (await dpsLog()).find((d) => d.localNum === lost.local_num).fiscal)
+    assert.equal(await dpsChecks(), before + 1)
+    ok('сервер упав одразу після ДПС → повтор знаходить чек у ДПС за локальним номером (DocumentInfoByLocalNum), другого немає')
+
+    // 3) повтору не було (пристрій здався) — наступний чек каси спершу дописує загублений
+    await fail('receipts:crash-3')
+    await assert.rejects(api(owner.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(13, 3), id: 'crash-3' } }))
+    await heal()
+    await api(owner.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(14, 4), id: 'after-3' } })
+    assert.ok((await ebox('crash-3'))?.fiscalNumber, 'загублений чек дописано')
+    ok('без повтору: наступний чек каси спершу дописує чек, який ДПС прийняла, а база — ні')
+
+    // 4) службове внесення: те саме — повтор без другого документа в ДПС
+    const docsBefore = (await dpsLog()).length
+    await fail(`shifts:${base.registrarId}`)
+    await assert.rejects(api(seller.token, 'POST', '/api/cash/service', { ...base, op: { id: 'svc-crash', type: 'in', amount: 25 } }))
+    await heal()
+    assert.equal((await dpsLog()).length, docsBefore + 1)
+    const svcRetry = await api(seller.token, 'POST', '/api/cash/service', { ...base, op: { id: 'svc-crash', type: 'in', amount: 25 } })
+    assert.ok(svcRetry.op.fiscalNumber)
+    assert.equal((await dpsLog()).length, docsBefore + 1, 'повтор внесення не дав другого документа')
+    ok('службове внесення: ДПС прийняла, запис упав → повтор без другого документа в ДПС')
+
+    // 5) чек упав і не повторювався, а зміну закривають: спершу дописати, тоді Z-звіт — сходиться з ДПС
+    await fail('receipts:crash-5')
+    await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(16, 6), id: 'crash-5' } }))
+    await heal()
+  }
+
   /* ---------- марка акцизу: одна марка — одна пляшка на весь EBox; «Продати все одно»; повернення звільняє ---------- */
   await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-vodka', type: 'put', collection: 'products', id: 'pv', data: { id: 'pv', networkId, name: 'Горілка', unit: 'pcs', salePrice: 259.9, uktzed: '2208601100' } }, ...stockOps(['pv'])] })
   const vodka = (id, stamps, extra = {}) => ({ id, type: 'sale', method: 'cash', total: 259.9, payments: { cash: 259.9, card: 0, received: 259.9, change: 0 }, lines: [{ productId: 'pv', name: 'Горілка', unit: 'pcs', quantity: 1, price: 259.9, stamps, ...extra }] })
@@ -539,10 +674,8 @@ try {
 
   // 1. старий чек без фіскалізації (до 2026-12-12, nofiscal) — повертається без ДПС і в Z-звіт не входить
   const old = (await at2(owner, base, pick('nf-old', 'pf', 'Фісташки', 1, 30, { cash: 30, card: 0 }))).receipt
-  await db.query(
-    `UPDATE records SET data = jsonb_set(data, '{receipts}', (SELECT jsonb_agg(CASE WHEN r->>'id' = 'nf-old' THEN (r - 'fiscalNumber') || '{"nofiscal": true}'::jsonb ELSE r END) FROM jsonb_array_elements(data->'receipts') r)) WHERE collection = 'shifts' AND id = $1`,
-    [base.registrarId]
-  )
+  // чек зміни нового виду — окремий запис (server/receipts.js)
+  await db.query(`UPDATE records SET data = (data - 'fiscalNumber') || '{"nofiscal": true}'::jsonb WHERE collection = 'receipts' AND id = 'nf-old'`)
   const oldBack = await at2(owner, base, backOf('nf-old-r', { ...old, fiscalNumber: null }, 30, { cash: 30, card: 0 }))
   assert.ok(oldBack.receipt.nofiscal && !oldBack.receipt.fiscalNumber, 'старий чек без ДПС повертається без ДПС')
   ok('старий чек без фіскалізації (nofiscal) — повертається без ДПС, як і раніше')
@@ -625,12 +758,50 @@ try {
   const pulled = await api(seller.token, 'GET', '/api/sync?since=0')
   assert.ok(pulled.records.some((r) => r.collection === 'shiftsHistory' && r.id === closed.shift.id))
   ok(`зміну закрито: Z-звіт ${closed.shift.fiscal.zFiscalNumber}; історія дійшла до пристрою продавця синхронізацією`)
+  // зміна нового виду: в історії — шапка з підсумками, чеки лишаються окремими записами; у відповіді — з чеками (друк Z-звіту)
+  const closedHead = (await db.query("SELECT data FROM records WHERE collection = 'shiftsHistory' AND id = $1", [closed.shift.id])).rows[0].data
+  const closedCount = (await db.query("SELECT count(*)::int AS n FROM records WHERE collection = 'receipts' AND data->>'shiftId' = $1", [closed.shift.id])).rows[0].n
+  assert.deepEqual(closedHead.receipts, [])
+  assert.equal(closedHead.summary.receipts, closedCount)
+  assert.equal(closed.shift.receipts.length, closedCount)
+  assert.equal(closedHead.summary.lastNumber, Math.max(...closed.shift.receipts.map((r) => Number(r.number))))
+  const closedOld = (await api(seller.token, 'GET', '/api/sync?since=0')).records.find((r) => r.collection === 'shiftsHistory' && r.id === closed.shift.id)
+  assert.equal(closedOld.data.receipts.length, closedCount) // стара вкладка — зібрана
+  // чек, який ДПС прийняла, а база не записала (crash-5 вище), — дописано ДО Z-звіту: чеків у зміні стільки ж, скільки в ДПС
+  {
+    const dpsNow = (await (await fetch(`http://localhost:${DPS_PORT}/__state`)).json()).registrars['4000000009']
+    const log = dpsNow.log
+    const openAt = log.findLastIndex((d) => d.kind === 100)
+    const zAt = log.findLastIndex((d) => d.kind === 'Z')
+    // чеки зміни в ДПС: без відкликаних (102 REVOKELASTONLINEDOC) і сторнованих
+    const inDps = log.slice(openAt + 1, zAt).filter((d) => d.kind === 0 && !dpsNow.docs[d.localNum]?.revoked && !dpsNow.docs[d.localNum]?.storned).length
+    // у ДПС службове внесення / видача — теж чек (тип 0): у EBox вони в service зміни
+    // nf-old — тест сам стер йому номер ДПС (старий чек без фіскалізації), а в ДПС він є
+    const inEbox = [...closed.shift.receipts, ...(closed.shift.service ?? [])].filter((r) => (!r.nofiscal && r.fiscalNumber) || r.id === 'nf-old').length
+    assert.ok(closed.shift.receipts.some((r) => r.id === 'crash-5' && r.fiscalNumber), 'чек, що впав, — у зміні')
+    assert.equal(inEbox, inDps, `чеків і службових у Z-звіті EBox ${inEbox}, у ДПС ${inDps}`)
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM cash_pending')).rows[0].n, 0)
+    ok(`закриття зміни: спершу дописано чек, який ДПС прийняла, а база — ні; у зміні ${inEbox} чеків — як у ДПС`)
+  }
+  ok(`закрита зміна: в історії шапка з підсумками (${closedCount} чеків, останній № ${closedHead.summary.lastNumber}), чеки — окремо`)
 
   // касира каси змінили (налаштування магазину → «Каса») — наступна зміна від його імені, хто б її не відкрив
   const kasa1 = (cashierId) => ({ id: 'prro-4000000009', storeId: 's1', name: 'Каса 1', cashierId, prroId: 'prro-4000000009' })
   await push(owner.token, put('networks', { ...network, cashRegisters: [kasa1('cashier-2223334445')] }))
+  // відкриття: ДПС зміну відкрила, а запис зміни впав → повтор записує ту саму зміну (а не «У ДПС вже відкрита зміна»)
+  const opens = async () => (await (await fetch(`http://localhost:${DPS_PORT}/__state`)).json()).registrars['4000000009'].log.filter((d) => d.kind === 100).length
+  const opensBefore = await opens()
+  await db.query('INSERT INTO test_fail (what) VALUES ($1)', [`shifts:${base.registrarId}`])
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/open', base))
+  await db.query('DELETE FROM test_fail')
+  assert.equal(await opens(), opensBefore + 1, 'у ДПС зміну відкрито')
   const otherShift = await api(seller.token, 'POST', '/api/cash/open', base)
+  assert.equal(await opens(), opensBefore + 1, 'повтор не відкривав другу')
+  assert.ok(otherShift.shift.fiscal?.openFiscalNumber)
+  ok('відкриття зміни: ДПС відкрила, запис упав → повтор записує ту саму зміну, без «У ДПС вже відкрита зміна»')
   assert.equal(otherShift.shift.cashierName, 'Інший І. П.')
+  // нумерація чеків каси йде далі з підсумків закритої зміни (чеки й службові операції), без перечитування її чеків
+  assert.equal(otherShift.shift.receiptBase, Math.max(closedHead.summary.lastNumber, ...(closedHead.service ?? []).map((s) => Number(s.number))))
   ok('касира каси змінили — зміну відкрив продавець, від імені нового касира (його ключем)')
   // відповідь на чек загубилась, а зміну тим часом закрили: повтор з тим самим id — той самий чек з історії, не новий у ДПС
   const r0 = burst.find((b) => b.receipt.id === 'r-0').receipt
@@ -720,6 +891,6 @@ try {
   console.log('ГОТОВО: каса на сервері — одна зміна з кількох пристроїв, онлайн і офлайн')
   await stop(0)
 } catch (error) {
-  console.error('✗', error.message, error.code ?? '')
+  console.error('✗', error.message, error.code ?? '', process.env.DEBUG_STACK ? error.stack : '')
   await stop(1)
 }

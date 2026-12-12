@@ -102,6 +102,26 @@ check('повернення', all.includes('Повернення № 3 на 50,0
 check('видача з каси', all.includes('Службова видача з каси 40,00 ₴'), all)
 check('закрита зміна (серверна каса)', all.includes('Закрив зміну: виручка 340,00 ₴, чеків 3 (касир Іра П.)'), all)
 
+// зміна нового виду (server/receipts.js, 2026-12-12): чеки — окремими записами, у закритій — підсумки
+const apartShift = { ...shift, id: 'sh2', networkId: nid, cashierName: 'Оля К.', receiptsApart: true, receipts: [] }
+const place = { shiftId: 'sh2', registrarId: 'r2', storeId: 's1', networkId: nid }
+await sync.writeServerRecords([{ collection: 'shifts', id: 'r2', data: apartShift }], owner.id)
+await sync.writeServerRecords([{ collection: 'receipts', id: 'c5', data: { ...sale, id: 'c5', number: 5, ...place } }], owner.id)
+await sync.writeServerRecords([{ collection: 'receipts', id: 'c6', data: { ...plain, id: 'c6', number: 6, ...place } }], owner.id)
+await sync.writeServerRecords([{ collection: 'receipts', id: 'c7', data: { ...ret, id: 'c7', number: 7, refundOf: { number: 6 }, ...place } }], owner.id)
+await sync.writeServerRecords(
+  [
+    { collection: 'shiftsHistory', id: 'sh2', data: { ...apartShift, summary: { receipts: 3, sales: 2, net: 90, lastNumber: 7 }, closedAt: new Date().toISOString() } },
+    { collection: 'shifts', id: 'r2', data: null },
+  ],
+  owner.id
+)
+all = await texts('kind=sale')
+check('чек окремим записом: зі знижкою — пишеться', all.includes('Чек № 5 на 90,00 ₴ зі знижкою 10,00 ₴ (10%)'), all)
+check('чек окремим записом: звичайний — ні', !all.some((x) => x.includes('№ 6 на')), all)
+check('повернення окремим записом', all.includes('Повернення № 7 на 50,00 ₴ (чек продажу № 6)'), all)
+check('закрита зміна нового виду — з підсумків', all.includes('Закрив зміну: виручка 90,00 ₴, чеків 2 (касир Оля К.)'), all)
+
 // покупці
 const cust = { phone: '0671234567', firstName: 'Анна', bonus: 0 }
 await sync.push(asOwner, { ops: [put('customers', 'cu1', cust)] })

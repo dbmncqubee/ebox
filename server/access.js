@@ -121,11 +121,40 @@ function seesDoc(access, doc) {
   return (doc.type === 'receipt' || doc.type === 'order') && access.net('suppliers')
 }
 
+// workers — хто продавав і повертав у зміні з чеками окремими записами (server/receipts.js); у старих — самі чеки
 const workedIn = (shift, userId) =>
   shift.openedBy === userId ||
   shift.closedById === userId ||
+  (shift.workers ?? []).includes(userId) ||
   (shift.receipts ?? []).some((r) => r.sellerId === userId || r.refundedById === userId) ||
   (shift.service ?? []).some((s) => s.byId === userId)
+
+/**
+ * Що людині видно в зміні: 'full' — уся зміна з чеками; 'returns' — лише повернення за чеками її магазинів (чужий магазин: щоб удруге
+ * не повернули те саме); null — нічого. Те саме правило — для зміни й для кожного її чека окремим записом (server/sync.js).
+ */
+export function shiftSight(access, shift, closed) {
+  if (access.owner) return 'full'
+  if (!closed && access.openShifts) return 'full'
+  const store = shift.storeId
+  if (access.shiftsAt.has(store) && (!closed || access.shiftsAllAt.has(store) || workedIn(shift, access.userId))) return 'full'
+  return access.shiftsAt.size ? 'returns' : null
+}
+
+/** Чек-повернення, який видно людині в чужій зміні (sight 'returns'). */
+export const seesForeignReturn = (access, receipt) => receipt?.type === 'return' && access.shiftsAt.has(receipt.refundOf?.storeId)
+
+/** Шапка зміни лише з видимими поверненнями (чужий магазин). */
+export function partialShift(shift, returns) {
+  const { id, number, registrarId, networkId, storeId, mode, openedAt, closedAt, cashierName, runtime } = shift
+  return { id, number, registrarId, networkId, storeId, mode, openedAt, ...(closedAt ? { closedAt } : {}), cashierName, runtime, receipts: returns, service: [], partial: true }
+}
+
+/** Чек окремим записом очима людини: без собівартості, якщо ціну закупівлі їй не видно. */
+export function viewReceipt(access, receipt) {
+  if (access.owner || access.purchase || !(receipt.lines ?? []).some((l) => 'cost' in l)) return receipt
+  return { ...receiptWithoutCost(receipt), noCost: true }
+}
 
 /** Зміна без собівартості в рядках чеків (ціну закупівлі людині не видно); noCost — позначка для спільного пристрою. */
 export function hideCost(shift) {
@@ -140,14 +169,12 @@ function viewShift(access, shift, closed) {
 }
 
 function shiftFor(access, shift, closed) {
-  if (!closed && access.openShifts) return shift
-  const store = shift.storeId
-  if (access.shiftsAt.has(store) && (!closed || access.shiftsAllAt.has(store) || workedIn(shift, access.userId))) return shift
+  const sight = shiftSight(access, shift, closed)
+  if (sight === 'full') return shift
+  if (!sight) return null
   // чужий магазин: лише повернення за чеками СВОЇХ магазинів (щоб удруге не повернули те саме)
-  const returns = (shift.receipts ?? []).filter((r) => r.type === 'return' && access.shiftsAt.has(r.refundOf?.storeId))
-  if (!returns.length) return null
-  const { id, number, registrarId, networkId, storeId, mode, openedAt, closedAt, cashierName, runtime } = shift
-  return { id, number, registrarId, networkId, storeId, mode, openedAt, ...(closedAt ? { closedAt } : {}), cashierName, runtime, receipts: returns, service: [], partial: true }
+  const returns = (shift.receipts ?? []).filter((r) => seesForeignReturn(access, r))
+  return returns.length ? partialShift(shift, returns) : null
 }
 
 const pausedOnly = (map) => Object.fromEntries(Object.entries(map ?? {}).filter(([, v]) => v?.paused).map(([id]) => [id, { paused: true }]))
@@ -200,6 +227,9 @@ export function viewRecord(access, collection, data) {
       return viewShift(access, data, false)
     case 'shiftsHistory':
       return viewShift(access, data, true)
+    case 'receipts':
+      // чек окремим записом видно лише разом зі зміною (server/sync.js viewRows: shiftSight); без неї — нікому, крім власника
+      return null
     case 'customers':
       return access.customers ? data : null
     case 'suppliers':
@@ -675,7 +705,7 @@ function cleanPrintable(collection, data) {
 export function guardPut(access, collection, old, data) {
   data = cleanPrintable(collection, data)
   // зміни й чеки каси веде сам сервер (server/cash.js): з пристроїв їх не приймаємо ні від кого
-  if ((collection === 'shifts' || collection === 'shiftsHistory') && (old?.runtime === 'server' || data.runtime === 'server')) {
+  if (collection === 'receipts' || ((collection === 'shifts' || collection === 'shiftsHistory') && (old?.runtime === 'server' || data.runtime === 'server'))) {
     throw forbidden('Зміни й чеки каси змінює лише сервер')
   }
   // бонуси покупця рахує лише сервер (server/cash.js) — і застарілий запис власника їх не стирає
@@ -759,7 +789,7 @@ function checkLivePlaces(network, old, data) {
 
 /** Видалити запис може ця людина? Ні — FORBIDDEN. (Мережу — лише власник: server/sync.js.) */
 export function guardDelete(access, collection, old) {
-  if ((collection === 'shifts' || collection === 'shiftsHistory') && old?.runtime === 'server') throw forbidden('Зміни й чеки каси змінює лише сервер')
+  if (collection === 'receipts' || (collection === 'shifts' || collection === 'shiftsHistory') && old?.runtime === 'server') throw forbidden('Зміни й чеки каси змінює лише сервер')
   // товар уже списали з відправника — видалення загубило б його; і власнику: лише «Прийняти» чи «Скасувати переміщення»
   if (collection === 'stockDocs' && old?.type === 'transfer' && old.status === 'sent') throw forbidden(`Спершу прийміть або скасуйте переміщення № ${old.number ?? '—'}`)
   if (access.owner) return

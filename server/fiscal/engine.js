@@ -94,12 +94,14 @@ export function createFiscalEngine({ store, onEvent = () => {}, resolveContext =
 
   /* ---------- онлайн ---------- */
 
-  async function sendOnline(ctx, prepare, { retried = false } = {}) {
+  async function sendOnline(ctx, prepare, { retried = false, onLocal = null } = {}) {
     const st = await load(ctx)
     const localNum = st.nextLocal
     const at = new Date()
     const doc = prepare({ localNum, uid: newUid(), ...kyivStamp(at) })
     const signed = await ctx.transport.signDocument(xmlBytes(doc.build(null)), { offline: false })
+    // документ «відправляється» з цим номером — записати ДО ДПС (server/cash-pending.js): упаде запис після ДПС — знайдемо за номером
+    await onLocal?.({ localNum, offline: false })
     let ticket
     try {
       ticket = await ctx.transport.sendDocument(signed)
@@ -107,7 +109,7 @@ export function createFiscalEngine({ store, onEvent = () => {}, resolveContext =
       // «невірний локальний номер» — нумерацію з ДПС і ще раз
       if (error.code === 'REJECTED' && error.dpsCode === 7 && !retried) {
         await refreshState(ctx)
-        return sendOnline(ctx, prepare, { retried: true })
+        return sendOnline(ctx, prepare, { retried: true, onLocal })
       }
       if (error.code === 'UNREACHABLE' && error.sent) error.uncertainLocal = localNum
       throw error
@@ -124,7 +126,7 @@ export function createFiscalEngine({ store, onEvent = () => {}, resolveContext =
 
   /* ---------- офлайн ---------- */
 
-  async function createOffline(ctx, prepare, { financial = true, kind = 'doc' } = {}) {
+  async function createOffline(ctx, prepare, { financial = true, kind = 'doc', onLocal = null } = {}) {
     const st = await load(ctx)
     const o = st.offline
     const n = o.n + 1
@@ -146,11 +148,13 @@ export function createFiscalEngine({ store, onEvent = () => {}, resolveContext =
     const taxNum = `${o.sessionId}.${n}.${control}`
     const xml = doc.build({ taxNum, prevHash })
     const bytes = await ctx.transport.signDocument(xmlBytes(xml), { offline: true })
+    // геш документа — PREVDOCHASH наступного і «mac» у QR чека (Положення № 13, рядок 29: лише чеки, створені офлайн)
+    const hash = await sha256Hex(bytes)
+    // офлайн документ піде в ДПС пакетом, щойно ляже в сховище: його номер і фіскальний номер — записати раніше
+    await onLocal?.({ localNum, offline: true, planned: { fiscalNumber: taxNum, offline: true, controlNumber: control, mac: hash, localNum, at: at.toISOString() } })
     await store.putDoc({ key: docKey(ctx.registrarId, o.sessionId, n), registrarId: ctx.registrarId, sessionId: o.sessionId, n, localNum, kind, bytes })
     const next = await load(ctx)
     next.nextLocal = localNum + 1
-    // геш документа — PREVDOCHASH наступного і «mac» у QR чека (Положення № 13, рядок 29: лише чеки, створені офлайн)
-    const hash = await sha256Hex(bytes)
     next.offline = { ...next.offline, n, lastHash: hash, ...(financial ? { lastFinancialAt: at.toISOString() } : {}) }
     await save(ctx, next)
     return { fiscalNumber: taxNum, offline: true, controlNumber: control, mac: hash, localNum, at: at.toISOString() }
@@ -199,19 +203,19 @@ export function createFiscalEngine({ store, onEvent = () => {}, resolveContext =
    * prepare({ localNum, uid, date, time }) → { sum: '0.00' | null, build({ taxNum, prevHash } | null) → xml }.
    * → { fiscalNumber, offline, controlNumber?, localNum, at }
    */
-  function register(ctx, prepare, { financial = true, kind = 'doc' } = {}) {
+  function register(ctx, prepare, { financial = true, kind = 'doc', onLocal = null } = {}) {
     known.set(ctx.registrarId, ctx)
     return queue(ctx.registrarId, async () => {
       if (!(await load(ctx)).offline) {
         try {
           if ((await load(ctx)).nextLocal == null) await refreshState(ctx)
-          return await remember(ctx, kind, await sendOnline(ctx, prepare))
+          return await remember(ctx, kind, await sendOnline(ctx, prepare, { onLocal }))
         } catch (error) {
           if (!canGoOffline(error)) throw error
           await beginOffline(ctx, { uncertainLocal: error.uncertainLocal ?? null, reason: error.message })
         }
       }
-      return remember(ctx, kind, await createOffline(ctx, prepare, { financial, kind }))
+      return remember(ctx, kind, await createOffline(ctx, prepare, { financial, kind, onLocal }))
     })
   }
 
@@ -385,7 +389,33 @@ export function createFiscalEngine({ store, onEvent = () => {}, resolveContext =
 
   const getState = (ctx) => load(ctx)
 
-  return { register, registrarState, registerDevice, syncOffline, getState, tick, pendingRegistrars, known }
+  /**
+   * Чи є документ з цим локальним номером у ДПС (власник 2026-12-12: «Налоговая чек приняла, а наша база не записала исправь»):
+   * → { status: 'yes' (зареєстровано; fiscalNumber — номер ДПС) | 'no' (немає, відкликано, сторновано — можна надсилати знову) |
+   * 'unknown' (ДПС не відповідає) }.
+   * offline — документ створено офлайн: він у ДПС, якщо лежить у сховищі (піде пакетом) або вже переданий.
+   */
+  function documentByLocal(ctx, localNum, { offline = false } = {}) {
+    known.set(ctx.registrarId, ctx)
+    return queue(ctx.registrarId, async () => {
+      if (offline && (await store.hasLocal(ctx.registrarId, localNum))) return { status: 'yes' }
+      const st = await load(ctx)
+      if (st.offline) {
+        // онлайн документ без відповіді перед офлайном — 102 його відкликає (REVOKELASTONLINEDOC): у ДПС його не буде
+        if (!offline && Number(st.offline.uncertainLocal) === Number(localNum)) return { status: 'no' }
+        return { status: offline ? 'no' : 'unknown' }
+      }
+      try {
+        const info = await ctx.transport.command({ Command: 'DocumentInfoByLocalNum', NumFiscal: Number(ctx.fiscal), NumLocal: Number(localNum) })
+        return info?.NumFiscal && !info.Revoked && !info.Storned ? { status: 'yes', fiscalNumber: String(info.NumFiscal) } : { status: 'no' }
+      } catch (error) {
+        if (canGoOffline(error)) return { status: 'unknown' }
+        throw error
+      }
+    })
+  }
+
+  return { register, registrarState, registerDevice, syncOffline, getState, documentByLocal, tick, pendingRegistrars, known }
 }
 
 const KYIV_TIME = new Intl.DateTimeFormat('uk-UA', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })

@@ -141,6 +141,32 @@ try {
   const all = await pull(owner)
   check('власник бачить усе, без позначок', find(all, 'networks', 'n1').archive && all.stock.length === 3 && find(all, 'shifts', 'r2') && find(all, 'shiftsHistory', 'sh3').receipts.length === 2 && !all.records.some((r) => r.data?.partial))
 
+  /* ---------- чеки окремими записами (server/receipts.js, 2026-12-12): видно так само, як їхню зміну ---------- */
+  const place = (shiftId, registrarId, storeId) => ({ shiftId, registrarId, storeId, networkId: 'n1' })
+  const apartRows = [
+    ['shiftsHistory', 'sh5', shift({ id: 'sh5', registrarId: 'r2', storeId: 's2', openedBy: id(owner), closedAt: now, receiptsApart: true, workers: [id(owner)] })],
+    ['shiftsHistory', 'sh6', shift({ id: 'sh6', registrarId: 'r3', storeId: 's1', openedBy: id(owner), closedAt: now, receiptsApart: true, workers: [id(owner)] })],
+    ['receipts', 'c1s', { id: 'c1s', number: 1, type: 'sale', total: 300, lines: [{ quantity: 1, cost: 200 }], ...place('sh5', 'r2', 's2') }],
+    ['receipts', 'c1r', { id: 'c1r', number: 2, type: 'return', total: 40, refundOf: { receiptId: 'a1', storeId: 's1' }, lines: [{ lineIndex: 0, quantity: 1 }], ...place('sh5', 'r2', 's2') }],
+    ['receipts', 'c2s', { id: 'c2s', number: 1, type: 'sale', total: 70, lines: [{ quantity: 1, cost: 50 }], ...place('sh6', 'r3', 's1') }],
+  ]
+  for (const [collection, recordId, data] of apartRows) {
+    await db.query("INSERT INTO records (collection, id, scopes, data, seq) VALUES ($1, $2, '{net:n1}', $3, nextval('change_seq'))", [collection, recordId, JSON.stringify(data)])
+  }
+  const rx = (p) => api('/api/sync?since=0&rx=1', p.token)
+  const mineRx = await rx(seller)
+  check('продавець (rx): чек своєї зміни — окремим записом, без собівартості; шапка зміни — без чеків', find(mineRx, 'receipts', 'c2s') && !('cost' in find(mineRx, 'receipts', 'c2s').lines[0]) && find(mineRx, 'shiftsHistory', 'sh6')?.receipts.length === 0, mineRx.records.filter((r) => r.collection === 'receipts'))
+  const foreignRx = find(mineRx, 'shiftsHistory', 'sh5')
+  check('продавець (rx): чеків чужої зміни немає — лише повернення за чеком свого магазину, шапкою зміни', !find(mineRx, 'receipts', 'c1s') && !find(mineRx, 'receipts', 'c1r') && foreignRx?.partial === true && foreignRx.receipts.map((r) => r.id).join() === 'c1r', foreignRx)
+  const allRx = await rx(owner)
+  check('власник (rx): усі чеки окремими записами, із собівартістю', ['c1s', 'c1r', 'c2s'].every((x) => find(allRx, 'receipts', x)) && find(allRx, 'receipts', 'c1s').lines[0].cost === 200 && find(allRx, 'shiftsHistory', 'sh5').receipts.length === 0)
+  const mineOld = await pull(seller)
+  check('продавець (стара вкладка, без rx): зміна нового виду — зібрана з чеками, як раніше', find(mineOld, 'shiftsHistory', 'sh6')?.receipts.map((r) => r.id).join() === 'c2s' && !mineOld.records.some((r) => r.collection === 'receipts') && !JSON.stringify(find(mineOld, 'shiftsHistory', 'sh6')).includes('"cost"'))
+  check('продавець (стара вкладка): з чужої зміни нового виду — лише повернення', find(mineOld, 'shiftsHistory', 'sh5')?.receipts.map((r) => r.id).join() === 'c1r')
+  const keeperRx = await rx(keeper)
+  check('комірник (rx): чеків і змін — ні', !keeperRx.records.some((r) => ['receipts', 'shifts', 'shiftsHistory'].includes(r.collection)))
+  check('чек окремим записом з пристрою не приймаємо навіть від власника', fails(await push(owner, put('receipts', { id: 'zz', type: 'sale', total: 1, ...place('sh6', 'r3', 's1') }))) && fails(await push(owner, { type: 'delete', collection: 'receipts', id: 'c2s' })))
+
   /* ---------- чого не можна ---------- */
   check('продавець: чужий документ', fails(await push(seller, put('stockDocs', doc({ id: 'd2', storeId: 's2', type: 'receipt', status: 'posted', supplier: 'ЗМІНЕНО' })))))
   check('продавець: новий прихід у чужій точці й у своїй (немає правила)', fails(await push(seller, put('stockDocs', doc({ id: 'x1', storeId: 's2', type: 'receipt', status: 'draft' })), put('stockDocs', doc({ id: 'x2', storeId: 's1', type: 'receipt', status: 'draft' })))))

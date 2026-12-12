@@ -15,6 +15,7 @@ const STEPS = [
   { name: 'Фіскальні документи (контрольні числа, XML)', script: 'scripts/fiscal-selftest.mjs' },
   { name: 'Робочий час: мережа, точки, працівники', script: 'scripts/work-hours-selftest.mjs' },
   { name: 'Каса: робочі столи й продавець', script: 'scripts/carts-selftest.mjs' },
+  { name: 'Чеки окремими записами: вкласти в зміни на пристрої', script: 'scripts/shift-receipts-selftest.mjs' },
   { name: 'Товари з Excel інших програм (Checkbox, Prom, Poster, Horoshop, 1С)', script: 'scripts/products-import-selftest.mjs' },
   { name: 'Каса на сервері: зміна, чеки онлайн і офлайн, Z-звіт', script: 'scripts/server-fiscal-selftest.mjs' },
   { name: 'Каса через сервер: відкрити → продати → повернути → закрити', script: 'scripts/server-cash-selftest.mjs' },

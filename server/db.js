@@ -134,6 +134,24 @@ CREATE TABLE IF NOT EXISTS fiscal_docs (
   created_at   timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS fiscal_docs_registrar ON fiscal_docs(registrar_id, session_id, n);
+-- документ каси «відправляється» в ДПС (server/cash-pending.js; власник 2026-12-12: «Налоговая чек приняла, а наша база не записала
+-- исправь»): чек, службова операція чи відкриття зміни — до ДПС; local_num — з яким номером пішов; result — відповідь ДПС, поки
+-- документ не записано. Запис упав — повтор і наступна дія каси дописують документ за цим записом, а не шлють у ДПС другий
+CREATE TABLE IF NOT EXISTS cash_pending (
+  kind         text NOT NULL,
+  id           text NOT NULL,
+  registrar_id text NOT NULL,
+  network_id   text NOT NULL,
+  body         jsonb NOT NULL,
+  local_num    integer,
+  offline      boolean,
+  planned      jsonb,
+  result       jsonb,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (kind, id)
+);
+CREATE INDEX IF NOT EXISTS cash_pending_registrar ON cash_pending(registrar_id);
+CREATE INDEX IF NOT EXISTS fiscal_docs_local ON fiscal_docs(registrar_id, local_num);
 
 -- Z-звіти з ДПС для доходу ФОП — прибрано разом зі сторінкою «ФОП і ліміт» (2026-12-01)
 DROP TABLE IF EXISTS dps_zreps;
@@ -306,6 +324,9 @@ CREATE INDEX IF NOT EXISTS client_errors_user ON client_errors(user_id, at DESC)
 
 -- електронний чек: пошук чека за publicId у змінах (server/ereceipt.js)
 CREATE INDEX IF NOT EXISTS records_shift_receipts ON records USING gin ((data->'receipts') jsonb_path_ops) WHERE collection IN ('shifts', 'shiftsHistory');
+-- чеки каси окремими записами (server/receipts.js, з 2026-12-12): пошук за publicId, id чека продажу в поверненні, кошиком, RRN, зміною
+CREATE INDEX IF NOT EXISTS records_receipts_data ON records USING gin (data jsonb_path_ops) WHERE collection = 'receipts';
+CREATE INDEX IF NOT EXISTS records_receipts_shift ON records ((data->>'shiftId')) WHERE collection = 'receipts';
 
 -- марки акцизу, з якими вже продали товар (server/cash.js): одна марка — одна пляшка на весь EBox, у всіх мережах;
 -- повернення марку звільняє (пляшка повернулась на полицю). scope: 'real' — робоча каса й каса без ДПС, 'test' — тестова каса ДПС

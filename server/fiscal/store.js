@@ -4,7 +4,8 @@
  * пам'ять (createMemoryStore — для перевірок без бази).
  *
  * Інтерфейс: loadState(id) → стан | null; saveState(id, fiscal, state); putDoc(record); getDoc(key);
- * deleteDocs(keys); listStates() → [{ registrarId, state }] (для фонової передачі офлайн документів).
+ * deleteDocs(keys); listStates() → [{ registrarId, state }] (для фонової передачі офлайн документів); hasLocal(id, localNum) —
+ * офлайн документ з цим локальним номером ще чекає передачі (server/cash-pending.js).
  */
 import { pool } from '../db.js'
 
@@ -26,6 +27,9 @@ export function createMemoryStore() {
     },
     async deleteDocs(keys) {
       keys.forEach((key) => docs.delete(key))
+    },
+    async hasLocal(id, localNum) {
+      return [...docs.values()].some((d) => d.registrarId === id && Number(d.localNum) === Number(localNum))
     },
     async listStates() {
       return [...states].map(([registrarId, state]) => ({ registrarId, state: structuredClone(state) }))
@@ -67,6 +71,10 @@ export function createPgStore() {
     },
     async deleteDocs(keys) {
       if (keys.length) await pool.query('DELETE FROM fiscal_docs WHERE key = ANY($1)', [keys])
+    },
+    async hasLocal(id, localNum) {
+      const { rows } = await pool.query('SELECT 1 FROM fiscal_docs WHERE registrar_id = $1 AND local_num = $2 LIMIT 1', [id, Number(localNum)])
+      return rows.length > 0
     },
     async listStates() {
       const { rows } = await pool.query("SELECT registrar_id, state FROM fiscal_registers WHERE state->'offline' IS NOT NULL AND state->>'offline' <> 'null'")
