@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import qrcode from 'qrcode-generator'
-import { Check, Copy, Mail, MessageCircle, MessageSquareText, Send, Share2 } from 'lucide-react'
+import { Check, Copy, Loader2, Mail, MessageCircle, MessageSquareText, Send, Share2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { emailLink, receiptUrl, shareLinks, shareText } from '@/lib/ereceipt'
+import { mailReceipt, receiptUrl, shareLinks, shareText } from '@/lib/ereceipt'
 import { formatUah } from '@/lib/currencies'
 import { attachCustomerEmail, formatPhone, isEmail, phoneDigits } from '@/lib/customers'
 import { useCustomers } from '@/hooks/use-customers'
@@ -12,12 +12,13 @@ import { showNotice } from '@/lib/notices'
 import { AddonButton, AddonField, AddonInput } from '@/components/addon-field'
 import { Label } from '@/components/ui/label'
 
-const ICONS = { viber: MessageCircle, telegram: Send, sms: MessageSquareText }
+const ICONS = { viber: MessageCircle, sms: MessageSquareText }
 
 /**
  * Вікно «Електронний чек» (sm:max-w-md): QR на білому тлі (покупець сканує телефоном — чек відкривається в нього) →
- * поле з посиланням і «Скопіювати» → «Пошта покупця» — поле зі значком «Надіслати» → кнопки: Viber · Telegram · SMS на номер
- * покупця · «Поділитися» (системне меню, де є). Надсилає пристрій касира — без платних сервісів.
+ * поле з посиланням і «Скопіювати» → «Пошта покупця» — поле зі значком «Надіслати» (лист від EBox через сервер, Resend; власник
+ * 2026-12-12) → кнопки: Viber · SMS на номер покупця · «Поділитися» (системне меню, де є). Viber і SMS надсилає пристрій касира.
+ * Telegram прибрано (власник 2026-12-12: «убери из списка телеграм оставь смс вайбер и почту»).
  * Рішення власника 2026-12-02: пошта вже прив’язана до покупця — вона в полі; надіслали чек покупцю з номером на нову
  * пошту — пошта прив’язується до нього. SMS — на номер, введений у кошику (вдруге номер не вводять).
  * receipt — чек з publicId; place — реквізити (назва магазину в тексті); phone — номер, введений у кошику (10 цифр).
@@ -28,6 +29,7 @@ export function EReceiptDialog({ receipt, place, phone = '', open, onOpenChange 
   const customer = receipt?.customer?.id ? customers.find((c) => c.id === receipt.customer.id) : null
   const [email, setEmail] = useState('')
   const [emailError, setEmailError] = useState('')
+  const [sending, setSending] = useState(false)
   // відкрили вікно (чи інший чек) — у полі пошта покупця
   const [shownFor, setShownFor] = useState(null)
   const key = open ? `${receipt?.publicId ?? ''}|${customer?.email ?? ''}` : null
@@ -60,19 +62,27 @@ export function EReceiptDialog({ receipt, place, phone = '', open, onOpenChange 
   // номер покупця чека, інакше — введений у кошику
   const smsPhone = receipt?.customer?.phone || phoneDigits(phone)
   const links = receipt ? shareLinks(receipt, place, smsPhone) : []
-  const mail = receipt ? emailLink(receipt, place, email.trim()) : ''
 
-  // «Надіслати» на пошту: поштова програма відкривається з адресою; покупець чека — пошта прив’язується до нього
-  const sendEmail = (event) => {
+  // «Надіслати» на пошту: лист від EBox (сервер); покупець чека — пошта прив’язується до нього
+  const sendEmail = async (event) => {
+    event?.preventDefault()
     const value = email.trim()
-    if (value && !isEmail(value)) {
-      event.preventDefault()
-      setEmailError('Неправильний формат пошти, наприклад: name@example.com')
+    if (!isEmail(value)) {
+      setEmailError(value ? 'Неправильний формат пошти, наприклад: name@example.com' : 'Введіть пошту покупця')
       return
     }
     setEmailError('')
-    if (value && receipt?.customer?.id && attachCustomerEmail(receipt.customer.id, value)) {
-      showNotice({ title: 'Пошту збережено в покупця', text: `${receipt.customer.name || 'Покупець'} — ${value.toLowerCase()}` })
+    setSending(true)
+    try {
+      await mailReceipt(receipt.publicId, value)
+      showNotice({ title: 'Чек надіслано на пошту', text: value.toLowerCase() })
+      if (receipt?.customer?.id && attachCustomerEmail(receipt.customer.id, value)) {
+        showNotice({ title: 'Пошту збережено в покупця', text: `${receipt.customer.name || 'Покупець'} — ${value.toLowerCase()}` })
+      }
+    } catch (err) {
+      setEmailError(err?.message || 'Лист не надіслано — спробуйте ще раз')
+    } finally {
+      setSending(false)
     }
   }
 
@@ -96,8 +106,8 @@ export function EReceiptDialog({ receipt, place, phone = '', open, onOpenChange 
             </AddonButton>
           </AddonField>
           {/* пошта покупця: прив’язана — уже в полі; «Надіслати» — у полі, як «Копіювати» */}
-          {mail && (
-            <div className="flex flex-col gap-2">
+          {receipt?.publicId && (
+            <form className="flex flex-col gap-2" onSubmit={sendEmail} noValidate>
               <Label htmlFor="ereceipt-email">Пошта покупця</Label>
               <AddonField>
                 <AddonInput
@@ -114,10 +124,8 @@ export function EReceiptDialog({ receipt, place, phone = '', open, onOpenChange 
                     setEmailError('')
                   }}
                 />
-                <AddonButton asChild>
-                  <a href={mail} target="_blank" rel="noreferrer" onClick={sendEmail} aria-label="Надіслати чек на пошту" title="Надіслати">
-                    <Mail aria-hidden="true" />
-                  </a>
+                <AddonButton type="submit" disabled={sending} aria-label="Надіслати чек на пошту" title="Надіслати">
+                  {sending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Mail aria-hidden="true" />}
                 </AddonButton>
               </AddonField>
               {emailError ? (
@@ -128,7 +136,7 @@ export function EReceiptDialog({ receipt, place, phone = '', open, onOpenChange 
                 receipt?.customer?.id &&
                 !customer?.email && <p className="text-sm text-muted-foreground">Надішлете — пошта збережеться в покупця.</p>
               )}
-            </div>
+            </form>
           )}
           <div className="flex flex-wrap gap-3">
             {links.map((l) => {
