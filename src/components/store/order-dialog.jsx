@@ -13,7 +13,7 @@ import { useSuppliers } from '@/hooks/use-suppliers'
 import { minStockAt, stockAt, UNITS } from '@/lib/products'
 import { createDraft, lineFromProduct } from '@/lib/stock-docs'
 import { suppliersOfProducts } from '@/lib/suppliers'
-import { round3 } from '@/lib/utils'
+import { fitQty, wholeUnit } from '@/lib/units'
 import { qtyFormat as qty } from '@/lib/format'
 
 const NONE = '__none'
@@ -47,12 +47,13 @@ export function OrderDialog({ network, store, products, onOrder, open, onOpenCha
 
   const suggested = (p) => {
     const need = minStockAt(p, store.id) * Number(factor) - stockAt(p, store.id) - (onOrder.get(p.id) ?? 0)
-    return ['pcs', 'pack'].includes(p.unit) ? Math.max(0, Math.ceil(need)) : Math.max(0, round3(need))
+    // штуки, упаковки… — до цілого вгору; кг — до 3 знаків (lib/units)
+    return wholeUnit(p.unit) ? Math.max(0, Math.ceil(need - 1e-9)) : Math.max(0, fitQty(need, p.unit))
   }
   const textOf = (p) => own[p.id] ?? text(suggested(p))
   const numberOf = (p) => {
     const n = Number(textOf(p).trim().replace(',', '.'))
-    return Number.isFinite(n) && n > 0 ? round3(n) : 0
+    return Number.isFinite(n) && n > 0 ? fitQty(n, p.unit) : 0
   }
 
   // групи за постачальником останнього приходу; без нього — остання
@@ -145,14 +146,15 @@ export function OrderDialog({ network, store, products, onOrder, open, onOpenCha
                         <QuantityStepper
                           label={p.name}
                           unit={unit}
+                          measure={p.unit}
                           input={{
                             value: textOf(p),
-                            onChange: (event) => setOwn((o) => ({ ...o, [p.id]: event.target.value.replace(/[^\d.,]/g, '') })),
+                            onChange: (event) => setOwn((o) => ({ ...o, [p.id]: event.target.value })),
                             'aria-label': `Замовити «${p.name}»`,
                           }}
                           decDisabled={numberOf(p) <= 0}
-                          onDec={() => setOwn((o) => ({ ...o, [p.id]: text(round3(Math.max(0, numberOf(p) - 1))) }))}
-                          onInc={() => setOwn((o) => ({ ...o, [p.id]: text(round3(numberOf(p) + 1)) }))}
+                          onDec={() => setOwn((o) => ({ ...o, [p.id]: text(fitQty(Math.max(0, numberOf(p) - 1), p.unit)) }))}
+                          onInc={() => setOwn((o) => ({ ...o, [p.id]: text(fitQty(numberOf(p) + 1, p.unit)) }))}
                         />
                       </li>
                     )

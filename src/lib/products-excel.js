@@ -23,6 +23,7 @@ import { BASE_CURRENCY, catalogCurrency } from '@/lib/currencies'
 import { canNetwork, ownStockSight } from '@/lib/networks'
 import { stockAt, minStockAt, UNITS } from '@/lib/products'
 import { parseVat, vatKey } from '@/lib/vat'
+import { qtyError } from '@/lib/units'
 import { ensureGroupPath, groupPath, groupsOf } from '@/lib/discounts'
 import { MAX_PRODUCT_PHOTOS, MAX_SPECS, normalizeSpecs, sortSpecs } from '@/lib/products'
 import { photoBlobs } from '@/lib/photos'
@@ -278,6 +279,12 @@ const numberText = (raw) => {
   return String(raw).trim().replace(/\s/g, '').replace(/[₴$€]|грн\.?/gi, '')
 }
 const isNumber = (text) => text === '' || /^\d+([.,]\d+)?$/.test(text)
+const same = (text, value) => Math.abs(Number(String(text).replace(',', '.')) - (Number(value) || 0)) < 0.0005
+/** «штуки — лише цілі числа (1,5)» — для рядка з помилкою. */
+const unitProblem = (text, unit) => {
+  const problem = qtyError(text, unit)
+  return `${problem.charAt(0).toLocaleLowerCase('uk')}${problem.slice(1)} («${String(text).replace('.', ',')}»)`
+}
 
 /* ---------- фото під час завантаження ---------- */
 
@@ -447,7 +454,7 @@ function photosOnly(images, { network, products }) {
   }
 }
 
-async function parseProductsFile(file, { network, products, showPurchase }, images = new Map(), { onProgress, signal, columns: override = null } = {}) {
+async function parseProductsFile(file, { network, products, showPurchase, storeId = null }, images = new Map(), { onProgress, signal, columns: override = null } = {}) {
   const rows = await readSheetRows(file, signal)
   if (signal?.aborted) throw abortError()
   onProgress?.({ stage: 'rows', items: [], errors: [], done: 0, total: Math.max(0, rows.length - 1) })
@@ -578,8 +585,12 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
     const saleCurrency = currency('saleCurrency', current?.saleCurrency)
     const quantity = has('quantity') ? numberText(get('quantity')) : undefined
     if (quantity !== undefined && !isNumber(quantity)) problems.push(`«Кількість»: не число («${get('quantity')}»)`)
+    // точність одиниці (lib/units): «1,5» штуки — помилка рядка (а не тихо 2), кг — до 3 знаків
+    // (той самий залишок, що вже є, — старий «2,5 шт» — не помилка: його й не змінять)
+    else if (quantity && qtyError(quantity, unit) && !(current && storeId && same(quantity, stockAt(current, storeId)))) problems.push(`«Кількість»: ${unitProblem(quantity, unit)}`)
     const minStock = has('minStock') ? numberText(get('minStock')) : undefined
     if (minStock !== undefined && !isNumber(minStock)) problems.push(`«Мінімальний залишок»: не число («${get('minStock')}»)`)
+    else if (minStock && qtyError(minStock, unit) && !(current && storeId && same(minStock, minStockAt(current, storeId)))) problems.push(`«Мінімальний залишок»: ${unitProblem(minStock, unit)}`)
     let vat
     if (has('vat') && String(get('vat') ?? '').trim() !== '') {
       vat = parseVat(get('vat'))

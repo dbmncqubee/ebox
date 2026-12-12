@@ -87,6 +87,7 @@ import { isFiscalMode } from '@/lib/fiscal/docs'
 import { productMatcher, warmProductSearch } from '@/lib/product-search'
 import { playScanSignal, warmScanSound } from '@/lib/scan-sound'
 import { getProductById, UNITS } from '@/lib/products'
+import { fitQty, floorQty, measuredUnit, qtyWithUnit } from '@/lib/units'
 import { receiptPlace, registrarsHere } from '@/lib/prro'
 import { deviceTerminalFor } from '@/lib/device-terminals'
 import { attemptFor, attemptKey, cardFor, finishAttempt, forgetCard, rememberCard } from '@/lib/pay-attempts'
@@ -357,7 +358,8 @@ function StoreSale({ networkId, itemId }) {
   const promoTotal = Math.round(rawLines.reduce((acc, l) => acc + l.promo, 0) * 100) / 100
   const buyerTotal = Math.round(rawLines.reduce((acc, l) => acc + l.buyer - l.promo, 0) * 100) / 100
   const discountTotal = Math.round(lines.reduce((acc, l) => acc + l.discount, 0) * 100) / 100
-  const count = lines.reduce((acc, l) => acc + l.quantity, 0)
+  // скільки товарів: штучні — штуками, вагові й на метраж — одна позиція (0,75 кг сиру — 1 товар, а не «0,75»)
+  const count = lines.reduce((acc, l) => acc + (measured(productById.get(l.productId)) ? 1 : l.quantity), 0)
   const setLineDiscount = (key, entry) =>
     setCart((prev) =>
       prev.map((l) => {
@@ -537,7 +539,7 @@ function StoreSale({ networkId, itemId }) {
     if (have + n > cap) {
       // ваговий чи мірний товар (кг, л, м…; власник 2026-12-12: «исправь весовой остаток»): лишилось менше, ніж просять
       // (0,75 кг), — у кошик решта; штучний — як і було, нічого
-      const rest = Math.round((cap - have) * 1000) / 1000
+      const rest = floorQty(cap - have, productById.get(productId)?.unit)
       if (measured(productById.get(productId)) && rest > 0) n = rest
       else {
         // не мовчки: те саме, що каже сканер
@@ -608,7 +610,11 @@ function StoreSale({ networkId, itemId }) {
         ? prev.filter((l) => lineKey(l) !== key)
         : prev.map((l) => {
             if (lineKey(l) !== key) return l
-            const next = Math.min(quantity, available(l.productId))
+            // за точністю одиниці (штуки — цілі, кг — до грама; lib/units) і не більше, ніж є
+            const unit = productById.get(l.productId)?.unit
+            const cap = available(l.productId)
+            const fit = fitQty(quantity, unit)
+            const next = fit > cap ? floorQty(cap, unit) || l.quantity : fit
             // менше одиниць — менше марок (останні відскановані — геть)
             return l.stamps?.length ? withStamps({ ...l, quantity: next }, l.stamps.slice(0, Math.ceil(next))) : { ...l, quantity: next }
           })
@@ -618,7 +624,7 @@ function StoreSale({ networkId, itemId }) {
   // чи ще щось додасться в кошик: штучного — ціла одиниця, вагового — будь-яка решта (0,75 кг)
   const roomFor = (product) => {
     const room = available(product.id) - qtyInCart(product.id)
-    return measured(product) ? room > 0.0005 : room >= 1
+    return measured(product) ? floorQty(room, product.unit) > 0 : room >= 1 - 1e-6
   }
   // кількість у кошику просто зараз (кошик пишеться одразу, сторінка перемальовується трохи пізніше)
   const qtyInCart = (id) => getCartSnapshot(itemId).lines.reduce((acc, l) => (l.productId === id ? acc + l.quantity : acc), 0)
@@ -682,7 +688,7 @@ function StoreSale({ networkId, itemId }) {
     // сканер камерою ще й коротко пищить, коли товар знайдено (ручний сканер пищить сам)
     if (camera) playScanSignal('found')
     const uah = priceUah(product)
-    return { name: product.name, price: uah == null ? null : formatUah(uah), note: `у кошику ${amount.format(now)}` }
+    return { name: product.name, price: uah == null ? null : formatUah(uah), note: `у кошику ${qtyWithUnit(now, product.unit)}` }
   }
   // Enter у пошуку: точний збіг штрихкоду — одразу в кошик; схоже на штрихкод (лише цифри, від 6) і не артикул — як скан
   // (не знайдено — сигнал); артикул чи інше — просто пошук за набраним, без сигналу
@@ -1420,8 +1426,7 @@ function AddButton({ product, taken, full, ask, onAdd, onAsk }) {
 const saleSub = (product) => [product.sku && `Арт. ${product.sku}`, product.code].filter(Boolean).join(' · ')
 
 /** Ваговий чи мірний товар (одиниця дробиться: кг, г, л, мл, м, м²; lib/units) — у кошик можна й решту залишку, 0,75 кг. */
-const MEASURED_UNITS = new Set(['kg', 'g', 'l', 'ml', 'm', 'm2'])
-const measured = (product) => MEASURED_UNITS.has(product?.unit)
+const measured = (product) => measuredUnit(product?.unit)
 
 /**
  * Рядок товару в таблиці каси (окремий компонент, memo): додали в кошик, змінилась ціна одного товару — перемальовується
@@ -1570,7 +1575,7 @@ const SaleTile = memo(function SaleTile({ product, stockHere, uah, taken, onAdd,
             <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
             {state === 'out' ? 'Немає' : text === 'є' ? 'Є' : text}
           </span>
-          {taken > 0 && <span className="whitespace-nowrap text-gs-accent-ink">· у кошику {amount.format(taken)}</span>}
+          {taken > 0 && <span className="whitespace-nowrap text-gs-accent-ink">· у кошику {qtyWithUnit(taken, product.unit)}</span>}
         </span>
         {other && <span className="truncate text-xs text-gs-green-fg">{other.note}</span>}
       </span>
@@ -1697,7 +1702,7 @@ function OrderLines({ lines }) {
             <span className="min-w-0">
               <span className="block break-words font-medium">{l.name}</span>
               <span className="block text-xs text-muted-foreground tabular-nums">
-                {formatUah(l.price)} × {String(l.quantity).replace('.', ',')}
+                {formatUah(l.price)} × {qtyWithUnit(l.quantity, l.unit)}
                 {off > 0 && <span className="text-gs-green-fg"> · знижка −{formatUah(off)}</span>}
               </span>
             </span>
@@ -1727,7 +1732,7 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
           <span className="text-xs text-muted-foreground tabular-nums">
             {price == null
               ? `курс ${product.saleCurrency} недоступний`
-              : `${formatUah(price)} × ${amount.format(quantity)} ${UNITS[product.unit]?.short ?? ''}`}
+              : `${formatUah(price)} × ${qtyWithUnit(quantity, product.unit)}`}
             {showForeign && product.saleCurrency && product.saleCurrency !== BASE_CURRENCY && (
               <> · {formatAmount(product.salePrice, product.saleCurrency, kindOf(currencies, product.saleCurrency))}</>
             )}
@@ -1959,9 +1964,6 @@ function CartPrice({ product, price, onPrice }) {
   )
 }
 
-/** Одиниці, що продаються лише цілими (штуки, упаковки); решта (кг, л, м…) — з комою: 1,25 кг. */
-const WHOLE_UNITS = new Set(['pcs', 'pack'])
-
 /**
  * Кількість у рядку кошика: «− N +», і число можна ВВЕСТИ (рішення власника 2026-11-17: ваговий товар 1,25 кг,
  * 24 пляшки без 23 натискань). Поки вводять — свій текст; правильне число одразу в кошику (не більше, ніж є в
@@ -1969,18 +1971,20 @@ const WHOLE_UNITS = new Set(['pcs', 'pack'])
  */
 function CartQuantity({ product, quantity, max, canRemove, onQuantity }) {
   const [text, setText] = useState(null) // null — не редагують, показуємо кількість з кошика
-  const whole = WHOLE_UNITS.has(product.unit)
+  // точність — за одиницею (lib/units): штуки лише цілі (дріб — до цілого вгору), кг — до 3 знаків; межа — теж за нею
+  const top = floorQty(max, product.unit)
   const parse = (raw) => {
     const n = parseDecimal(String(raw).trim())
     if (!Number.isFinite(n) || n <= 0) return null
-    const value = whole ? Math.floor(n) : Math.round(n * 1000) / 1000
-    return value > 0 ? Math.min(value, max) : null
+    const value = fitQty(n, product.unit)
+    return value > 0 ? Math.min(value, top) : null
   }
   const shown = text ?? amount.format(quantity)
   return (
     <QuantityStepper
       label={product.name}
       unit={UNITS[product.unit]?.short}
+      measure={product.unit}
       input={{
         value: shown,
         'aria-label': `Кількість «${product.name}»`,
@@ -1997,9 +2001,9 @@ function CartQuantity({ product, quantity, max, canRemove, onQuantity }) {
         onKeyDown: (event) => event.key === 'Enter' && event.currentTarget.blur(),
       }}
       decDisabled={!canRemove && quantity <= 1}
-      incDisabled={quantity >= max}
-      onDec={() => onQuantity(quantity > 1 ? Math.round((quantity - 1) * 1000) / 1000 : canRemove ? 0 : quantity)}
-      onInc={() => onQuantity(Math.min(max, Math.round((quantity + 1) * 1000) / 1000))}
+      incDisabled={quantity >= top}
+      onDec={() => onQuantity(quantity > 1 ? fitQty(quantity - 1, product.unit) : canRemove ? 0 : quantity)}
+      onInc={() => onQuantity(Math.min(top, fitQty(quantity + 1, product.unit)))}
     />
   )
 }
@@ -2485,7 +2489,8 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   // «Кошик» — товари, «Разом», знижки, «До сплати», «Відкласти» і «Провести оплату →»; «Оплата» — на місці кошика: що в чеку
   // («Змінити» — назад), покупець, бонуси, передоплата, спосіб оплати, «Отримано» · «Решта», «Оплатити».
   // Швидких сум немає (власник: «без кнопок для готовых сумм»)
-  const pcs = lines.reduce((acc, l) => acc + l.quantity, 0)
+  // штучні — штуками, вагові й на метраж — одна позиція (не «1,75 од.» з кілограмів і штук разом)
+  const pcs = lines.reduce((acc, l) => acc + (measured(l.product) ? 1 : l.quantity), 0)
   const row = (label, value, valueClass = 'text-sm font-semibold tabular-nums') => (
     <div className="flex items-baseline justify-between gap-2">
       <span className="text-sm text-muted-foreground">{label}</span>

@@ -156,6 +156,29 @@ try {
   await push(put('stockDocs', tr2))
   check('прийнято 2', passes(await push(put('stockDocs', { ...tr2, status: 'received', receivedAt: now }))) && (await qty('p1', 's3')) === 2)
   check('прийняте не скасовують', fails(await push(put('stockDocs', { ...tr2, status: 'cancelled', cancelledAt: now }))) && (await qty('p1', 'w1')) === 8)
+
+  /* ---------- 5. одиниці виміру (власник 2026-12-12): штуки — лише цілі, кг — до грама (src/lib/units) ---------- */
+  await push(put('products', { ...product('p4', 'Сир'), unit: 'kg' }))
+  await setQty('p1', 's3', 10)
+  await setQty('p4', 's3', 1)
+  const unitDoc = (id, lines, x = {}) => doc({ id, storeId: 's3', type: 'writeoff', status: 'posted', number: null, seq: null, postedAt: now, reason: 'Брак', lines, ...x })
+  const half = await push(put('stockDocs', unitDoc('u1', [line('p1', 1.5)])))
+  check('списання 1,5 шт — відмова «“Олива”: штуки — лише цілі числа»', fails(half) && half.rejected[0]?.message === '«Олива»: штуки — лише цілі числа' && (await qty('p1', 's3')) === 10, half.rejected)
+  // одиниця — з каталогу, а не з рядка пристрою
+  check('…і з «кг» у рядку штучного товару — теж', fails(await push(put('stockDocs', unitDoc('u2', [line('p1', 1.5, { unit: 'kg' })])))))
+  check('чернетка приходу з 2,5 шт — теж відмова', fails(await push(put('stockDocs', unitDoc('u3', [line('p1', 2.5)], { type: 'receipt', status: 'draft', postedAt: null })))))
+  const cheese = await push(put('stockDocs', unitDoc('u4', [line('p4', 0.122, { name: 'Сир', unit: 'kg' })])))
+  check('списання 0,122 кг — приймається, залишок 0,878', passes(cheese) && (await qty('p4', 's3')) === 0.878, [cheese.rejected, await qty('p4', 's3')])
+  check('0,1225 кг — відмова «не більше 3 знаків після коми (грами)»', /не більше 3 знаків після коми \(грами\)/.test((await push(put('stockDocs', unitDoc('u5', [line('p4', 0.1225, { name: 'Сир', unit: 'kg' })])))).rejected[0]?.message ?? ''))
+  // прийнято в переміщенні — теж цілими
+  const trU = doc({ id: 'tr-u', storeId: 's3', type: 'transfer', status: 'sent', fromId: 's3', toId: 's1', fromName: 'Схід', toName: 'Центр', number: 'ПМ-7', seq: 7, sentAt: now, lines: [line('p1', 2)] })
+  check('переміщення 2 шт надіслано', passes(await push(put('stockDocs', trU))))
+  check('«прийнято» 1,5 шт — відмова', fails(await push(put('stockDocs', { ...trU, status: 'received', receivedAt: now, lines: [line('p1', 2, { received: 1.5 })] }))))
+  check('«прийнято» 1 шт — приймається', passes(await push(put('stockDocs', { ...trU, status: 'received', receivedAt: now, lines: [line('p1', 2, { received: 1 })] }))))
+  // старі документи (давні, з першого входу власника) з «1,5 шт» не ламаються: провести їх можна, рядки ті самі
+  const legacy = unitDoc('u6', [line('p1', 1.5)], { status: 'draft', postedAt: null })
+  check('давня чернетка з 1,5 шт (history) записалась', passes(await push({ ...put('stockDocs', legacy), history: true })))
+  check('…і проводиться з тими самими рядками', passes(await push(put('stockDocs', { ...legacy, status: 'posted', postedAt: now }))))
 } finally {
   server.kill()
   await new Promise((r) => setTimeout(r, 300))

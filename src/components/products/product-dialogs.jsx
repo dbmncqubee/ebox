@@ -53,6 +53,7 @@ import {
   updateProduct,
 } from '@/lib/products'
 import { SpecsTab } from '@/components/products/product-specs'
+import { qtyError, qtyInput, qtyInputMode } from '@/lib/units'
 import { EMPTY_PRODUCT, formToRule, makeProductSchema, productToForm } from '@/lib/product-schema'
 import { groupPath, groupsOf, groupTree, inheritedText } from '@/lib/discounts'
 import { can, ownStockSight } from '@/lib/networks'
@@ -227,7 +228,8 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
     <FormField id={`${formId}-quantity`} label={quantityLabel} error={errors.quantity?.message ?? errors.unit?.message}>
       {(fieldProps) => (
         <AddonField>
-          <AddonInput {...fieldProps} {...register('quantity')} inputMode="decimal" autoComplete="off" placeholder={quantityPlaceholder} disabled={quantityLocked} />
+          {/* точність — за одиницею (lib/units): штуки — лише цифри, кг — до 3 знаків після коми */}
+          <AddonInput {...fieldProps} {...register('quantity')} inputMode={qtyInputMode(unit)} filter={(text) => qtyInput(text, unit)} autoComplete="off" placeholder={quantityPlaceholder} disabled={quantityLocked} />
           <EmbeddedSelect
             control={control}
             name="unit"
@@ -242,7 +244,7 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
     <FormField id={`${formId}-min`} label="Мінімальний залишок" error={errors.minStock?.message}>
       {(fieldProps) => (
         <AddonField>
-          <AddonInput {...fieldProps} {...register('minStock')} inputMode="decimal" autoComplete="off" placeholder="0" />
+          <AddonInput {...fieldProps} {...register('minStock')} inputMode={qtyInputMode(unit)} filter={(text) => qtyInput(text, unit)} autoComplete="off" placeholder="0" />
           <AddonText>{UNITS[unit]?.short ?? ''}</AddonText>
         </AddonField>
       )}
@@ -768,6 +770,9 @@ export function ProductDialog({
   // кількість у магазині на момент відкриття: «Зберегти» без зміни кількості залишок не чіпає — інакше продажі й приходи,
   // що пройшли, поки вікно було відкрите, зникали з обліку (власник 2026-12-12: «да делай все»)
   const openedStock = useRef(null)
+  // кількість, мінімум і одиниця на момент відкриття: точність одиниці (штуки — цілі) перевіряємо лише в тому, що змінили, —
+  // старий товар з «2,5 шт» зберігається, як був
+  const openedForm = useRef({ quantity: '', minStock: '', unit: 'pcs' })
   // Кожне відкриття — дані товару або порожня форма, головний вигляд
   const openedId = open ? (product?.id ?? 'new') : null
   useEffect(() => {
@@ -776,8 +781,10 @@ export function ProductDialog({
     const blank = { ...EMPTY_PRODUCT, ...initialValues }
     // невідомий штрихкод з приходу ({ code }) — першим у «Штрихкодах»
     if (!blank.codes?.length && blank.code) blank.codes = [blank.code]
-    reset(product ? productToForm(product, currencies, store.id) : blank)
+    const values = product ? productToForm(product, currencies, store.id) : blank
+    reset(values)
     openedStock.current = product ? stockAt(product, store.id) : null
+    openedForm.current = { quantity: values.quantity ?? '', minStock: values.minStock ?? '', unit: values.unit }
     // лише в момент відкриття, щоб зміни інших товарів не скидали введене
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openedId, reset])
@@ -845,6 +852,17 @@ export function ProductDialog({
   const onSubmit = async (values) => {
     let saved
     let quantity = 0
+    // штуки — лише цілі, кг — до 3 знаків після коми (lib/units); підказка під полем
+    for (const name of ['quantity', 'minStock']) {
+      const text = String(values[name] ?? '').trim()
+      const changed = text !== String(openedForm.current[name] ?? '').trim() || (name === 'minStock' && values.unit !== openedForm.current.unit)
+      const problem = text && changed ? qtyError(text, values.unit) : null
+      if (problem) {
+        setExpanded((list) => (list.includes('stock') ? list : [...list, 'stock']))
+        setError(name, { type: 'unit', message: problem }, { shouldFocus: true })
+        return
+      }
+    }
     try {
       if (shown) {
         // кількість — окремо: змінилася — проведена інвентаризація цього товару («Рух товару»)

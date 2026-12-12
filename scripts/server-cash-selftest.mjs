@@ -16,6 +16,21 @@ import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 
 import { receiptMoves, returnUnstocked, saleUnstocked } from '../server/stock.js'
+import { fitQty, floorQty, qtyError, qtyInput, qtyWithUnit, unitDecimals } from '../src/lib/units.js'
+
+// одиниці виміру (src/lib/units; власник 2026-12-12: «если штука только полные числа… если кг то допустимо грамы 122»)
+assert.deepEqual(['pcs', 'pack', 'set', 'pair', 'g', 'ml', 'kg', 'l', 'm', 'm2', undefined, 'невідома'].map(unitDecimals), [0, 0, 0, 0, 0, 0, 3, 3, 3, 2, 0, 0])
+assert.deepEqual([fitQty(1.5, 'pcs'), fitQty(2.0000000001, 'pcs'), fitQty(3, 'pcs'), fitQty(0.1225, 'kg'), fitQty(1.234, 'm2'), fitQty(1.5)], [2, 2, 3, 0.123, 1.23, 2])
+assert.deepEqual([floorQty(0.7505, 'kg'), floorQty(2.5, 'pcs'), floorQty(0.3, 'kg')], [0.75, 2, 0.3])
+assert.equal(qtyError(1.5, 'pcs'), 'Штуки — лише цілі числа')
+assert.equal(qtyError('1,5', 'pack'), 'Упаковки — лише цілі числа')
+assert.equal(qtyError(0.1225, 'kg'), 'Не більше 3 знаків після коми (грами)')
+assert.equal(qtyError(1.234, 'm2'), 'Не більше 2 знаків після коми')
+assert.deepEqual([qtyError(0.122, 'kg'), qtyError('0,122', 'kg'), qtyError(1.1 + 2.2, 'kg'), qtyError(3, 'pcs'), qtyError(0, 'pcs'), qtyError(122, 'g')], [null, null, null, null, null, null])
+// «1,» — кома лишається видимою, щоб наступна цифра округлила (1,5 → 2), а не дала 15
+assert.deepEqual([qtyInput('1,5', 'pcs'), qtyInput('1,', 'pcs'), qtyInput('12', 'pcs'), qtyInput('0,1225', 'kg'), qtyInput('1.234', 'm2'), qtyInput('a1b2', 'pcs')], ['2', '1,', '12', '0,122', '1.23', '12'])
+assert.deepEqual([qtyWithUnit(3, 'pcs'), qtyWithUnit(0.122, 'kg'), qtyWithUnit(1.5, 'm')], ['3 шт', '0,122 кг', '1,5 м'])
+console.log('✓ одиниці виміру: точність, заокруглення, текст помилки, поле вводу (src/lib/units)')
 
 const DPS_PORT = 8797
 const DB_PORT = 55441
@@ -414,6 +429,27 @@ try {
   assert.ok(!('instanceId' in soldMoto.receipt.lines[0]) && !('serials' in soldMoto.receipt.lines[0]), 'номери з пристрою не приймаємо')
   assert.equal(soldMoto.stock.find((s) => s.productId === 'pm').qty, 1)
   ok('старий товар з унікальними номерами продається як звичайний; номери з пристрою не приймаємо')
+
+  /* ---------- одиниці виміру (власник 2026-12-12): штуки — лише цілі, кг — до грама (src/lib/units) ---------- */
+  await push(owner.token, put('products', { id: 'pq', networkId, name: 'Цвяхи', unit: 'pcs', salePrice: 10 }), put('products', { id: 'pkg', networkId, name: 'Сир', unit: 'kg', salePrice: 200 }), ...stockOps(['pq', 'pkg']))
+  const unitSale = (rid, productId, name, unit, quantity, price) => {
+    const total = Math.round(quantity * price * 100) / 100
+    return { id: rid, type: 'sale', method: 'cash', total, payments: { cash: total, card: 0 }, lines: [{ productId, name, unit, quantity, price }] }
+  }
+  await assert.rejects(pay(seller, unitSale('un-1', 'pq', 'Цвяхи', 'pcs', 1.5, 10)), (e) => e.status === 400 && e.code === 'BAD_QTY' && /«Цвяхи»: штуки — лише цілі числа/.test(e.message))
+  // одиниця — з каталогу, а не з пристрою: «кг» у рядку штучного товару не допомагає
+  await assert.rejects(pay(seller, unitSale('un-2', 'pq', 'Цвяхи', 'kg', 1.5, 10)), (e) => e.code === 'BAD_QTY')
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/check', { ...base, receipt: unitSale('un-3', 'pq', 'Цвяхи', 'pcs', 2.5, 10) }), (e) => e.code === 'BAD_QTY')
+  await assert.rejects(pay(seller, unitSale('un-4', 'pkg', 'Сир', 'kg', 0.1225, 200)), (e) => e.code === 'BAD_QTY' && /3 знаків після коми/.test(e.message))
+  const cheese = await pay(seller, unitSale('un-5', 'pkg', 'Сир', 'kg', 0.122, 200))
+  assert.equal(cheese.receipt.lines[0].quantity, 0.122)
+  const nails = (await pay(seller, unitSale('un-6', 'pq', 'Цвяхи', 'pcs', 3, 10))).receipt
+  assert.equal(nails.lines[0].quantity, 3)
+  // повернення штук — теж цілими
+  const nailsBack = (q) => ({ id: `un-r-${q}`, type: 'return', method: 'cash', total: q * 10, payments: { cash: q * 10, card: 0 }, lines: [{ productId: 'pq', name: 'Цвяхи', unit: 'pcs', quantity: q, price: 10, lineIndex: 0 }], refundOf: { receiptId: 'un-6', number: nails.number, fiscalNumber: nails.fiscalNumber } })
+  await assert.rejects(pay(seller, nailsBack(1.5)), (e) => e.code === 'BAD_QTY')
+  assert.equal((await pay(seller, nailsBack(1))).receipt.lines[0].quantity, 1)
+  ok('одиниці: 1,5 шт у чеку й у поверненні — відмова «штуки — лише цілі числа» (одиниця з каталогу); 0,122 кг — проходить, 0,1225 кг — ні')
 
   /* ---------- «Продавати товар, якого немає (залишок 0)» (власник 2026-12-05, SYNC.md «Продаж при нулі»): залишок не йде в мінус ---------- */
   // правила (server/stock.js): списується лише те, що є; решта позиції — unstocked; повернення спершу забирає unstocked

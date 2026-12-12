@@ -12,11 +12,12 @@
 import { can } from '@/lib/networks'
 import { docDate, needsAction } from '@/lib/stock-docs'
 import { locationStockPath } from '@/lib/routes'
+import { measuredUnit } from '@/lib/units'
 
-/** «3 позиції · 12» — що в документі (щоб вирішити, не відкриваючи його). */
+/** «3 позиції · 12» — що в документі (щоб вирішити, не відкриваючи його). Вагові й на метраж — одна позиція (0,75 кг — 1). */
 const summaryOf = (doc) => {
   const n = doc.lines?.length ?? 0
-  const qty = Math.round((doc.lines ?? []).reduce((acc, l) => acc + (Number(l.quantity) || 0), 0) * 1000) / 1000
+  const qty = Math.round((doc.lines ?? []).reduce((acc, l) => acc + (measuredUnit(l.unit) ? 1 : Number(l.quantity) || 0), 0) * 1000) / 1000
   const word = n % 10 === 1 && n % 100 !== 11 ? 'позиція' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'позиції' : 'позицій'
   return `${n} ${word} · ${String(qty).replace('.', ',')} од.`
 }

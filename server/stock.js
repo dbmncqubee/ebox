@@ -3,6 +3,8 @@
  * транзакції, що й сам чек чи документ. Рухи залишку, які надсилає пристрій (op.type 'stock'), на сервері НЕ діють: вони лише для
  * миттєвого вигляду на самому пристрої. Виняток — власник переносить залишки без документа (op.v === 2: «Винести в нову мережу»).
  */
+import { qtyError } from '../src/lib/units.js'
+
 const round3 = (v) => Math.round((Number(v) || 0) * 1000) / 1000
 const positive = (v) => Math.max(0, round3(v))
 
@@ -193,4 +195,49 @@ export async function guardMoves(client, network, old, now, moves, fail) {
     if (delta !== 0) out.push({ ...m, delta })
   }
   return out
+}
+
+/**
+ * Кількість за точністю одиниці товару (src/lib/units; власник 2026-12-12: «если штука только полные числа… если кг то допустимо
+ * грамы»): штуки, упаковки, грами — лише цілі, кг / л / м — до 3 знаків, м² — до 2. Текст помилки «“Товар”: штуки — лише цілі
+ * числа» або null. lines — [{ name, quantity, unit }] (unit — одиниця товару, яку знає сервер; немає — не перевіряємо).
+ */
+export function qtyProblem(lines) {
+  for (const l of lines) {
+    if (!l?.unit) continue
+    const problem = qtyError(Number(l.quantity) || 0, l.unit)
+    if (problem) return `«${l.name || 'Товар'}»: ${problem.charAt(0).toLocaleLowerCase('uk')}${problem.slice(1)}`
+  }
+  return null
+}
+
+/**
+ * Документ «Обліку» (прихід, списання, інвентаризація, переміщення і «прийнято», повернення постачальнику, замовлення): кількість
+ * рядків — за точністю одиниці товару з каталогу мережі. Перевіряємо лише нове: рядок, чия кількість не змінилась (старі документи з
+ * «1,5 шт»), лишається як був; рядок без товару з каталогу (одиниця невідома) і переоцінка (там кількість — лише знімок залишку) — без
+ * перевірки. fail(message) — помилка запису.
+ */
+export async function checkDocQty(client, old, now, fail) {
+  if (!now || now.type === 'reprice' || !Array.isArray(now.lines)) return
+  const before = new Map((old?.lines ?? []).filter((l) => l?.productId).map((l) => [String(l.productId), l]))
+  const same = (a, b) => a == null ? b == null : b != null && Math.abs(Number(a) - Number(b)) < 0.0000005
+  const fresh = []
+  for (const l of now.lines) {
+    if (!l?.productId) continue
+    const was = before.get(String(l.productId))
+    for (const field of ['quantity', 'received']) {
+      if (l[field] == null || (was && same(l[field], was[field]))) continue
+      // «прийнято» стільки, скільки надіслали (стару «1,5 шт» приймають цілком) — не нове число
+      if (field === 'received' && was && same(l.quantity, was.quantity) && same(l.received, l.quantity)) continue
+      fresh.push({ productId: String(l.productId), name: l.name, quantity: l[field] })
+    }
+  }
+  if (!fresh.length) return
+  const { rows } = await client.query("SELECT id, data->>'unit' AS unit, data->>'name' AS name FROM records WHERE collection = 'products' AND id = ANY($1) AND data->>'networkId' = $2", [
+    [...new Set(fresh.map((l) => l.productId))],
+    String(now.networkId ?? ''),
+  ])
+  const units = new Map(rows.map((r) => [r.id, r]))
+  const problem = qtyProblem(fresh.map((l) => ({ ...l, name: l.name || units.get(l.productId)?.name, unit: units.get(l.productId) ? units.get(l.productId).unit || 'pcs' : null })))
+  if (problem) throw fail(problem)
 }

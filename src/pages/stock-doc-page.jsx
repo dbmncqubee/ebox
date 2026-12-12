@@ -48,6 +48,7 @@ import { can, networkLocationsBrief, stockSight } from '@/lib/networks'
 import { getHaveSnapshot, haveAt, subscribeHave } from '@/lib/stock-have'
 import { productMatcher, warmProductSearch } from '@/lib/product-search'
 import { getProductById, stockAt, UNITS } from '@/lib/products'
+import { fitQty, measuredUnit, qtyWithUnit } from '@/lib/units'
 import { locationStockPath } from '@/lib/routes'
 import { playScanSignal, warmScanSound } from '@/lib/scan-sound'
 import { MoneyText, repriceUah, totalParts, totalsByCurrency, uahOf } from '@/components/money-text'
@@ -237,7 +238,7 @@ export function StockDocPage({ kind = 'stores' }) {
     if (camera) playScanSignal('found')
     const had = receiving ? (before?.received ?? before?.quantity ?? 0) : (before?.quantity ?? 0)
     if (reprice) return { name: product.name, note: 'у переоцінці' }
-    return { name: product.name, note: `${receiving ? 'прийнято' : 'у документі'} ${amount.format(round3(had + 1))}` }
+    return { name: product.name, note: `${receiving ? 'прийнято' : 'у документі'} ${qtyWithUnit(round3(had + 1), product.unit)}` }
   }
 
   // проведений прихід (з правилом «Друкувати етикетки») — у списку одразу вікно етикеток на все, що прийшло
@@ -301,7 +302,8 @@ export function StockDocPage({ kind = 'stores' }) {
   // підсумки
   const positions = doc.lines.length
   const qtyOf = (l) => (receiving ? (l.received ?? l.quantity) : l.quantity) || 0
-  const totalQty = round3(doc.lines.reduce((acc, l) => acc + qtyOf(l), 0))
+  // штучні — штуками, вагові й на метраж — одна позиція (0,75 кг — 1, а не «1,75» з кілограмів і штук разом)
+  const totalQty = round3(doc.lines.reduce((acc, l) => acc + (measuredUnit(l.unit) ? (qtyOf(l) > 0 ? 1 : 0) : qtyOf(l)), 0))
   // переоцінка: на скільки змінилась вартість залишку тут (за цінами продажу)
   const changed = reprice ? doc.lines.filter((l) => repriceDiff(l) !== 0) : []
   // підсумок: у валюті товарів і в гривнях (кілька валют — головна гривня)
@@ -901,7 +903,8 @@ function DocLine({ network, doc, line, product, store, mode, currencies, rates, 
     setLastSale(salePrice)
     if (editing !== 'sale') setSaleText(fmt(salePrice))
   }
-  const setQty = (next) => onChange({ [receiving ? 'received' : 'quantity']: round3(Math.max(0, next)) })
+  // за точністю одиниці (lib/units): штуки — цілі (дріб — до цілого вгору), кг — до 3 знаків
+  const setQty = (next) => onChange({ [receiving ? 'received' : 'quantity']: fitQty(Math.max(0, next), line.unit) })
   // для запиту — скільки є в точці «Звідки» (якщо учаснику можна бачити її залишки)
   const sight = mode === 'request' && doc.fromId && product ? stockSight(network, store.id, doc.fromId) : null
   const sourceStock = sight === 'qty' ? stockAt(product, doc.fromId) : null
@@ -940,6 +943,7 @@ function DocLine({ network, doc, line, product, store, mode, currencies, rates, 
         <QuantityStepper
           label={line.name}
           unit={unit}
+          measure={line.unit}
           input={{
             value: qtyText,
             onChange: (event) => {
@@ -947,7 +951,8 @@ function DocLine({ network, doc, line, product, store, mode, currencies, rates, 
               const value = toNumber(event.target.value)
               if (event.target.value.trim() !== '' && Number.isFinite(value) && value >= 0) setQty(value)
             },
-            onBlur: () => setQtyText(fmt(line.quantity)),
+            // у прийманні — «прийнято», а не «надіслано»
+            onBlur: () => setQtyText(fmt(value)),
             'aria-label':
               doc.type === 'inventory' ? `Факт «${line.name}»` : receiving ? `Прийнято «${line.name}»` : `Кількість «${line.name}»`,
           }}

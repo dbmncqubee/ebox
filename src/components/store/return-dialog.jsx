@@ -18,8 +18,9 @@ import { QuantityStepper } from '@/components/quantity-stepper'
 import { useAuth } from '@/hooks/use-auth'
 import { useShifts } from '@/hooks/use-shifts'
 import { smartMatch } from '@/lib/smart-search'
-import { formatUah } from '@/lib/currencies'
+import { formatUah, parseDecimal } from '@/lib/currencies'
 import { UNITS } from '@/lib/products'
+import { fitQty } from '@/lib/units'
 import { registrarsHere } from '@/lib/prro'
 import { modeOf, returnModeOk, returnModeText } from '@/lib/fiscal/docs'
 import { deviceTerminalFor } from '@/lib/device-terminals'
@@ -166,7 +167,8 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
   }
   const setQuantity = (index, value) => {
     const max = leftToReturn(sale.receipt, returned, index)
-    setQuantities((prev) => ({ ...prev, [index]: Math.min(Math.max(0, value), max) }))
+    // за точністю одиниці (штуки — цілі, кг — до 3 знаків; lib/units), не більше, ніж ще можна повернути
+    setQuantities((prev) => ({ ...prev, [index]: Math.min(Math.max(0, fitQty(value, sale.receipt.lines[index]?.unit)), max) }))
   }
   const returnAll = () =>
     setQuantities(Object.fromEntries(sale.receipt.lines.map((_, i) => [i, leftToReturn(sale.receipt, returned, i)])))
@@ -318,6 +320,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
               returned={returned}
               quantities={partQty ?? quantities}
               onQuantity={partPay ? () => {} : setQuantity}
+              fixed={Boolean(partPay)}
               onAll={returnAll}
             />
             {partPay && partPay.kind !== 'final' && (
@@ -392,7 +395,7 @@ function storeNameOf(network, storeId) {
  * кількість до повернення (− N +, кнопки 40px; не більше залишку) і сума.
  * Заголовок «Позиції» → «Повернути все» праворуч. Рядки 12px з лінією, у рамці.
  */
-function ReturnLines({ receipt, returned, quantities, onQuantity, onAll }) {
+function ReturnLines({ receipt, returned, quantities, onQuantity, onAll, fixed = false }) {
   const anyLeft = receipt.lines.some((_, i) => leftToReturn(receipt, returned, i) > 0)
   return (
     <section className="flex flex-col gap-3">
@@ -431,15 +434,7 @@ function ReturnLines({ receipt, returned, quantities, onQuantity, onAll }) {
               {left > 0 && (
                 <div className="flex items-center justify-between gap-2">
                   {/* «− N +» одним полем, одиниця — за полем; не більше, ніж продано мінус уже повернуто */}
-                  <QuantityStepper
-                    label={line.name}
-                    text={amount.format(quantity)}
-                    unit={unit}
-                    decDisabled={quantity <= 0}
-                    incDisabled={quantity >= left}
-                    onDec={() => onQuantity(index, quantity - 1)}
-                    onInc={() => onQuantity(index, Math.min(quantity + 1, left))}
-                  />
+                  <ReturnQuantity line={line} unit={unit} quantity={quantity} left={left} fixed={fixed} onQuantity={(value) => onQuantity(index, value)} />
                   <span className={cn('text-sm font-semibold tabular-nums', quantity === 0 && 'text-muted-foreground')}>
                     {formatUah(lineSum(line, quantity))}
                   </span>
@@ -450,5 +445,42 @@ function ReturnLines({ receipt, returned, quantities, onQuantity, onAll }) {
         })}
       </ListBox>
     </section>
+  )
+}
+
+/**
+ * Скільки повернути: «− N +», число можна ввести (вагове — 0,3 кг з 1,5 кг). Точність — за одиницею позиції (lib/units):
+ * штуки лише цілі (на телефоні клавіатура без коми), кг — до 3 знаків; не більше, ніж ще можна повернути.
+ */
+function ReturnQuantity({ line, unit, quantity, left, fixed = false, onQuantity }) {
+  const [text, setText] = useState(null) // null — не редагують, показуємо вибране
+  // частина замовлення з передоплатою — повертається лише вся: число без поля
+  if (fixed) return <QuantityStepper label={line.name} text={amount.format(quantity)} unit={unit} decDisabled incDisabled />
+  return (
+    <QuantityStepper
+      label={line.name}
+      unit={unit}
+      measure={line.unit}
+      input={{
+        value: text ?? amount.format(quantity),
+        'aria-label': `Повернути «${line.name}»`,
+        onFocus: (event) => {
+          setText(String(quantity).replace('.', ','))
+          const field = event.target
+          requestAnimationFrame(() => field.select())
+        },
+        onChange: (event) => {
+          setText(event.target.value)
+          const n = parseDecimal(event.target.value.trim())
+          if (event.target.value.trim() !== '' && Number.isFinite(n) && n >= 0) onQuantity(n)
+        },
+        onBlur: () => setText(null),
+        onKeyDown: (event) => event.key === 'Enter' && event.currentTarget.blur(),
+      }}
+      decDisabled={quantity <= 0}
+      incDisabled={quantity >= left}
+      onDec={() => onQuantity(quantity - 1)}
+      onInc={() => onQuantity(Math.min(fitQty(quantity + 1, line.unit), left))}
+    />
   )
 }

@@ -514,6 +514,21 @@ await ok('архів .zip як у шаблоні: «товари.xlsx» + «фо
   )
 })
 
+await ok('одиниці (власник 2026-12-12): «1,5» штук — помилка рядка, 0,122 кг — так, 0,1225 кг — ні', async () => {
+  const rows = [
+    ['Назва', 'Артикул', 'Ціна', 'Одиниця', 'Кількість'],
+    ['Цвяхи', 'U-1', 10, 'шт', '1,5'],
+    ['Сир', 'U-2', 200, 'кг', '0,122'],
+    ['Сир твердий', 'U-3', 300, 'кг', '0,1225'],
+    ['Болти', 'U-4', 5, 'шт', 3],
+  ]
+  const parsed = await read([xlsxFile(rows, 'units.xlsx')])
+  assert.deepEqual(parsed.items.map((i) => [i.card.sku, i.card.unit, i.quantity]), [['U-2', 'kg', '0,122'], ['U-4', 'pcs', '3']])
+  assert.deepEqual(parsed.errors.map((e) => e.row), [2, 4])
+  assert.match(parsed.errors[0].message, /«Кількість»: штуки — лише цілі числа \(«1,5»\)/)
+  assert.match(parsed.errors[1].message, /не більше 3 знаків після коми \(грами\)/)
+})
+
 console.log(`\nЗавантаження товарів з інших програм: ${checks} перевірок — усе гаразд`)
 // розбір файлу тримає канал повідомлень (lib/products-excel yieldToUi) — без явного виходу процес не закінчиться
 process.exit(0)

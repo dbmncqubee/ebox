@@ -3,7 +3,8 @@ import { filterInput, inputLimit } from "@/lib/input-filter"
 
 /**
  * Поле вводу. Власник 2026-12-09: «в поля для цифр только цифры писать можно было также ограничение по символам»:
- *   inputMode="numeric" — лише цифри; inputMode="decimal" — цифри й одна кома (крапка); filter={false} — без фільтра
+ *   inputMode="numeric" — лише цифри; inputMode="decimal" — цифри й одна кома (крапка); filter={false} — без фільтра;
+ *   filter={(text) => text} — свій фільтр (напр. кількість за одиницею товару)
  *   (напр. пошук чека: фіскальний номер офлайн-чека з крапками «123.4.5678»).
  *   maxLength не задано — береться межа за видом поля (lib/input-filter), щоб у поле не можна було вставити «простирадло».
  */
@@ -16,14 +17,16 @@ function Input({
   ...props
 }) {
   const mode = filter === false ? null : props.inputMode
+  // filter-функція — свій фільтр поля (кількість за одиницею товару: lib/units qtyInput)
+  const own = typeof filter === 'function' ? filter : null
   return (
     <input
       type={type}
       data-slot="input"
       maxLength={maxLength ?? inputLimit(type, mode)}
       onChange={(event) => {
-        if (mode) {
-          const clean = filterInput(event.target.value, mode)
+        if (mode || own) {
+          const clean = own ? own(event.target.value) : filterInput(event.target.value, mode)
           if (clean !== event.target.value) event.target.value = clean
         }
         onChange?.(event)

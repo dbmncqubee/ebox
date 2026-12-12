@@ -18,6 +18,7 @@ import { parseDecimal } from '@/lib/currencies'
 import { getPublicProfile } from '@/lib/auth'
 import { formatShortName } from '@/lib/user-name'
 import { cn } from '@/lib/utils'
+import { qtyWithUnit } from '@/lib/units'
 
 // власник 2026-12-04: «Без оплати · Передоплата · Повністю»; швидких сум (20 / 30 / 50 %) немає — суму вводять
 const PAYMENTS = [
@@ -424,7 +425,7 @@ function SavedCartDetails({ cart, network, customers, productById, returned, onB
           return (
             <li key={l.productId} className="flex items-center justify-between gap-3 text-sm">
               <span className={cn('min-w-0 break-words', !p && 'text-muted-foreground')}>{p ? p.name : 'Товар видалено'}</span>
-              <span className="shrink-0 tabular-nums text-muted-foreground">× {String(l.quantity).replace('.', ',')}</span>
+              <span className="shrink-0 tabular-nums text-muted-foreground">× {qtyWithUnit(l.quantity, p?.unit ?? l.unit)}</span>
             </li>
           )
         })}
@@ -433,7 +434,7 @@ function SavedCartDetails({ cart, network, customers, productById, returned, onB
           <li key={i} className="flex items-center justify-between gap-3 text-sm">
             <span className="min-w-0 break-words">{l.name}</span>
             <span className="shrink-0 tabular-nums text-muted-foreground">
-              × {String(l.quantity).replace('.', ',')} · {formatUah(Math.round((l.price * l.quantity - (Number(l.discount) || 0)) * 100) / 100)}
+              × {qtyWithUnit(l.quantity, l.unit)} · {formatUah(Math.round((l.price * l.quantity - (Number(l.discount) || 0)) * 100) / 100)}
             </span>
           </li>
         ))}

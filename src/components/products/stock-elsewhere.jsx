@@ -15,8 +15,8 @@ import { stockAt, UNITS } from '@/lib/products'
 import { requestStock } from '@/lib/stock-docs'
 import { cn, round3 } from '@/lib/utils'
 import { qtyFormat as amount } from '@/lib/format'
+import { fitQty, qtyFits } from '@/lib/units'
 
-const WHOLE_UNITS = new Set(['pcs', 'pack'])
 const parse = (text) => {
   const n = Number(String(text).trim().replace(/\s/g, '').replace(',', '.'))
   return Number.isFinite(n) && n > 0 ? round3(n) : null
@@ -114,9 +114,9 @@ export function RequestStockDialog({ network, store, points, products, open, onC
   const product = shown.products.find((p) => p.id === productId) ?? null
   const unit = UNITS[product?.unit]?.short ?? ''
   const quantity = parse(text)
-  const whole = WHOLE_UNITS.has(product?.unit)
-  const bad = quantity == null || (whole && !Number.isInteger(quantity))
-  const step = (n) => setText(String(Math.max(1, round3((quantity ?? 0) + n))).replace('.', ','))
+  // точність — за одиницею (lib/units): штуки лише цілі, кг — до 3 знаків
+  const bad = quantity == null || !qtyFits(quantity, product?.unit)
+  const step = (n) => setText(String(Math.max(1, fitQty((quantity ?? 0) + n, product?.unit))).replace('.', ','))
   const submit = () => {
     setBusy(true)
     setError('')
@@ -180,6 +180,7 @@ export function RequestStockDialog({ network, store, points, products, open, onC
           <QuantityStepper
             label={product?.name ?? ''}
             unit={unit}
+            measure={product?.unit ?? 'pcs'}
             input={{ value: text, 'aria-label': 'Скільки', 'aria-invalid': bad || undefined, onChange: (e) => setText(e.target.value), onFocus: (e) => e.target.select() }}
             onDec={() => step(-1)}
             onInc={() => step(1)}

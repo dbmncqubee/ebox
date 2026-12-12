@@ -75,13 +75,14 @@ import { EmptyState, EmptyTableRow } from '@/components/empty-state'
 import { useSidebar } from '@/components/ui/sidebar'
 import { useNetworkProducts } from '@/hooks/use-products'
 import { minStockAt, stockAt } from '@/lib/products'
+import { fitQty, unitDecimals, wholeUnit } from '@/lib/units'
 import { plural, PRODUCT_FORMS } from '@/lib/plural'
 import { IconBox } from '@/components/list-box'
 
-/** Скільки докупити до мінімального залишку (штуки й упаковки — цілими). */
+/** Скільки докупити до мінімального залишку (штуки, упаковки, грами… — цілими вгору; кг — до 3 знаків; lib/units). */
 const toMinimum = (product, locationId) => {
   const need = minStockAt(product, locationId) - stockAt(product, locationId)
-  return ['pcs', 'pack'].includes(product.unit) ? Math.max(1, Math.ceil(need)) : Math.max(0.001, Math.round(need * 1000) / 1000)
+  return wholeUnit(product.unit) ? Math.max(1, Math.ceil(need - 1e-9)) : Math.max(1 / 10 ** unitDecimals(product.unit), fitQty(need, product.unit))
 }
 
 export const DOC_ICONS = { receipt: PackagePlus, writeoff: PackageMinus, inventory: ScanLine, transfer: ArrowLeftRight, request: Inbox, order: Truck, reprice: Tag, supplierReturn: Undo2 }

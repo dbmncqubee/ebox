@@ -7,6 +7,7 @@
  * її правила (server/access.js): запис, якого не видно, пристрій не отримує; заборонені зміни не зберігаються.
  */
 import { randomUUID } from 'node:crypto'
+import { underLocks } from './locks.js'
 import pg from 'pg'
 
 import { accessOf, forbidden, guardDelete, guardPut, isOpening, seesHave, seesStock, viewRecord, withoutPartial } from './access.js'
@@ -15,7 +16,7 @@ import { clientIp } from './login-guard.js'
 import { nextSeq, pool, ssl } from './db.js'
 import { createJournal } from './journal.js'
 import { checkPhotoCount, droppedPhotos, dropUnused, markUsed, photoIds } from './photos.js'
-import { applyMoves, countNow, currentStock, docMoves, guardMoves } from './stock.js'
+import { applyMoves, checkDocQty, countNow, currentStock, docMoves, guardMoves } from './stock.js'
 import { normalizeRules } from '../src/lib/rules.js'
 import { allKasy } from '../src/lib/kasy-core.js'
 
@@ -189,8 +190,29 @@ async function pullPage(user, since, only) {
  * Усі дії — однією транзакцією по черзі; повтор (той самий opId) пропускається.
  * Записи пишуться по одному (pg_advisory_xact_lock) — тоді номери змін ідуть строго по порядку.
  */
-export async function push({ user, restricted = {} }, body) {
+/**
+ * Точки, з яких дії запиту можуть забрати товар (списання, повернення постачальнику, відправлене переміщення) → ключі замків
+ * stock:<мережа>:<точка> (server/locks.js). Їх тримає й продаж на касі від перевірки залишку до запису чека (server/cash.js), тож
+ * списання останньої одиниці не проскочить, поки чек іде в ДПС. Беремо ДО замка бази 4242 — той самий порядок, що й у каси.
+ */
+function takingKeys(ops) {
+  const keys = []
+  for (const op of ops) {
+    const d = op?.type === 'put' && op.collection === 'stockDocs' ? op.data : null
+    if (!d || typeof d.networkId !== 'string') continue
+    const place = d.type === 'transfer' ? (d.status === 'sent' ? d.fromId : null) : (d.type === 'writeoff' || d.type === 'supplierReturn') && d.status === 'posted' ? d.storeId : null
+    if (typeof place === 'string' && place) keys.push(`stock:${d.networkId}:${place}`)
+  }
+  return keys
+}
+
+export async function push(context, body) {
   const ops = Array.isArray(body?.ops) ? body.ops.slice(0, 2000) : []
+  const keys = takingKeys(ops)
+  return keys.length ? underLocks(keys, () => pushOps(context, ops)) : pushOps(context, ops)
+}
+
+async function pushOps({ user, restricted = {} }, ops) {
   const touched = new Set()
   const nets = new Set() // мережі, чий запис змінився: людям цих мереж «живий» канал перераховує області (учасники, правила)
   const client = await pool.connect()
@@ -519,6 +541,9 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
       }
       if (collection === 'savedCarts' && !a.owner) await checkCartPayments(client, old, data)
       if (collection === 'stockDocs') {
+        // кількість — за точністю одиниці товару (штуки лише цілі, кг — до 3 знаків); лише нові числа, старі документи — як були
+        // (давні документи власника під час першого входу — як були)
+        if (!(op.history && a.owner)) await checkDocQty(client, old, data, forbidden)
         if (!old && isOpening(a, data)) await checkOpening(client, data)
         if (!a.owner && !a.purchase && data.type !== 'receipt' && data.type !== 'order') data = await fillPrices(client, data)
         data = await uniqueDocNumber(client, id, old, data)

@@ -140,7 +140,7 @@ export function useProductsExcel({ network, store, products, showPurchase }) {
     try {
       const parsed = await parseProductsFiles(
         files,
-        { network, products, showPurchase },
+        { network, products, showPurchase, storeId: store?.id },
         {
           signal: controller.signal,
           columns,

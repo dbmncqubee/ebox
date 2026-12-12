@@ -23,7 +23,8 @@ import { createTransport } from './fiscal/transport.js'
 import { kepStorageReady, loadKepForSigning } from './kep.js'
 import { checkPrices, costOf, lineRoundOff, listPriceOf, makeQuote, productsOf, ratesFor, validQuote } from './pricing.js'
 import { roundingOf } from '../src/lib/rounding-core.js'
-import { currentStock, receiptMoves, receiptPlaces, returnUnstocked, saleUnstocked } from './stock.js'
+import { currentStock, qtyProblem, receiptMoves, receiptPlaces, returnUnstocked, saleUnstocked } from './stock.js'
+import { qtyFits } from '../src/lib/units.js'
 import { readRecords, writeServer, writeServerRecords } from './sync.js'
 import { requireWorkplace } from './workplace.js'
 import { buildHead, checkDocument, isFiscalMode, modeOf, returnModeOk, returnModeText, saleWithoutDps, serviceCashDocument, serviceDocument, zReportDocument } from '../src/lib/fiscal/docs.js'
@@ -39,6 +40,7 @@ import { formatShortName } from '../src/lib/user-name.js'
 import { exciseOf, normalizeStamp, uktzedDigits } from '../src/lib/excise.js'
 import { paymentParts, refundSplitOf } from '../src/lib/refund-core.js'
 import { UNITS } from '../src/lib/units.js'
+import { underLocks } from './locks.js'
 
 const round2 = (v) => Math.round(Number(v) * 100) / 100
 const round3 = (v) => Math.round((Number(v) || 0) * 1000) / 1000
@@ -85,30 +87,9 @@ function inQueue(registrarId, action) {
  * Замки — у пам’яті сервера, як і inQueue (нумерація чеків теж розрахована на одну копію сервера). Транзакційний замок Postgres
  * (pg_advisory_xact_lock / FOR UPDATE) тут не підходить: між перевіркою й записом — виклик ДПС (секунди), а запис відкриває свою
  * транзакцію (server/sync.js writeServer, під pg_advisory_xact_lock(4242)) — тримати другу транзакцію весь цей час означало б
- * тримати з’єднання й блокувати записи всієї бази (а з PGlite — ще й глухий кут).
+ * тримати з’єднання й блокувати записи всієї бази (а з PGlite — ще й глухий кут). Самі замки — server/locks.js (underLocks):
+ * ключ stock:… бере й документ обліку, що забирає товар (server/sync.js push).
  */
-const locks = new Map()
-async function underLocks(keys, action) {
-  const releases = []
-  try {
-    // завжди в одному порядку — двоє з тими самими ключами не чекатимуть одне одного по колу
-    for (const key of [...new Set(keys)].sort()) {
-      const previous = locks.get(key) ?? Promise.resolve()
-      let release
-      const mine = new Promise((resolve) => (release = resolve))
-      const tail = previous.then(() => mine)
-      locks.set(key, tail)
-      releases.push(() => {
-        release()
-        if (locks.get(key) === tail) locks.delete(key)
-      })
-      await previous
-    }
-    return await action()
-  } finally {
-    for (const release of releases.reverse()) release()
-  }
-}
 
 /* ---------- мережа, права, касир ---------- */
 
@@ -964,6 +945,7 @@ export async function checkReceiptDraft(who, body) {
   checkReceipt(draft, {}, network)
   const customer = await findCustomer(pool, network.id, draft.customer?.id)
   const products = await productsOf(network.id, draft.lines)
+  refuseBadQty(draft, products, null)
   checkSale(network, user, storeId, draft, customer, products, await ratesFor(network, products))
   bonusOf(network, draft, null, customer)
   // залишку немає — ще до термінала (остаточно, під замком магазину, перевіряє сам чек)
@@ -1019,6 +1001,7 @@ export async function addReceipt(who, body) {
     // згода, яку дали перед терміналом: картку вже списано — чек проходить за тими цінами
     const agreed = draft.type === 'sale' && validQuote(body?.quote, { userId: user.id, networkId: network.id, storeId, draft })
     const products = await productsOf(network.id, draft.lines)
+    refuseBadQty(draft, products, original)
     const rates = await ratesFor(network, products)
     // доплата за замовленням: ціни й знижки — ті, що в чеку передоплати (checkPart звірив), не за картками товарів сьогодні
     if (draft.type === 'sale' && !agreed && !(part && part.kind !== 'prepay')) checkSale(network, user, storeId, draft, customer, products, rates)
@@ -1109,6 +1092,23 @@ function lockKeys(network, storeId, draft) {
   if (draft?.type === 'return' && typeof draft.refundOf?.receiptId === 'string') keys.push(`sale:${network.id}:${draft.refundOf.receiptId}`)
   if (draft?.type === 'sale' && Number(draft.bonus?.spent) > 0 && draft.customer?.id) keys.push(`customer:${network.id}:${String(draft.customer.id)}`)
   return keys
+}
+
+/**
+ * Кількість позицій — за точністю одиниці (src/lib/units; власник 2026-12-12): штуки лише цілі, кг — до 3 знаків. Продаж — за
+ * одиницею товару з каталогу (позиція не з каталогу — без перевірки); повернення — за одиницею проданої позиції (старий чек з
+ * «1,5 шт» повертається як був). Доплата за замовленням — позиції чека передоплати, їх уже перевірили (чи вони давні).
+ */
+function refuseBadQty(draft, products, original) {
+  if (draft.type === 'sale' && draft.partPay && draft.partPay.kind !== 'prepay') return
+  const lines = (draft.lines ?? []).map((l) => {
+    if (draft.type !== 'return') return { name: l.name, quantity: l.quantity, unit: products.get(String(l?.productId ?? ''))?.unit || (products.has(String(l?.productId ?? '')) ? 'pcs' : null) }
+    const sold = original?.lines?.[l.lineIndex]
+    const unit = sold?.productId ? sold.unit || products.get(String(sold.productId))?.unit || null : null
+    return { name: sold?.name ?? l.name, quantity: l.quantity, unit: unit && qtyFits(sold.quantity, unit) ? unit : null }
+  })
+  const problem = qtyProblem(lines)
+  if (problem) throw new ApiError(400, problem, { code: 'BAD_QTY' })
 }
 
 const qtyText = (qty, unit) => `${String(round3(qty)).replace('.', ',')} ${UNITS[unit]?.short ?? 'шт'}`
