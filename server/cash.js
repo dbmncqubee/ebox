@@ -292,8 +292,11 @@ async function fiscal(action) {
     return await action()
   } catch (error) {
     if (error instanceof FiscalError) {
-      const wrapped = new ApiError(error.code === 'REJECTED' ? 422 : 503, error.message, { code: `DPS_${error.code}` })
+      // «що сталося. що робити» замість сирого тексту ДПС (server/fiscal/errors.js); код і dpsCode — як були
+      const { dpsMessage } = await import('./fiscal/errors.js')
+      const wrapped = new ApiError(error.code === 'REJECTED' ? 422 : 503, dpsMessage(error), { code: `DPS_${error.code}` })
       wrapped.dpsCode = error.dpsCode
+      wrapped.dpsText = error.message
       throw wrapped
     }
     throw error

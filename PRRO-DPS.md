@@ -258,3 +258,6 @@ DOCSUBTYPE: 0 касовий чек, 1 видатковий (поверненн�
 - Коди помилок: 4 ShiftAlreadyOpened, 5 ShiftNotOpened, 6 LastDocumentMustBeZRep,
   7 CheckLocalNumberInvalid, 8 ZRepAlreadyRegistered, 9 DocumentValidationError,
   10 PackageValidationError, 12 CryptographyError…; HTTP 401 — немає доступу до ПРРО, 404 — ПРРО немає.
+  Касир бачить не сирий текст ДПС, а «що сталося. що робити» — `server/fiscal/errors.js` (explainDps / dpsMessage;
+  у `server/cash.js` fiscal() і `server/dps-command.js`); невідоме — дослівно з «Податкова відповіла:».
+  Перевірка — `scripts/dps-errors-selftest.mjs`.
