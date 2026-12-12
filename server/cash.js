@@ -27,7 +27,7 @@ import { currentStock, qtyProblem, receiptMoves, receiptPlaces, returnUnstocked,
 import { qtyFits } from '../src/lib/units.js'
 import { readRecords, writeServer, writeServerRecords } from './sync.js'
 import { requireWorkplace } from './workplace.js'
-import { buildHead, checkDocument, isFiscalMode, modeOf, returnModeOk, returnModeText, saleWithoutDps, serviceCashDocument, serviceDocument, zReportDocument } from '../src/lib/fiscal/docs.js'
+import { buildHead, checkDocument, fiscalSumOf, isFiscalMode, modeOf, returnModeOk, returnModeText, saleWithoutDps, serviceCashDocument, serviceDocument, zReportDocument } from '../src/lib/fiscal/docs.js'
 import { FiscalError } from '../src/lib/fiscal/errors.js'
 import { DOC } from '../src/lib/fiscal/xml.js'
 import { bonusFor, bonusProgramOf } from '../src/lib/bonus-core.js'
@@ -519,6 +519,17 @@ function checkReceipt(r, shift, network, fiscalize = true) {
   if (r.type === 'return' && shift.fiscal && fiscalize && !r.refundOf?.fiscalNumber) throw new ApiError(409, 'Чек продажу не зареєстровано в ДПС — повернення через ДПС неможливе', { code: 'NO_FISCAL_ORIGINAL' })
 }
 
+/** Чеки одного відкладеного кошика з передоплатою (частини й їхні повернення) — у всіх змінах мережі на сервері. */
+async function cartReceipts(networkId, cartId) {
+  const { rows } = await pool.query(
+    `SELECT r AS receipt FROM records, jsonb_array_elements(data->'receipts') r
+     WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'runtime' = 'server' AND data->>'networkId' = $1
+       AND data->'receipts' @> $2::jsonb AND r->'partPay'->>'savedCartId' = $3`,
+    [String(networkId), JSON.stringify([{ partPay: { savedCartId: cartId } }]), cartId]
+  )
+  return rows.map((x) => x.receipt)
+}
+
 /**
  * Часткова сплата відкладеного кошика (draft.partPay): передоплата — лише перша (ще немає інших частин цього кошика); чергова й
  * остаточна — за чеком передоплати: той самий режим каси, ті самі позиції й знижки, внесено — сума частин (без повернених), остаточна
@@ -528,13 +539,7 @@ async function checkPart(network, draft, shift) {
   const part = draft.partPay
   const cartId = typeof part.savedCartId === 'string' ? part.savedCartId : ''
   if (!cartId) throw new ApiError(400, 'Немає відкладеного кошика для часткової сплати')
-  const { rows } = await pool.query(
-    `SELECT r AS receipt FROM records, jsonb_array_elements(data->'receipts') r
-     WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'runtime' = 'server' AND data->>'networkId' = $1
-       AND data->'receipts' @> $2::jsonb AND r->'partPay'->>'savedCartId' = $3`,
-    [String(network.id), JSON.stringify([{ partPay: { savedCartId: cartId } }]), cartId]
-  )
-  const all = rows.map((x) => x.receipt)
+  const all = await cartReceipts(network.id, cartId)
   const sales = all.filter((r) => r.type === 'sale' && r.id !== draft.id)
   const returned = new Set(all.filter((r) => r.type === 'return').map((r) => r.refundOf?.receiptId))
   const live = sales.filter((r) => !returned.has(r.id))
@@ -546,7 +551,8 @@ async function checkPart(network, draft, shift) {
   }
   const prepay = live.find((r) => r.partPay?.kind === 'prepay')
   if (!prepay) throw new ApiError(409, 'Чек передоплати за цим кошиком не знайдено (повернуто?)', { code: 'NO_PREPAY' })
-  if (live.some((r) => r.partPay?.kind === 'final')) throw new ApiError(409, 'Замовлення вже оплачено повністю', { code: 'PART_DONE' })
+  // остаточний уже був — замовлення закрито, навіть якщо його потім повернули (частково чи все): другого остаточного немає
+  if (sales.some((r) => r.partPay?.kind === 'final')) throw new ApiError(409, 'Замовлення вже оплачено повністю', { code: 'PART_DONE' })
   // передоплата без ДПС (стара, до 2026-12-12: галочку «Фіскалізувати чек» прибрано) — доплата тепер лише фіскальна, а чека
   // передоплати в ДПС немає: фіскальний ланцюжок не змішуємо з нефіскальним
   if (prepay.nofiscal) throw new ApiError(409, 'Передоплату за цим замовленням прийнято без ДПС — доплатити фіскальним чеком не можна. Поверніть передоплату й продайте заново.', { code: 'PART_NOFISCAL' })
@@ -568,10 +574,31 @@ async function checkPart(network, draft, shift) {
   }
 }
 
-/** Повернення передоплати (чергової сплати): лише всієї, з тією самою часткою, і лише поки замовлення не видано; остаточний чек — поки ні. */
+/**
+ * Повернення за чеком часткової сплати → чек, від якого рахувати гроші повернення (checkReturn, bonusOf).
+ * Передоплата (чергова сплата): лише вся, з тією самою часткою, і лише поки замовлення не доплачено й не видано — після остаточного
+ * розрахунку окремо не повертається (інакше гроші повернули б двічі: вони вже входять у повернення остаточного чека).
+ * Остаточний розрахунок (товар видано; PRRO-DPS.md «Повернення — Остаточний розрахунок»): як звичайне повернення — будь-які позиції й
+ * кількість, товар — на залишок; гроші — за повернений товар, не більше внесеного за все замовлення (передоплата + чергові + остаточний)
+ * мінус уже повернуте, і тими самими способами, якими платили всі частини (lib/refund-core). → «чек» замовлення: остаточний, але з
+ * оплатою (payments, total) і нарахованими бонусами всіх частин разом.
+ */
 async function checkPartReturn(network, draft, original) {
-  if (original.partPay.kind === 'final') throw new ApiError(409, 'Це остаточний чек замовлення з передоплатою — його повернення поки недоступне', { code: 'PART_RETURN' })
   const cartId = String(original.partPay.savedCartId ?? '')
+  draft.partPay = { ...original.partPay }
+  if (original.partPay.kind === 'final') {
+    const all = cartId ? await cartReceipts(network.id, cartId) : []
+    // частини, які не повернули до остаточного (чергову сплату могли повернути — її грошей в оплаті замовлення вже немає)
+    const backed = new Set(all.filter((r) => r.type === 'return' && r.refundOf?.receiptId !== original.id).map((r) => r.refundOf?.receiptId))
+    const parts = [original, ...all.filter((r) => r.type === 'sale' && r.id !== original.id && r.partPay && !backed.has(r.id))]
+    const sum = (f) => round2(parts.reduce((acc, r) => acc + (Number(f(r)) || 0), 0))
+    return {
+      ...original,
+      total: sum((r) => r.total),
+      payments: { cash: sum((r) => paymentParts(r).cash), card: sum((r) => paymentParts(r).card) },
+      ...(original.bonus ? { bonus: { ...original.bonus, accrued: sum((r) => r.bonus?.accrued) } } : {}),
+    }
+  }
   if (cartId) {
     const { rows } = await pool.query(
       `SELECT 1 FROM records, jsonb_array_elements(data->'receipts') r
@@ -583,7 +610,7 @@ async function checkPartReturn(network, draft, original) {
   }
   const whole = (draft.lines ?? []).length === original.lines.length && draft.lines.every((l) => Math.abs(Number(l.quantity) - Number(original.lines[l.lineIndex]?.quantity)) < 0.0001)
   if (!whole || Math.abs(round2(draft.total) - round2(original.total)) > 0.011) throw new ApiError(400, 'Передоплату повертають лише всю', { code: 'PART_RETURN' })
-  draft.partPay = { ...original.partPay }
+  return original
 }
 
 /**
@@ -996,7 +1023,11 @@ export async function addReceipt(who, body) {
     checkReceipt(draft, shift, network, draft.type !== 'return' || !saleWithoutDps(original))
     // часткова сплата: що вже внесено й номер чека передоплати — за чеками на сервері (пристрою не віримо)
     const part = draft.type === 'sale' && draft.partPay ? await checkPart(network, draft, shift) : null
-    if (draft.type === 'return' && original?.partPay) await checkPartReturn(network, draft, original)
+    // марки акцизу — лише в остаточному чеку, коли товар видають (передоплата й чергова сплата — без марок: пляшку ще не продано)
+    const stampsLater = Boolean(part && part.kind !== 'final')
+    if (stampsLater) draft.lines = draft.lines.map(({ stamps: _m, stampsAnyway: _a, ...l }) => l)
+    // повернення частини замовлення: гроші — від усього внесеного за замовлення (остаточний чек) або від самої частини
+    const payer = draft.type === 'return' && original?.partPay ? await checkPartReturn(network, draft, original) : original
     const customer = await findCustomer(pool, network.id, draft.customer?.id)
     // згода, яку дали перед терміналом: картку вже списано — чек проходить за тими цінами
     const agreed = draft.type === 'sale' && validQuote(body?.quote, { userId: user.id, networkId: network.id, storeId, draft })
@@ -1009,13 +1040,13 @@ export async function addReceipt(who, body) {
     if (draft.type === 'sale') await refuseSoldStamps(stampScope(shift.mode), draft.lines)
     // залишку не вистачає (два касири, останній товар) — відмова ще до ДПС, під замком магазину
     if (draft.type === 'sale') await refuseShortStock(network, storeId, draft, products)
-    const returned = draft.type === 'return' ? await checkReturn(network, draft, original) : null
+    const returned = draft.type === 'return' ? await checkReturn(network, draft, payer) : null
     // повернення — на касі в тому самому режимі, що й продаж: фіскальний чек не повертають без ДПС і навпаки
     if (draft.type === 'return' && !returnModeOk(original.mode, shift.mode)) throw new ApiError(409, returnModeText(original.mode), { code: 'MODE' })
     // фіскалізувати? Продаж і передоплата — завжди (зміна без ДПС продавати не дає, вище); повернення — як чек продажу: старий
     // продаж без ДПС (каса була без ДПС чи nofiscal до 2026-12-12) повертається без ДПС
     const fiscalize = draft.type === 'return' ? !saleWithoutDps(original) : true
-    const money = bonusOf(network, draft, original, customer)
+    const money = bonusOf(network, draft, payer, customer)
     const { nextReceipt } = await counters(network.id, registrarId, shift.mode)
     const receipt = {
       ...draft,
@@ -1034,7 +1065,7 @@ export async function addReceipt(who, body) {
       customer: money.customer ?? undefined,
       bonus: money.bonus ? { ...money.bonus, balance: round2(customer?.bonus ?? 0) } : undefined,
       // товар повернення — той, що в чеку продажу; собівартість — з картки товару (повернення — як у продажу)
-      lines: draft.lines.map((l) => (draft.type === 'return' ? returnLine(l, original.lines[l.lineIndex]) : saleLine(l, costOf(network, products.get(String(l.productId ?? '')), rates), l.priceManual === true ? listPriceOf(network, products.get(String(l.productId ?? '')), rates) : null, products.get(String(l.productId ?? '')) ?? null, l))),
+      lines: draft.lines.map((l) => (draft.type === 'return' ? returnLine(l, original.lines[l.lineIndex]) : saleLine(l, costOf(network, products.get(String(l.productId ?? '')), rates), l.priceManual === true ? listPriceOf(network, products.get(String(l.productId ?? '')), rates) : null, partProduct(products.get(String(l.productId ?? '')), stampsLater), l))),
       createdAt: new Date().toISOString(),
       // частка замовлення — лише з сервера: продаж — checkPart, повернення — як у чеку продажу
       partPay: part ? part.partPay : draft.type === 'return' && original?.partPay ? { ...original.partPay } : undefined,
@@ -1045,7 +1076,8 @@ export async function addReceipt(who, body) {
     if (ctx) {
       await fiscalEngine().syncOffline(ctx).catch(() => {})
       const result = await fiscal(() => fiscalEngine().register(ctx, checkDocument(ctx, receipt), { kind: 'check' }))
-      Object.assign(receipt, fiscalFields(result), { createdAt: result.at })
+      // fiscalSum — рівно CHECKTOTAL/SUM, що пішла в ДПС (QR чека: sm), createdAt — мить документа (ORDERDATE / ORDERTIME)
+      Object.assign(receipt, fiscalFields(result), { createdAt: result.at, fiscalSum: fiscalSumOf(receipt) })
     }
     const updated = { ...shift, receipts: [...shift.receipts, receipt] }
     // чек, залишки й бонуси покупця — однією транзакцією
@@ -1078,6 +1110,9 @@ export async function addReceipt(who, body) {
     return seenBy(network, user, { receipt, shift: updated, records: recordsFor(network, user, written), stock })
   }))
 }
+
+/** Картка товару для рядка передоплати / чергової сплати: марок акцизу ще не треба (їх сканують в остаточному чеку). */
+const partProduct = (product, stampsLater) => (product && stampsLater ? { ...product, exciseStamps: false } : (product ?? null))
 
 /** Магазин продає товар, якого немає (залишок 0 і менше): налаштування store.sellAtZero, вмикає лише власник. */
 const sellsAtZero = (network, storeId) => (network.stores ?? []).some((s) => s.id === storeId && s.sellAtZero === true)

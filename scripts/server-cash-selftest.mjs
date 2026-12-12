@@ -611,6 +611,53 @@ try {
   assert.equal(await qtyOf('pw'), 0)
   ok('останній товар з двох кас одночасно: один чек, другому — «залишок лише 0» (до ДПС), залишок 0; ваговий 0,75 кг — продається решта')
 
+  /* ---------- передоплата (власник 2026-12-12: «предоплату реши»): марки — лише в остаточному чеку; повернення остаточного ---------- */
+  // замовлення: 2 × Кава 100 + Горілка 259,90 (акциз 5 %, марка) = 459,90; передоплата 100 готівкою, остаточний 359,90 карткою
+  const ORDER = 459.9
+  const STAMP2 = 'AATE508932 0000412999'
+  const orderLines = (stamps) => [
+    { productId: 'pk', name: 'Кава', unit: 'pcs', quantity: 2, price: 100 },
+    { productId: 'pv', name: 'Горілка', unit: 'pcs', quantity: 1, price: 259.9, ...(stamps ? { stamps } : {}) },
+  ]
+  const partSale = (rid, kind, payments, stamps) => ({
+    id: rid, type: 'sale', method: payments.card > 0 && payments.cash > 0 ? 'mixed' : payments.card > 0 ? 'card' : 'cash',
+    total: Math.round((payments.cash + payments.card) * 100) / 100, payments, subtotal: ORDER, lines: orderLines(stamps),
+    partPay: { kind, order: ORDER, savedCartId: 'cart-pp' },
+  })
+  const coffee0 = await qtyOf('pk')
+  // передоплата: марку, яку пристрій прислав (відскановану в кошику), сервер не бере — пляшку ще не видано
+  const pre = (await at2(owner, base, partSale('pp-1', 'prepay', { cash: 100, card: 0, received: 100, change: 0 }, [STAMP2]))).receipt
+  assert.equal(pre.lines[1].stamps, undefined, 'у чеку передоплати марок немає')
+  assert.equal(pre.lines[1].excise, 5)
+  assert.deepEqual([pre.fiscalSum, pre.total, pre.partPay.kind], [ORDER, 100, 'prepay'])
+  assert.equal(await qtyOf('pk'), coffee0) // товар не рухається
+  // остаточний розрахунок: без марки — ні; з маркою — так, марка в остаточному чеку
+  await assert.rejects(at2(owner, base, partSale('pp-2', 'final', { cash: 0, card: 359.9 })), (e) => e.status === 400)
+  const fin = (await at2(owner, base, partSale('pp-2', 'final', { cash: 0, card: 359.9 }, [STAMP2]))).receipt
+  assert.deepEqual([fin.lines[1].stamps, fin.partPay.prepayNum, fin.fiscalSum], [[STAMP2], String(pre.fiscalNumber), ORDER])
+  assert.equal(await qtyOf('pk'), coffee0 - 2)
+  ok('передоплата: у чеку передоплати марок немає, марка — в остаточному; QR-сума (fiscalSum) — уся сума замовлення, як SUM у ДПС')
+  // після остаточного передоплату окремо не повертають (гроші вже в поверненні остаточного)
+  const all0 = (r) => r.lines.map((l, i) => ({ ...l, lineIndex: i }))
+  await assert.rejects(at2(owner, base, backOf('pp-r0', pre, 100, { cash: 100, card: 0 }, all0(pre))), (e) => e.code === 'PART_RETURN')
+  // остаточний — як звичайний чек: одна кава (100); більше, ніж коштує товар, — ні; спершу на картку (картка 359,90 з усього замовлення)
+  const oneCoffee = [{ ...fin.lines[0], quantity: 1, lineIndex: 0 }]
+  await assert.rejects(at2(owner, base, backOf('pp-r1', fin, 150, { cash: 0, card: 150 }, oneCoffee)), (e) => e.status === 400)
+  await assert.rejects(at2(owner, base, backOf('pp-r1', fin, 100, { cash: 100, card: 0 }, oneCoffee)), (e) => e.code === 'REFUND_WAY')
+  const back1 = (await at2(owner, base, backOf('pp-r1', fin, 100, { cash: 0, card: 100 }, oneCoffee))).receipt
+  assert.ok(back1.fiscalNumber && back1.partPay.kind === 'final' && back1.fiscalSum === ORDER)
+  assert.equal(await qtyOf('pk'), coffee0 - 1)
+  // решта (кава й горілка, 359,90): на картку лишилось 259,90, решта 100 — готівкою (стільки внесли передоплатою)
+  const rest = [{ ...fin.lines[0], quantity: 1, lineIndex: 0 }, { ...fin.lines[1], lineIndex: 1 }]
+  const back2 = (await at2(owner, base, backOf('pp-r2', fin, 359.9, { cash: 100, card: 259.9 }, rest))).receipt
+  assert.deepEqual(back2.lines[1].stamps, [STAMP2])
+  assert.equal(await qtyOf('pk'), coffee0)
+  // повернуто 459,90 — рівно внесене за все замовлення; більше нічого
+  await assert.rejects(at2(owner, base, backOf('pp-r3', fin, 100, { cash: 0, card: 100 }, oneCoffee)), (e) => e.code === 'TOO_MANY')
+  // замовлення закрито остаточним чеком — і після його повернення другого остаточного немає
+  await assert.rejects(at2(owner, base, partSale('pp-4', 'final', { cash: 0, card: 359.9 }, [STAMP2])), (e) => e.code === 'PART_DONE')
+  ok('повернення остаточного чека: будь-які позиції, гроші — не більше внесеного за все замовлення і тими самими способами; товар — на залишок; передоплату окремо — ні')
+
   await api(owner.token, 'POST', '/api/cash/close', base2)
   await push(owner.token, put('networks', { ...(await netOf(owner.token)), cashRegisters: [k1] }))
 

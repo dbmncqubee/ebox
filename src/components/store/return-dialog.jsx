@@ -29,7 +29,7 @@ import { attemptFor, attemptKey, cardFor, finishAttempt, rememberCard } from '@/
 import { PAID_MANUALLY, useTerminalPay } from '@/components/store/terminal-pay'
 import { myShiftOf, pickRegistrar, useCashStatus } from '@/lib/cash'
 import { networkLocationsBrief } from '@/lib/networks'
-import { cashRoundingOn, findSaleElsewhere, isShiftHere, openShift, refundAmount, roundCash, leftToReturn, refundReceipt, refundSplit, returnsByReceipt, returnState, storeEvents } from '@/lib/shifts'
+import { cashRoundingOn, findSaleElsewhere, isShiftHere, openShift, refundAmount, refundBaseOf, roundCash, leftToReturn, refundReceipt, refundSplit, returnsByReceipt, returnState, storeEvents } from '@/lib/shifts'
 import { cn, round2 } from '@/lib/utils'
 import { EmptyState } from '@/components/empty-state'
 import { ListBox } from '@/components/list-box'
@@ -124,25 +124,27 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
 
   const sale = sales.find((e) => e.id === saleId)
   const returned = sale ? (returns.get(sale.id)?.quantities ?? {}) : {}
-  // чек передоплати (відкладений кошик): повертають лише весь — позиції вибрано всі, змінити не можна; остаточний — поки ні
+  // чек передоплати (відкладений кошик): повертають лише весь — позиції вибрано всі, змінити не можна. Остаточний розрахунок (товар
+  // видано) — як звичайний чек: будь-які позиції, гроші — від усього внесеного за замовлення (lib/shifts refundBaseOf)
   const partPay = sale?.receipt.partPay ?? null
-  const partQty = partPay && partPay.kind !== 'final' ? Object.fromEntries(sale.receipt.lines.map((_, i) => [i, leftToReturn(sale.receipt, returned, i)])) : null
-  const partProblem = partPay?.kind === 'final' ? 'Це остаточний чек замовлення з передоплатою — його повернення поки недоступне' : ''
+  const partWhole = Boolean(partPay) && partPay.kind !== 'final'
+  const partQty = partWhole ? Object.fromEntries(sale.receipt.lines.map((_, i) => [i, leftToReturn(sale.receipt, returned, i)])) : null
   const chosen = sale
     ? sale.receipt.lines
-        .map((line, index) => ({ line, index, quantity: partPay ? (partQty?.[index] ?? 0) : (quantities[index] ?? 0) }))
+        .map((line, index) => ({ line, index, quantity: partWhole ? (partQty?.[index] ?? 0) : (quantities[index] ?? 0) }))
         .filter((l) => l.quantity > 0)
     : []
-  // чек сплачено частково бонусами — грошима повертаємо пропорційно сплаченому
+  // чек сплачено частково бонусами — грошима повертаємо пропорційно сплаченому; остаточний розрахунок — від усього замовлення
+  const payer = sale ? refundBaseOf(network.id, sale.receipt) : null
   const linesSum = round2(chosen.reduce((acc, l) => acc + lineSum(l.line, l.quantity), 0))
-  const total = sale ? refundAmount(sale.receipt, linesSum) : 0
-  const split = sale && total > 0 ? refundSplit(network.id, sale.receipt, total) : { cash: 0, card: 0 }
+  const total = sale ? refundAmount(payer, linesSum) : 0
+  const split = sale && total > 0 ? refundSplit(network.id, payer, total) : { cash: 0, card: 0 }
   // чек продажу повертають на касі того самого режиму (вимкнена / тестова / робоча)
   const modeProblem = sale && cashMode && !returnModeOk(sale.receipt.mode, cashMode) ? returnModeText(sale.receipt.mode) : ''
   // термінал уже повернув на картку за цим чеком, видаткового чека ще немає (позначка на пристрої — і після перезапуску)
   const cardDone = sale && !busy ? cardFor(attemptKey({ refundOf: sale.id })) : null
   // позицію вибрано — можна повертати, навіть товар за 0 ₴ (сума 0: видатковий чек без виплати)
-  const blocked = !sale || (!myShift && !deviceRegistrar) || chosen.length === 0 || Boolean(modeProblem) || Boolean(partProblem) || busy
+  const blocked = !sale || (!myShift && !deviceRegistrar) || chosen.length === 0 || Boolean(modeProblem) || busy
 
   const searchElsewhere = async () => {
     setSearching(true)
@@ -319,13 +321,18 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
               receipt={sale.receipt}
               returned={returned}
               quantities={partQty ?? quantities}
-              onQuantity={partPay ? () => {} : setQuantity}
-              fixed={Boolean(partPay)}
+              onQuantity={partWhole ? () => {} : setQuantity}
+              fixed={partWhole}
               onAll={returnAll}
             />
-            {partPay && partPay.kind !== 'final' && (
+            {partWhole && (
               <p className="text-sm text-muted-foreground">
                 {partPay.kind === 'prepay' ? 'Чек передоплати' : 'Чек часткової сплати'} замовлення — повертається лише весь: покупцю — внесені {formatUah(sale.receipt.total)}. Товар не рухається (його ще не видали).
+              </p>
+            )}
+            {partPay?.kind === 'final' && (
+              <p className="text-sm text-muted-foreground">
+                Остаточний чек замовлення з передоплатою: повертаються гроші за вибраний товар — з усього внесеного за замовлення.
               </p>
             )}
             {/* До повернення → виплата тим самим способом, що й оплата */}
@@ -353,9 +360,9 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
                 видатковий чек — на картку вдруге не повертатимемо.
               </p>
             )}
-            {(modeProblem || partProblem || error) && (
+            {(modeProblem || error) && (
               <p role="alert" className="text-sm text-destructive">
-                {modeProblem || partProblem || error}
+                {modeProblem || error}
               </p>
             )}
           </>
