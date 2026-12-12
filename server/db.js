@@ -328,16 +328,9 @@ CREATE INDEX IF NOT EXISTS records_shift_receipts ON records USING gin ((data->'
 CREATE INDEX IF NOT EXISTS records_receipts_data ON records USING gin (data jsonb_path_ops) WHERE collection = 'receipts';
 CREATE INDEX IF NOT EXISTS records_receipts_shift ON records ((data->>'shiftId')) WHERE collection = 'receipts';
 
--- марки акцизу, з якими вже продали товар (server/cash.js): одна марка — одна пляшка на весь EBox, у всіх мережах;
--- повернення марку звільняє (пляшка повернулась на полицю). scope: 'real' — робоча каса й каса без ДПС, 'test' — тестова каса ДПС
-CREATE TABLE IF NOT EXISTS excise_stamps (
-  scope      text NOT NULL,
-  stamp      text NOT NULL,
-  network_id text NOT NULL,
-  receipt_id text NOT NULL,
-  sold_at    timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (scope, stamp)
-);
+-- excise_stamps (реєстр проданих марок акцизу, 2026-12-10) більше не ведемо й нові бази її не створюють (власник 2026-12-12:
+-- «удали код который ведет отчет по поводу акциз это не наши проблемы что владелец покупает не у надежного поставщика»);
+-- у старих базах таблиця лишається як є — EBox її не читає й не пише
 
 -- установник програми для Windows (server/desktop.js): окремо від деплою сайту, шматками по 4 МБ
 CREATE TABLE IF NOT EXISTS desktop_releases (

@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto'
 
 import { ApiError } from './auth.js'
+import { dpsMessage } from './fiscal/errors.js'
 import { DPS_BASE } from './fiscal/transport.js'
 import { signData } from './fiscal/signer.js'
 
@@ -36,10 +37,17 @@ export async function command(material, issuer, body, { raw = false, lane = 'def
     try {
       return await inLane(lane, () => commandOnce(material, issuer, body, { raw, lane }))
     } catch (error) {
-      if (!BUSY.test(error?.message ?? '') || attempt >= 6) throw error
+      if (!BUSY.test(error?.dpsText ?? error?.message ?? '') || attempt >= 6) throw error
       await sleep(500 * (attempt + 1))
     }
   }
+}
+
+/** Відмова ДПС → ApiError «що сталося. що робити» (server/fiscal/errors.js); dpsText — сирий текст ДПС (для «зайнята» й журналу). */
+function dpsFailure(text, { status = 0, dpsCode = null, code }) {
+  const error = new ApiError(502, dpsMessage({ code: 'REJECTED', message: text, status, dpsCode }), { code })
+  error.dpsText = text
+  return error
 }
 
 /** Команда фіскального сервера, підписана ключем власника. raw — повернути байти (Z-звіт), інакше JSON. */
@@ -65,7 +73,7 @@ async function commandOnce(material, issuer, body, { raw = false, lane = 'defaul
     const text = new TextDecoder().decode(buf).slice(0, 300)
     // 401 — у ключа немає доступу до цього ПРРО (касира не зареєстровано на ньому формою 5-ПРРО)
     const noAccess = res.status === 401 || res.status === 403 || /доступ/i.test(text)
-    throw new ApiError(502, `ДПС: ${text || `помилка ${res.status}`}`, { code: noAccess ? 'DPS_NO_ACCESS' : 'DPS_ERROR' })
+    throw dpsFailure(text, { status: res.status, code: noAccess ? 'DPS_NO_ACCESS' : 'DPS_ERROR' })
   }
   if (raw) return buf
   const text = new TextDecoder().decode(buf)
@@ -73,7 +81,7 @@ async function commandOnce(material, issuer, body, { raw = false, lane = 'defaul
     const data = JSON.parse(text)
     if (data?.ErrorCode) {
       const message = String(data.ErrorMessage || data.ErrorCode)
-      throw new ApiError(502, `ДПС: ${message}`, { code: /доступ/i.test(message) ? 'DPS_NO_ACCESS' : 'DPS_ERROR' })
+      throw dpsFailure(message, { dpsCode: data.ErrorCode, code: /доступ/i.test(message) ? 'DPS_NO_ACCESS' : 'DPS_ERROR' })
     }
     return data
   } catch (error) {

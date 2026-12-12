@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 
 import { controlNumber, crc32, decodeCp1251, dpsCrc32, encodeCp1251 } from '../src/lib/fiscal/codec.js'
 import { checkXml, DOC, kyivStamp, PAY_FORMS, serviceCashXml, serviceDocXml, SUBTYPE, xmlBytes, xmlValue, zReportXml } from '../src/lib/fiscal/xml.js'
-import { parseVat, receiptTaxes, sumTaxes } from '../src/lib/vat.js'
-import { checkDocument, saleWithoutDps, zReportDocument } from '../src/lib/fiscal/docs.js'
+import { lineDiscounts, parseVat, receiptTaxes, receiptTaxesOf, sumTaxes } from '../src/lib/vat.js'
+import { checkDocument, checkUrl, fiscalSumOf, saleWithoutDps, zReportDocument } from '../src/lib/fiscal/docs.js'
 import { refundSplitOf } from '../src/lib/refund-core.js'
 import { validateDpsXml } from './fiscal-schema.mjs'
 
@@ -215,7 +215,8 @@ const partReceipt = {
 const partDoc = checkDocument({ head }, partReceipt)({ uid: 'P3', ...stamp, localNum: 18 })
 const partXml = partDoc.build(false)
 assert.deepEqual(validateDpsXml(partXml), [], partXml)
-assert.equal(partDoc.sum, '333.30')
+// контрольне число офлайн документа — з CHECKTOTAL/SUM (PRRO-DPS.md), у часткової сплати це сума замовлення
+assert.equal(partDoc.sum, '1500.00')
 assert.ok(partXml.includes('<CHECKTOTAL><SUM>1500.00</SUM><RNDSUM>0.03</RNDSUM><NORNDSUM>333.33</NORNDSUM><DISCOUNTSUM>70.00</DISCOUNTSUM><PARTPAYTYPE>1</PARTPAYTYPE><PARTPAYPERCENT>22.22</PARTPAYPERCENT><PARTPAYSUM>333.30</PARTPAYSUM></CHECKTOTAL>'), partXml)
 // частки рядків — пропорційно сумам зі знижкою (1 130 і 370), разом — уся частина
 const rowParts = partXml.split('<CHECKBODY>')[1].split('</ROW>').slice(0, -1).map((row) => Number(row.split('<PARTPAYSUM>')[1]?.split('<')[0]))
@@ -267,6 +268,91 @@ assert.deepEqual(refundSplitOf(mixedSale, [], 100), { cash: 0, card: 100 })
 assert.deepEqual(refundSplitOf(mixedSale, [{ payments: { cash: 0, card: 100 } }], 100), { cash: 80, card: 20 })
 assert.deepEqual(refundSplitOf({ total: 30, method: 'card' }, [], 30), { cash: 0, card: 30 }) // старий чек без payments
 assert.deepEqual(refundSplitOf({ total: 30, payments: { cash: 30, card: 0 } }, [], 30), { cash: 30, card: 0 })
+
+/* ---------- власник 2026-12-12: QR чека, знижки рядків, передоплата ---------- */
+const tags = (xml, name) => [...xml.matchAll(new RegExp(`<${name}>([^<]*)</${name}>`, 'g'))].map((m) => m[1])
+const totalOf = (xml) => xml.split('<CHECKTOTAL>')[1].split('</CHECKTOTAL>')[0]
+const bodyOf = (xml) => xml.split('<CHECKBODY>')[1]
+const cents = (list) => Math.round(list.reduce((a, v) => a + Number(v), 0) * 100)
+
+// знижка рядка: своя знижка позиції + частка бонусів (як ділить vat.js між ставками); разом — рівно DISCOUNTSUM чека
+const discounted = {
+  type: 'sale', vatPayer: true, total: 300.03, subtotal: 345.5, discount: 45.47, manualDiscount: 20,
+  payments: { cash: 300, card: 0, received: 300, change: 0, rounding: -0.03 },
+  lines: [
+    { name: 'Кава', price: 100, quantity: 1, vat: '20', discount: 20 },
+    { name: 'Хліб', price: 33.3, quantity: 3, vat: '7' },
+    { name: 'Сир', price: 72.75, quantity: 2, vat: '20' },
+  ],
+}
+const discXml = checkDocument({ head }, discounted)({ uid: 'D1', ...stamp, localNum: 30 }).build(false)
+assert.deepEqual(validateDpsXml(discXml), [], discXml)
+assert.equal(tags(totalOf(discXml), 'DISCOUNTSUM')[0], '45.47')
+assert.equal(cents(tags(bodyOf(discXml), 'DISCOUNTSUM')), 4547, discXml)
+assert.equal(tags(bodyOf(discXml), 'DISCOUNTTYPE').length, 3) // у кожному рядку зі знижкою — DISCOUNTTYPE 0
+assert.ok(/<COST>100\.00<\/COST><DISCOUNTTYPE>0<\/DISCOUNTTYPE><DISCOUNTSUM>2[0-9]\.\d\d<\/DISCOUNTSUM><\/ROW>/.test(discXml), discXml)
+// за кожною ставкою: обіг − знижки її рядків = SOURCESUM податку (знижки рядків і податки ділять бонуси однаково)
+const perLine = lineDiscounts(discounted.lines, discounted.discount)
+for (const tax of receiptTaxes(discounted.lines, discounted.discount)) {
+  const net = discounted.lines.reduce((acc, l, i) => (l.vat === tax.key ? acc + l.price * l.quantity - perLine[i] : acc), 0)
+  assert.equal(Math.round(net * 100), Math.round(tax.sourceSum * 100), tax.letter)
+}
+// повернення — те саме: знижка рядків разом = DISCOUNTSUM
+const backXml = checkDocument({ head }, { ...discounted, type: 'return', refundOf: { fiscalNumber: '555' } })({ uid: 'D2', ...stamp, localNum: 31 }).build(false)
+assert.deepEqual(validateDpsXml(backXml), [], backXml)
+assert.equal(cents(tags(bodyOf(backXml), 'DISCOUNTSUM')), Math.round(Number(tags(totalOf(backXml), 'DISCOUNTSUM')[0]) * 100))
+
+// QR (sm) — рівно SUM документа ДПС: готівка із заокругленням (300,03 → 300,00) і часткова сплата (уся сума замовлення);
+// дата й час — київські, як ORDERDATE / ORDERTIME
+const fiscalNumberOf = { mode: 'production', fiscalNumber: '123456', createdAt: '2026-11-14T22:30:05Z' }
+const qrOf = (receipt) => new URL(checkUrl({ ...receipt, ...fiscalNumberOf }, '4000000009')).searchParams
+assert.equal(qrOf(discounted).get('sm'), tags(totalOf(discXml), 'SUM')[0])
+assert.equal(qrOf(discounted).get('sm'), '300.00')
+assert.deepEqual([qrOf(discounted).get('date'), qrOf(discounted).get('time')], ['20261115', '003005']) // 22:30 UTC = 00:30 у Києві, наступного дня
+assert.equal(qrOf({ ...discounted, fiscalSum: 300 }).get('sm'), '300.00')
+assert.equal(qrOf(partReceipt).get('sm'), tags(totalOf(partXml), 'SUM')[0])
+assert.equal(qrOf(partReceipt).get('sm'), '1500.00')
+assert.equal(fiscalSumOf(partReceipt), 1500)
+
+// передоплата з акцизом (ДПС: податок частини — SOURCESUM частина, SUM податок з неї; TURNOVER — обіг замовлення); у Z-звіті податок
+// замовлення — один раз (передоплата + остаточний), а не з кожної частини
+const orderLines = [
+  { name: 'Горілка', price: 259.9, quantity: 2, excise: 5, uktzed: '2208601100' },
+  { name: 'Сік', price: 40, quantity: 1, discount: 10 },
+]
+const ORDER = 549.8 // 519,80 + 40 − 10
+const prePart = { type: 'sale', total: 150, discount: 10, subtotal: 559.8, manualDiscount: 10, payments: { cash: 150, card: 0 }, lines: orderLines, partPay: { kind: 'prepay', order: ORDER, paid: 0 } }
+const finPart = { ...prePart, total: 399.8, payments: { cash: 0, card: 399.8 }, partPay: { kind: 'final', order: ORDER, paid: 150, prepayNum: '9001' } }
+const whole = receiptTaxes(orderLines, 10, { vatPayer: false })
+const wholeExcise = whole.find((t) => t.key === 'excise')
+const preXml = checkDocument({ head }, prePart)({ uid: 'X1', ...stamp, localNum: 32 }).build(false)
+assert.deepEqual(validateDpsXml(preXml), [], preXml)
+const preTax = receiptTaxesOf(prePart)[0]
+assert.ok(preTax.sum > 0 && preTax.sum < wholeExcise.sum, 'передоплата — податок лише з частини')
+assert.equal(preTax.turnover, wholeExcise.turnover) // TURNOVER — обіг замовлення, як у прикладі ДПС
+assert.ok(preXml.includes('<CHECKTAX><ROW ROWNUM="1"><TYPE>1</TYPE><NAME>Акциз</NAME><LETTER>Е</LETTER>'), preXml)
+assert.ok(preXml.includes(`<TURNOVER>${wholeExcise.turnover.toFixed(2)}</TURNOVER><SOURCESUM>${preTax.sourceSum.toFixed(2)}</SOURCESUM><SUM>${preTax.sum.toFixed(2)}</SUM>`), preXml)
+const finTax = receiptTaxesOf(finPart)[0]
+// разом — податок замовлення (до копійки заокруглення частин)
+assert.ok(Math.abs(preTax.sum + finTax.sum - wholeExcise.sum) <= 0.011, `${preTax.sum} + ${finTax.sum} ≠ ${wholeExcise.sum}`)
+assert.equal(Math.round((preTax.sourceSum + finTax.sourceSum) * 100), Math.round(wholeExcise.sourceSum * 100))
+const zPart = zReportDocument({ head }, { receipts: [prePart, finPart], service: [] })({ uid: 'Z2', ...stamp, localNum: 33 }).build(false)
+assert.deepEqual(validateDpsXml(zPart), [], zPart)
+const zTaxes = zPart.split('<ZREPREALIZ>')[1].split('</ZREPREALIZ>')[0].split('<TAXES>')[1]
+assert.ok(Math.abs(Number(tags(zTaxes, 'SUM')[0]) - wholeExcise.sum) <= 0.011, zTaxes)
+assert.ok(Math.abs(Number(tags(zTaxes, 'TURNOVER')[0]) - wholeExcise.turnover) <= 0.011, zTaxes) // обіг — теж один раз
+assert.equal(tags(zPart.split('<ZREPREALIZ>')[1], 'SUM')[0], '549.80') // гроші — передоплата + остаточний
+// повернення передоплати — той самий податок частини (Z: продаж і повернення взаємно гасяться)
+const preBack = { ...prePart, type: 'return', discount: 409.8, refundOf: { fiscalNumber: '9001' } }
+assert.deepEqual(receiptTaxesOf(preBack, { forZ: true }), receiptTaxesOf(prePart, { forZ: true }))
+const preBackXml = checkDocument({ head }, preBack)({ uid: 'X2', ...stamp, localNum: 34 }).build(false)
+assert.deepEqual(validateDpsXml(preBackXml), [], preBackXml)
+assert.equal(tags(totalOf(preBackXml), 'DISCOUNTSUM')[0], '10.00') // знижка — позицій, а не «сума без знижок − повернуто»
+// повернення остаточного розрахунку (ДПС «Повернення — Остаточний розрахунок»): PARTPAYTYPE 2, № чека передоплати, SUM — замовлення
+const finBack = { ...finPart, type: 'return', total: 259.9, payments: { cash: 0, card: 259.9 }, lines: [{ ...orderLines[0], quantity: 1 }], refundOf: { fiscalNumber: '9002' } }
+const finBackXml = checkDocument({ head }, finBack)({ uid: 'X3', ...stamp, localNum: 35 }).build(false)
+assert.deepEqual(validateDpsXml(finBackXml), [], finBackXml)
+assert.ok(finBackXml.includes('<ORDERRETNUM>9002</ORDERRETNUM>') && finBackXml.includes('<SUM>549.80</SUM><PARTPAYTYPE>2</PARTPAYTYPE><PARTPAYPERCENT>47.27</PARTPAYPERCENT><PARTPAYSUM>259.90</PARTPAYSUM><PARTPAYORDPREPAYNUM>9001</PARTPAYORDPREPAYNUM>'), finBackXml)
 
 const extra = process.argv.slice(2)
 for (const file of extra) await import(new URL(file, import.meta.url))

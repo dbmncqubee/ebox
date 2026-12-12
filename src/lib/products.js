@@ -22,7 +22,7 @@ import {
 } from '@/lib/networks'
 import { PRODUCTS_KEY } from '@/lib/mock-keys'
 import { vatKey } from '@/lib/vat'
-import { exciseHeading, isUktzed, uktzedDigits } from '@/lib/excise'
+import { exciseKindOf, isUktzed, uktzedDigits } from '@/lib/excise'
 import { newId } from '@/lib/utils'
 import { normalizeRule } from '@/lib/discounts'
 import { UNITS } from '@/lib/units'
@@ -308,13 +308,16 @@ function cleanCard(networkId, data) {
   }
 }
 
-/** Податки й акциз товару з вікна: УКТЗЕД — 10 цифр або ''; марка — лише для підакцизного. */
+/**
+ * Податки й акциз товару з вікна: УКТЗЕД — 10 цифр або ''; «Підакцизний» (exciseKind) — за кодом, без коду — як вибрали
+ * (lib/excise exciseKindOf). Марки — лише за кодом: старе exciseStamps прибираємо (власник 2026-12-12).
+ */
 function exciseCard(data) {
   const uktzed = isUktzed(data.uktzed) ? uktzedDigits(data.uktzed) : ''
-  const heading = exciseHeading(uktzed)
   return {
     uktzed,
-    exciseStamps: heading ? Boolean(data.exciseStamps) : undefined,
+    exciseKind: exciseKindOf({ uktzed, exciseKind: data.exciseKind }) ?? undefined,
+    exciseStamps: undefined,
   }
 }
 

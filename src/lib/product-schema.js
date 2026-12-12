@@ -3,7 +3,7 @@ import { BASE_CURRENCY, decimalToField, kindOf, priceDecimals } from '@/lib/curr
 import { MAX_PRODUCT_PHOTOS, minStockAt, stockAt, UNITS } from '@/lib/products'
 import { DEFAULT_VAT, vatKey } from '@/lib/vat'
 import { normalizeRule } from '@/lib/discounts'
-import { exciseHeading, formatUktzed, isUktzed, uktzedDigits } from '@/lib/excise'
+import { EXCISE_KINDS, exciseHeading, exciseKindOf, formatUktzed, isUktzed, uktzedDigits } from '@/lib/excise'
 
 const QUANTITY = /^\d{1,9}([.,]\d{1,3})?$/
 
@@ -21,9 +21,9 @@ export function makeProductSchema(currencies = []) {
       code: z.string().trim().max(50, 'Не більше 50 символів'),
       // усі штрихкоди товару (власник 2026-12-09): перший — головний (code), решта — altCodes
       codes: z.array(z.string().trim().min(1).max(50, 'Штрихкод — до 50 символів')).max(20, 'Не більше 20 штрихкодів'),
-      // податки й акциз (lib/excise.js): УКТЗЕД — 10 цифр або порожньо; марка, марок на одиницю, міцність і об’єм алкоголю
+      // податки й акциз (lib/excise.js): УКТЗЕД — 10 цифр або порожньо; «Підакцизний» — '' (ні) / alcohol / tobacco (марки — за кодом)
       uktzed: z.string().trim(),
-      exciseStamps: z.boolean(),
+      exciseKind: z.enum(['', ...Object.keys(EXCISE_KINDS)]),
       unit: z.enum(Object.keys(UNITS), { message: 'Оберіть одиницю виміру' }),
       purchasePrice: z.string().trim(),
       purchaseCurrency: z.string().min(1),
@@ -75,7 +75,11 @@ export function makeProductSchema(currencies = []) {
       if (value.uktzed && !isUktzed(value.uktzed)) {
         issue('uktzed', uktzedDigits(value.uktzed).length < 10 ? 'Потрібен повний код — 10 цифр, як у накладній: 2203 00 01 00' : 'У коді УКТЗЕД — 10 цифр')
       }
+      // позначили підакцизним, а код — звичайного товару (власник 2026-12-12: алкоголь і тютюн — лише зі своїм кодом)
       const heading = exciseHeading(value.uktzed)
+      if (value.exciseKind && isUktzed(value.uktzed) && !heading) {
+        issue('uktzed', value.exciseKind === 'alcohol' ? 'Код не алкогольний: алкоголь і пиво — 2203–2208' : 'Код не тютюновий: тютюн і рідини — 2402–2404')
+      }
       if (value.quantity && !QUANTITY.test(value.quantity)) {
         issue('quantity', 'Введіть кількість, наприклад: 2,5')
       }
@@ -96,7 +100,7 @@ export const EMPTY_PRODUCT = {
   code: '',
   codes: [],
   uktzed: '',
-  exciseStamps: false,
+  exciseKind: '',
   unit: 'pcs',
   purchasePrice: '',
   purchaseCurrency: BASE_CURRENCY,
@@ -128,7 +132,7 @@ export function productToForm(product, currencies = [], storeId) {
     code: product.code ?? '',
     codes: [product.code, ...(product.altCodes ?? [])].map((c) => String(c ?? '').trim()).filter(Boolean),
     uktzed: product.uktzed ? formatUktzed(product.uktzed) : '',
-    exciseStamps: typeof product.exciseStamps === 'boolean' ? product.exciseStamps : Boolean(exciseHeading(product.uktzed)?.stamps),
+    exciseKind: exciseKindOf(product) ?? '',
     unit: product.unit ?? 'pcs',
     purchasePrice: price(product.purchasePrice, purchaseCurrency),
     purchaseCurrency,

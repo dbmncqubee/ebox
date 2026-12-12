@@ -5,9 +5,9 @@
  */
 
 import { UNITS } from '../units.js'
-import { lineLetters, receiptTaxes, sumTaxes } from '../vat.js'
+import { lineDiscounts, lineLetters, partShares, receiptTaxesOf, sumTaxes } from '../vat.js'
 
-import { checkXml, DOC, money, PAY_FORMS, serviceCashXml, serviceDocXml, SUBTYPE, zReportXml } from './xml.js'
+import { checkXml, DOC, kyivStamp, money, PAY_FORMS, serviceCashXml, serviceDocXml, SUBTYPE, zReportXml } from './xml.js'
 
 import { FiscalError } from './errors.js'
 
@@ -53,7 +53,7 @@ export function buildHead(prro, unit, registrar, mode, cashierName) {
     ipn: unit.ipn ? String(unit.ipn) : null,
     orgName: unit.orgName ?? prro?.subject?.name ?? null,
     pointName: unit.name ?? null,
-    pointAddr: unit.address || null,
+    pointAddr: String(unit.address ?? '').trim() || null,
     registrarLocal: Number(registrar.localNumber),
     registrarFiscal: String(registrar.fiscalNumber ?? '').trim(),
     cashier: cashierName ?? null,
@@ -114,14 +114,48 @@ function paySysOf(card, sum) {
   return Object.values(s).some(Boolean) ? { ...s, sum } : null
 }
 
+/** Гроші чека за формами оплати: { cash, card } (старі чеки — за способом оплати). */
+function payOf(receipt) {
+  const cash = receipt.payments?.cash ?? (receipt.method === 'card' ? 0 : receipt.total)
+  const card = receipt.payments?.card ?? (receipt.method === 'card' ? receipt.total : 0)
+  return { cash, card }
+}
+
+/**
+ * CHECKTOTAL/SUM чека в ДПС — те саме число йде в контрольне число офлайн документа (PRRO-DPS.md) і в QR-код чека (sm):
+ * звичайний чек — до сплати (готівка вже заокруглена до 10 коп.); часткова сплата (і її повернення) — уся сума замовлення.
+ */
+export function fiscalSumOf(receipt) {
+  if (receipt?.partPay) return round2(receipt.partPay.order)
+  const { cash, card } = payOf(receipt ?? {})
+  return round2(cash + card)
+}
+
+/**
+ * Посилання для QR-коду (перевірка чека в Електронному кабінеті ДПС, Положення № 13, рядок 29): mac — геш документа, лише чек,
+ * створений ПРРО офлайн; ФН чека, ФН ПРРО, дата, час, сума. Лише для фіскальних чеків (бойовий режим, є фіскальний номер від ДПС).
+ * Дата й час — київські, як ORDERDATE / ORDERTIME документа (createdAt чека — мить документа ДПС); сума — рівно CHECKTOTAL/SUM, що
+ * пішла в ДПС (receipt.fiscalSum, записує сервер; старі чеки — тим самим розрахунком, fiscalSumOf вище; lib/receipt-print — QR на чеку): готівка — після
+ * заокруглення до 10 коп., часткова сплата — уся сума замовлення.
+ */
+export function checkUrl(receipt, prroFiscalNumber) {
+  if (receipt.mode !== 'production' || !receipt.fiscalNumber || !prroFiscalNumber) return null
+  const stamp = kyivStamp(new Date(receipt.createdAt))
+  const date = `${stamp.date.slice(4)}${stamp.date.slice(2, 4)}${stamp.date.slice(0, 2)}`
+  const time = stamp.time
+  const sum = (Number.isFinite(Number(receipt.fiscalSum)) && receipt.fiscalSum != null ? Number(receipt.fiscalSum) : fiscalSumOf(receipt)).toFixed(2)
+  const mac = receipt.offline && receipt.mac ? `mac=${encodeURIComponent(receipt.mac)}&` : ''
+  return `https://cabinet.tax.gov.ua/cashregs/check?${mac}id=${encodeURIComponent(receipt.fiscalNumber)}&fn=${encodeURIComponent(prroFiscalNumber)}&date=${date}&time=${time}&sm=${sum}`
+}
+
 /**
  * Чек продажу або повернення EBox → документ ДПС.
- * Сума чека — до сплати (готівка заокруглена до 10 коп.) + знижка бонусами (DISCOUNTSUM).
+ * Сума чека — до сплати (готівка заокруглена до 10 коп.); знижка — у кожному рядку (DISCOUNTTYPE 0, DISCOUNTSUM: своя знижка
+ * позиції + частка знижки чека / бонусів, lib/vat lineDiscounts), у CHECKTOTAL DISCOUNTSUM — їх сума, до копійки.
  */
 export function checkDocument(ctx, receipt) {
   const isReturn = receipt.type === 'return'
-  const cash = receipt.payments?.cash ?? (receipt.method === 'card' ? 0 : receipt.total)
-  const card = receipt.payments?.card ?? (receipt.method === 'card' ? receipt.total : 0)
+  const { cash, card } = payOf(receipt)
   const sum = round2(cash + card)
   const pays = []
   if (cash > 0) {
@@ -129,9 +163,14 @@ export function checkDocument(ctx, receipt) {
     pays.push({ ...PAY_FORMS.cash, sum: cash, ...(received != null ? { provided: received, remains: receipt.payments.change ?? 0 } : {}) })
   }
   if (card > 0) pays.push({ ...PAY_FORMS.card, sum: card, paySys: paySysOf(receipt.card, card) })
+  const part = receipt.partPay
+  // знижки рядків: часткова сплата — без бонусів (сервер не дає), лише знижки позицій (receipt.discount повернення передоплати —
+  // «сума без знижок − повернуто», це не знижка); звичайний чек — знижка чека (позицій + бонуси)
+  const discounts = lineDiscounts(receipt.lines, part ? 0 : (receipt.discount ?? 0))
+  const discountSum = round2(discounts.reduce((a, b) => a + b, 0))
   // CODE — внутрішній код товару (артикул; немає — штрихкод, як було), BARCODE — штрихкод з упаковки (рішення власника
   // 2026-11-22: поле «Штрихкод» товару — окремим полем чека; лише цифри EAN / UPC, 8–14 знаків)
-  const rows = receipt.lines.map((line) => ({
+  const rows = receipt.lines.map((line, i) => ({
     code: line.sku || line.code || null,
     barcode: /^\d{8,14}$/.test(String(line.code ?? '').trim()) ? String(line.code).trim() : null,
     name: line.name,
@@ -140,50 +179,33 @@ export function checkDocument(ctx, receipt) {
     price: line.price,
     cost: round2(line.price * line.quantity),
     letters: lineLetters(line, receipt.vatPayer),
+    discountSum: discounts[i] > 0 ? discounts[i] : null,
     // підакцизний: код УКТЗЕД (обов’язковий, Закон 265/95 ст. 3 п. 11) і марки акцизу (алкоголь; серія й номер, як відскановано)
     uktzed: /^\d{10}$/.test(String(line.uktzed ?? '')) ? String(line.uktzed) : null,
     stamps: Array.isArray(line.stamps) ? line.stamps.filter((s) => typeof s === 'string' && s.trim()).map((s) => s.trim()) : [],
   }))
-  // часткова сплата (відкладений кошик з передоплатою, PRRO-DPS.md «Часткова сплата»): SUM — уся сума замовлення, PARTPAYSUM —
-  // гроші цієї частини (після заокруглення готівки), NORNDSUM — частина до заокруглення; у рядках — їхні частки цієї частини
-  const part = receipt.partPay
+  // платник ПДВ: податки за ставками (ціни з ПДВ, знижка ділиться між ставками); підакцизне — ще й акциз 5 % (будь-хто);
+  // часткова сплата — податок лише з цієї частини, як в офіційних прикладах ДПС (lib/vat receiptTaxesOf)
+  const taxes = receiptTaxesOf(receipt)
+  let total = { sum, noRndSum: receipt.total, discountSum }
   if (part) {
+    // часткова сплата (відкладений кошик з передоплатою, PRRO-DPS.md «Часткова сплата»): SUM — уся сума замовлення, PARTPAYSUM —
+    // гроші цієї частини (після заокруглення готівки), NORNDSUM — частина до заокруглення; у рядках — їхні частки цієї частини
     const order = round2(part.order)
-    const share = round2(receipt.total) // частина до заокруглення
-    const nets = receipt.lines.map((l) => round2(l.price * l.quantity - (Number(l.discount) || 0)))
-    const netSum = round2(nets.reduce((a, b) => a + b, 0))
-    let left = share
+    const shares = partShares(receipt.lines, discounts, round2(receipt.total))
     rows.forEach((row, i) => {
-      const value = i === rows.length - 1 ? left : round2(netSum > 0 ? (share * nets[i]) / netSum : 0)
-      row.partPaySum = round2(value)
-      left = round2(left - value)
+      row.partPaySum = shares[i]
     })
-    const partTotal = {
+    total = {
       sum: order,
-      noRndSum: share,
-      discountSum: round2(receipt.discount ?? 0),
-      partPay: { type: PART_TYPE[part.kind], percent: order > 0 ? round2((sum / order) * 100) : null, sum: sum, ...(part.kind !== 'prepay' && part.prepayNum ? { prepayNum: part.prepayNum } : {}) },
+      noRndSum: round2(receipt.total),
+      discountSum,
+      partPay: { type: PART_TYPE[part.kind], percent: order > 0 ? round2((sum / order) * 100) : null, sum, ...(part.kind !== 'prepay' && part.prepayNum ? { prepayNum: part.prepayNum } : {}) },
     }
-    return (doc) => ({
-      sum: money(sum),
-      build: (offline) =>
-        checkXml(ctx.head, {
-          docType: DOC.SALE,
-          docSubtype: isReturn ? SUBTYPE.RETURN : SUBTYPE.SALE,
-          ...doc,
-          offline,
-          retNum: isReturn ? receipt.refundOf?.fiscalNumber : null,
-          total: partTotal,
-          pays,
-          rows,
-        }),
-    })
   }
-  const total = { sum, noRndSum: receipt.total, discountSum: receipt.discount ?? 0 }
-  // платник ПДВ: податки за ставками (ціни з ПДВ, знижка ділиться між ставками); підакцизне — ще й акциз 5 % (будь-хто)
-  const taxes = receiptTaxes(receipt.lines, receipt.discount ?? 0, { vatPayer: Boolean(receipt.vatPayer) })
   return (doc) => ({
-    sum: money(sum),
+    // контрольне число офлайн документа — з CHECKTOTAL/SUM (PRRO-DPS.md): у часткової сплати це сума замовлення
+    sum: money(total.sum),
     build: (offline) =>
       checkXml(ctx.head, {
         docType: DOC.SALE,
@@ -214,13 +236,15 @@ export function zReportDocument(ctx, shift) {
     let cash = 0
     let card = 0
     for (const r of receipts) {
-      cash += r.payments?.cash ?? (r.method === 'card' ? 0 : r.total)
-      card += r.payments?.card ?? (r.method === 'card' ? r.total : 0)
+      const pay = payOf(r)
+      cash += pay.cash
+      card += pay.card
     }
     return {
       sum: round2(cash + card),
       count: receipts.length,
-      taxes: sumTaxes(receipts.map((r) => receiptTaxes(r.lines, r.discount ?? 0, { vatPayer: Boolean(r.vatPayer) }))),
+      // часткова сплата — податок лише з її частини (lib/vat receiptTaxesOf): замовлення в Z — один раз, а не з кожної частини
+      taxes: sumTaxes(receipts.map((r) => receiptTaxesOf(r, { forZ: true }))),
       payForms: [
         { ...PAY_FORMS.cash, sum: round2(cash) },
         { ...PAY_FORMS.card, sum: round2(card) },

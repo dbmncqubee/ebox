@@ -23,7 +23,7 @@ function placeOf(network, storeId, prroId) {
   return {
     subject: unit?.orgName ?? prro?.subject?.name ?? null,
     unitName: unit?.name ?? store?.name ?? null,
-    address: unit?.address || store?.address || '',
+    address: String(unit?.address ?? '').trim() || store?.address || '',
     taxLine: unit?.ipn ? `ПН ${unit.ipn}` : taxId ? `ІД ${taxId}` : null,
     vatPayer: Boolean(unit?.ipn),
     fiscalNumber: registrar?.fiscalNumber ?? null,
@@ -41,7 +41,7 @@ const pick = (obj, keys) => {
   return Object.keys(out).length ? out : undefined
 }
 
-const RECEIPT_FIELDS = ['type', 'number', 'localNumber', 'fiscalNumber', 'offline', 'controlNumber', 'mac', 'mode', 'createdAt', 'total', 'subtotal', 'discount', 'manualDiscount', 'vatPayer', 'nofiscal', 'publicId', 'method', 'cashierName']
+const RECEIPT_FIELDS = ['type', 'number', 'localNumber', 'fiscalNumber', 'offline', 'controlNumber', 'mac', 'mode', 'createdAt', 'total', 'fiscalSum', 'subtotal', 'discount', 'manualDiscount', 'vatPayer', 'nofiscal', 'publicId', 'method', 'cashierName']
 const LINE_FIELDS = ['name', 'code', 'sku', 'quantity', 'price', 'discount', 'unit', 'vat', 'serials', 'uktzed', 'excise', 'stamps']
 
 /**
