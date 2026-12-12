@@ -171,3 +171,21 @@ export function inviteLetter({ inviter, network, places, role, url, expiresAt })
     }),
   }
 }
+
+/**
+ * Електронний чек покупцю (власник 2026-12-12: «на почту приходит сообщение от EBox … название магазина сперва потом фоп сумму
+ * чека … но без вложенного чека»): лист від EBox, у темі й тексті — магазин, ФОП, сума; сам чек — на сторінці за кнопкою
+ * (там же «Перевірити в ДПС»). storeName — назва магазину; subject — ФОП / організація з ДПС; total — «245,00 ₴»; date — «12.12.2026 14:05».
+ */
+export function receiptLetter({ storeName, subject, total, date, number, url }) {
+  const who = [storeName, subject].filter(Boolean).join(' · ')
+  return {
+    subject: `${who ? `${who} · ` : ''}чек на ${total}`,
+    ...letter({
+      title: 'Ваш фіскальний чек',
+      text: `${who || 'Магазин'}. Сума ${total}${date ? `, ${date}` : ''}${number ? `, чек №${number}` : ''}.`,
+      button: { label: 'Відкрити чек', href: url },
+      after: 'Чек надіслано на прохання покупця. На сторінці чека — кнопка «Перевірити в ДПС».',
+    }),
+  }
+}

@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { Loader2, ReceiptText } from 'lucide-react'
+import { Loader2, ReceiptText, ShieldCheck } from 'lucide-react'
 
 import { EmptyState } from '@/components/empty-state'
 import { ReceiptPaper } from '@/components/store/receipt-dialog'
 import { Button } from '@/components/ui/button'
 import { fetchPublicReceipt } from '@/lib/ereceipt'
+import { checkUrl } from '@/lib/fiscal/docs'
 
 /**
  * ЕЛЕКТРОННИЙ ЧЕК для покупця (#/r/<publicId>, без входу; lib/ereceipt.js): чек як надрукований (той самий вигляд, що
  * на касі й у «Чеках»: реквізити, позиції, знижки, оплата, QR ДПС для фіскального) по центру сторінки — лише чек, без кнопки
- * друку (власник 2026-12-05). Немає чека — «Чек ще не надійшов…» і «Оновити сторінку».
+ * друку (власник 2026-12-05); під чеком — «Перевірити в ДПС» (той самий адрес, що в QR; власник 2026-12-12: «внизу кнопку
+ * проверить в дпс на самом сайте с чеком»), лише для фіскального чека робочої каси. Немає чека — «Чек ще не надійшов…» і «Оновити сторінку».
  */
 export function ReceiptPublicPage() {
   const { publicId } = useParams()
@@ -29,6 +31,7 @@ export function ReceiptPublicPage() {
   }, [state.place])
 
   const doc = state.receipt ? { kind: 'receipt', receipt: state.receipt } : null
+  const dps = state.receipt ? checkUrl(state.receipt, state.place?.fiscalNumber) : null
 
   return (
     <main className="safe-area flex min-h-dvh flex-col bg-gs-100">
@@ -50,6 +53,14 @@ export function ReceiptPublicPage() {
         <>
           <h1 className="sr-only">Чек</h1>
           <ReceiptPaper doc={doc} place={state.place} />
+          {dps && (
+            <Button asChild variant="secondary">
+              <a href={dps} target="_blank" rel="noreferrer">
+                <ShieldCheck aria-hidden="true" />
+                Перевірити в ДПС
+              </a>
+            </Button>
+          )}
         </>
       )}
       </div>

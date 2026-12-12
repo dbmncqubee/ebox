@@ -2,10 +2,11 @@
  * ЕЛЕКТРОННИЙ ЧЕК (рішення власника 2026-11-18): у кожного нового чека — publicId (22 випадкові символи), за ним
  * покупець відкриває свій чек без входу: сторінка #/r/<publicId> (pages/receipt-public-page.jsx), сервер —
  * GET /api/public/receipt/<publicId> (server/ereceipt.js).
- * Надіслати — QR на екрані каси (покупець сканує телефоном) або посилання: Viber, Telegram, пошта, SMS (з пристрою
+ * Надіслати — QR на екрані каси (покупець сканує телефоном) або посилання: Viber, SMS, пошта (листом від EBox) (з пристрою
  * касира, без платних сервісів), «Поділитися» системи, «Скопіювати».
  */
 import { API_BASE, apiFetch } from '@/lib/api'
+import { getAccountToken, getCurrentUser } from '@/lib/auth'
 
 const SITE = 'https://ebox.org.ua'
 
@@ -32,25 +33,22 @@ export const shareText = (receipt, place) =>
 /** Чи відкриває програма посилання застосунків (viber:, mailto:, sms:) — стара програма для Windows (до 0.1.21) лише https. */
 const openAppLinks = () => !(typeof window !== 'undefined' && window.ebox?.desktop && !window.ebox.openLinks)
 
-/** Лист з чеком у поштовій програмі касира: to — пошта покупця ('' — адресу вводять там). '' — програма не відкриє mailto. */
-export function emailLink(receipt, place, to = '') {
-  if (!openAppLinks()) return ''
-  // адресу не кодуємо повністю: «@» у mailto має лишитися як є
-  const address = encodeURIComponent(to).replace(/%40/g, '@')
-  return `mailto:${address}?subject=${encodeURIComponent('Ваш чек')}&body=${encodeURIComponent(shareText(receipt, place))}`
-}
+/**
+ * Чек на пошту покупця — листом від EBox через сервер (Resend; власник 2026-12-12: «чек отправляй от нашего сервиса resend»,
+ * «без вложенного чека»): у листі магазин, ФОП, сума й кнопка на сторінку чека. Помилка — ApiError з текстом для касира.
+ */
+export const mailReceipt = (publicId, email) =>
+  apiFetch('/api/ereceipt/mail', { token: getAccountToken(getCurrentUser()?.id), body: { publicId, email }, timeout: 30_000 })
 
 /** Посилання «надіслати» в застосунки (відкриваються на пристрої касира; отримувача він вибирає там). */
 export function shareLinks(receipt, place, phone) {
   // стара програма для Windows (до 0.1.21) відкриває лише https — Viber, пошта й SMS там не спрацюють
   const appLinks = openAppLinks()
-  const url = receiptUrl(receipt.publicId)
   const text = shareText(receipt, place)
   const digits = String(phone ?? '').replace(/\D/g, '')
   const full = digits.length === 10 ? `+38${digits}` : ''
   return [
     { key: 'viber', label: 'Viber', href: `viber://forward?text=${encodeURIComponent(text)}` },
-    { key: 'telegram', label: 'Telegram', href: `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(`Ваш чек${place?.storeName ? ` · ${place.storeName}` : ''}`)}` },
     full && { key: 'sms', label: 'SMS', href: `sms:${full}?body=${encodeURIComponent(text)}` },
   ].filter((l) => l && (appLinks || l.href.startsWith('https:')))
 }

@@ -22,7 +22,7 @@ import { kepDelete, kepInfo, kepOrgs, kepPeople, kepSave, kepSync } from './kep.
 import { licenses } from './licenses.js'
 import * as cash from './cash.js'
 import { listJournal, unreadJournal } from './journal.js'
-import { publicReceiptById } from './ereceipt.js'
+import { mailReceipt, publicReceiptById } from './ereceipt.js'
 import { publicStats } from './public-stats.js'
 import { barcodeNames } from './barcode-names.js'
 import * as terminals from './terminals.js'
@@ -231,6 +231,11 @@ export async function handleApi(req, res, url) {
       return data
     }
     // квиток для «живого» каналу (токен — лише в заголовку): підписаний, діє хвилину на будь-якій копії сервера
+    // е-чек на пошту покупця — листом від EBox (server/ereceipt.js); 30 листів на годину з акаунта
+    if (route === 'POST /api/ereceipt/mail') {
+      assertRate(`ereceipt-mail:${who.user.id}`, 30, 60 * 60_000)
+      return send(res, 200, await mailReceipt(await readBody(req, SMALL_BODY))), true
+    }
     if (route === 'POST /api/sync/events-ticket') return send(res, 200, auth.issueEventsTicket(who)), true
     if (route === 'GET /api/sync/events') {
       await sync.events(req, res, who)

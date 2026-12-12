@@ -68,6 +68,34 @@ const fake = { ...sale, id: 'f1', publicId: 'FakeFakeFakeFakeFake12', total: 999
 await saveShift('shiftsHistory', 'shF', { ...shift, id: 'shF', runtime: undefined, receipts: [fake], closedAt: new Date().toISOString() })
 check('чек зі зміни від пристрою — 404', (await err(fake.publicId)) === 404)
 
+// е-чек на пошту (власник 2026-12-12): лист від EBox через Resend — тема «магазин · ФОП · чек на сума», у листі кнопка на сторінку
+// чека, самого чека немає; неправильна пошта — 400; більше 3 листів на чек — 429
+const { createServer } = await import('node:http')
+const mails = []
+const resend = createServer((req, res) => {
+  let raw = ''
+  req.on('data', (c) => (raw += c))
+  req.on('end', () => {
+    mails.push(JSON.parse(raw))
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ id: 'm' + mails.length }))
+  })
+})
+await new Promise((ok) => resend.listen(0, '127.0.0.1', ok))
+Object.assign(process.env, { RESEND_API_KEY: 'test', MAIL_FROM: 'noreply@ebox.org.ua', MAIL_API_BASE: `http://127.0.0.1:${resend.address().port}` })
+const { mailReceipt } = await import('../server/ereceipt.js')
+const mailErr = (body) => mailReceipt(body).then(() => null, (e) => e.status)
+check('пошта з помилкою — 400', (await mailErr({ publicId: sale.publicId, email: 'не-пошта' })) === 400)
+await mailReceipt({ publicId: sale.publicId, email: 'Buyer@Example.com' })
+const m = mails[0]
+check('лист від EBox на пошту покупця', m?.from === 'EBox <noreply@ebox.org.ua>' && m.to?.[0] === 'buyer@example.com')
+check('тема — магазин, ФОП, сума', m?.subject === 'Магазин 1 · ФОП Тест · чек на 25,90 ₴')
+check('у листі — кнопка на сторінку чека, без самого чека', m?.html.includes(`/#/r/${sale.publicId}`) && !m.html.includes('Хліб'))
+await mailReceipt({ publicId: sale.publicId, email: 'b@example.com' })
+await mailReceipt({ publicId: sale.publicId, email: 'c@example.com' })
+check('четвертий лист на той самий чек — 429', (await mailErr({ publicId: sale.publicId, email: 'd@example.com' })) === 429)
+check('чужий чек — 404, лист не йде', (await mailErr({ publicId: 'ZZZZZZZZZZZZZZZZZZZZZZ', email: 'e@example.com' })) === 404 && mails.length === 3)
+resend.close()
+
 await pool.end()
 await server.stop()
 await db.close()

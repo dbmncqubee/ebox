@@ -8,6 +8,8 @@
  */
 import { ApiError } from './auth.js'
 import { pool } from './db.js'
+import { mailConfigured, sendMail } from './mail.js'
+import { appUrl, receiptLetter } from './mail-templates.js'
 import { findReceipts, shiftHeaders } from './receipts.js'
 
 const ID_RE = /^[A-Za-z0-9_-]{22}$/ // 16 випадкових байтів base64url (server/cash.js safePublicId)
@@ -73,4 +75,46 @@ export async function publicReceiptById(id) {
     receipt: publicReceipt({ ...receipt, mode: receipt.mode ?? shift.mode }),
     place: placeOf(network, shift.storeId, shift.prroId ?? shift.registrarId),
   }
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+// скільки листів на один чек (покупець передумав, помилився адресою) — більше не треба
+const MAILS_PER_RECEIPT = 3
+const mailsSent = new Map() // publicId → кількість (на час роботи сервера)
+
+/**
+ * POST /api/ereceipt/mail { publicId, email } — касир надсилає е-чек на пошту покупця листом від EBox через Resend (власник
+ * 2026-12-12: «чек отправляй от нашего сервиса resend»). У листі — магазин, ФОП, сума й кнопка на сторінку чека (#/r/<publicId>),
+ * самого чека в листі немає. Надсилає лише той, хто ввійшов; publicId — секрет посилання (хто його має, і так бачить чек).
+ */
+export async function mailReceipt(body) {
+  const email = String(body?.email ?? '').trim().toLowerCase()
+  if (!EMAIL_RE.test(email) || email.length > 254) throw new ApiError(400, 'Неправильний формат пошти, наприклад: name@example.com', { code: 'BAD_EMAIL', field: 'email' })
+  const publicId = String(body?.publicId ?? '')
+  if (!mailConfigured()) throw new ApiError(503, 'Пошта EBox зараз не працює — надішліть чек у Viber чи SMS', { code: 'MAIL_OFF' })
+  const sent = mailsSent.get(publicId) ?? 0
+  if (sent >= MAILS_PER_RECEIPT) throw new ApiError(429, 'Цей чек уже надіслано кілька разів. Надішліть посилання інакше.', { code: 'TOO_MANY_MAILS' })
+  const { receipt, place } = await publicReceiptById(publicId)
+  const money = (n) => `${(Number(n) || 0).toFixed(2).replace('.', ',')} ₴`
+  const at = receipt.createdAt ? new Date(receipt.createdAt) : null
+  const date = at && !Number.isNaN(at.getTime())
+    ? at.toLocaleString('uk-UA', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '')
+    : ''
+  const letter = receiptLetter({
+    storeName: place.storeName || place.unitName,
+    subject: place.subject,
+    total: money(receipt.total),
+    date,
+    number: receipt.fiscalNumber || receipt.number,
+    url: `${appUrl()}/#/r/${encodeURIComponent(publicId)}`,
+  })
+  mailsSent.set(publicId, sent + 1)
+  try {
+    await sendMail({ to: email, ...letter })
+  } catch (err) {
+    mailsSent.set(publicId, sent)
+    console.error('ereceipt mail', err?.code ?? err)
+    throw new ApiError(502, 'Лист не надіслано — спробуйте ще раз або надішліть у Viber чи SMS', { code: 'MAIL_SEND' })
+  }
+  return { ok: true }
 }
