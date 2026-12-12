@@ -5,15 +5,19 @@
  *                          провели → +до залишку, ціна закупівлі товару оновлюється.
  *   Списання (СП-…)      — причина; рядки: кількість (не більше залишку); провели → −від залишку.
  *   Інвентаризація (ІН-…) — повна (не пораховані товари → факт 0) або часткова (лише пораховані);
- *                          рядки: факт; облік береться в момент проведення (продажі під час
- *                          перерахунку не дають хибної нестачі); провели → залишок = факт.
+ *                          рядки: факт; облік рядка (expected) — у мить, коли рядок порахували чи
+ *                          змінили (countedAt; власник 2026-12-12: «если продали сразу там отняло»);
+ *                          провели → залишок = факт − продане після підрахунку (сервер: факт − облік).
+ *                          Не пораховані в повній і давні чернетки без countedAt — облік у мить проведення.
  *
  *   Переміщення (ПМ-…)   — між будь-якими точками мережі (пов’язані — першими у виборі):
  *     відправник: чернетка (тут, «Куди») → «Відправити» (−з залишку тут, «в дорозі») →
  *     отримувач: «Прийняти» (скільки прийшло; +до залишку там) → прийнято;
  *     ЗАПИТ: отримувач просить товар — чернетка запиту (тут, «Звідки») → «Надіслати запит» →
  *     у відправника «Запити»: «Відправити» (кількість можна змінити) або «Відхилити».
- *     Статуси: draft · request-draft · requested · sent · received · rejected.
+ *     «В дорозі» відправник (і власник) може скасувати — товар повертається відправнику окремим рухом, документ лишається
+ *     «скасовано»; скасоване не приймають. Точку з переміщенням «в дорозі» (до неї чи з неї) не прибрати (lib/networks).
+ *     Статуси: draft · request-draft · requested · sent · received · rejected · cancelled.
  *     Дії відправника — з «Редагуванням» точки «звідки», отримувача — точки «куди».
  *
  *   Замовлення (ЗМ-…)    — постачальнику (рішення власника 2026-11-24): чернетка → «Замовлено» (залишків не змінює) →
@@ -36,7 +40,7 @@
  *
  * Зберігається: ebox.mock.stockDocs = [{ id, networkId, storeId, type, seq, number, status,
  *   createdAt, updatedAt, postedAt, authorName, supplier, invoice, reason, mode,
- *   lines: [{ productId, name, sku, code, unit, quantity, price, currency, expected?, before? }] }]
+ *   lines: [{ productId, name, sku, code, unit, quantity, price, currency, expected?, countedAt?, before? }] }]
  */
 import { getCurrentUser, subscribe as subscribeAuth } from '@/lib/auth'
 import { hasRule, networkLocationsBrief } from '@/lib/networks'
@@ -87,6 +91,7 @@ export const TRANSFER_STATUS = {
   sent: { out: 'в дорозі', in: 'прийняти' },
   received: { out: 'прийнято', in: 'прийнято' },
   rejected: { out: 'відхилено', in: 'відхилено' },
+  cancelled: { out: 'скасовано', in: 'скасовано' },
 }
 
 export const WRITEOFF_REASONS = [
@@ -241,7 +246,7 @@ export function needsAction(doc, locationId) {
 }
 
 /** Дата документа для списку: остання подія. */
-export const docDate = (d) => d.receivedAt ?? d.sentAt ?? d.requestedAt ?? d.postedAt ?? d.closedAt ?? d.orderedAt ?? d.updatedAt
+export const docDate = (d) => d.cancelledAt ?? d.receivedAt ?? d.sentAt ?? d.requestedAt ?? d.postedAt ?? d.closedAt ?? d.orderedAt ?? d.updatedAt
 
 /**
  * Документи точки, нові зверху; ті, що чекають дії від неї (схвалити запит, прийняти), — першими.
@@ -367,8 +372,25 @@ export function updateDraft(id, patch) {
     }
   }
   const next = { ...doc, ...allowed, ...extra, updatedAt: new Date().toISOString() }
+  if (doc.type === 'inventory' && Array.isArray(allowed.lines)) next.lines = countedLines(doc, allowed.lines, next.updatedAt)
   writeAll(all.map((d) => (d.id === id ? next : d)))
   return next
+}
+
+/**
+ * Інвентаризація: рядок, який щойно порахували чи змінили (новий або інша кількість), — облік (expected) = залишок тут ЗАРАЗ і
+ * countedAt. Продане після цього так і лишається проданим: проведення дає факт − облік (server/stock.js docMoves), а не «залишок = факт».
+ */
+function countedLines(doc, lines, now) {
+  const was = new Map((doc.lines ?? []).map((l) => [l.productId, l]))
+  const byId = new Map(getProductsSnapshot().map((p) => [p.id, p]))
+  return lines.map((l) => {
+    const before = was.get(l.productId)
+    if (before && before.quantity === l.quantity && (before.countedAt || !l.countedAt)) return l
+    const product = byId.get(l.productId)
+    if (!product) return l
+    return { ...l, expected: stockAt(product, doc.storeId), countedAt: now }
+  })
 }
 
 /** Видалити чернетку (і чернетку запиту). */
@@ -488,6 +510,22 @@ export function sendTransfer(id) {
 }
 
 /**
+ * Скасувати переміщення «в дорозі» (відправник з правилом «Відправляти» в точці «звідки», власник): товар повертається
+ * відправнику окремим рухом (на сервері — server/stock.js docMoves), документ лишається зі станом «скасовано» — історію не стираємо.
+ * Отримувач скасоване вже не прийме.
+ */
+export function cancelTransfer(id) {
+  const all = readAll()
+  const doc = findTransfer(all, id, ['sent'])
+  requireEdit(doc.networkId, doc.fromId, 'transferSend')
+  const now = new Date().toISOString()
+  const next = { ...doc, status: 'cancelled', cancelledAt: now, cancelledBy: userName(), updatedAt: now }
+  applyStockChanges(doc.fromId, doc.lines.filter((l) => l.quantity > 0).map((l) => ({ productId: l.productId, delta: l.quantity })))
+  writeAll(all.map((d) => (d.id === id ? next : d)))
+  return next
+}
+
+/**
  * Прийняти переміщення (отримувач): скільки прийшло насправді — `line.received` (не вказано —
  * як надіслали); +до залишку отримувача; розбіжність видно в документі.
  */
@@ -560,7 +598,8 @@ export function postDoc(id) {
     }
     changes = posted.map((l) => ({ productId: l.productId, delta: -l.quantity }))
   } else {
-    // інвентаризація: облік — зараз; повна — не пораховані товари мають факт 0
+    // інвентаризація: облік рядка — у мить підрахунку (countedAt); не пораховані в повній (факт 0) і рядки давньої чернетки — зараз
+    // (такі рядки сервер звіряє ще раз зі своїм залишком у мить проведення — server/stock.js countNow)
     const counted = new Map(lines.map((l) => [l.productId, l]))
     const scope =
       doc.mode === 'full'
@@ -568,9 +607,11 @@ export function postDoc(id) {
         : products.filter((p) => counted.has(p.id))
     posted = scope.map((p) => {
       const line = counted.get(p.id) ?? { ...lineFromProduct(p, 0) }
-      return { ...line, quantity: round3(line.quantity), expected: stockAt(p, doc.storeId) }
+      const atCount = line.countedAt && Number.isFinite(Number(line.expected))
+      return { ...line, quantity: round3(line.quantity), expected: atCount ? round3(Number(line.expected)) : stockAt(p, doc.storeId) }
     })
-    changes = posted.map((l) => ({ productId: l.productId, set: l.quantity }))
+    // порахований рядок — на різницю (продане після підрахунку лишається проданим), інший — рівно факт
+    changes = posted.map((l) => (l.countedAt ? { productId: l.productId, delta: round3(l.quantity - l.expected) } : { productId: l.productId, set: l.quantity }))
   }
 
   const seq = all.filter((d) => d.storeId === doc.storeId && d.type === doc.type && d.status === 'posted').length + 1
@@ -858,6 +899,7 @@ export function importStock(networkId, storeId, changes) {
 export function lineDelta(doc, line, locationId) {
   if (doc.type === 'transfer') {
     if (locationId === doc.fromId && (doc.status === 'sent' || doc.status === 'received')) return -line.quantity
+    // скасоване: відправили й повернули — разом нуль (обидва рухи видно в «Русі товару»)
     if (locationId === doc.toId && doc.status === 'received') return line.received ?? line.quantity
     return 0
   }

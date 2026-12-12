@@ -38,6 +38,8 @@ import { daysOf, staffSchedules } from '@/lib/work-hours'
 import { newId } from '@/lib/utils'
 
 const NETWORKS_KEY = 'ebox.mock.networks'
+/** Документи «Обліку» (lib/stock-docs.js; ключ тут — без циклічного імпорту). */
+const STOCK_DOCS_KEY = 'ebox.mock.stockDocs'
 
 export class NetworkError extends Error {
   /**
@@ -608,6 +610,7 @@ export async function createNetworkFor(networkId, kind, locationId, name) {
   if (Object.values(readMap(SHIFTS_KEY)).some((s) => s?.networkId === networkId && s?.storeId === locationId)) {
     throw new NetworkError('У магазині відкрита зміна. Спершу закрийте її.', { code: 'SHIFT_OPEN' })
   }
+  transitBusy(networkId, locationId)
 
   // налаштування мережі копіюємо, точки, учасників, каси й зв’язки — ні
   const {
@@ -937,6 +940,25 @@ function storeBusy(networkId, storeId) {
 }
 
 /**
+ * Магазин чи склад не прибрати (в архів, видалити, винести), поки до нього чи з нього йде переміщення «в дорозі» (власник 2026-12-12:
+ * товар зависав назавжди) — спершу прийняти або скасувати. Сервер перевіряє те саме (server/sync.js checkRemovedStores).
+ */
+function transitBusy(networkId, locationId) {
+  let docs = []
+  try {
+    docs = JSON.parse(readRaw(STOCK_DOCS_KEY) ?? '[]')
+  } catch {
+    docs = []
+  }
+  const moving = (Array.isArray(docs) ? docs : []).filter(
+    (d) => d?.networkId === networkId && d.type === 'transfer' && d.status === 'sent' && (d.fromId === locationId || d.toId === locationId)
+  )
+  if (moving.length) {
+    throw new NetworkError(`Спершу прийміть або скасуйте переміщення № ${moving.map((d) => d.number).filter(Boolean).join(', ') || '—'}`, { code: 'TRANSFER_ON_THE_WAY' })
+  }
+}
+
+/**
  * «В архів» (правило «Видаляти» в точці): точка зникає з мережі, дані лишаються. Магазин з відкритою
  * зміною — не можна (спершу закрити зміну). Правила учасників у точці зникають (як при видаленні).
  */
@@ -948,6 +970,7 @@ export async function archiveLocation(networkId, kind, locationId) {
   const item = network[kind]?.find((l) => l.id === locationId)
   if (!item) throw new NetworkError(kind === 'stores' ? 'Магазин не знайдено' : 'Склад не знайдено', { code: 'NOT_FOUND' })
   if (kind === 'stores') storeBusy(networkId, locationId)
+  transitBusy(networkId, locationId)
 
   const isLink = (l) => l.storeId === locationId || l.warehouseId === locationId
   const units = kind === 'stores' ? (network.prro?.units ?? []).filter((u) => u.storeId === locationId) : []
@@ -1039,6 +1062,7 @@ export async function deleteLocation(networkId, kind, locationId) {
   const network = findAccessibleNetwork(all, user.id, networkId)
   if (!hasRuleIn(network, user.id, locationId, 'deleteLocation')) throw FORBIDDEN()
   if (kind === 'stores') storeBusy(networkId, locationId)
+  transitBusy(networkId, locationId)
 
   // правила учасників у цій точці зникають разом із нею
   const memberPermissions = Object.fromEntries(

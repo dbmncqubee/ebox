@@ -265,6 +265,32 @@ function pendingRecords() {
   return set
 }
 
+/**
+ * Що саме чекає в черзі для кожного запису: «колекція|id» → Set змінених полів або null (запис цілком чи видалення).
+ * Решту полів такого запису пристрій бере з сервера одразу (дія, що застрягла в черзі, не блокує чужих змін ціни чи назви).
+ */
+function pendingFields() {
+  const map = new Map()
+  for (const o of readOutbox()) {
+    if (o.type !== 'put' && o.type !== 'delete') continue
+    const key = `${o.collection}|${o.id}`
+    if (map.has(key) && map.get(key) === null) continue
+    if (o.type === 'delete' || !o.fields?.length) map.set(key, null)
+    else map.set(key, new Set([...(map.get(key) ?? []), ...o.fields]))
+  }
+  return map
+}
+
+/** Дані сервера, але поля, що чекають у черзі, — як тут (їх відправимо; сервер змінить лише їх). */
+function withPendingFields(serverData, local, fields) {
+  const out = { ...serverData }
+  for (const f of fields) {
+    if (Object.hasOwn(local, f)) out[f] = local[f]
+    else delete out[f]
+  }
+  return out
+}
+
 /** Ще не відправлені рухи залишку: { "товар|точка": сума }. */
 function pendingStock() {
   const sums = {}
@@ -514,14 +540,27 @@ function dropSettledMoves(userId) {
   applyRemote({ records: [], stock: [] }, { userId, touch: gone.map((o) => o.productId) })
 }
 
-async function pushFor(userId, token) {
+/**
+ * between — отримати зміни (активний профіль): велика черга (імпорт тисяч товарів) іде шматками хвилину й довше — між шматками
+ * не рідше ніж раз на BETWEEN_PULL_MS пристрій бере зміни з сервера, щоб чужі продажі й ціни було видно й під час відправлення.
+ */
+const BETWEEN_PULL_MS = 3000
+async function pushFor(userId, token, between = null) {
   const moves = new Set(readOutbox().filter((o) => o.userId === userId && isLocalMove(o)).map((o) => o.opId))
   // за одну синхронізацію кожну дію відправляємо раз (відхилені лишаються в черзі до наступної)
   const attempted = new Set()
+  let pulledAt = Date.now()
   for (;;) {
-    const box = readOutbox()
-    const mine = box.filter((o) => o.userId === userId && !attempted.has(o.opId) && !isLocalMove(o))
+    let box = readOutbox()
+    let mine = box.filter((o) => o.userId === userId && !attempted.has(o.opId) && !isLocalMove(o))
     if (!mine.length) break
+    if (between && attempted.size && Date.now() - pulledAt > BETWEEN_PULL_MS) {
+      await between().catch((err) => console.warn('sync: зміни між шматками черги', err))
+      pulledAt = Date.now()
+      box = readOutbox()
+      mine = box.filter((o) => o.userId === userId && !attempted.has(o.opId) && !isLocalMove(o))
+      if (!mine.length) break
+    }
     // шматок: до MAX_BATCH_OPS дій і до MAX_BATCH_BYTES
     const batch = []
     let bytes = 0
@@ -682,7 +721,8 @@ function keepHidden(name, local, incoming) {
  * того цій людині не видно, — з пристрою геть (якщо мережу не бачить ще один профіль).
  */
 function applyRemote({ records, stock, have = [] }, { userId = null, touch = [], removedNets = [], removedScopes = [], replaceNets = [] } = {}) {
-  const pending = pendingRecords()
+  const fieldsOf = pendingFields()
+  const pending = new Set(fieldsOf.keys())
   const others = userId ? netsOfOthers(userId) : new Set()
   const replace = new Set(replaceNets.filter((id) => !others.has(id)))
   // хто ще бачить мережу — її дані лишаються
@@ -752,12 +792,17 @@ function applyRemote({ records, stock, have = [] }, { userId = null, touch = [],
     // нічого не змінилось — колекцію не переписуємо (і сторінки не перемальовуються)
     let changed = false
     for (const r of incoming) {
-      if (pending.has(`${collection.name}|${r.id}`)) continue // наша зміна ще в дорозі — вона й лишиться
+      // наша зміна ще в дорозі — її поля лишаються наші; решту полів (чужа зміна ціни, назви) беремо з сервера одразу.
+      // Запис цілком (новий, перше вивантаження) чи видалення — лишається як тут, доки сервер не прийме
+      const key = `${collection.name}|${r.id}`
+      const waiting = pending.has(key) ? fieldsOf.get(key) : undefined
+      if (waiting === null || (waiting && (r.deleted || !map.get(r.id)))) continue
       if (r.deleted) changed = map.delete(r.id) || changed
       else {
         const local = map.get(r.id)
         const shared = others.has(collection.name === 'networks' ? r.id : r.data?.networkId)
-        const data = shared ? keepHidden(collection.name, local, r.data) : r.data
+        const remote = shared ? keepHidden(collection.name, local, r.data) : r.data
+        const data = waiting ? withPendingFields(remote, collection.stock ? withoutStock(local) : local, waiting) : remote
         if (collection.stock) touchedProducts.add(r.id)
         // сервер повернув те саме, що вже тут (наші ж зміни після відправлення, повторне отримання) — лишаємо той самий
         // об’єкт: рядок таблиці не перемальовується, колекція не переписується (раніше кожні 100 товарів з Excel
@@ -914,6 +959,8 @@ async function pullFor(userId, token) {
   const full = !first && readJson(schemaKey(userId), 1) !== SCHEMA
   const result = await pullAll(token, first || full ? 0 : cursor)
   rememberUsers(result.users)
+  // принесло нове — екранам, що читають сервер напряму (журнал), теж оновитись
+  if (result.records.length || result.stock.length || result.have.length || result.users?.length) remoteChanged()
   const known = readJson(scopesKey(userId), null) ?? result.scopes
   const removedNets = known.filter((s) => s.startsWith('net:') && !result.scopes.includes(s)).map((s) => s.slice(4))
   const removedScopes = known.filter((s) => !result.scopes.includes(s))
@@ -984,7 +1031,7 @@ export function syncNow() {
         const token = getAccountToken(account.id)
         if (!token) continue
         try {
-          await pushFor(account.id, token)
+          await pushFor(account.id, token, account.id === currentUser.id && hasPulled(account.id) ? () => pullFor(account.id, token) : null)
           if (account.id === currentUser.id) {
             await pullFor(account.id, token)
             dropSettledMoves(account.id)
@@ -1099,12 +1146,40 @@ function scheduleSync(ms) {
 let events = null
 let eventsUser = null
 let lastEventAt = 0
-const EVENTS_SILENT_MS = 70 * 1000 // сервер пінгує кожні 25 с; тиша довше — канал «завис» (проксі), перепідключаємось
+// сервер пінгує кожні 15 с (server/sync.js PING_MS); тиша довше 35 с — канал «завис» (проксі, сон ноутбука), перепідключаємось
+const EVENTS_SILENT_MS = 35 * 1000
+
+/*
+ * «Є зміни на сервері» — для екранів, що беруть дані прямо з сервера, а не з копії на пристрої: журнал — «живий» канал сказав
+ * «є зміни» або синхронізація принесла нове (onRemoteChange); запити працівників і робоче місце — сервер сказав саме про них
+ * (onNoticeChange: подія changed з { notice: true }, server/sync.js announceScopes), а не про кожен продаж. Кілька поспіль — одним разом.
+ */
+function emitter() {
+  const set = new Set()
+  let timer = null
+  return {
+    fire: () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => set.forEach((l) => l()), 300)
+    },
+    on: (listener) => {
+      set.add(listener)
+      return () => set.delete(listener)
+    },
+  }
+}
+const remote = emitter()
+const notices = emitter()
+const remoteChanged = remote.fire
+/** Підписатися на «є зміни на сервері» (будь-які); → відписатися. */
+export const onRemoteChange = remote.on
+/** Підписатися на «змінились запити працівників / робоче місце»; → відписатися. */
+export const onNoticeChange = notices.on
 
 /**
- * «Живий» канал: токен входу в адресі НЕ передаємо (адреси осідають у журналах і історії) — спершу одноразовий квиток
- * на хвилину (POST /api/sync/events-ticket з токеном у заголовку), з ним — EventSource. Квиток одноразовий, тож після
- * обриву EventSource сам не перепідключиться: закриваємо й за 5 с беремо новий квиток.
+ * «Живий» канал: токен входу в адресі НЕ передаємо (адреси осідають у журналах і історії) — спершу квиток на хвилину,
+ * підписаний сервером (POST /api/sync/events-ticket з токеном у заголовку), з ним — EventSource. Квиток короткий і одноразовий,
+ * тож після обриву EventSource сам не перепідключиться: закриваємо й за 5 с беремо новий квиток.
  */
 let eventsGen = 0
 let eventsRetry = null
@@ -1148,9 +1223,15 @@ function connectEvents({ force = false } = {}) {
           // зіпсоване повідомлення — пропускаємо
         }
       })
-      source.addEventListener('changed', () => {
+      source.addEventListener('changed', (event) => {
         alive()
         scheduleSync(150)
+        remoteChanged()
+        try {
+          if (JSON.parse(event.data)?.notice) notices.fire()
+        } catch {
+          // зіпсоване повідомлення — лише синхронізація
+        }
       })
       source.addEventListener('error', () => {
         if (!navigator.onLine) setStatus({ online: false })
@@ -1164,10 +1245,10 @@ function connectEvents({ force = false } = {}) {
   )
 }
 
-const QUIET_POLL_MS = 5 * 60 * 1000
+// запасний опит — завжди кожні 30 с (і щойно вікно знову активне): «живий» канал міг мовчки загубити подію (проксі, обрив);
+// без змін pull порожній і дешевий (сервер не перечитує людей)
+const POLL_MS = 30 * 1000
 let lastPollAt = 0
-/** «Живий» канал відкритий і пінгує — про зміни на сервері скаже сам. */
-const liveChannelOk = () => Boolean(events) && events.readyState === 1 && Date.now() - lastEventAt < EVENTS_SILENT_MS
 
 let started = false
 /** Запустити синхронізацію (main.jsx): одразу, кожні 30 с, з’явився інтернет, змінився профіль. */
@@ -1182,14 +1263,15 @@ export function startSync() {
   loadPendingPhotos()
   syncNow()
   connectEvents()
-  // запасний опит: «живий» канал працює (про зміни скаже сам) і в черзі нічого — раз на 5 хв; інакше — кожні 30 с
+  // запасний опит — кожні 30 с, навіть коли «живий» канал працює (щойно була синхронізація — пропускаємо)
   setInterval(() => {
-    if (liveChannelOk() && !getQueueSnapshot().length && Date.now() - lastPollAt < QUIET_POLL_MS) return
+    if (Date.now() - lastPollAt < POLL_MS - 2000) return
     syncNow()
-  }, 30 * 1000)
+  }, 10 * 1000)
+  // канал мовчить довше 35 с (пінгів немає) — вважаємо обірваним і перепідключаємось
   setInterval(() => {
     if (events && Date.now() - lastEventAt > EVENTS_SILENT_MS) connectEvents({ force: true })
-  }, 15 * 1000)
+  }, 5 * 1000)
   // повернулися до вікна / програми — одразу свіжі дані
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {

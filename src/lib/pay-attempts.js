@@ -9,8 +9,13 @@
  * Тут же — оплата карткою, схвалена банком, але ще без чека (paidCard): раніше жила лише в пам’яті панелі й губилась, коли
  * перемикали стіл чи перезапускали програму, — і картку списували вдруге.
  *
+ * Те саме — для повернення на картку (src/components/store/return-dialog.jsx): термінал уже повернув гроші, а видаткового чека
+ * ще немає — позначка лежить на пристрої (а не в пам’яті вікна), і повтор після закриття вікна чи перезапуску вдруге на термінал
+ * не йде (власник 2026-12-12: «возврат на карту может зависнуть исправь»). І для службового внесення / видачі (lib/shifts serviceCash).
+ *
  * На пристрої (localStorage 'ebox.payAttempts'): { [ключ кошика]: { id, publicId, at, card?: { amount, info, at } } }.
- * id живе 15 хв (повтор після обриву — це хвилини; пізніше той самий кошик — уже нова покупка), схвалена картка — добу.
+ * id живе 15 хв (повтор після обриву — це хвилини; пізніше той самий кошик — уже нова покупка), схвалена картка — добу; поки
+ * картка пам’ятається, id той самий (гроші вже пройшли — чек за ними той самий). info: null — касир провів суму на терміналі вручну.
  */
 import { newPublicId } from '@/lib/ereceipt'
 import { newId } from '@/lib/utils'
@@ -53,17 +58,18 @@ export function attemptFor(key) {
   const all = readAll()
   const now = Date.now()
   const saved = all[key]
-  if (saved?.id && now - (saved.at ?? 0) < ID_TTL) return { id: saved.id, publicId: saved.publicId }
+  const cardAlive = saved?.card && now - (saved.card.at ?? 0) < CARD_TTL
+  if (saved?.id && (now - (saved.at ?? 0) < ID_TTL || cardAlive)) return { id: saved.id, publicId: saved.publicId }
   const next = { ...(saved ?? {}), id: newId(), publicId: newPublicId(), at: now }
   writeAll({ ...all, [key]: next })
   return { id: next.id, publicId: next.publicId }
 }
 
-/** Банк схвалив оплату карткою, чека ще немає — запам’ятати (вдруге не списуємо). */
+/** Банк схвалив оплату (чи повернення) карткою, чека ще немає — запам’ятати (вдруге не списуємо й не повертаємо). */
 export function rememberCard(key, card) {
   const all = readAll()
   const saved = all[key] ?? {}
-  writeAll({ ...all, [key]: { ...saved, at: saved.at ?? Date.now(), card: { amount: card.amount, info: card.info, at: Date.now() } } })
+  writeAll({ ...all, [key]: { ...saved, at: saved.at ?? Date.now(), card: { amount: card.amount, info: card.info ?? null, at: Date.now() } } })
 }
 
 /** Схвалена, але ще не проведена чеком оплата карткою для цього кошика → { amount, info } | null. */

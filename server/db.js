@@ -196,6 +196,8 @@ CREATE INDEX IF NOT EXISTS cashier_key_requests_network ON cashier_key_requests(
 -- стовпець додається з DEFAULT now() (заповнює наявні рядки), потім DEFAULT прибирається — нові вписують його самі
 ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at timestamptz DEFAULT now();
 ALTER TABLE users ALTER COLUMN email_verified_at DROP DEFAULT;
+-- номер зміни профілю (ім’я, фото — change_seq, як у records): pull віддає людей, коли хтось із них змінився після since (server/sync.js)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS seq bigint NOT NULL DEFAULT 0;
 
 -- коди з листа (server/email-codes.js): активація, вхід з нового пристрою, нова пошта. Квиток (ticket) знає лише пристрій, що
 -- почав дію; у базі — sha256 квитка і геш коду, змішаний із квитком (без квитка код з бази не підібрати)

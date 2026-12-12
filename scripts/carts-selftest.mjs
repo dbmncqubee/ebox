@@ -8,9 +8,11 @@ import path from 'node:path'
 
 const SRC = path.resolve(import.meta.dirname, '../src')
 const AUTH_STUB = 'data:text/javascript,export const getCurrentUser = () => globalThis.__me ?? null'
+const EREC_STUB = 'data:text/javascript,export const newPublicId = () => Math.random().toString(36).slice(2)'
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier === '@/lib/auth') return { url: AUTH_STUB, shortCircuit: true }
+    if (specifier === '@/lib/ereceipt') return { url: EREC_STUB, shortCircuit: true }
     if (specifier.startsWith('@/')) {
       const file = path.join(SRC, specifier.slice(2))
       return next(pathToFileURL(/\.[cm]?jsx?$/.test(file) ? file : `${file}.js`).href, context)
@@ -91,6 +93,37 @@ check('закрили касу (resetSeller) — продає той, хто в�
   assert.notEqual(d.active, 1, 'стіл 1 з товаром Анни не забрали в неї')
   assert.equal(d.desks.find((x) => x.desk === 1).seller, 'anna')
   assert.equal(carts.getCartSnapshot(S, 1).lines[0].productId, 'p1')
+})
+
+/* ---------- спроби оплати й повернення (lib/pay-attempts): той самий id, поки не пройде; картка пам’ятається на пристрої ---------- */
+const attempts = await import('../src/lib/pay-attempts.js')
+
+check('службова операція: повтор — той самий id, після успіху — новий', () => {
+  const key = attempts.attemptKey({ service: 'shift-1', registrarId: 'k1', type: 'in', amount: 100 })
+  const first = attempts.attemptFor(key).id
+  assert.equal(attempts.attemptFor(key).id, first, 'відповідь загубилась — «ще раз» з тим самим id')
+  attempts.finishAttempt(key)
+  assert.notEqual(attempts.attemptFor(key).id, first, 'наступне внесення тієї ж суми — нова операція')
+})
+
+check('повернення на картку: термінал повернув, чека немає — позначка лежить на пристрої (пережиє закриття вікна й перезапуск)', () => {
+  const key = attempts.attemptKey({ refundOf: 'sale-1' })
+  const { id } = attempts.attemptFor(key)
+  attempts.rememberCard(key, { amount: 120, info: { rrn: 'R1' } })
+  // «перезапуск»: модуль читає з localStorage, а не з пам’яті
+  assert.deepEqual(attempts.cardFor(key), { amount: 120, info: { rrn: 'R1' } })
+  // минуло 20 хв (id живе 15 хв) — але картка пам’ятається, тож і чек той самий
+  const all = JSON.parse(localStorage.getItem('ebox.payAttempts'))
+  all[key].at -= 20 * 60 * 1000
+  localStorage.setItem('ebox.payAttempts', JSON.stringify(all))
+  assert.equal(attempts.attemptFor(key).id, id)
+  // касир повернув на терміналі вручну — теж пам’ятаємо (info: null), удруге не повертаємо
+  const manual = attempts.attemptKey({ refundOf: 'sale-2' })
+  attempts.rememberCard(manual, { amount: 50, info: null })
+  assert.deepEqual(attempts.cardFor(manual), { amount: 50, info: null })
+  // чек пройшов — позначку прибрано
+  attempts.finishAttempt(key)
+  assert.equal(attempts.cardFor(key), null)
 })
 
 console.log(`Столи й продавець: ${passed} перевірок — усе гаразд`)

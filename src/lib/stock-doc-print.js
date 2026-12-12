@@ -135,6 +135,7 @@ export function stockDocHtml(doc, ctx = {}) {
     transfer && doc.sentAt && `<p><b>Відправив:</b> ${escapeHtml(doc.sentBy ?? '')}, ${dateTime.format(new Date(doc.sentAt))}</p>`,
     transfer && doc.receivedAt && `<p><b>Прийняв:</b> ${escapeHtml(doc.receivedBy ?? '')}, ${dateTime.format(new Date(doc.receivedAt))}</p>`,
     transfer && doc.status === 'rejected' && `<p><b>Відхилено:</b> ${escapeHtml(doc.rejectedBy ?? '')}, ${dateTime.format(new Date(doc.rejectedAt))}</p>`,
+    transfer && doc.status === 'cancelled' && doc.cancelledAt && `<p><b>Скасовано, товар повернувся відправнику:</b> ${escapeHtml(doc.cancelledBy ?? '')}, ${dateTime.format(new Date(doc.cancelledAt))}</p>`,
   ]
     .filter(Boolean)
     .join('')

@@ -5,7 +5,8 @@ import assert from 'node:assert/strict'
 import { controlNumber, crc32, decodeCp1251, dpsCrc32, encodeCp1251 } from '../src/lib/fiscal/codec.js'
 import { checkXml, DOC, kyivStamp, PAY_FORMS, serviceCashXml, serviceDocXml, SUBTYPE, xmlBytes, xmlValue, zReportXml } from '../src/lib/fiscal/xml.js'
 import { parseVat, receiptTaxes, sumTaxes } from '../src/lib/vat.js'
-import { checkDocument } from '../src/lib/fiscal/docs.js'
+import { checkDocument, saleWithoutDps, zReportDocument } from '../src/lib/fiscal/docs.js'
+import { refundSplitOf } from '../src/lib/refund-core.js'
 import { validateDpsXml } from './fiscal-schema.mjs'
 
 // Офіційний приклад зі специфікації: документ 103, ORDERTAXNUM 5008.3.4758
@@ -245,6 +246,27 @@ assert.ok(!checkDocument({ head }, { ...cardReceipt, card: undefined })({ uid: '
 const oddDate = checkDocument({ head }, { ...cardReceipt, card: { ...cardReceipt.card, date: 'вчора' } })({ uid: 'P7', ...stamp, localNum: 22 }).build(false)
 assert.ok(!oddDate.includes('POSTRANSDATE') && oddDate.includes('<AUTHCD>A1B2C3</AUTHCD>'))
 assert.deepEqual(validateDpsXml(oddDate), [], oddDate)
+
+// старі чеки без фіскалізації (nofiscal, до 2026-12-12 — галочку «Фіскалізувати чек» прибрано): у Z-звіт не входять, повертаються без ДПС
+const zShift = {
+  receipts: [
+    { type: 'sale', total: 100, payments: { cash: 100, card: 0 }, lines: [{ name: 'А', price: 100, quantity: 1 }] },
+    { type: 'sale', total: 50, payments: { cash: 50, card: 0 }, lines: [{ name: 'Б', price: 50, quantity: 1 }], nofiscal: true },
+    { type: 'return', total: 50, payments: { cash: 50, card: 0 }, lines: [{ name: 'Б', price: 50, quantity: 1 }], nofiscal: true },
+  ],
+  service: [],
+}
+const zXml = zReportDocument({ head }, zShift)({ uid: 'ZN', ...stamp, localNum: 23 }).build(false)
+assert.deepEqual(validateDpsXml(zXml), [], zXml)
+assert.ok(zXml.includes('<SUM>100.00</SUM>') && !zXml.includes('<SUM>150.00</SUM>') && !zXml.includes('<ZREPRETURN>'), zXml)
+assert.ok(saleWithoutDps({ nofiscal: true, mode: 'production' }) && !saleWithoutDps({ mode: 'production' }))
+
+// повернення — тим самим способом, що й оплата (lib/refund-core; та сама функція на касі й на сервері)
+const mixedSale = { total: 200, payments: { cash: 80, card: 120 } }
+assert.deepEqual(refundSplitOf(mixedSale, [], 100), { cash: 0, card: 100 })
+assert.deepEqual(refundSplitOf(mixedSale, [{ payments: { cash: 0, card: 100 } }], 100), { cash: 80, card: 20 })
+assert.deepEqual(refundSplitOf({ total: 30, method: 'card' }, [], 30), { cash: 0, card: 30 }) // старий чек без payments
+assert.deepEqual(refundSplitOf({ total: 30, payments: { cash: 30, card: 0 } }, [], 30), { cash: 30, card: 0 })
 
 const extra = process.argv.slice(2)
 for (const file of extra) await import(new URL(file, import.meta.url))

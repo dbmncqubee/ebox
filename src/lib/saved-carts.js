@@ -11,7 +11,8 @@
  *   discount (знижка на чек | null), total (₴ до сплати на момент запису), count (позицій),
  *   payment 'none' | 'part' | 'full', paid { receiptId, fiscalNumber?, amount, at } | null (повністю),
  *   order (передоплата) { lines (позиції чека), subtotal, manualDiscount, customerDiscount, promoDiscount, total (сума замовлення),
- *     customerId, prepayReceiptId, prepayNum (фіскальний номер чека передоплати), nofiscal } | null,
+ *     customerId, prepayReceiptId, prepayNum (фіскальний номер чека передоплати) } | null (nofiscal — лише в старих записах до
+ *     2026-12-12: передоплата без ДПС; такого більше немає — на робочій касі кожен чек фіскальний),
  *   payments (передоплата) [{ receiptId, number, fiscalNumber, amount, method, kind 'prepay' | 'next' | 'final', at }],
  *   status 'waiting' | 'issued' | 'cancelled', createdBy, createdAt, updatedAt, issuedAt?, issuedBy?, receiptId? (чек видачі) }].
  * Синхронізується мережею (lib/sync savedCarts): бачать і змінюють ті, хто продає в цьому магазині (server/access.js); оплату після
@@ -159,7 +160,6 @@ export const orderOf = (receipt) => ({
   customerId: receipt.customer?.id ?? null,
   prepayReceiptId: receipt.id,
   prepayNum: receipt.fiscalNumber ? String(receipt.fiscalNumber) : null,
-  nofiscal: Boolean(receipt.nofiscal),
 })
 
 /** Запис про внесені гроші з чека часткової сплати. */

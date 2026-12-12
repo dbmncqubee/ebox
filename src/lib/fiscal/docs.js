@@ -24,7 +24,10 @@ export const modeOf = (mode) => (mode === 'production' || mode === 'off' ? mode 
 /** Чи надсилає ця каса документи в ДПС. */
 export const isFiscalMode = (mode) => mode === 'test' || (mode === 'production' && FISCAL_PRODUCTION)
 
-/** Продаж без ДПС (галочку «Фіскалізувати чек» знято або каса була без ДПС) — повертається теж без ДПС. */
+/**
+ * Продаж без ДПС — повертається теж без ДПС: каса була без ДПС або старий чек з nofiscal (галочку «Фіскалізувати чек» прибрано
+ * 2026-12-12 — нових таких чеків немає, старі друкуються, не входять у Z-звіт і повертаються, як і раніше).
+ */
 export const saleWithoutDps = (receipt) => Boolean(receipt?.nofiscal) || modeOf(receipt?.mode) === 'off'
 
 /**
@@ -224,7 +227,7 @@ export function zReportDocument(ctx, shift) {
       ],
     }
   }
-  // чеки без фіскалізації (nofiscal — галочку «Фіскалізувати чек» знято) у ДПС не йшли — у Z-звіт не входять
+  // старі чеки без фіскалізації (nofiscal — до 2026-12-12 галочку «Фіскалізувати чек» можна було зняти) у ДПС не йшли — у Z-звіт не входять
   const fiscal = shift.receipts.filter((r) => !r.nofiscal)
   const realiz = part(fiscal.filter((r) => r.type !== 'return'))
   const ret = part(fiscal.filter((r) => r.type === 'return'))

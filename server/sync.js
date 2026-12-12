@@ -15,7 +15,7 @@ import { clientIp } from './login-guard.js'
 import { nextSeq, pool, ssl } from './db.js'
 import { createJournal } from './journal.js'
 import { checkPhotoCount, droppedPhotos, dropUnused, markUsed, photoIds } from './photos.js'
-import { applyMoves, currentStock, docMoves } from './stock.js'
+import { applyMoves, countNow, currentStock, docMoves, guardMoves } from './stock.js'
 import { normalizeRules } from '../src/lib/rules.js'
 import { allKasy } from '../src/lib/kasy-core.js'
 
@@ -130,6 +130,16 @@ async function pullPage(user, since, only) {
   const access = accessMap(nets, user.id)
   const wanted = only ? [only] : scopes
 
+  // люди, яких показують на пристрої: власники й учасники мереж
+  const people = new Set([user.id])
+  for (const n of nets) {
+    if (n.data?.ownerId) people.add(n.data.ownerId)
+    for (const m of n.data?.memberIds ?? []) people.add(m)
+  }
+  // хтось із них змінив профіль (ім’я, фото) після since — номер його зміни. Читаємо ДО записів: номер людини береться під тим самим
+  // замком, що й записи (peopleChanged), тож усі записи з меншими номерами вже в базі й прийдуть цим же запитом
+  const peopleSeq = since > 0 ? Number((await pool.query('SELECT max(seq) AS s FROM users WHERE id = ANY($1) AND seq > $2', [[...people], since])).rows[0]?.s ?? 0) : 0
+
   const { rows } = await pool.query(
     `SELECT collection, id, data, deleted, seq FROM records
      WHERE scopes && $1 AND seq > $2 AND collection = ANY($3) ORDER BY seq LIMIT ${limit + 1}`,
@@ -149,16 +159,12 @@ async function pullPage(user, since, only) {
       more ? [netIds, since, next] : [netIds, since]
     )
   ).rows
-  const cursor = stock.reduce((max, s) => Math.max(max, Number(s.seq)), Math.max(next, since))
+  // ще є сторінки — курсор лише до записів сторінки (номер людини його не пересуває: інакше перескочили б записи)
+  const cursor = stock.reduce((max, s) => Math.max(max, Number(s.seq)), Math.max(next, since, more ? 0 : peopleSeq))
 
-  // люди, яких показують на пристрої: власники й учасники мереж
-  const people = new Set([user.id])
-  for (const n of nets) {
-    if (n.data?.ownerId) people.add(n.data.ownerId)
-    for (const m of n.data?.memberIds ?? []) people.add(m)
-  }
-  // нічого нового (звичайний запасний опит) — людей не перечитуємо: пристрій тримає їх з попередніх відповідей
-  const quiet = since > 0 && !page.length && !stock.length
+  // нічого нового (звичайний запасний опит) — людей не перечитуємо: пристрій тримає їх з попередніх відповідей;
+  // хтось змінив ім’я чи фото — люди приходять і без змін записів
+  const quiet = since > 0 && !page.length && !stock.length && !peopleSeq
   const users = quiet ? [] : (await pool.query('SELECT * FROM users WHERE id = ANY($1)', [[...people]])).rows.map(toPublic)
 
   return {
@@ -186,6 +192,7 @@ async function pullPage(user, since, only) {
 export async function push({ user, restricted = {} }, body) {
   const ops = Array.isArray(body?.ops) ? body.ops.slice(0, 2000) : []
   const touched = new Set()
+  const nets = new Set() // мережі, чий запис змінився: людям цих мереж «живий» канал перераховує області (учасники, правила)
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
@@ -257,6 +264,7 @@ export async function push({ user, restricted = {} }, body) {
         seen.add(opId) // та сама дія двічі в шматку — вдруге не виконується
         // змінилися мережі — оновити, що людині доступно (нова мережа)
         if (op.collection === 'networks') {
+          nets.add(String(op.id))
           mine = await scopesOf(client, user.id)
           access = accessMap(mine.nets, user.id)
         }
@@ -278,12 +286,10 @@ export async function push({ user, restricted = {} }, body) {
     const stock = []
     const unmatched = [...ignored.entries()].filter(([key, x]) => !moved.has(key) && access(x.networkId) && seesStock(access(x.networkId), x.locationId)).map(([, x]) => x)
     for (const networkId of new Set(unmatched.map((x) => x.networkId))) stock.push(...(await currentStock(client, networkId, unmatched.filter((x) => x.networkId === networkId))))
-    if (touched.size) {
-      await client.query('SELECT pg_notify($1, $2)', ['ebox_changes', JSON.stringify({ instance: INSTANCE, scopes: [...touched] })])
-    }
+    if (touched.size) await announce(client, touched, nets)
     await client.query('COMMIT')
     // свої пристрої — одразу після збереження (інші копії сервера дізнаються через LISTEN)
-    if (touched.size) notifyListeners([...touched])
+    if (touched.size) notifyListeners([...touched], [...nets])
     return { applied, rejected, stock }
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {})
@@ -516,6 +522,8 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
         if (!old && isOpening(a, data)) await checkOpening(client, data)
         if (!a.owner && !a.purchase && data.type !== 'receipt' && data.type !== 'order') data = await fillPrices(client, data)
         data = await uniqueDocNumber(client, id, old, data)
+        // інвентаризація: облік рядків, яких не рахували (і «Кількість» у картці, імпорт), — залишок на сервері зараз
+        if (!op.history) data = await countNow(client, old, data)
       }
     }
   }
@@ -526,7 +534,8 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
   rows.set(rowKey, { scopes, data, deleted: false })
   // документ став проведеним / надісланим / прийнятим — залишки змінює сервер (history — давні документи власника під час першого входу)
   if (collection === 'stockDocs' && !(op.history && access(data.networkId)?.owner)) {
-    const moves = docMoves(old, data)
+    // списання й відправлення — не понад залишок (під замком залишків точки, у цій самій транзакції)
+    const moves = await guardMoves(client, access(data.networkId)?.network, old, data, docMoves(old, data), forbidden)
     if (moves.length) {
       await applyMoves(client, data.networkId, moves, await nextSeq(client))
       for (const m of moves) moved.add(`${m.productId}|${m.locationId}`)
@@ -558,10 +567,20 @@ function mergeFields(old, data, fields) {
 
 /** Мережа запису (для журналу дій); кошики — особисті, у журнал не йдуть. */
 /**
- * Магазин прибрали з мережі (в архів, видалили — чи застарілий запис без нього) — не можна, поки в ньому відкрита зміна каси чи
- * чекають відкладені кошики, за які вже взяли гроші (аудит 2026-12-04; пристрій перевіряє те саме — lib/networks storeBusy).
+ * Магазин прибрали з мережі (в архів, видалили, винесли в нову мережу — чи застарілий запис без нього) — не можна, поки в ньому відкрита
+ * зміна каси чи чекають відкладені кошики, за які вже взяли гроші (аудит 2026-12-04; пристрій перевіряє те саме — lib/networks storeBusy).
+ * Магазин чи склад — і поки до нього або з нього йде переміщення «в дорозі» (власник 2026-12-12: товар зависав назавжди).
  */
 async function checkRemovedStores(client, networkId, old, data) {
+  const keptAll = new Set([...(data?.stores ?? []), ...(data?.warehouses ?? [])].map((s) => String(s.id)))
+  const goneAll = [...(old?.stores ?? []), ...(old?.warehouses ?? [])].map((s) => String(s.id)).filter((sid) => !keptAll.has(sid))
+  if (goneAll.length) {
+    const { rows: moving } = await client.query(
+      "SELECT data->>'number' AS number FROM records WHERE collection = 'stockDocs' AND NOT deleted AND data->>'networkId' = $1 AND data->>'type' = 'transfer' AND data->>'status' = 'sent' AND (data->>'fromId' = ANY($2) OR data->>'toId' = ANY($2)) ORDER BY data->>'number'",
+      [String(networkId), goneAll]
+    )
+    if (moving.length) throw forbidden(transitMessage(moving.map((r) => r.number)))
+  }
   const kept = new Set((data?.stores ?? []).map((s) => String(s.id)))
   const gone = (old?.stores ?? []).map((s) => String(s.id)).filter((sid) => !kept.has(sid))
   if (!gone.length) return
@@ -573,6 +592,9 @@ async function checkRemovedStores(client, networkId, old, data) {
   const paid = rows.filter((r) => r.collection === 'savedCarts' && r.data?.status === 'waiting' && (r.data.paid || (r.data.payments ?? []).length))
   if (paid.length) throw forbidden('У магазині чекають оплачені відкладені кошики — спершу видайте їх чи поверніть гроші')
 }
+
+/** «Спершу прийміть або скасуйте переміщення № ПМ-3» (кілька — через кому). Той самий текст — на пристрої (lib/networks). */
+const transitMessage = (numbers) => `Спершу прийміть або скасуйте переміщення № ${numbers.filter(Boolean).join(', ') || '—'}`
 
 const networkIdOf = (collection, id, data) => (collection === 'networks' ? id : collection === 'carts' ? null : (data?.networkId ?? null))
 
@@ -605,6 +627,7 @@ export async function writeServerRecords(entries, userId) {
  */
 export async function writeServer(entries, userId, { within } = {}) {
   const touched = new Set()
+  const nets = new Set() // мережі, чий запис змінився (учасники, правила) — «живий» канал перераховує області їхніх людей
   const written = []
   const stock = []
   const client = await pool.connect()
@@ -615,6 +638,7 @@ export async function writeServer(entries, userId, { within } = {}) {
     const extra = (await within?.(client)) ?? {}
     for (const { collection, id, data } of [...entries, ...(extra.entries ?? [])]) {
       const seq = await nextSeq(client)
+      if (collection === 'networks') nets.add(String(id))
       // один запит: дані для журналу й області для видалення
       const before = (await client.query('SELECT scopes, data, deleted FROM records WHERE collection = $1 AND id = $2', [collection, id])).rows[0]
       const was = before && !before.deleted ? before.data : null
@@ -637,7 +661,7 @@ export async function writeServer(entries, userId, { within } = {}) {
       touched.add(`net:${extra.networkId}`)
     }
     await journal.flush(client)
-    if (touched.size) await client.query('SELECT pg_notify($1, $2)', ['ebox_changes', JSON.stringify({ instance: INSTANCE, scopes: [...touched] })])
+    if (touched.size) await announce(client, touched, nets)
     await client.query('COMMIT')
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {})
@@ -645,7 +669,7 @@ export async function writeServer(entries, userId, { within } = {}) {
   } finally {
     client.release()
   }
-  if (touched.size) notifyListeners([...touched])
+  if (touched.size) notifyListeners([...touched], [...nets])
   return { written, stock }
 }
 
@@ -666,20 +690,85 @@ const listeners = new Set() // { userId, scopes: Set, send, hostId? } — hostId
 let listening = null
 // ця копія сервера: свої зміни вона розсилає сама, а з LISTEN бере лише чужі (інших копій)
 const INSTANCE = randomUUID()
+// пінг «живого» каналу; пристрій, що не чув каналу 35 с, перепідключається (src/lib/sync.js EVENTS_SILENT_MS)
+const PING_MS = 15 * 1000
 
-/** Сказати «є зміни» пристроям, яким видно хоч одну з областей. */
-async function notifyListeners(changed) {
-  // одна людина на кількох пристроях — області рахуємо один раз за сповіщення
-  const fresh = new Map()
+/**
+ * Сказати «є зміни» пристроям, яким видно хоч одну з областей. Спершу — одразу всім, чиї області вже відомі, без запитів до бази
+ * (раніше на кожну зміну кожен пристрій ІНШОЇ мережі по черзі перераховував свої області — продаж доходив із запізненням).
+ * nets — мережі, чий запис змінився (учасники, правила): області перераховуємо лише людям цих мереж — у фоні, після розсилки.
+ * Чужим «є зміни» не йде: області пристрою — лише з бази (scopesOf), а не з того, що він просить.
+ * data — що сказати разом із «є зміни»: { notice: true } — змінились запити працівників / робоче місце (не записи).
+ */
+function notifyListeners(changed, nets = [], data = {}) {
+  const told = new Set()
   for (const l of listeners) {
-    // мережі могли змінитися (додали в учасники) — перерахувати
-    if (changed.some((s) => !s.startsWith('user:') && !l.scopes.has(s))) {
-      if (!fresh.has(l.userId)) fresh.set(l.userId, scopesOf(pool, l.userId).then((r) => r.scopes, () => null))
-      const scopes = await fresh.get(l.userId)
-      if (scopes) l.scopes = new Set(scopes)
-    }
-    if (changed.some((s) => l.scopes.has(s))) l.send('changed', {})
+    if (!changed.some((s) => l.scopes.has(s))) continue
+    l.send('changed', data)
+    told.add(l)
   }
+  if (nets.length) recheckScopes(nets, told).catch((err) => console.error('scopes', err.message))
+}
+
+/** Запис мереж змінився: людям цих мереж (і тим, хто з них вибув) — області заново; кого додали — теж «є зміни». */
+async function recheckScopes(nets, told) {
+  const { rows } = await pool.query("SELECT data FROM records WHERE collection = 'networks' AND id = ANY($1)", [nets])
+  const people = new Set()
+  for (const { data } of rows) {
+    if (data?.ownerId) people.add(data.ownerId)
+    for (const m of data?.memberIds ?? []) people.add(m)
+  }
+  const affected = [...listeners].filter((l) => people.has(l.userId) || nets.some((id) => l.scopes.has(`net:${id}`)))
+  // одна людина на кількох пристроях — області рахуємо один раз
+  const byUser = new Map()
+  for (const l of affected) if (!byUser.has(l.userId)) byUser.set(l.userId, scopesOf(pool, l.userId).then((r) => r.scopes, () => null))
+  for (const l of affected) {
+    const scopes = await byUser.get(l.userId)
+    if (!scopes || !listeners.has(l)) continue
+    l.scopes = new Set(scopes)
+    if (!told.has(l) && nets.some((id) => l.scopes.has(`net:${id}`))) l.send('changed', {})
+  }
+}
+
+/** Повідомити інші копії сервера (LISTEN) — у транзакції запису, перед COMMIT; nets — мережі, чий запис змінився. */
+const announce = (client, touched, nets = new Set()) =>
+  client.query('SELECT pg_notify($1, $2)', ['ebox_changes', JSON.stringify({ instance: INSTANCE, scopes: [...touched], ...(nets.size ? { nets: [...nets] } : {}) })])
+
+/**
+ * Профіль людини змінився (ім’я, фото): номер зміни людині (pull віддасть людей, а не «нічого нового») і «є зміни» всім її мережам
+ * та її пристроям — ім’я в чеках, журналі й списках оновлюється в усіх одразу.
+ */
+export async function peopleChanged(userIds) {
+  const ids = [...new Set(userIds.filter(Boolean).map(String))]
+  if (!ids.length || !pool) return
+  const touched = new Set()
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    // той самий замок, що й записи: номер зміни людини не обганяє номерів записів, яких пристрій ще не бачив
+    await client.query('SELECT pg_advisory_xact_lock(4242)')
+    await client.query('UPDATE users SET seq = $2 WHERE id = ANY($1)', [ids, await nextSeq(client)])
+    for (const id of ids) {
+      touched.add(`user:${id}`)
+      for (const n of await networksOf(client, id)) touched.add(`net:${n.id}`)
+    }
+    await announce(client, touched)
+    await client.query('COMMIT')
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {})
+    throw err
+  } finally {
+    client.release()
+  }
+  notifyListeners([...touched])
+}
+
+/** Не запис бази, а «щось змінилось» в областях (запити працівників, робоче місце): пристрої оновлять свої списки. */
+export async function announceScopes(scopes) {
+  const list = [...new Set(scopes.filter(Boolean).map(String))]
+  if (!list.length || !pool) return
+  await pool.query('SELECT pg_notify($1, $2)', ['ebox_changes', JSON.stringify({ instance: INSTANCE, scopes: list, notice: true })]).catch(() => {})
+  notifyListeners(list, [], { notice: true })
 }
 
 /** Комп’ютери з терміналами (програма для Windows), яким видно область: [{ hostId }] — кожен один раз (server/terminals.js). */
@@ -699,6 +788,9 @@ export function sendToHost(hostId, data) {
   return sent
 }
 
+// LISTEN уже раз працював: після його обриву сповіщення інших копій сервера могли загубитися
+let listenedBefore = false
+
 async function startListening() {
   if (listening || !process.env.DATABASE_URL) return
   const client = new pg.Client({
@@ -713,6 +805,7 @@ async function startListening() {
     setTimeout(() => startListening().catch(() => {}), 5000)
   }
   client.on('error', retry)
+  client.on('end', retry)
   try {
     await client.connect()
     await client.query('LISTEN ebox_changes')
@@ -721,6 +814,10 @@ async function startListening() {
     retry()
     throw err
   }
+  // знову слухаємо після обриву: поки LISTEN не було, сповіщення інших копій сервера губилися — усім пристроям «є зміни»
+  // (вони зроблять pull — без змін він порожній і дешевий)
+  if (listenedBefore) for (const l of listeners) l.send('changed', {})
+  listenedBefore = true
   client.on('notification', (msg) => {
     let payload = null
     try {
@@ -729,7 +826,7 @@ async function startListening() {
       return
     }
     if (payload?.instance === INSTANCE) return // свої вже розіслані
-    notifyListeners(payload?.scopes ?? [])
+    notifyListeners(Array.isArray(payload?.scopes) ? payload.scopes : [], Array.isArray(payload?.nets) ? payload.nets.map(String) : [], payload?.notice ? { notice: true } : {})
   })
 }
 
@@ -752,8 +849,8 @@ export async function events(req, res, { user }) {
   listeners.add(entry)
   res.write('retry: 5000\n\n')
   send('hello', {})
-  // «ping» — подія (не коментар): пристрій бачить, що канал живий, і перепідключається, якщо пінгів немає
-  const ping = setInterval(() => send('ping', {}), 25000)
+  // «ping» — подія (не коментар): пристрій бачить, що канал живий, і перепідключається, якщо пінгів немає 35 с (src/lib/sync.js)
+  const ping = setInterval(() => send('ping', {}), PING_MS)
   req.on('close', () => {
     clearInterval(ping)
     listeners.delete(entry)

@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto'
 
 import { ApiError, toAccount } from './auth.js'
 import { loadNetwork, pool } from './db.js'
-import { writeServerRecords } from './sync.js'
+import { announceScopes, writeServerRecords } from './sync.js'
 import { normalizeRules, presetRules, rolesOf } from '../src/lib/rules.js'
 import { formatShortName } from '../src/lib/user-name.js'
 import { clockIn } from '../src/lib/work-hours.js'
@@ -216,6 +216,8 @@ export async function request(who, body) {
       randomUUID(), network.id, network.ownerId, who.user.id, storeId, reason, today(),
     ])
   }
+  // власнику — одразу («живий» канал), а не за 30 с
+  await announceScopes([`user:${network.ownerId}`])
   return { status: 'pending' }
 }
 
@@ -277,6 +279,8 @@ export async function answer({ user }, body) {
     }
   }
   await pool.query('UPDATE workplace_notices SET status = $2, answered_at = now() WHERE id = $1', [row.id, row.kind === 'outside' ? 'seen' : allow ? 'approved' : 'declined'])
+  // працівнику (відповідь) і іншим пристроям власника (сповіщення зникає) — одразу
+  await announceScopes([`user:${row.user_id}`, `user:${user.id}`])
   return { ok: true }
 }
 

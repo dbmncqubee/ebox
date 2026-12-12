@@ -128,6 +128,9 @@ try {
   // товари для чеків нижче: ціну сервер звіряє з карткою (server/pricing.js)
   const cards = [...Array.from({ length: 10 }, (_, i) => [i, 10 + i]), [20, 33.3], [21, 5], [77, 50], [99, 50]]
   await api(owner.token, 'POST', '/api/sync/push', { ops: cards.map(([i, salePrice]) => ({ opId: `op-card-${i}`, type: 'put', collection: 'products', id: `p${i}`, data: { id: `p${i}`, networkId, name: `Товар ${i}`, unit: 'pcs', salePrice } })) })
+  // і залишок: «Продавати товар, якого немає» в магазині вимкнено — без залишку сервер продаж не проведе (власник 2026-12-12)
+  const stockOps = (ids, delta = 1000) => ids.map((id) => ({ opId: `op-stock-${id}-${delta}`, type: 'stock', v: 2, networkId, productId: id, locationId: 's1', delta }))
+  await api(owner.token, 'POST', '/api/sync/push', { ops: stockOps(cards.map(([i]) => `p${i}`)) })
 
   // статус: каса за замовчуванням — ПРРО магазину, касир — колишній «Продає від імені» першого продавця (власник, ключ є)
   const st = await api(seller.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s1`)
@@ -209,20 +212,12 @@ try {
   })
   assert.ok(ret.receipt.fiscalNumber)
   ok(`службова видача ${out.op.fiscalNumber}, повернення ${ret.receipt.fiscalNumber}`)
-  // чек без фіскалізації (галочка «Фіскалізувати чек» знята): власник — так, без ДПС; продавець без правила noFiscal — ні
-  const nf = await api(owner.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(12, 2), id: 'nf-1' }, fiscalize: false })
-  assert.ok(nf.receipt.nofiscal && !nf.receipt.fiscalNumber, 'чек без ДПС')
-  // повернення чека без ДПС — теж без ДПС (фіскального номера в продажу немає — раніше відмова NO_FISCAL_ORIGINAL)
-  const nfRet = await api(owner.token, 'POST', '/api/cash/receipt', {
-    ...base,
-    receipt: { id: 'nf-ret', type: 'return', method: 'cash', total: nf.receipt.lines[0].price, payments: { cash: nf.receipt.lines[0].price, card: 0 }, lines: [{ ...nf.receipt.lines[0], quantity: 1, lineIndex: 0 }], refundOf: { receiptId: nf.receipt.id, number: nf.receipt.number, fiscalNumber: null } },
-  })
-  assert.ok(nfRet.receipt.nofiscal && !nfRet.receipt.fiscalNumber, 'повернення без ДПС')
-  ok('повернення чека без фіскалізації — теж без ДПС, у Z-звіт не входить')
-  await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(13, 3), id: 'nf-2' }, fiscalize: false }), (e) => e.code === 'FORBIDDEN')
+  // чека без фіскалізації більше немає (власник 2026-12-12: галочку прибрано, для перевірок — тестовий режим): ні власнику, ні продавцю
+  await assert.rejects(api(owner.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(12, 2), id: 'nf-1' }, fiscalize: false }), (e) => e.code === 'FISCAL_ONLY')
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(13, 3), id: 'nf-2' }, fiscalize: false }), (e) => e.code === 'FISCAL_ONLY')
   // каси, якої в магазині немає, — немає
   await assert.rejects(api(owner.token, 'POST', '/api/cash/open', { networkId, storeId: 's1', registrarId: 'local:s1' }), (e) => e.code === 'NO_REGISTRAR')
-  ok('чек без фіскалізації: власник — так (nofiscal, без ДПС), продавець без правила — ні; каси не з цього магазину — ні')
+  ok('чек без фіскалізації — відмова FISCAL_ONLY (і власнику); каси не з цього магазину — ні')
 
   // повернути ще раз те саме — відмова (скільки повернуто, рахує сервер по всій мережі)
   await assert.rejects(
@@ -253,7 +248,7 @@ try {
   ok('чек для повернення — за точним фіскальним номером (разом із поверненнями), без правила — відмова')
 
   /* ---------- марка акцизу: одна марка — одна пляшка на весь EBox; «Продати все одно»; повернення звільняє ---------- */
-  await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-vodka', type: 'put', collection: 'products', id: 'pv', data: { id: 'pv', networkId, name: 'Горілка', unit: 'pcs', salePrice: 259.9, uktzed: '2208601100' } }] })
+  await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-vodka', type: 'put', collection: 'products', id: 'pv', data: { id: 'pv', networkId, name: 'Горілка', unit: 'pcs', salePrice: 259.9, uktzed: '2208601100' } }, ...stockOps(['pv'])] })
   const vodka = (id, stamps, extra = {}) => ({ id, type: 'sale', method: 'cash', total: 259.9, payments: { cash: 259.9, card: 0, received: 259.9, change: 0 }, lines: [{ productId: 'pv', name: 'Горілка', unit: 'pcs', quantity: 1, price: 259.9, stamps, ...extra }] })
   const STAMP = 'AATE508932 0000412167'
   const stampSold = async () => (await api(seller.token, 'POST', '/api/cash/stamp', { ...base, stamp: STAMP })).sold
@@ -300,6 +295,7 @@ try {
   await assert.rejects(pay(seller, { ...back, lines: [{ ...back.lines[0], price: 150 }], total: 150, payments: { cash: 150, card: 0 } }), (e) => e.status === 400)
   assert.equal((await pay(seller, back)).stock.find((s) => s.productId === 'pa').qty, 9) // товар — з чека продажу, а не з пристрою
   ok('повернення: +1 на залишок товару з чека; інша ціна — відмова')
+  await api(owner.token, 'POST', '/api/sync/push', { ops: stockOps(['pa']) }) // далі ще багато продажів оливи
   const who = { id: 'c1', name: 'Іра', phone: '0671112233' }
   const earned = await pay(seller, sale('sb-2', 1, { customer: who, bonus: { accrued: 999, spent: 0, balance: 5000 } }))
   assert.deepEqual([earned.receipt.bonus.accrued, earned.receipt.bonus.balance, earned.records.find((r) => r.collection === 'customers').data.bonus], [10, 30, 30])
@@ -353,6 +349,7 @@ try {
   /* ---------- ціни, знижки й собівартість ---------- */
   const withRules = (locations) => put('networks', { ...network, bonusProgram: { enabled: true, type: 'percent', percent: 10 }, currencies: [{ code: 'TOK', kind: 'custom', name: 'Токен', rateMode: 'manual', manualRate: 40 }], rounding: { priceStep: 10, priceMode: 'up' }, discountPolicy: { enabled: true, maxPercent: 20, notBelowCost: true }, memberPermissions: { ...network.memberPermissions, [seller.user.id]: { v: 2, network: {}, locations: { s1: { ...network.memberPermissions[seller.user.id].locations.s1, ...locations } } } } })
   await push(owner.token, withRules({}), put('products', { id: 'pa', networkId, name: 'Олива', unit: 'pcs', salePrice: 120, purchasePrice: 70 }), put('products', { id: 'pt', networkId, name: 'Токен-товар', unit: 'pcs', salePrice: 3.1, saleCurrency: 'TOK' }))
+  await api(owner.token, 'POST', '/api/sync/push', { ops: stockOps(['pt']) })
   await assert.rejects(pay(seller, sale('pr-1', 1)), (e) => e.code === 'PRICE' && /120,00/.test(e.message))
   await assert.rejects(pay(seller, { ...sale('pr-2', 1), lines: [{ ...line(1), productId: 'немає' }] }), (e) => e.code === 'PRODUCT')
   const at = (rid, quantity, extra = {}) => ({ ...sale(rid, quantity), total: quantity * 120, payments: { cash: quantity * 120, card: 0 }, lines: [line(quantity, { price: 120 })], ...extra })
@@ -443,15 +440,15 @@ try {
     const cur = await netOf(owner.token)
     return push(token, put('networks', { ...cur, stores: cur.stores.map((x) => (x.id === 's1' ? { ...x, sellAtZero: on || undefined } : x)) }))
   }
-  // типово вимкнено — як було: сервер списує все (касу не пустив би сам кошик)
-  await pay(seller, zsale('z-0', 'py', 1))
-  assert.equal(await qtyOf('py'), -1)
+  // типово вимкнено: понад залишок сервер не продає (власник 2026-12-12 — раніше списував у мінус, і два касири продавали останній)
+  await assert.rejects(pay(seller, zsale('z-0', 'py', 1)), (e) => e.code === 'NO_STOCK' && e.message === '«Без обліку» — немає в наявності')
+  assert.equal(await qtyOf('py'), 0)
   // увімкнути може лише власник
   await zeroNet(seller.token, true).catch(() => {})
   assert.equal((await netOf(owner.token)).stores.find((x) => x.id === 's1').sellAtZero, undefined)
   await zeroNet(owner.token, true)
   assert.equal((await netOf(owner.token)).stores.find((x) => x.id === 's1').sellAtZero, true)
-  ok('продаж при нулі: типово вимкнено (залишок −1, як було); увімкнути може лише власник')
+  ok('продаж при нулі: типово вимкнено (понад залишок — відмова NO_STOCK, не мінус); увімкнути може лише власник')
   const z1 = await pay(seller, zsale('z-1', 'pz', 1, { unstocked: 1 }))
   assert.equal(z1.receipt.lines[0].unstocked, undefined, 'unstocked з пристрою не приймаємо')
   assert.equal(await qtyOf('pz'), 1)
@@ -461,7 +458,7 @@ try {
   assert.deepEqual([z3.receipt.lines[0].unstocked, await qtyOf('pz')], [1, 0])
   assert.equal((await pay(seller, zsale('z-3', 'pz', 1))).stock.find((x) => x.productId === 'pz').qty, 0) // повтор — залишок як є
   const z4 = await pay(seller, zsale('z-4', 'py', 2))
-  assert.deepEqual([z4.receipt.lines[0].unstocked, await qtyOf('py')], [2, -1])
+  assert.deepEqual([z4.receipt.lines[0].unstocked, await qtyOf('py')], [2, 0])
   ok('продаж при нулі: 2 шт → продали 1 (лишилось 1) → 3 (лишилось 0, 2 понад залишок) → ще 1 (0); мінус далі не росте')
   const r1 = await pay(seller, zback('zr-1', z2.receipt, 1))
   assert.deepEqual([r1.receipt.lines[0].unstocked, await qtyOf('pz')], [1, 0])
@@ -473,6 +470,113 @@ try {
   const z5 = await pay(seller, zsale('z-5', 'pz', 1))
   assert.deepEqual([z5.receipt.lines[0].unstocked, await qtyOf('pz')], [undefined, 0])
   ok('повернення: спершу непораховане (без руху), решта — на залишок; продаж + повне повернення = залишок як був; вимкнули — знову як було')
+
+  /* ---------- власник 2026-12-12: старі чеки без ДПС, повернення тим самим способом, службові без дублів, останній товар ---------- */
+  // друга каса в тому самому магазині (свій ПРРО, касир — інший ключ): два касири продають паралельно
+  const k1 = { id: 'prro-4000000009', storeId: 's1', name: 'Каса 1', cashierId: 'owner', prroId: 'prro-4000000009' }
+  const k2 = { id: 'k-2', storeId: 's1', name: 'Каса 2', cashierId: 'cashier-2223334445', prroId: 'prro-4000000010' }
+  const two0 = await netOf(owner.token)
+  await push(
+    owner.token,
+    put('networks', { ...two0, cashRegisters: [k1, k2], prro: { ...two0.prro, units: two0.prro.units.map((u) => ({ ...u, registrars: [...u.registrars.filter((r) => r.id !== 'prro-4000000010'), { id: 'prro-4000000010', fiscalNumber: '4000000010', localNumber: 2, name: 'Каса 2', mode: 'test' }] })) } }),
+    put('products', { id: 'pf', networkId, name: 'Фісташки', unit: 'pcs', salePrice: 30 }),
+    put('products', { id: 'pk', networkId, name: 'Кава', unit: 'pcs', salePrice: 100 }),
+    put('products', { id: 'pl', networkId, name: 'Останній', unit: 'pcs', salePrice: 30 }),
+    put('products', { id: 'pw', networkId, name: 'Сир ваговий', unit: 'kg', salePrice: 80 }),
+    put('products', { id: 'pb', networkId, name: 'Бонусний', unit: 'pcs', salePrice: 50 }),
+    put('customers', { id: 'c-race', networkId, phone: '0679998877', firstName: 'Гонка', bonus: 20 }),
+    ...stockOps(['pf', 'pk', 'pb']),
+    { type: 'stock', v: 2, networkId, productId: 'pl', locationId: 's1', delta: 1 },
+    { type: 'stock', v: 2, networkId, productId: 'pw', locationId: 's1', delta: 0.75 }
+  )
+  const base2 = { ...base, registrarId: 'k-2' }
+  assert.equal((await api(owner.token, 'POST', '/api/cash/open', base2)).shift.cashierName, 'Інший І. П.')
+  const at2 = (who, b, receiptDraft) => api(who.token, 'POST', '/api/cash/receipt', { ...b, receipt: receiptDraft })
+  const pick = (rid, productId, name, quantity, price, payments, extra = {}) => ({
+    id: rid, type: 'sale', method: payments.card > 0 && payments.cash > 0 ? 'mixed' : payments.card > 0 ? 'card' : 'cash',
+    total: Math.round(quantity * price * 100) / 100, payments, lines: [{ productId, name, unit: 'pcs', quantity, price }], ...extra,
+  })
+  const backOf = (rid, sold, total, payments, lines = [{ ...sold.lines[0], quantity: 1, lineIndex: 0 }]) => ({
+    id: rid, type: 'return', method: payments.card > 0 && payments.cash > 0 ? 'mixed' : payments.card > 0 ? 'card' : 'cash',
+    total, payments, lines, refundOf: { receiptId: sold.id, number: sold.number, fiscalNumber: sold.fiscalNumber ?? null },
+  })
+
+  // 1. старий чек без фіскалізації (до 2026-12-12, nofiscal) — повертається без ДПС і в Z-звіт не входить
+  const old = (await at2(owner, base, pick('nf-old', 'pf', 'Фісташки', 1, 30, { cash: 30, card: 0 }))).receipt
+  await db.query(
+    `UPDATE records SET data = jsonb_set(data, '{receipts}', (SELECT jsonb_agg(CASE WHEN r->>'id' = 'nf-old' THEN (r - 'fiscalNumber') || '{"nofiscal": true}'::jsonb ELSE r END) FROM jsonb_array_elements(data->'receipts') r)) WHERE collection = 'shifts' AND id = $1`,
+    [base.registrarId]
+  )
+  const oldBack = await at2(owner, base, backOf('nf-old-r', { ...old, fiscalNumber: null }, 30, { cash: 30, card: 0 }))
+  assert.ok(oldBack.receipt.nofiscal && !oldBack.receipt.fiscalNumber, 'старий чек без ДПС повертається без ДПС')
+  ok('старий чек без фіскалізації (nofiscal) — повертається без ДПС, як і раніше')
+
+  // 2. повернення — тим самим способом, що й оплата: змішана 80 готівкою + 120 карткою — спершу на картку
+  const mixed = (await at2(owner, base, pick('mx-1', 'pk', 'Кава', 2, 100, { cash: 80, card: 120 }))).receipt
+  await assert.rejects(at2(owner, base, backOf('mx-r0', mixed, 100, { cash: 100, card: 0 })), (e) => e.code === 'REFUND_WAY' && /на картку 100,00 ₴/.test(e.message))
+  await at2(owner, base, backOf('mx-r1', mixed, 100, { cash: 0, card: 100 }))
+  await assert.rejects(at2(owner, base, backOf('mx-r2', mixed, 100, { cash: 0, card: 100 })), (e) => e.code === 'REFUND_WAY' && /на картку 20,00 ₴ і готівкою 80,00 ₴/.test(e.message))
+  await at2(seller, base, backOf('mx-r3', mixed, 100, { cash: 80, card: 20 }))
+  const byCard = (await at2(owner, base, pick('cd-1', 'pk', 'Кава', 1, 100, { cash: 0, card: 100 }))).receipt
+  await assert.rejects(at2(seller, base, backOf('cd-r0', byCard, 100, { cash: 100, card: 0 })), (e) => e.code === 'REFUND_WAY')
+  await at2(seller, base, backOf('cd-r1', byCard, 100, { cash: 0, card: 100 }))
+  const byCash = (await at2(owner, base, pick('cs-1', 'pf', 'Фісташки', 1, 30, { cash: 30, card: 0 }))).receipt
+  await assert.rejects(at2(seller, base, backOf('cs-r0', byCash, 30, { cash: 0, card: 30 })), (e) => e.code === 'REFUND_WAY')
+  ok('повернення: картка — лише на картку, готівка — лише готівкою, змішана — спершу на картку (як рахує каса, lib/refund-core)')
+  // дві «половинки» тієї самої позиції — разом не більше проданого; позиція — лише ціле від 0
+  const half = (await at2(owner, base, pick('hl-1', 'pf', 'Фісташки', 1, 30, { cash: 30, card: 0 }))).receipt
+  const l0 = { ...half.lines[0], quantity: 1 }
+  await assert.rejects(at2(seller, base, backOf('hl-r0', half, 60, { cash: 60, card: 0 }, [{ ...l0, lineIndex: 0 }, { ...l0, lineIndex: 0 }])), (e) => e.code === 'TOO_MANY')
+  await assert.rejects(at2(seller, base, backOf('hl-r1', half, 60, { cash: 60, card: 0 }, [{ ...l0, lineIndex: '0' }, { ...l0, lineIndex: 0 }])), (e) => e.code === 'TOO_MANY')
+  for (const bad of [0.5, -1, 'abc', null, [0], true]) {
+    await assert.rejects(at2(seller, base, backOf('hl-rb', half, 30, { cash: 30, card: 0 }, [{ ...l0, lineIndex: bad }])), (e) => e.status === 400, `lineIndex ${JSON.stringify(bad)}`)
+  }
+  ok('повернення: рядки тієї самої позиції — разом; позиція не ціле від 0 — відмова')
+  // той самий чек повертають одночасно з двох кас — повертається один раз
+  const both = (await at2(owner, base, pick('cr-1', 'pf', 'Фісташки', 1, 30, { cash: 30, card: 0 }))).receipt
+  const race = await Promise.allSettled([at2(owner, base, backOf('cr-r1', both, 30, { cash: 30, card: 0 })), at2(seller, base2, backOf('cr-r2', both, 30, { cash: 30, card: 0 }))])
+  assert.deepEqual(race.map((r) => r.status).sort(), ['fulfilled', 'rejected'], JSON.stringify(race.map((r) => r.reason?.message)))
+  assert.equal(race.find((r) => r.status === 'rejected').reason.code, 'TOO_MANY')
+  ok('повернення того самого чека одночасно з двох кас — лише одне, друге — TOO_MANY')
+  // бонуси одного покупця одночасно з двох кас — списуються один раз
+  const who2 = { id: 'c-race', name: 'Гонка', phone: '0679998877' }
+  const bonusSale = (rid) => ({ ...pick(rid, 'pb', 'Бонусний', 1, 50, { cash: 30, card: 0 }), total: 30, subtotal: 50, discount: 20, customer: who2, bonus: { accrued: 0, spent: 20 } })
+  const bonusRace = await Promise.allSettled([at2(owner, base, bonusSale('bn-1')), at2(owner, base2, bonusSale('bn-2'))])
+  assert.deepEqual(bonusRace.map((r) => r.status).sort(), ['fulfilled', 'rejected'], JSON.stringify(bonusRace.map((r) => r.reason?.message)))
+  assert.equal(bonusRace.find((r) => r.status === 'rejected').reason.code, 'BAD_BONUS')
+  assert.equal((await customerNow('c-race')).bonus, 3) // 20 − 20 + 10 % від 30
+  ok('бонуси покупця одночасно з двох кас — списано один раз, друга каса — BAD_BONUS')
+
+  // 3. службове внесення: повтор того самого id (відповідь загубилась) — та сама операція, не друга
+  const svc = (who, b, id, amount) => api(who.token, 'POST', '/api/cash/service', { ...b, op: { id, type: 'in', amount } })
+  const svc1 = await svc(seller, base, 'svc-dup', 30)
+  const svc2 = await svc(seller, base, 'svc-dup', 30)
+  const svcBurst = await Promise.all([svc(owner, base, 'svc-dup2', 10), svc(seller, base, 'svc-dup2', 10)])
+  assert.deepEqual([svc2.op.number, svc2.op.fiscalNumber], [svc1.op.number, svc1.op.fiscalNumber])
+  assert.equal(svcBurst[0].op.number, svcBurst[1].op.number)
+  const svcShift = (await api(owner.token, 'GET', '/api/sync?since=0')).records.find((r) => r.collection === 'shifts' && r.id === base.registrarId).data
+  assert.deepEqual([svcShift.service.filter((s) => s.id === 'svc-dup').length, svcShift.service.filter((s) => s.id === 'svc-dup2').length], [1, 1])
+  // той самий id з іншої каси того самого магазину — та сама операція (не друга)
+  assert.equal((await svc(owner, base2, 'svc-dup', 30)).op.fiscalNumber, svc1.op.fiscalNumber)
+  ok('службове внесення: повтор того самого id (і одночасний) — та сама операція, у ДПС і в касі одна')
+
+  // 6. останній товар, два касири на двох касах одночасно — один чек, другому відмова «залишок лише 0», залишок не в мінусі
+  const lastOne = await Promise.allSettled([at2(owner, base, pick('ln-1', 'pl', 'Останній', 1, 30, { cash: 30, card: 0 })), at2(seller, base2, pick('ln-2', 'pl', 'Останній', 1, 30, { cash: 30, card: 0 }))])
+  assert.deepEqual(lastOne.map((r) => r.status).sort(), ['fulfilled', 'rejected'], JSON.stringify(lastOne.map((r) => r.reason?.message)))
+  const refused = lastOne.find((r) => r.status === 'rejected').reason
+  assert.deepEqual([refused.code, refused.message], ['NO_STOCK', '«Останній» — немає в наявності'])
+  assert.equal(await qtyOf('pl'), 0)
+  // ще до термінала (згода /check) — та сама відмова
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/check', { ...base, receipt: pick('ln-3', 'pl', 'Останній', 1, 30, { cash: 0, card: 30 }) }), (e) => e.code === 'NO_STOCK')
+  // ваговий: 0,75 кг — 1 кг не продаси, 0,75 — так
+  const kg = (rid, quantity) => ({ ...pick(rid, 'pw', 'Сир ваговий', quantity, 80, { cash: quantity * 80, card: 0 }), lines: [{ productId: 'pw', name: 'Сир ваговий', unit: 'kg', quantity, price: 80 }] })
+  await assert.rejects(at2(seller, base, kg('kg-1', 1)), (e) => e.code === 'NO_STOCK' && e.message === '«Сир ваговий»: залишок лише 0,75 кг')
+  await at2(seller, base, kg('kg-2', 0.75))
+  assert.equal(await qtyOf('pw'), 0)
+  ok('останній товар з двох кас одночасно: один чек, другому — «залишок лише 0» (до ДПС), залишок 0; ваговий 0,75 кг — продається решта')
+
+  await api(owner.token, 'POST', '/api/cash/close', base2)
+  await push(owner.token, put('networks', { ...(await netOf(owner.token)), cashRegisters: [k1] }))
 
   // закрити з «пристрою» власника (той самий касир) — Z і закриття
   const closed = await api(owner.token, 'POST', '/api/cash/close', base)
@@ -498,6 +602,10 @@ try {
   assert.equal(late.receipt.fiscalNumber, r0.fiscalNumber)
   assert.ok(!(await api(seller.token, 'GET', '/api/sync?since=0')).records.find((r) => r.collection === 'shifts' && r.id === base.registrarId)?.data?.receipts?.some((x) => x.id === 'r-0'))
   ok('повтор чека після закриття зміни — той самий чек з історії, другого в ДПС немає (власник 2026-12-12)')
+  // так само службова операція: зміну закрили між спробами — та сама операція з історії, не нова в новій зміні
+  const lateSvc = await api(seller.token, 'POST', '/api/cash/service', { ...base, op: { id: 'svc-dup', type: 'in', amount: 30 } })
+  assert.equal(lateSvc.op.fiscalNumber, svc1.op.fiscalNumber)
+  ok('повтор службового внесення після закриття зміни — та сама операція з історії')
   // той самий касир ДПС на двох касах — відмова сервера
   const two = await push(owner.token, put('networks', { ...network, cashRegisters: [kasa1('owner'), { id: 'k2', storeId: 's1', name: 'Каса 2', cashierId: 'owner', prroId: null }] }))
   assert.ok(two.rejected.length === 1 && /один касир лише на одній касі/.test(two.rejected[0].message), JSON.stringify(two.rejected))

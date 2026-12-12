@@ -41,6 +41,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Hint } from '@/components/ui/tooltip'
 import { useNetworks } from '@/hooks/use-networks'
 import { canSeeJournal, fetchJournal, journalAction, JOURNAL_KINDS, markJournalSeen } from '@/lib/journal'
+import { onRemoteChange } from '@/lib/sync'
 import { IconBox } from '@/components/list-box'
 import { settingsPath } from '@/lib/routes'
 import { smartMatch } from '@/lib/smart-search'
@@ -114,6 +115,43 @@ export function JournalPage() {
   useEffect(() => {
     if (allowed.length) load()
   }, [load, allowed.length])
+
+  // «живий» канал: сервер каже «є зміни» — нові записи згори, тихо (без «Завантаження»; прокрутка й підвантажені сторінки лишаються)
+  useEffect(() => {
+    if (!allowed.length) return undefined
+    let alive = true
+    const off = onRemoteChange(async () => {
+      try {
+        const page = await fetchJournal(filter)
+        if (!alive) return
+        setEntries((list) => {
+          const known = new Set(list.map((e) => e.id))
+          const fresh = page.entries.filter((e) => !known.has(e.id))
+          if (!fresh.length) return list
+          // нових більше, ніж сторінка (між ними й показаними — пропуск) — перша сторінка заново
+          if (list.length && fresh.length === page.entries.length) {
+            setMore(page.more)
+            return page.entries
+          }
+          return [...fresh, ...list]
+        })
+        setPeople((map) => {
+          const missing = page.entries.filter((e) => e.userId && !map.has(e.userId))
+          if (!missing.length) return map
+          const next = new Map(map)
+          for (const e of missing) next.set(e.userId, e.userName)
+          return next
+        })
+        if (page.entries[0]) markJournalSeen(page.entries[0].id)
+      } catch {
+        // немає зв’язку — лишається, що було (наступне «є зміни» чи відкриття сторінки спробує ще)
+      }
+    })
+    return () => {
+      alive = false
+      off()
+    }
+  }, [filter, allowed.length])
 
   const placeName = useMemo(() => {
     const map = new Map()

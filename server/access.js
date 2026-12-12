@@ -267,6 +267,7 @@ function docStepRule(doc) {
       case 'draft':
       case 'sent':
       case 'rejected':
+      case 'cancelled': // скасувати «в дорозі» — відправник (власник 2026-12-12)
         return [[doc.fromId, 'transferSend']]
       case 'request-draft':
       case 'requested':
@@ -303,7 +304,38 @@ const DOC_FROM = {
   posted: ['draft'],
   ordered: ['draft'],
   done: ['ordered', 'draft'],
-  cancelled: ['ordered', 'draft'],
+  // замовлення — з «замовлено» чи чернетки; переміщення — лише з «в дорозі» (sealStockDoc)
+  cancelled: ['ordered', 'draft', 'sent'],
+}
+
+/** Стани, у яких документ уже рухнув залишки чи закритий: рядки й кількості не міняються ні в кого (і у власника). */
+const SEALED = new Set(['posted', 'received', 'rejected', 'done', 'cancelled'])
+/** Рядки для порівняння: товар і кількості (порядок ключів jsonb не важить; ціни й «було» — не про рух). */
+const linesKey = (lines) =>
+  JSON.stringify((Array.isArray(lines) ? lines : []).map((l) => [String(l?.productId ?? ''), Number(l?.quantity) || 0, l?.received == null ? null : Number(l.received) || 0, l?.expected == null ? null : Number(l.expected) || 0]))
+
+/**
+ * Межі документа для ВСІХ, і для власника (власник 2026-12-12: застаріла чернетка з другого пристрою переписувала рядки вже
+ * проведеного документа без руху залишку): тип не міняється; надіслане й проведене зберігає свої точки й номер; стан — лише
+ * дозволеним кроком (DOC_FROM); проведений / прийнятий / відхилений / закритий / скасований — рядки як були; надіслане
+ * переміщення — кількості як надіслали (отримувач каже лише «прийнято»), скасоване — рядки як надіслали (повертається саме це).
+ */
+function sealStockDoc(access, old, data) {
+  if (!old) return data
+  const no = (message = 'Документ уже проведено — його не змінюють. Помилку виправляє новий документ') => forbidden(message)
+  if (old.type !== data.type) throw no('Тип документа не змінюється')
+  const settled = old.type !== 'transfer' || !['draft', 'request-draft'].includes(old.status)
+  const next = { ...data, id: old.id, networkId: old.networkId }
+  if (settled) for (const key of ['storeId', 'fromId', 'toId', 'fromName', 'toName']) if (key in old) next[key] = old[key]
+  if (old.number) Object.assign(next, { number: old.number, seq: old.seq })
+  if (old.status !== next.status) {
+    if (!(DOC_FROM[next.status] ?? []).includes(old.status)) throw no(SEALED.has(old.status) ? undefined : 'Документ уже змінено — оновіть сторінку')
+    // скасувати можна лише переміщення «в дорозі» (замовлення — своїм шляхом); прийняти скасоване — ні (DOC_FROM.received)
+    if (next.status === 'cancelled' && (old.status === 'sent') !== (old.type === 'transfer')) throw no('Документ уже змінено — оновіть сторінку')
+  }
+  if (SEALED.has(old.status) && linesKey(old.lines) !== linesKey(next.lines)) throw no()
+  if (old.type === 'transfer' && old.status === 'sent') next.lines = next.status === 'cancelled' ? old.lines : receivedLines(access, old, next)
+  return next
 }
 
 /** «Початковий залишок» нового товару — проведений прихід лише з правилом «Додавати товари» (без «Прихід» і «Проводити»). */
@@ -332,15 +364,8 @@ function mergeStockDoc(access, old, data) {
     if (data.type === 'transfer' && data.status === 'received' && !access.has(data.fromId, 'transferSend')) throw no()
     return data
   }
-  if (old.type !== data.type) throw no()
-  // надіслане й проведене вже має свої точки й номер: із запису пристрою їх не беремо (інакше чуже переміщення можна було б
-  // «прийняти», підставивши свою точку) — і права перевіряємо за ними
-  const settled = old.type !== 'transfer' || !['draft', 'request-draft'].includes(old.status)
-  const next = { ...data, id: old.id, networkId: old.networkId }
-  if (settled) for (const key of ['storeId', 'fromId', 'toId', 'fromName', 'toName']) if (key in old) next[key] = old[key]
-  if (old.number) Object.assign(next, { number: old.number, seq: old.seq })
-  if (old.type === 'transfer' && old.status === 'sent') next.lines = receivedLines(access, old, data)
-  data = next
+  // тип, точки й номер надісланого / проведеного, рядки — уже як на сервері (sealStockDoc, guardPut): чуже переміщення не «прийняти»,
+  // підставивши свою точку, — і права перевіряємо за ними
   if (old.status === data.status) {
     if (!allowed(docEditRule(old))) {
       if (sameJson(withoutPartial(old), withoutPartial(data))) return old
@@ -662,7 +687,10 @@ export function guardPut(access, collection, old, data) {
   // пристрою власника не знімає й не ставить паузу (аудит 2026-12-04)
   if (access.owner && collection === 'networks' && old) data = { ...data, staffAccess: keepPaused(old.staffAccess, data.staffAccess) }
   if (access.owner && collection === 'networks' && !old) data = { ...data, fops: undefined, sellers: undefined }
-  if (collection === 'stockDocs') checkLivePlaces(access.network, old, data)
+  if (collection === 'stockDocs') {
+    data = sealStockDoc(access, old, data)
+    checkLivePlaces(access.network, old, data)
+  }
   // запис не переходить в іншу мережу — і від власника (аудит безпеки 2026-12-09): access тут — права в НОВІЙ мережі, тож
   // учасник мережі А, що має свою мережу Б, «переносив» товар чи покупця з А в Б як власник — з цінами закупівлі й повз правила А
   if (old && old.networkId !== undefined && data.networkId !== old.networkId) throw forbidden()
@@ -723,15 +751,17 @@ const orderKey = (o) => (o ? [o.prepayReceiptId ?? null, Number(o.total), o.cust
 function checkLivePlaces(network, old, data) {
   if (!network || !data || old?.status === data.status) return
   const live = new Set([...(network.stores ?? []), ...(network.warehouses ?? [])].map((l) => String(l.id)))
-  const moving = data.type === 'transfer' ? ['sent', 'received'].includes(data.status) : data.status === 'posted'
+  const moving = data.type === 'transfer' ? ['sent', 'received', 'cancelled'].includes(data.status) : data.status === 'posted'
   if (!moving) return
-  const ids = data.type === 'transfer' ? (data.status === 'sent' ? [data.fromId, data.toId] : [data.toId]) : [data.storeId]
+  const ids = data.type === 'transfer' ? (data.status === 'sent' ? [data.fromId, data.toId] : data.status === 'cancelled' ? [data.fromId] : [data.toId]) : [data.storeId]
   if (ids.some((id) => id != null && !live.has(String(id)))) throw forbidden('Цієї точки вже немає в мережі (архів чи видалено)')
 }
 
 /** Видалити запис може ця людина? Ні — FORBIDDEN. (Мережу — лише власник: server/sync.js.) */
 export function guardDelete(access, collection, old) {
   if ((collection === 'shifts' || collection === 'shiftsHistory') && old?.runtime === 'server') throw forbidden('Зміни й чеки каси змінює лише сервер')
+  // товар уже списали з відправника — видалення загубило б його; і власнику: лише «Прийняти» чи «Скасувати переміщення»
+  if (collection === 'stockDocs' && old?.type === 'transfer' && old.status === 'sent') throw forbidden(`Спершу прийміть або скасуйте переміщення № ${old.number ?? '—'}`)
   if (access.owner) return
   const { any, has, net } = access
   const ok = {

@@ -1,11 +1,11 @@
 /**
  * Акаунти й входи. Пароль — scrypt із сіллю (crypto Node, без сторонніх пакетів); токен входу —
  * випадкові 32 байти, у базі лише його sha256. Пристрій надсилає «Authorization: Bearer <токен>» — ЛИШЕ в заголовку
- * (у адресі токен не приймаємо: адреси осідають у журналах і історії; «живому» каналу — одноразовий квиток).
+ * (у адресі токен не приймаємо: адреси осідають у журналах і історії; «живому» каналу — підписаний квиток на хвилину).
  * Підбір пароля обмежено (server/login-guard.js).
  */
 import { PRIVACY_VERSION, TERMS_VERSION } from '../src/lib/legal-version.js'
-import { randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual, createHash } from 'node:crypto'
+import { createHmac, randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual, createHash } from 'node:crypto'
 import { promisify } from 'node:util'
 
 import { pool } from './db.js'
@@ -293,40 +293,62 @@ export async function login(body, ip) {
 
 /* ---------- квиток для «живого» каналу (EventSource не вміє заголовків) ---------- */
 
+/*
+ * Квиток — підписаний сервером (HMAC-SHA256), а не запис у пам’яті: з кількома копіями сервера квиток, виданий однією, приймає
+ * будь-яка інша (раніше — 401). У квитку: людина, сеанс, «дійсний до» (хвилина) і випадкове число; ключ — EVENTS_SECRET або
+ * KEP_SECRET (той самий на всіх копіях). Вийшли з пристрою — сеансу немає, квиток не діє. Одноразовий у межах копії сервера.
+ */
 const TICKET_MS = 60 * 1000
-const tickets = new Map() // квиток → { hash: sha256 токена, until }
+const SKEW_MS = 30 * 1000 // годинники копій сервера можуть трохи розходитись
+const ticketKey = createHash('sha256').update(`events-ticket:${process.env.EVENTS_SECRET || process.env.KEP_SECRET || randomBytes(32).toString('hex')}`).digest()
+const ticketMac = (body) => createHmac('sha256', ticketKey).update(body).digest('base64url')
+const usedTickets = new Map() // випадкове число → «дійсний до» (повтор того самого квитка на цій копії — ні)
 
-/** POST /api/sync/events-ticket (з токеном у заголовку) → одноразовий квиток на хвилину. */
-export function issueEventsTicket(req) {
-  const header = req.headers.authorization ?? ''
-  const token = header.startsWith('Bearer ') ? header.slice(7) : ''
-  if (!token) throw new ApiError(401, 'Увійдіть в акаунт', { code: 'UNAUTHORIZED' })
+/** POST /api/sync/events-ticket (з токеном у заголовку) → квиток на хвилину. */
+export function issueEventsTicket({ user, sessionId }) {
+  const body = Buffer.from(JSON.stringify({ u: user.id, s: sessionId, e: Date.now() + TICKET_MS, n: randomBytes(12).toString('base64url') })).toString('base64url')
+  return { ticket: `${body}.${ticketMac(body)}` }
+}
+
+/** Квиток → { userId, sessionId } або null (підробка, прострочено, уже використано). */
+export function readEventsTicket(ticket) {
+  const [body, mark, extra] = String(ticket ?? '').split('.')
+  if (!body || !mark || extra !== undefined || body.length > 400) return null
+  const expected = Buffer.from(ticketMac(body))
+  const given = Buffer.from(mark)
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null
+  let data
+  try {
+    data = JSON.parse(Buffer.from(body, 'base64url').toString())
+  } catch {
+    return null
+  }
   const now = Date.now()
-  for (const [key, value] of tickets) if (value.until <= now) tickets.delete(key)
-  const ticket = randomBytes(24).toString('base64url')
-  tickets.set(ticket, { hash: sha256(token), until: now + TICKET_MS })
-  return { ticket }
+  if (!data?.u || !data?.s || !data?.n || !(Number(data.e) > now) || Number(data.e) > now + TICKET_MS + SKEW_MS) return null
+  for (const [key, until] of usedTickets) if (until <= now) usedTickets.delete(key)
+  if (usedTickets.has(data.n)) return null
+  usedTickets.set(data.n, Number(data.e))
+  return { userId: String(data.u), sessionId: String(data.s) }
 }
 
 /** Хто робить запит → { user, sessionId } або помилка 401. Токен — лише в заголовку; квиток — лише для «живого» каналу. */
 export async function authenticate(req) {
   const header = req.headers.authorization ?? ''
-  let tokenHash = header.startsWith('Bearer ') ? sha256(header.slice(7)) : null
+  const tokenHash = header.startsWith('Bearer ') ? sha256(header.slice(7)) : null
+  let byTicket = null
   if (!tokenHash) {
     const url = new URL(req.url, 'http://x')
     const ticket = url.pathname === '/api/sync/events' ? url.searchParams.get('ticket') : null
-    const entry = ticket ? tickets.get(ticket) : null
-    if (entry) tickets.delete(ticket) // одноразовий
-    if (entry && entry.until > Date.now()) tokenHash = entry.hash
+    byTicket = ticket ? readEventsTicket(ticket) : null
   }
-  if (!tokenHash) throw new ApiError(401, 'Увійдіть в акаунт', { code: 'UNAUTHORIZED' })
+  if (!tokenHash && !byTicket) throw new ApiError(401, 'Увійдіть в акаунт', { code: 'UNAUTHORIZED' })
   // сеанс і людина — одним запитом; «остання активність» пишемо не частіше ніж раз на хвилину (менше записів у базу)
   const { rows } = await pool.query(
-    `WITH s AS (SELECT id, user_id, last_active_at FROM sessions WHERE token_hash = $1),
+    `WITH s AS (SELECT id, user_id, last_active_at FROM sessions WHERE ${tokenHash ? 'token_hash = $1' : 'id = $1 AND user_id = $2'}),
           touch AS (UPDATE sessions SET last_active_at = now()
                     WHERE id = (SELECT id FROM s) AND (SELECT last_active_at FROM s) < now() - interval '1 minute')
      SELECT s.id AS session_id, u.* FROM s LEFT JOIN users u ON u.id = s.user_id`,
-    [tokenHash]
+    tokenHash ? [tokenHash] : [byTicket.sessionId, byTicket.userId]
   )
   if (!rows[0]) throw new ApiError(401, 'Сеанс завершено — увійдіть знову', { code: 'SESSION_ENDED' })
   const { session_id: sessionId, ...user } = rows[0]

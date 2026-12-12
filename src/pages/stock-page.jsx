@@ -47,6 +47,7 @@ import { lastPaymentMode } from '@/lib/suppliers'
 import { roundingOf, roundPrice } from '@/lib/rounding'
 import {
   cancelRequest,
+  cancelTransfer,
   closeOrder,
   createDraft,
   docDate,
@@ -275,6 +276,7 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
   const [printOpen, setPrintOpen] = useState(false)
   const [error, setError] = useState('')
   const [cancelOpen, setCancelOpen] = useState(false)
+  const [undoOpen, setUndoOpen] = useState(false) // «Скасувати переміщення» (у дорозі)
   const [orderOpen, setOrderOpen] = useState(false) // «Замовити» те, що закінчується
   const [closeOpen, setCloseOpen] = useState(false) // «Закрити / скасувати замовлення»
 
@@ -376,7 +378,7 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
     const draft = doc.status === 'draft' || doc.status === 'request-draft'
     return {
       side,
-      Icon: DOC_ICONS[side === 'in' && doc.status !== 'sent' && doc.status !== 'received' ? 'request' : doc.type],
+      Icon: DOC_ICONS[side === 'in' && !['sent', 'received', 'cancelled'].includes(doc.status) ? 'request' : doc.type],
       at: new Date(docDate(doc)),
       action: waitsHere(doc),
       status: side ? TRANSFER_STATUS[doc.status]?.[side] : doc.type === 'order' ? orderStatus(doc) : draft ? 'чернетка' : null,
@@ -467,6 +469,8 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
   const postedReceipt = selected?.type === 'receipt' && selected.status === 'posted'
   const pricier = postedReceipt && rule('productsEdit') && !allDocs.some((d) => d.type === 'reprice' && d.receiptId === selected.id && d.status === 'posted') ? pricesToReview(selected) : []
   const openOrder = selected?.type === 'order' && selected.status === 'ordered' && rule('receipt')
+  // переміщення «в дорозі» скасовує відправник (правило «Відправляти» в точці «звідки») і власник — товар повертається відправнику
+  const onTheWay = selected?.type === 'transfer' && selected.status === 'sent' && can(network, selected.fromId, 'transferSend')
   const orderPartly = openOrder && selected.lines.some((l) => l.received > 0)
   const print = () => setPrintOpen(true)
 
@@ -483,6 +487,13 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
             selected && (
               // кнопки-іконки праворуч, 16px: «Скасувати запит» → «Друкувати»
               <div className="flex flex-wrap justify-end gap-3">
+                {/* у дорозі — скасувати (товар повертається відправнику); кнопка з назвою, на виду */}
+                {onTheWay && (
+                  <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setUndoOpen(true)}>
+                    <X aria-hidden="true" />
+                    Скасувати переміщення
+                  </Button>
+                )}
                 {/* надісланий запит — його можна скасувати, поки не відправили */}
                 {selected.type === 'transfer' && selected.status === 'requested' && transferSide(selected, store.id) === 'in' && rule('transferRequest') && (
                   <PanelIconButton label="Скасувати запит" icon={X} aria-haspopup="dialog" onClick={() => setCancelOpen(true)} />
@@ -662,6 +673,19 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
           cancelRequest(selected.id)
           setSelectedId(null)
           showNotice({ title: `Запит у «${from}» скасовано`, text: 'Його більше немає ні тут, ні там. Залишки не змінювались.' })
+        }}
+      />
+
+      <ConfirmDialog
+        open={undoOpen}
+        onOpenChange={setUndoOpen}
+        title={selected ? `Скасувати переміщення № ${selected.number}?` : ''}
+        description={selected ? `Товар повернеться в залишок «${selected.fromName}», «${selected.toName}» його вже не прийме. Документ лишиться в «Обліку» зі статусом «скасовано».` : ''}
+        confirmLabel="Скасувати переміщення"
+        cancelLabel="Ні, залишити"
+        onConfirm={async () => {
+          const done = cancelTransfer(selected.id)
+          showNotice({ title: `Переміщення № ${done.number} скасовано`, text: `Товар знову в залишку «${done.fromName}».` })
         }}
       />
 
@@ -851,7 +875,7 @@ function DocCards({ docs, infoOf, placeOf, currencies, rates, rounding, empty, o
 /** Назва документа в списку: переміщення — «Переміщення» / «Запит товару» (запити й чернетки запитів). */
 function docLabel(doc, side) {
   if (doc.type !== 'transfer') return DOC_TYPES[doc.type].short ?? DOC_TYPES[doc.type].label
-  const request = ['request-draft', 'requested', 'rejected'].includes(doc.status) || (doc.requestedAt && side === 'in' && doc.status !== 'sent' && doc.status !== 'received')
+  const request = ['request-draft', 'requested', 'rejected'].includes(doc.status) || (doc.requestedAt && side === 'in' && !['sent', 'received', 'cancelled'].includes(doc.status))
   return request ? 'Запит товару' : 'Переміщення'
 }
 

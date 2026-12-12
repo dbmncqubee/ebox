@@ -2,7 +2,8 @@
 //   node scripts/server-fiscal-selftest.mjs
 // Сценарій: відкрити зміну → 2 чеки онлайн → ДПС «лягла» → чеки офлайн автоматично (102, контрольні числа,
 // ланцюжок) → ДПС «встала» → 103 + пакет → чек онлайн → службове внесення → Z-звіт → закрити зміну.
-// Окремо: дві «каси» паралельно й 10 чеків одночасно на одну касу — нумерація без дірок і повторів.
+// Окремо: дві «каси» паралельно й 10 чеків одночасно на одну касу — нумерація без дірок і повторів;
+// перезапуск сервера — офлайн документи передає фонова перевірка, помилка → повтор із паузою, відмова ДПС → чекаємо людину.
 import assert from 'node:assert/strict'
 
 process.env.FAKE_DPS_PORT = process.env.FAKE_DPS_PORT || '8799'
@@ -14,6 +15,7 @@ const { createMemoryStore } = await import('../server/fiscal/store.js')
 const { createTransport } = await import('../server/fiscal/transport.js')
 const { checkDocument, serviceCashDocument, serviceDocument, zReportDocument } = await import('../src/lib/fiscal/docs.js')
 const { DOC } = await import('../src/lib/fiscal/xml.js')
+const { FiscalError } = await import('../src/lib/fiscal/errors.js')
 
 const base = `http://localhost:${PORT}/fs`
 const control = (mode) => fetch(`http://localhost:${PORT}/__control?mode=${mode}`)
@@ -106,7 +108,79 @@ assert.equal(await engine.syncOffline(ctxB), 'online')
 assert.equal((await engine.getState(ctxB)).lastSync?.revoked, true)
 ok('відповідь ДПС загубилась: чек пішов офлайн, загублений онлайн документ відкликано (REVOKELASTONLINEDOC)')
 
-// 8) що бачить тестова ДПС
+// 8) перезапуск сервера (кожна викладка): у пам’яті кас немає — офлайн документи передає фонова перевірка сама,
+//    без жодної дії на касі; помилка першої спроби не вимикає передачу — повтор пізніше
+const shared = createMemoryStore()
+const ctxC = { registrarId: 'prro-4000000003', fiscal: '4000000003', head: headOf('4000000003', 3), transport }
+const before = createFiscalEngine({ store: shared })
+await control('online')
+await before.register(ctxC, serviceDocument(ctxC, DOC.OPEN_SHIFT), { financial: false, kind: 'open' })
+await control('down')
+await before.register(ctxC, checkDocument(ctxC, receipt(15, 60)), { kind: 'check' })
+await before.register(ctxC, checkDocument(ctxC, receipt(25, 61)), { kind: 'check' })
+assert.ok((await before.getState(ctxC)).offline)
+await control('online')
+
+let failNext = true
+const flaky = {
+  ...transport,
+  async sendOfflinePackage(docs) {
+    if (failNext) {
+      failNext = false
+      throw new FiscalError('Незрозуміла відповідь ДПС', { code: 'BAD_RESPONSE' })
+    }
+    return transport.sendOfflinePackage(docs)
+  },
+}
+const resolved = []
+// «новий процес»: те саме сховище, ctx — лише через resolveContext (як server/cash.js після старту)
+const after = createFiscalEngine({
+  store: shared,
+  resolveContext: async (id) => (resolved.push(id), id === ctxC.registrarId ? { ...ctxC, transport: flaky } : null),
+})
+assert.equal(after.known.size, 0)
+assert.deepEqual((await after.pendingRegistrars()).map((r) => r.registrarId), [ctxC.registrarId])
+const t0 = Date.now()
+assert.equal(await after.tick(t0), 1)
+let stC = await after.getState(ctxC)
+assert.ok(stC.offline?.error && !stC.offline.fatal && stC.offline.attempts === 1, 'перша спроба — помилка, не остаточна')
+assert.ok(Date.parse(stC.offline.retryAt) - t0 >= 59_000, 'повтор — не раніше ніж за 1 хв')
+assert.match(offlineInfo(stC).problem, /Спробуємо ще раз о \d\d:\d\d/)
+assert.equal(await after.tick(t0 + 10_000), 0) // ще рано — не пробуємо
+assert.equal((await after.getState(ctxC)).offline.attempts, 1)
+assert.equal(await after.tick(Date.parse(stC.offline.retryAt) + 1), 1)
+stC = await after.getState(ctxC)
+assert.equal(stC.offline, null, 'після повтору документи передано')
+assert.equal(stC.lastSync?.docs, 4) // 102 + 2 чеки + 103
+assert.deepEqual(resolved, [ctxC.registrarId, ctxC.registrarId])
+ok('перезапуск сервера: офлайн документи передано фоном без дії на касі; помилка 1-ї спроби → повтор через 1 хв успішний')
+
+// 9) ДПС відмовила в пакеті (документ невірний) — самі не повторюємо, людині зрозумілий текст; дія людини — передає
+const ctxD = { registrarId: 'prro-4000000004', fiscal: '4000000004', head: headOf('4000000004', 4), transport }
+await before.register(ctxD, serviceDocument(ctxD, DOC.OPEN_SHIFT), { financial: false, kind: 'open' })
+await control('down')
+await before.register(ctxD, checkDocument(ctxD, receipt(40, 70)), { kind: 'check' })
+await control('online')
+const rejecting = {
+  ...transport,
+  sendOfflinePackage: async () => {
+    throw new FiscalError('Документ не відповідає схемі', { code: 'REJECTED', dpsCode: 9 })
+  },
+}
+const afterD = createFiscalEngine({ store: shared, resolveContext: async (id) => (id === ctxD.registrarId ? { ...ctxD, transport: rejecting } : null) })
+const t1 = Date.now()
+await afterD.tick(t1)
+let stD = await afterD.getState(ctxD)
+assert.ok(stD.offline?.fatal && stD.offline.retryAt == null)
+assert.match(offlineInfo(stD).problem, /потрібна ваша дія/)
+assert.equal(await afterD.tick(t1 + 3_600_000), 0) // і за годину — не пробуємо самі
+assert.equal((await afterD.getState(ctxD)).offline.attempts, 1)
+assert.equal(await afterD.syncOffline(ctxD), 'online') // дія людини (чек / закриття зміни) з робочим ключем
+stD = await afterD.getState(ctxD)
+assert.equal(stD.offline, null)
+ok('ДПС відмовила в пакеті: фоном більше не надсилаємо, текст для людини; наступна дія на касі — передано')
+
+// 10) що бачить тестова ДПС
 const state = await dpsState()
 const a = state[ctxA.fiscal] ?? state.registrars?.[ctxA.fiscal]
 if (a?.log) ok(`ДПС: каса A — ${a.log.length} документів, офлайн ${a.log.filter((d) => d.offline).length}`)

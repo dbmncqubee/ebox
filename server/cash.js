@@ -37,8 +37,11 @@ import { orgOfItem, OWNER_FOP } from '../src/lib/fop-core.js'
 import { kasaMode, kasaOf, kasyOf, noDpsText } from '../src/lib/kasy-core.js'
 import { formatShortName } from '../src/lib/user-name.js'
 import { exciseOf, normalizeStamp, uktzedDigits } from '../src/lib/excise.js'
+import { paymentParts, refundSplitOf } from '../src/lib/refund-core.js'
+import { UNITS } from '../src/lib/units.js'
 
 const round2 = (v) => Math.round(Number(v) * 100) / 100
+const round3 = (v) => Math.round((Number(v) || 0) * 1000) / 1000
 // ім’я людини для чека: «Прізвище І. П.» (запис користувача з бази → профіль)
 const personName = (user) => formatShortName(toAccount(user))
 const roundCash = (v) => Math.round(Math.round(v * 100) / 10) / 10
@@ -50,6 +53,8 @@ function fiscalEngine() {
   if (!engine) {
     engine = createFiscalEngine({
       store: createPgStore(),
+      // після перезапуску сервера каси в офлайні ще ніхто не «торкнувся» — ctx з останньої зміни цього ПРРО
+      resolveContext: (registrarId) => contextForPrro(registrarId),
       onEvent: (event) => {
         console.log('[cash]', event.type, event.registrarId, event.reason ?? event.error ?? '')
       },
@@ -68,6 +73,41 @@ function inQueue(registrarId, action) {
   const next = previous.catch(() => {}).then(action)
   queues.set(registrarId, next)
   return next
+}
+
+/*
+ * Замки між касами (власник 2026-12-12: «если 2 кассира продают 1 и тот товар у которого оставалось 1 сделай чтоли очередь …
+ * сделай по уму»): черга inQueue — лише своєї каси, а двоє касирів на двох касах одного магазину йдуть паралельно. Перевірка
+ * («залишок є», «ще не повернуто», «бонусів досить») і запис чека — під одним замком, і він тримається й через ДПС: інакше обидва
+ * пройдуть перевірку, поки перший чек ще в податковій. Другий чекає першого й бачить уже новий залишок — і отримує відмову,
+ * а не мінус. Ключі: stock:<мережа>:<магазин> (продаж, коли «Продавати товар, якого немає» вимкнено), sale:<мережа>:<чек продажу>
+ * (повернення), customer:<мережа>:<покупець> (списання бонусів).
+ * Замки — у пам’яті сервера, як і inQueue (нумерація чеків теж розрахована на одну копію сервера). Транзакційний замок Postgres
+ * (pg_advisory_xact_lock / FOR UPDATE) тут не підходить: між перевіркою й записом — виклик ДПС (секунди), а запис відкриває свою
+ * транзакцію (server/sync.js writeServer, під pg_advisory_xact_lock(4242)) — тримати другу транзакцію весь цей час означало б
+ * тримати з’єднання й блокувати записи всієї бази (а з PGlite — ще й глухий кут).
+ */
+const locks = new Map()
+async function underLocks(keys, action) {
+  const releases = []
+  try {
+    // завжди в одному порядку — двоє з тими самими ключами не чекатимуть одне одного по колу
+    for (const key of [...new Set(keys)].sort()) {
+      const previous = locks.get(key) ?? Promise.resolve()
+      let release
+      const mine = new Promise((resolve) => (release = resolve))
+      const tail = previous.then(() => mine)
+      locks.set(key, tail)
+      releases.push(() => {
+        release()
+        if (locks.get(key) === tail) locks.delete(key)
+      })
+      await previous
+    }
+    return await action()
+  } finally {
+    for (const release of releases.reverse()) release()
+  }
 }
 
 /* ---------- мережа, права, касир ---------- */
@@ -226,6 +266,25 @@ async function sellerOf(network, user, storeId, sellerId) {
 const UNSIGNED_FOR_TEST = process.env.FISCAL_UNSIGNED_FOR_TEST === '1' && /^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(process.env.DPS_FS_BASE ?? '')
 
 const serverDeviceId = (registrarId) => createHash('sha256').update(`ebox-server:${registrarId}`).digest('hex')
+
+/**
+ * ctx ПРРО без дії людини — фонова передача офлайн документів після перезапуску сервера (server/fiscal/engine.js tick):
+ * остання зміна цього ПРРО на сервері (відкрита або вже закрита) → мережа, магазин, режим і касир (ключ КЕП — лише під час підпису).
+ */
+async function contextForPrro(registrarId) {
+  const { rows } = await pool.query(
+    `SELECT data FROM records
+      WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'runtime' = 'server'
+        AND (data->>'prroId' = $1 OR (data->>'prroId' IS NULL AND data->>'registrarId' = $1))
+      ORDER BY updated_at DESC LIMIT 1`,
+    [registrarId]
+  )
+  const shift = rows[0]?.data
+  if (!shift?.fiscal || !shift.networkId) return null
+  const network = await loadNetwork(shift.networkId).catch(() => null)
+  if (!network) return null
+  return contextFor(network, shift.storeId, registrarId, shift.mode, await cashierForShift(network, shift))
+}
 
 /** Документи ДПС від імені ПРРО prroId (стан і номери в ДПС — у ПРРО, а не в каси EBox). */
 function contextFor(network, storeId, registrarId, mode, cashier) {
@@ -507,6 +566,9 @@ async function checkPart(network, draft, shift) {
   const prepay = live.find((r) => r.partPay?.kind === 'prepay')
   if (!prepay) throw new ApiError(409, 'Чек передоплати за цим кошиком не знайдено (повернуто?)', { code: 'NO_PREPAY' })
   if (live.some((r) => r.partPay?.kind === 'final')) throw new ApiError(409, 'Замовлення вже оплачено повністю', { code: 'PART_DONE' })
+  // передоплата без ДПС (стара, до 2026-12-12: галочку «Фіскалізувати чек» прибрано) — доплата тепер лише фіскальна, а чека
+  // передоплати в ДПС немає: фіскальний ланцюжок не змішуємо з нефіскальним
+  if (prepay.nofiscal) throw new ApiError(409, 'Передоплату за цим замовленням прийнято без ДПС — доплатити фіскальним чеком не можна. Поверніть передоплату й продайте заново.', { code: 'PART_NOFISCAL' })
   if (modeOf(prepay.mode) !== modeOf(shift.mode)) throw new ApiError(409, returnModeText(prepay.mode).replace('повертається', 'доплачується'), { code: 'MODE' })
   // склад і знижки — як у чеку передоплати
   const same = (a, b) => a.length === b.length && a.every((l, i) => String(l.productId ?? '') === String(b[i].productId ?? '') && Math.abs(Number(l.quantity) - Number(b[i].quantity)) < 0.0001 && Math.abs(Number(l.price) - Number(b[i].price)) < 0.001 && Math.abs((Number(l.discount) || 0) - (Number(b[i].discount) || 0)) < 0.011)
@@ -553,6 +615,14 @@ async function checkPartReturn(network, draft, original) {
  *   src/lib/pay-attempts.js); за RRN картки — продаж у відкритій зміні (одна оплата банку — один чек).
  * Чек з тим самим id в іншому магазині — помилка (id чужого чека не підставиш).
  */
+/** Позиції повернення для порівняння повтору: номер позиції чека продажу → кількість. */
+const returnKey = (r) =>
+  JSON.stringify(
+    (r?.lines ?? [])
+      .map((l) => [Number(l?.lineIndex), Math.round((Number(l?.quantity) || 0) * 1000)])
+      .sort((x, y) => x[0] - y[0] || x[1] - y[1])
+  )
+
 async function sameReceipt(networkId, storeId, shift, draft) {
   const id = typeof draft?.id === 'string' && draft.id ? draft.id : null
   const rrn = draft?.type === 'sale' && typeof draft?.card?.rrn === 'string' && draft.card.rrn.trim() ? draft.card.rrn.trim() : null
@@ -584,6 +654,7 @@ async function findSale(networkId, receiptId) {
  * цього припало на продане понад залишок, server/stock.js returnUnstocked).
  */
 async function returnedOf(networkId, receiptId) {
+  // .receipts — самі чеки повернення (скільки вже повернуто на картку — lib/refund-core); позиція — число (старі записи могли мати "0")
   const { rows } = await pool.query(
     `SELECT r AS receipt FROM records, jsonb_array_elements(data->'receipts') r
      WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'runtime' = 'server' AND data->>'networkId' = $1
@@ -592,29 +663,61 @@ async function returnedOf(networkId, receiptId) {
   )
   const out = new Map()
   out.unstocked = new Map()
+  out.receipts = rows.map((r) => r.receipt)
   for (const { receipt } of rows) {
     for (const l of receipt.lines ?? []) {
-      out.set(l.lineIndex, (out.get(l.lineIndex) ?? 0) + (Number(l.quantity) || 0))
-      if (Number(l.unstocked) > 0) out.unstocked.set(l.lineIndex, (out.unstocked.get(l.lineIndex) ?? 0) + Number(l.unstocked))
+      const index = Number(l.lineIndex)
+      out.set(index, (out.get(index) ?? 0) + (Number(l.quantity) || 0))
+      if (Number(l.unstocked) > 0) out.unstocked.set(index, (out.unstocked.get(index) ?? 0) + Number(l.unstocked))
     }
   }
   return out
 }
 
-/** Повертають не більше, ніж продано мінус уже повернуто — у всіх магазинах мережі (термінал бачить не всі). */
+/** Номер позиції чека продажу в рядку повернення: ціле від 0 (число чи рядок цифр) — інакше помилка. */
+function lineIndexOf(value) {
+  const ok = typeof value === 'number' || (typeof value === 'string' && /^\d{1,4}$/.test(value))
+  const index = ok ? Number(value) : NaN
+  if (!Number.isInteger(index) || index < 0) throw new ApiError(400, 'Неправильна позиція повернення')
+  return index
+}
+
+const uah = (v) => `${round2(v).toFixed(2).replace('.', ',')} ₴`
+const refundWayText = ({ cash, card }) => (card > 0 && cash > 0 ? `на картку ${uah(card)} і готівкою ${uah(cash)}` : card > 0 ? `на картку ${uah(card)}` : `готівкою ${uah(cash)}`)
+
+/**
+ * Повертають не більше, ніж продано мінус уже повернуто — у всіх магазинах мережі (термінал бачить не всі); кілька рядків тієї
+ * самої позиції — разом (раніше кожен рядок звірявся окремо: дві «половинки» проходили повз межу). Гроші — тим самим способом,
+ * що й оплата (власник 2026-12-12: «исправь что продавец может забрать деньги себе из за возврата»; lib/refund-core — та сама
+ * функція, що й на касі): оплатили карткою — лише на картку, готівкою — готівкою, змішано — спершу на картку (скільки ще не
+ * повернуто з карткової частини), решта готівкою; допуск — копійки заокруглення.
+ * Кликати під замком чека продажу (underLocks sale:…): «уже повернуто» й запис повернення — одне ціле, і дві каси (чи подвійний
+ * запит) не повернуть той самий товар двічі.
+ */
 async function checkReturn(network, draft, original) {
   if (!original) throw new ApiError(404, 'Чек продажу не знайдено в цій мережі', { code: 'NOT_FOUND' })
   const back = await returnedOf(network.id, original.id)
+  const asked = new Map() // позиція → скільки повертають цим чеком (усі рядки разом)
   for (const l of draft.lines ?? []) {
     const sold = original.lines?.[l.lineIndex]
     if (!sold) throw new ApiError(400, 'Позиції немає в чеку')
-    const left = Math.round(((Number(sold.quantity) || 0) - (back.get(l.lineIndex) ?? 0)) * 1000) / 1000
-    if (Number(l.quantity) > left + 0.0001) throw new ApiError(409, `«${sold.name}»: можна повернути не більше ${left}`, { code: 'TOO_MANY' })
     if (Math.abs(Number(l.price) - Number(sold.price)) > 0.001) throw new ApiError(400, `«${sold.name}»: ціна не та, що в чеку`)
+    asked.set(l.lineIndex, round3((asked.get(l.lineIndex) ?? 0) + (Number(l.quantity) || 0)))
+  }
+  for (const [index, quantity] of asked) {
+    const sold = original.lines[index]
+    const left = round3((Number(sold.quantity) || 0) - (back.get(index) ?? 0))
+    if (quantity > left + 0.0001) throw new ApiError(409, `«${sold.name}»: можна повернути не більше ${String(Math.max(0, left)).replace('.', ',')}`, { code: 'TOO_MANY' })
   }
   // гроші — не більше, ніж за цей товар заплатили (знижки й бонуси — частками)
   const paid = refundable(draft, original)
   if (round2(draft.total) > paid + 0.02 + 0.01 * draft.lines.length) throw new ApiError(400, `Повернути можна не більше ${paid.toFixed(2).replace('.', ',')} ₴`)
+  // і тим самим способом: продавець не «поверне» собі з каси готівкою гроші, сплачені карткою
+  const way = refundSplitOf(original, back.receipts, round2(draft.total))
+  const got = paymentParts(draft)
+  if (Math.abs(round2(got.card) - way.card) > 0.02 || Math.abs(round2(got.cash) - way.cash) > 0.07) {
+    throw new ApiError(409, `Повернення — тим самим способом, що й оплата: ${refundWayText(way)}. Оновіть сторінку й спробуйте ще раз.`, { code: 'REFUND_WAY' })
+  }
   return back
 }
 
@@ -665,8 +768,10 @@ function autoLimit(network, storeId, customer, lines, products, at) {
 /**
  * Покупець і бонуси чека — за даними сервера: продаж — нараховано за програмою мережі, списано не більше, ніж є; повернення — частки
  * від чека продажу. → { customer: { id, name, phone } | null, bonus, delta }.
+ * Списати не більше, ніж є, — завжди, і зі згодою перед терміналом теж: чек проводиться під замком покупця (underLocks), customer —
+ * свіжий, і двоє касирів не спишуть ті самі бонуси двічі (згода лише обіцяє ціни, а бонуси за цей час міг списати інший чек).
  */
-function bonusOf(network, draft, original, customer, agreed = false) {
+function bonusOf(network, draft, original, customer) {
   if (draft.type === 'return') {
     if (!original?.customer?.id) return { customer: null, bonus: null, delta: 0 }
     const { share } = returnShare(draft, original)
@@ -676,7 +781,7 @@ function bonusOf(network, draft, original, customer, agreed = false) {
   }
   if (!draft.customer?.id) return { customer: null, bonus: null, delta: 0 }
   const spent = round2(draft.bonus?.spent ?? 0)
-  if (!agreed && spent > round2(customer?.bonus ?? 0) + 0.001) throw new ApiError(409, 'У покупця менше бонусів', { code: 'BAD_BONUS' })
+  if (spent > round2(customer?.bonus ?? 0) + 0.001) throw new ApiError(409, 'У покупця менше бонусів', { code: 'BAD_BONUS' })
   const accrued = bonusFor(bonusProgramOf(network), round2(draft.total))
   const who = customer
     ? { id: draft.customer.id, name: [customer.firstName, customer.lastName].filter(Boolean).join(' ') || String(draft.customer.name ?? ''), phone: customer.phone }
@@ -861,6 +966,8 @@ export async function checkReceiptDraft(who, body) {
   const products = await productsOf(network.id, draft.lines)
   checkSale(network, user, storeId, draft, customer, products, await ratesFor(network, products))
   bonusOf(network, draft, null, customer)
+  // залишку немає — ще до термінала (остаточно, під замком магазину, перевіряє сам чек)
+  await refuseShortStock(network, storeId, draft, products)
   return { quote: makeQuote({ userId: user.id, networkId: network.id, storeId, draft }) }
 }
 
@@ -875,15 +982,28 @@ export async function addReceipt(who, body) {
   const registrarId = String(body?.registrarId ?? '')
   const draft = body?.receipt
   await requireWorkplace(who, network, storeId, registrarId)
+  // галочки «Фіскалізувати чек» більше немає (власник 2026-12-12: «фискальный чек галочку удаляй она не нужна у нас для этого
+  // тестовый режим есть!»): на робочій касі кожен продаж і передоплата — через ДПС. Старий пристрій, що просить «без ДПС», —
+  // відмова (а не тихо фіскальний чек, якого касир не чекав); для перевірок — тестовий режим каси
+  if (body?.fiscalize === false) {
+    throw new ApiError(409, 'Чеків без фіскалізації більше немає: на робочій касі кожен чек іде в податкову (для перевірок — тестовий режим каси). Оновіть сторінку.', { code: 'FISCAL_ONLY' })
+  }
   if (draft?.type === 'return' && !hasRule(network, user.id, storeId, 'refund')) throw new ApiError(403, 'Немає правила «Оформлювати повернення»', { code: 'FORBIDDEN' })
+  // позиція повернення — ціле число від 0 ("0" і 0 інакше рахувались би як дві різні позиції)
+  if (draft?.type === 'return' && Array.isArray(draft.lines)) draft.lines = draft.lines.map((l) => ({ ...l, lineIndex: lineIndexOf(l?.lineIndex) }))
   // повернення: «Продавець» — той, хто продав (чек продажу може бути з іншого магазину мережі)
   const original = draft?.type === 'return' ? await findSale(network.id, draft.refundOf?.receiptId) : null
   // продавець продажу — хто вибраний на касі (стіл продавця, src/lib/sellers.js); права й касир — того, хто ввійшов
   const seller = draft?.type === 'sale' ? await sellerOf(network, user, storeId, draft.sellerId) : user
-  return inQueue(registrarId, async () => {
+  // черга каси, а всередині — замки між касами (залишок магазину, чек продажу, покупець): перевірка й запис — одне ціле
+  return inQueue(registrarId, () => underLocks(lockKeys(network, storeId, draft), async () => {
     const { cashier, shift } = await requireShiftSeller(network, user, storeId, registrarId)
     const existing = await sameReceipt(network.id, storeId, shift, draft)
     if (existing) {
+      // той самий id повернення, але інші позиції (відповідь загубилась, касир змінив вибір) — не видаємо чужий чек за «успіх»
+      if (existing.type === 'return' && draft?.type === 'return' && returnKey(existing) !== returnKey(draft)) {
+        throw new ApiError(409, 'Повернення за цим чеком уже проведено з іншими позиціями — оновіть сторінку й перевірте', { code: 'RETURN_DIFFERS' })
+      }
       // повтор запиту (відповідь загубилась): залишки й бонуси вже пораховано — віддаємо, що є
       const stock = await currentStock(pool, network.id, receiptPlaces(existing, storeId))
       return seenBy(network, user, { receipt: existing, shift, records: [], stock })
@@ -904,17 +1024,15 @@ export async function addReceipt(who, body) {
     if (draft.type === 'sale' && !agreed && !(part && part.kind !== 'prepay')) checkSale(network, user, storeId, draft, customer, products, rates)
     // марка акцизу — одна на пляшку: з уже проданою маркою чек не проходить (ще до ДПС)
     if (draft.type === 'sale') await refuseSoldStamps(stampScope(shift.mode), draft.lines)
+    // залишку не вистачає (два касири, останній товар) — відмова ще до ДПС, під замком магазину
+    if (draft.type === 'sale') await refuseShortStock(network, storeId, draft, products)
     const returned = draft.type === 'return' ? await checkReturn(network, draft, original) : null
     // повернення — на касі в тому самому режимі, що й продаж: фіскальний чек не повертають без ДПС і навпаки
     if (draft.type === 'return' && !returnModeOk(original.mode, shift.mode)) throw new ApiError(409, returnModeText(original.mode), { code: 'MODE' })
-    // фіскалізувати? Продаж — як вибрали в кошику (не фіскалізувати — лише власник і правило «Продавати без фіскалізації»);
-    // повернення — як чек продажу (нефіскальний продаж повертається без ДПС)
-    // доплата за замовленням — як чек передоплати (фіскальний ланцюжок не змішуємо з нефіскальним)
-    const fiscalize = draft.type === 'return' ? !saleWithoutDps(original) : part?.prepay ? !part.prepay.nofiscal : body?.fiscalize !== false
-    if (!fiscalize && draft.type === 'sale' && shift.fiscal && network.ownerId !== user.id && !hasRule(network, user.id, storeId, 'noFiscal')) {
-      throw new ApiError(403, 'Немає правила «Продавати без фіскалізації»', { code: 'FORBIDDEN' })
-    }
-    const money = bonusOf(network, draft, original, customer, agreed)
+    // фіскалізувати? Продаж і передоплата — завжди (зміна без ДПС продавати не дає, вище); повернення — як чек продажу: старий
+    // продаж без ДПС (каса була без ДПС чи nofiscal до 2026-12-12) повертається без ДПС
+    const fiscalize = draft.type === 'return' ? !saleWithoutDps(original) : true
+    const money = bonusOf(network, draft, original, customer)
     const { nextReceipt } = await counters(network.id, registrarId, shift.mode)
     const receipt = {
       ...draft,
@@ -937,7 +1055,7 @@ export async function addReceipt(who, body) {
       createdAt: new Date().toISOString(),
       // частка замовлення — лише з сервера: продаж — checkPart, повернення — як у чеку продажу
       partPay: part ? part.partPay : draft.type === 'return' && original?.partPay ? { ...original.partPay } : undefined,
-      // чек не йшов у ДПС (галочка «Фіскалізувати чек» знята) — не входить у Z-звіт
+      // повернення старого продажу без ДПС не йшло в ДПС — не входить у Z-звіт
       ...(shift.fiscal && !fiscalize ? { nofiscal: true } : {}),
     }
     const ctx = shift.fiscal && fiscalize ? contextFor(network, storeId, shiftPrro(shift), shift.mode, cashier) : null
@@ -975,11 +1093,65 @@ export async function addReceipt(who, body) {
       },
     })
     return seenBy(network, user, { receipt, shift: updated, records: recordsFor(network, user, written), stock })
-  })
+  }))
 }
 
 /** Магазин продає товар, якого немає (залишок 0 і менше): налаштування store.sellAtZero, вмикає лише власник. */
 const sellsAtZero = (network, storeId) => (network.stores ?? []).some((s) => s.id === storeId && s.sellAtZero === true)
+
+/** Продаж рухає залишок магазину: товари з каталогу, не передоплата й не чергова сплата (товар списує остаточний чек). */
+const movesStock = (draft) => draft?.type === 'sale' && Array.isArray(draft.lines) && draft.lines.some((l) => l?.productId) && (!draft.partPay || draft.partPay.kind === 'final')
+
+/** Замки чека (underLocks): залишок магазину, чек продажу, що повертають, бонуси покупця. */
+function lockKeys(network, storeId, draft) {
+  const keys = []
+  if (movesStock(draft) && !sellsAtZero(network, storeId)) keys.push(`stock:${network.id}:${storeId}`)
+  if (draft?.type === 'return' && typeof draft.refundOf?.receiptId === 'string') keys.push(`sale:${network.id}:${draft.refundOf.receiptId}`)
+  if (draft?.type === 'sale' && Number(draft.bonus?.spent) > 0 && draft.customer?.id) keys.push(`customer:${network.id}:${String(draft.customer.id)}`)
+  return keys
+}
+
+const qtyText = (qty, unit) => `${String(round3(qty)).replace('.', ',')} ${UNITS[unit]?.short ?? 'шт'}`
+
+/**
+ * «Продавати товар, якого немає» вимкнено (store.sellAtZero, типово): продаж — не більше залишку магазину (власник 2026-12-12).
+ * Перевіряємо ДО ДПС (інакше чек уже в податковій, а в нас його немає) і під замком магазину (underLocks stock:…): другий касир
+ * чекає, поки перший чек запишеться, і бачить уже новий залишок — відмова «“Товар”: залишок лише N», а не мінус. Магазин з
+ * увімкненим «Продавати товар, якого немає», повернення, передоплата й позиції не з каталогу — без перевірки.
+ * products — картки товарів чека з бази (server/pricing.js productsOf).
+ */
+async function refuseShortStock(network, storeId, draft, products) {
+  if (!movesStock(draft) || sellsAtZero(network, storeId)) return
+  const lines = draft.lines.filter((l) => products.has(String(l?.productId ?? ''))).map(({ unstocked: _u, ...l }) => l)
+  const moves = receiptMoves({ ...draft, lines }, storeId)
+  if (!moves.length) return
+  const have = new Map((await currentStock(pool, network.id, moves)).map((s) => [String(s.productId), s.qty]))
+  for (const m of moves) {
+    const left = Math.max(0, round3(have.get(String(m.productId)) ?? 0))
+    if (-m.delta > left + 0.0005) {
+      const product = products.get(String(m.productId))
+      throw new ApiError(409, left > 0 ? `«${product?.name ?? 'Товар'}»: залишок лише ${qtyText(left, product?.unit)}` : `«${product?.name ?? 'Товар'}» — немає в наявності`, { code: 'NO_STOCK' })
+    }
+  }
+}
+
+/**
+ * Службова операція вже проведена (за id): у відкритій зміні каси, а ні — у змінах мережі (зміну могли закрити між спробами).
+ * З тим самим id в іншому магазині — помилка (id чужої операції не підставиш).
+ */
+async function sameServiceOp(networkId, storeId, shift, id) {
+  const here = (shift.service ?? []).find((x) => x.id === id)
+  if (here) return here
+  const { rows } = await pool.query(
+    `SELECT data FROM records WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'runtime' = 'server'
+       AND data->>'networkId' = $1 AND data->'service' @> $2::jsonb LIMIT 1`,
+    [String(networkId), JSON.stringify([{ id }])]
+  )
+  const found = rows[0]?.data
+  if (!found) return null
+  if (found.storeId !== storeId) throw new ApiError(409, 'Операція з таким номером уже є — оновіть сторінку', { code: 'DUPLICATE' })
+  return (found.service ?? []).find((x) => x.id === id) ?? null
+}
 
 /** POST /api/cash/service { networkId, storeId, registrarId, op: { id, type, amount } } → { op, shift, records } */
 export async function serviceCash(who, body) {
@@ -991,7 +1163,10 @@ export async function serviceCash(who, body) {
   return inQueue(registrarId, async () => {
     const { cashier, shift } = await requireShiftSeller(network, user, storeId, registrarId)
     const draft = body?.op ?? {}
-    const existing = (shift.service ?? []).find((x) => x.id === draft.id)
+    // повтор тієї самої операції (відповідь загубилась; пристрій тримає id, поки вона не пройде — lib/shifts serviceCash) — та сама
+    // операція, а не друга в ДПС і в касі (власник 2026-12-12: «исправь служебные внесения и выдача»)
+    const opId = typeof draft.id === 'string' && /^[\w-]{1,64}$/.test(draft.id) ? draft.id : null
+    const existing = opId ? await sameServiceOp(network.id, storeId, shift, opId) : null
     if (existing) return seenBy(network, user, { op: existing, shift, records: [] })
     if (draft.type !== 'in' && draft.type !== 'out') throw new ApiError(400, 'Невідома операція')
     const amount = round2(draft.amount)
@@ -1004,7 +1179,7 @@ export async function serviceCash(who, body) {
     }
     const { nextReceipt } = await counters(network.id, registrarId, shift.mode)
     const op = {
-      id: typeof draft.id === 'string' && draft.id ? draft.id : randomUUID(),
+      id: opId ?? randomUUID(),
       type: draft.type,
       amount,
       number: nextReceipt,
@@ -1152,7 +1327,11 @@ export async function autoCloseShifts(now = Date.now()) {
 let autoCloseTimer = null
 /** Перевіряти раз на 2 хв (і за 20 с після старту сервера). SHIFT_AUTOCLOSE=0 — вимкнено (перевірки). */
 export function startShiftAutoClose() {
-  if (autoCloseTimer || process.env.SHIFT_AUTOCLOSE === '0') return
+  if (autoCloseTimer) return
+  // офлайн документи кас — у ДПС одразу після старту сервера (кожна викладка — перезапуск), не чекаючи дії на касі
+  fiscalEngine() // запускає щохвилинний tick
+  setTimeout(() => fiscalEngine().tick().catch(() => {}), 15 * 1000).unref?.()
+  if (process.env.SHIFT_AUTOCLOSE === '0') return
   const run = () => autoCloseShifts().catch((error) => console.error('[автозакриття]', error?.message ?? error))
   autoCloseTimer = setInterval(run, 2 * 60 * 1000)
   autoCloseTimer.unref?.()

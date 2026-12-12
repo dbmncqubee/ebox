@@ -266,6 +266,13 @@ function ProductMovements({ store, product }) {
       const line = doc.lines.find((l) => l.productId === product.id)
       if (!line) continue
       const delta = lineDelta(doc, line, store.id)
+      // скасоване в дорозі: відправили й повернули — два рухи (історію не стираємо)
+      if (isTransfer && doc.status === 'cancelled' && doc.fromId === store.id) {
+        const label = `Переміщення · ${doc.number} → ${doc.toName}`
+        list.push({ id: `${doc.id}-out`, at: doc.sentAt, label, delta: -line.quantity })
+        list.push({ id: `${doc.id}-back`, at: doc.cancelledAt, label: `${label} · скасовано`, delta: line.quantity })
+        continue
+      }
       if (isTransfer) {
         if (!delta) continue
         const out = doc.fromId === store.id

@@ -21,6 +21,8 @@ const STEPS = [
   { name: 'Організації: кілька ключів, каси кожної', script: 'scripts/server-fops-selftest.mjs' },
   { name: 'Синхронізація між пристроями', script: 'scripts/sync-selftest-local.mjs' },
   { name: 'Захист: права учасників на сервері', script: 'scripts/access-selftest-local.mjs' },
+  { name: 'Облік: інвентаризація, скасування переміщення, без мінуса', script: 'scripts/sync-selftest-stock-local.mjs' },
+  { name: 'Живі оновлення: канал, квиток, імена, обрив LISTEN', script: 'scripts/live-selftest-local.mjs' },
   { name: 'Робоче місце: магазин, зміна, запит доступу', script: 'scripts/workplace-selftest-local.mjs' },
   { name: 'Електронний чек', script: 'scripts/ereceipt-selftest-local.mjs' },
   { name: 'Живі цифри на головній', script: 'scripts/public-stats-selftest-local.mjs' },

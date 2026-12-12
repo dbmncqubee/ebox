@@ -230,8 +230,8 @@ export async function handleApi(req, res, url) {
       if (limited) throw new ApiError(403, limited.message, { code: limited.code })
       return data
     }
-    // одноразовий квиток для «живого» каналу (токен — лише в заголовку)
-    if (route === 'POST /api/sync/events-ticket') return send(res, 200, auth.issueEventsTicket(req)), true
+    // квиток для «живого» каналу (токен — лише в заголовку): підписаний, діє хвилину на будь-якій копії сервера
+    if (route === 'POST /api/sync/events-ticket') return send(res, 200, auth.issueEventsTicket(who)), true
     if (route === 'GET /api/sync/events') {
       await sync.events(req, res, who)
       return true
@@ -251,7 +251,12 @@ export async function handleApi(req, res, url) {
     if (route === 'GET /api/members/requests') return send(res, 200, await members.listAccessRequests(who)), true
     if (route === 'POST /api/members/request/answer') return send(res, 200, await members.answerAccessRequest(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/auth/logout') return send(res, 200, (await auth.logout(who), { ok: true })), true
-    if (route === 'POST /api/auth/profile') return send(res, 200, await auth.updateProfile(who, await body())), true
+    if (route === 'POST /api/auth/profile') {
+      const result = await auth.updateProfile(who, await body())
+      // ім’я й фото — усім у мережах людини одразу («живий» канал), а не після перезапуску
+      await sync.peopleChanged([who.user.id]).catch((err) => console.error('peopleChanged', err.message))
+      return send(res, 200, result), true
+    }
     // нова пошта: код на теперішню пошту (власник 2026-12-09), потім на нову → лише тоді змінюється
     if (route === 'POST /api/auth/email/start') return send(res, 200, await emailAuth.startEmailChange(who, await readBody(req, SMALL_BODY), clientIp(req))), true
     if (route === 'POST /api/auth/email/confirm') return send(res, 200, await emailAuth.confirmEmailChange(who, await readBody(req, SMALL_BODY), clientIp(req))), true

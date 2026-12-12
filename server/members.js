@@ -25,7 +25,7 @@ import { loadNetwork, pool } from './db.js'
 import { overLimit } from './login-guard.js'
 import { appUrl, inviteLetter } from './mail-templates.js'
 import { enqueueMail, mailMode } from './outbox.js'
-import { writeServerRecords } from './sync.js'
+import { announceScopes, writeServerRecords } from './sync.js'
 import { closeShiftsSignedBy } from './cash.js'
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex')
@@ -499,6 +499,8 @@ export async function sendAccessRequest({ user }, body) {
      RETURNING *`,
     [user.id, network.id, network.ownerId, kind]
   )
+  // власнику — одразу («живий» канал), а не за 30 с
+  await announceScopes([`user:${network.ownerId}`])
   return { request: requestOf(rows[0]) }
 }
 
@@ -537,6 +539,8 @@ export async function answerAccessRequest({ user }, body) {
   }
   forgetRestrictions(userId)
   const { rows } = await pool.query('UPDATE staff_requests SET status = $3, answered_at = now() WHERE staff_id = $1 AND network_id = $2 RETURNING *', [userId, network.id, allow ? 'approved' : 'declined'])
+  // працівнику (відповідь) і іншим пристроям власника (запит зникає) — одразу
+  await announceScopes([`user:${userId}`, `user:${user.id}`])
   return { request: requestOf(rows[0]) }
 }
 

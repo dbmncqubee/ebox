@@ -11,6 +11,7 @@ import { apiFetch } from '@/lib/api'
 import { getAccountToken, getCurrentUser } from '@/lib/auth'
 import { canNetwork } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
+import { onRemoteChange } from '@/lib/sync'
 
 /** Види записів — «пігулки» над таблицею. */
 export const JOURNAL_KINDS = [
@@ -105,8 +106,12 @@ export function markJournalSeen(last = state.last) {
 
 let timer = null
 let users = 0
+let remoteOff = null
 
-/** Скільки нових важливих записів (оновлюється раз на хвилину); enabled — людина бачить журнал. */
+/**
+ * Скільки нових важливих записів: одразу, коли сервер каже «є зміни» («живий» канал, lib/sync onRemoteChange), і запасним
+ * опитом раз на хвилину; enabled — людина бачить журнал.
+ */
 export function useJournalUnread(enabled) {
   const snap = useSyncExternalStore(
     (l) => {
@@ -121,10 +126,15 @@ export function useJournalUnread(enabled) {
     if (users === 1) {
       refresh()
       timer = setInterval(refresh, 60_000)
+      remoteOff = onRemoteChange(refresh)
     }
     return () => {
       users--
-      if (!users) clearInterval(timer)
+      if (!users) {
+        clearInterval(timer)
+        remoteOff?.()
+        remoteOff = null
+      }
     }
   }, [enabled])
   const user = getCurrentUser()

@@ -44,6 +44,8 @@ import { modeOf, returnModeOk, returnModeText, saleWithoutDps } from '@/lib/fisc
 import { FiscalError } from '@/lib/fiscal/transport'
 import { DOC } from '@/lib/fiscal/xml'
 import { newPublicId } from '@/lib/ereceipt'
+import { attemptFor, attemptKey, finishAttempt } from '@/lib/pay-attempts'
+import { paymentParts, refundSplitOf } from '@/lib/refund-core'
 
 import { SHIFTS_KEY } from '@/lib/mock-keys'
 const HISTORY_KEY = 'ebox.mock.shiftsHistory'
@@ -92,7 +94,7 @@ export function subscribe(listener) {
   const unsubscribeAuth = subscribeAuth(listener)
   const unsubscribeNetworks = subscribeNetworks(listener)
   const onStorage = (event) => {
-    if (event.key === null || event.key === SHIFTS_KEY) listener()
+    if (event.key === null || event.key === SHIFTS_KEY || event.key === HISTORY_KEY) listener()
   }
   window.addEventListener('storage', onStorage)
   return () => {
@@ -195,7 +197,8 @@ async function viaServer(action) {
 
 /** Сервер не прийняв ціну чи знижку (її щойно змінили) — підтягнути свіжі товари й правила, щоб кошик одразу був правильний. */
 function refreshOnRefusal(error) {
-  if (['PRICE', 'PRODUCT', 'DISCOUNT_LIMIT', 'FORBIDDEN', 'BAD_BONUS'].includes(error?.code)) syncNow()?.catch?.(() => {})
+  // NO_STOCK — останнє вже продав інший касир; TOO_MANY / REFUND_WAY — повернення з іншої каси, якого тут ще не видно
+  if (['PRICE', 'PRODUCT', 'DISCOUNT_LIMIT', 'FORBIDDEN', 'BAD_BONUS', 'NO_STOCK', 'TOO_MANY', 'REFUND_WAY'].includes(error?.code)) syncNow()?.catch?.(() => {})
   throw error
 }
 
@@ -373,10 +376,8 @@ export function cashRoundingOn(networkId) {
   return roundingOf(getNetworksSnapshot().find((n) => n.id === networkId)).cash
 }
 
-export function receiptParts(receipt) {
-  if (receipt.payments) return { cash: receipt.payments.cash, card: receipt.payments.card }
-  return receipt.method === 'card' ? { cash: 0, card: receipt.total } : { cash: receipt.total, card: 0 }
-}
+/** Частини оплати чека: { cash, card } (старі чеки — за способом оплати; lib/refund-core — та сама й на сервері). */
+export const receiptParts = paymentParts
 
 /**
  * Підсумок зміни: продажі мінус повернення (усього, готівкою, карткою — зі змішаних теж).
@@ -458,7 +459,7 @@ function sellerFields(sellerId) {
  *       (для next / final: ті самі позиції, ціни й знижки — склад після передоплати не змінюють) }.
  *     Чек: total — гроші цієї частини, partPay { kind, order (уся сума замовлення), paid, … }; товар списується лише остаточним чеком.
  */
-export async function payReceipt({ networkId, storeId, registrarId, method, cash = null, lines, customerId = null, bonusPay = 0, card = null, quote = null, fiscalize = true, sellerId = null, part = null, attempt = null }) {
+export async function payReceipt({ networkId, storeId, registrarId, method, cash = null, lines, customerId = null, bonusPay = 0, card = null, quote = null, sellerId = null, part = null, attempt = null }) {
   const user = requireSeller(networkId, storeId)
   const shifts = readJson(SHIFTS_KEY, {})
   const shift = shifts[registrarId]
@@ -611,12 +612,11 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
   if (server) {
     // каса на сервері: номер, ДПС (онлайн / офлайн), запис у зміну, залишки й бонуси — там; новий покупець — спершу на сервер
     await flushRecords([...lines.map((l) => ['products', l.productId]), ...(customer ? [['customers', customer.id]] : [])]).catch(() => {})
-    // fiscalize: false — галочку «Фіскалізувати чек» знято (лише з правилом noFiscal; сервер перевіряє сам)
-    const saved = await viaServer(() => cashApi('receipt', { networkId, storeId, registrarId, receipt, ...(quote ? { quote } : {}), ...(fiscalize ? {} : { fiscalize: false }) })).catch(refreshOnRefusal)
+    // на робочій касі кожен чек — фіскальний (власник 2026-12-12: галочку «Фіскалізувати чек» прибрано, для перевірок — тестовий режим)
+    const saved = await viaServer(() => cashApi('receipt', { networkId, storeId, registrarId, receipt, ...(quote ? { quote } : {}) })).catch(refreshOnRefusal)
     return saved.stock ? saved.receipt : finalizeReceipt(registrarId, storeId, saved.receipt, { bonusDelta, writeShift: false })
   }
-  if (ctx && !fiscalize) receipt.nofiscal = true // стара зміна на пристрої: чек без ДПС, у Z-звіт не входить
-  if (ctx && fiscalize) {
+  if (ctx) {
     // чек — у ДПС (онлайн або офлайн); відмова ДПС — продажу немає
     const draft = { receipt: { ...receipt }, bonusDelta, shiftId: shift.id, storeId }
     const result = await fiscal(() => register(ctx, checkDocument(ctx, receipt), { kind: 'check', draft }))
@@ -768,11 +768,22 @@ export async function serviceCash({ networkId, storeId, registrarId, type, amoun
   if (type !== 'in' && type !== 'out') throw new ShiftError('Невідома операція', { code: 'BAD_TYPE' })
   const sum = Math.round((Number(amount) || 0) * 100) / 100
   if (!(sum > 0)) throw new ShiftError('Введіть суму більше нуля', { code: 'BAD_AMOUNT' })
+  // серверна зміна: та сама операція — той самий id, поки вона не пройде (як чек, lib/pay-attempts; власник 2026-12-12: «исправь
+  // служебные внесения и выдача»): відповідь загубилась — «ще раз» шле той самий id, і сервер віддає вже проведену, а не другу
+  const key = isServerShift(shift) ? attemptKey({ service: shift.id, registrarId, type, amount: sum }) : null
+  const id = key ? attemptFor(key).id : null
+  const done = id ? (shift.service ?? []).find((s) => s.id === id) : null
+  if (done) {
+    // проведена вже дійшла синхронізацією (і готівки в касі вже менше — перевірка нижче відмовила б)
+    finishAttempt(key)
+    return done
+  }
   if (type === 'out' && sum > cashInDrawer(shift)) {
     throw new ShiftError(`У касі лише ${cashInDrawer(shift).toFixed(2).replace('.', ',')} грн готівки`, { code: 'NOT_ENOUGH_CASH' })
   }
-  if (isServerShift(shift)) {
-    const saved = await viaServer(() => cashApi('service', { networkId, storeId, registrarId, op: { id: newId(), type, amount: sum } }))
+  if (key) {
+    const saved = await viaServer(() => cashApi('service', { networkId, storeId, registrarId, op: { id, type, amount: sum } }))
+    finishAttempt(key)
     return saved.op
   }
   const ctx = shift.fiscal ? await contextOf(shift) : null
@@ -859,18 +870,9 @@ export function returnedQuantities(networkId, receiptId) {
  * (скільки ще не повернуто з карткової частини), решта — готівкою. → { cash, card }
  */
 export function refundSplit(networkId, original, amount) {
-  const round = (value) => Math.round(value * 100) / 100
-  const paid = receiptParts(original)
-  const already = returnsOf(networkId, original.id).reduce(
-    (acc, r) => {
-      const parts = receiptParts(r)
-      return { cash: acc.cash + parts.cash, card: acc.card + parts.card }
-    },
-    { cash: 0, card: 0 }
-  )
-  const cardLeft = Math.max(0, round(paid.card - already.card))
-  const card = round(Math.min(amount, cardLeft))
-  return { cash: round(amount - card), card }
+  // та сама функція (lib/refund-core) на сервері звіряє чек повернення: інакше продавець міг би видати собі з каси готівкою
+  // гроші, сплачені карткою (власник 2026-12-12)
+  return refundSplitOf(original, returnsOf(networkId, original.id), amount)
 }
 
 /**

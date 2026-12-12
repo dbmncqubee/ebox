@@ -8,8 +8,10 @@
  *   - усі дії однієї каси — по черзі (нумерація ДПС наскрізна для каси).
  *
  * ctx = { registrarId, fiscal, head, transport }; head — реквізити каси (src/lib/fiscal/docs.js, xml.js).
- * createFiscalEngine({ store, onEvent }) → { register, registrarState, registerDevice, syncOffline, getState, tick, known };
- * offlineInfo(state) — окремий експорт.
+ * createFiscalEngine({ store, onEvent, resolveContext }) → { register, registrarState, registerDevice, syncOffline, getState, tick,
+ *   pendingRegistrars, known }; offlineInfo(state) — окремий експорт.
+ * resolveContext(registrarId, state) → ctx | null — ctx каси без дії людини (server/cash.js): після перезапуску сервера
+ *   (кожна викладка) у пам’яті кас немає, а офлайн документи треба передати в ДПС протягом 1 год після появи зв’язку (Порядок 317).
  * onEvent({ type: 'offline' | 'online' | 'sync-error', registrarId, ... }) — для журналу й повідомлень терміналам.
  */
 import { randomUUID } from 'node:crypto'
@@ -40,7 +42,19 @@ const monthKey = (date = new Date()) => kyivStamp(date).date.slice(2)
 const newUid = () => randomUUID().toUpperCase()
 const docKey = (registrarId, sessionId, n) => `${registrarId}:${sessionId}:${n}`
 
-export function createFiscalEngine({ store, onEvent = () => {} }) {
+// фонова передача після помилки (не «немає зв’язку» — тоді пробуємо щохвилини): 1, 2, 5, 10, 15 хв, далі кожні 15 хв
+export const RETRY_MINUTES = [1, 2, 5, 10, 15]
+const retryDelayMs = (attempt) => RETRY_MINUTES[Math.min(Math.max(attempt, 1), RETRY_MINUTES.length) - 1] * 60_000
+
+/**
+ * Помилка, яку повтор не виправить: ДПС відмовила в пакеті (документ невірний, сертифікат касира тощо) або офлайн документа
+ * немає в сховищі. Такі самі не повторюємо — чекаємо людину (наступний чек, закриття зміни, інший ключ касира).
+ */
+// ДПС «зайнята» / перевантажена (429, 5xx) — це тимчасово: повторюємо самі, людину не кличемо
+const passing = (error) => error?.status === 429 || error?.status >= 500
+const needsPerson = (error, stage) => error?.code === 'LOST' || (error?.code === 'REJECTED' && stage === 'package' && !passing(error))
+
+export function createFiscalEngine({ store, onEvent = () => {}, resolveContext = null }) {
   const queues = new Map()
   const known = new Map() // registrarId → ctx (для фонової передачі офлайн документів)
 
@@ -245,6 +259,7 @@ export function createFiscalEngine({ store, onEvent = () => {} }) {
     known.set(ctx.registrarId, ctx)
     return queue(ctx.registrarId, async () => {
       if (!(await load(ctx)).offline) return 'idle'
+      let stage = 'state' // 'package' — ДПС відповіла помилкою на сам пакет
       try {
         if (!(await ctx.transport.serverAlive())) return 'offline'
         await refreshState(ctx, { withSession: true })
@@ -285,9 +300,11 @@ export function createFiscalEngine({ store, onEvent = () => {} }) {
             docs.push(record.bytes)
             size += length
           }
+          stage = 'package'
           const answer = await ctx.transport.sendOfflinePackage(docs)
+          stage = 'state'
           const next = await load(ctx)
-          next.offline = { ...next.offline, sent: o.sent + docs.length, error: null }
+          next.offline = { ...next.offline, sent: o.sent + docs.length, error: null, errorAt: null, attempts: 0, retryAt: null, fatal: false }
           if (answer?.OfflineSessionId && answer?.OfflineSeed) {
             next.sessionId = String(answer.OfflineSessionId)
             next.seed = String(answer.OfflineSeed)
@@ -308,30 +325,85 @@ export function createFiscalEngine({ store, onEvent = () => {} }) {
       } catch (error) {
         if (canGoOffline(error)) return 'offline'
         const next = await load(ctx)
+        const fatal = needsPerson(error, stage)
         if (next.offline) {
-          next.offline = { ...next.offline, error: error.message, errorAt: new Date().toISOString() }
+          // помилка — не назавжди: наступна спроба через 1, 2, 5, 10, 15 хв…; лише «повтор не допоможе» — чекаємо людину
+          const attempts = (next.offline.attempts ?? 0) + 1
+          const now = Date.now()
+          next.offline = {
+            ...next.offline,
+            error: error.message,
+            errorAt: new Date(now).toISOString(),
+            attempts,
+            fatal,
+            retryAt: fatal ? null : new Date(now + retryDelayMs(attempts)).toISOString(),
+          }
           await save(ctx, next)
         }
-        onEvent({ type: 'sync-error', registrarId: ctx.registrarId, error: error.message })
+        onEvent({ type: 'sync-error', registrarId: ctx.registrarId, error: error.message, fatal })
         throw error
       }
     })
   }
 
-  /** Фонова перевірка (щохвилини): каси в офлайні, для яких відомий ctx, — спробувати передати документи. */
-  async function tick() {
-    for (const { registrarId, state } of await store.listStates()) {
-      const ctx = known.get(registrarId)
-      if (ctx && state?.offline && !state.offline.error) await syncOffline(ctx).catch(() => {})
-    }
+  /** Каси з непереданими офлайн документами — зі сховища (не з пам’яті процесу): [{ registrarId, state }]. */
+  async function pendingRegistrars() {
+    return (await store.listStates()).filter(({ state }) => state?.offline)
+  }
+
+  /**
+   * Фонова перевірка (щохвилини й одразу після старту сервера): усі каси з офлайн документами в сховищі — передати в ДПС.
+   * ctx — з пам’яті (була дія на касі) або resolveContext (після перезапуску). Після помилки — наступна спроба в retryAt;
+   * fatal (ДПС відмовила в пакеті) — самі не повторюємо. → скільки кас спробували.
+   */
+  let ticking = null
+  function tick(now = Date.now()) {
+    // попереднє коло ще йде (ДПС довго не відповідає) — не дублюємо
+    if (!ticking) ticking = runTick(now).finally(() => (ticking = null))
+    return ticking
+  }
+  async function runTick(now) {
+    const due = (await pendingRegistrars()).filter(({ state }) => !state.offline.fatal && !(state.offline.retryAt && Date.parse(state.offline.retryAt) > now))
+    const tried = await Promise.all(
+      due.map(async ({ registrarId, state }) => {
+        let ctx = known.get(registrarId)
+        if (!ctx && resolveContext) {
+          ctx = await Promise.resolve()
+            .then(() => resolveContext(registrarId, state))
+            .catch(() => null)
+          if (ctx) known.set(registrarId, ctx)
+        }
+        if (!ctx) return false
+        const result = await syncOffline(ctx).catch(() => 'error')
+        // помилка — наступного разу свіжий ctx (касира чи його ключ могли змінити)
+        if (result === 'error' && resolveContext) known.delete(registrarId)
+        return true
+      })
+    )
+    return tried.filter(Boolean).length
   }
 
   const getState = (ctx) => load(ctx)
 
-  return { register, registrarState, registerDevice, syncOffline, getState, tick, known }
+  return { register, registrarState, registerDevice, syncOffline, getState, tick, pendingRegistrars, known }
 }
 
-/** Стан офлайну каси (або null): { since, sessionHours, monthHours, level, docs, sent, error, sessionId }. */
+const KYIV_TIME = new Intl.DateTimeFormat('uk-UA', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
+/** Що сказати людині про помилку передачі офлайн документів (або null). */
+function sendProblem(o) {
+  if (!o?.error) return null
+  if (o.fatal) {
+    return `ДПС не прийняла офлайн документи: ${o.error}. Самі більше не надсилаємо — потрібна ваша дія (наприклад, інший ключ касира); наступний чек або закриття зміни надішле їх ще раз.`
+  }
+  const at = o.retryAt ? ` о ${KYIV_TIME.format(new Date(o.retryAt))}` : ''
+  return `Не вдалося надіслати офлайн документи в ДПС: ${o.error}. Спробуємо ще раз${at}.`
+}
+
+/**
+ * Стан офлайну каси (або null): { since, sessionHours, monthHours, level, docs, sent, error, fatal, retryAt, attempts, problem,
+ * sessionId }; problem — готовий текст для людини про помилку передачі.
+ */
 export function offlineInfo(state, now = Date.now()) {
   const o = state?.offline
   if (!o) return null
@@ -339,5 +411,18 @@ export function offlineInfo(state, now = Date.now()) {
   const before = state.monthlyKey === monthKey(new Date(now)) ? state.monthlyMinutes / 60 : 0
   const monthHours = before + sessionHours
   const level = sessionHours >= SESSION_LIMIT_H || monthHours >= MONTH_LIMIT_H ? 'over' : sessionHours >= 30 || monthHours >= 150 ? 'warn' : 'ok'
-  return { since: o.startedAt, sessionHours, monthHours, level, docs: o.n, sent: o.sent, error: o.error ?? null, sessionId: o.sessionId }
+  return {
+    since: o.startedAt,
+    sessionHours,
+    monthHours,
+    level,
+    docs: o.n,
+    sent: o.sent,
+    error: o.error ?? null,
+    fatal: Boolean(o.fatal),
+    retryAt: o.retryAt ?? null,
+    attempts: o.attempts ?? 0,
+    problem: sendProblem(o),
+    sessionId: o.sessionId,
+  }
 }

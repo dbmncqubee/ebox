@@ -65,11 +65,12 @@ await sync.push(asOwner, { ops: many })
 all = await texts()
 check('20 товарів за раз — один запис', all.filter((x) => x.startsWith('Додав 20 товарів')).length === 1 && !all.includes('Додав товар «Товар 5»'), all.slice(0, 3))
 
-// облік
+// облік (на складі є 7 шт. «Товар 1»: списання понад залишок сервер не проводить)
+await sync.push(asOwner, { ops: [{ opId: id(), type: 'stock', v: 2, networkId: nid, productId: 'm1', locationId: 's1', delta: 7 }] })
 const doc = { type: 'writeoff', storeId: 's1', number: 'СП-1', reason: 'брак', lines: [{ productId: 'm1', quantity: 2, price: 10 }] }
 await sync.push(asOwner, { ops: [put('stockDocs', 'd1', { ...doc, status: 'draft' })] })
 await sync.push(asOwner, { ops: [put('stockDocs', 'd1', { ...doc, status: 'posted', postedAt: new Date().toISOString() })] })
-const inv = { type: 'inventory', storeId: 's1', number: 'ІН-1', status: 'posted', lines: [{ productId: 'm1', quantity: 3, expected: 5, price: 10 }] }
+const inv = { type: 'inventory', storeId: 's1', number: 'ІН-1', status: 'posted', lines: [{ productId: 'm1', quantity: 3, expected: 5, countedAt: new Date().toISOString(), price: 10 }] }
 await sync.push(asOwner, { ops: [put('stockDocs', 'd2', inv)] })
 all = await texts('kind=stock')
 check('списання з причиною', all.includes('Списав СП-1: 1 позиція на 20,00 ₴ (брак)'), all)

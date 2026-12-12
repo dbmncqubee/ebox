@@ -8,21 +8,25 @@ const positive = (v) => Math.max(0, round3(v))
 
 /**
  * Рухи документа під час переходу old → now: [{ locationId, productId, delta }]. Прихід / списання / інвентаризація — коли стає
- * проведеним; переміщення — мінус відправнику, коли надіслано, і плюс отримувачу, коли прийнято (кілька кроків офлайн приходять одним).
+ * проведеним; переміщення — мінус відправнику, коли надіслано, і плюс отримувачу, коли прийнято (кілька кроків офлайн приходять одним);
+ * скасоване в дорозі (власник 2026-12-12: «чтобы можно было отменить») — окремий зворотний рух: плюс відправнику (історію не стираємо).
  */
+const goneOut = (status) => status === 'sent' || status === 'received' || status === 'cancelled'
 export function docMoves(old, now) {
   const lines = (now?.lines ?? []).filter((l) => l?.productId)
   if (now?.type === 'transfer') {
-    const gone = (status) => status === 'sent' || status === 'received'
-    const out = gone(now.status) && !gone(old?.status) ? lines.map((l) => ({ locationId: now.fromId, productId: l.productId, delta: -positive(l.quantity) })) : []
+    const out = goneOut(now.status) && !goneOut(old?.status) ? lines.map((l) => ({ locationId: now.fromId, productId: l.productId, delta: -positive(l.quantity) })) : []
     const came = now.status === 'received' && old?.status !== 'received' ? lines.map((l) => ({ locationId: now.toId, productId: l.productId, delta: positive(l.received ?? l.quantity) })) : []
-    return merge([...out, ...came])
+    const back = now.status === 'cancelled' && old?.status !== 'cancelled' ? lines.map((l) => ({ locationId: now.fromId, productId: l.productId, delta: positive(l.quantity) })) : []
+    return merge([...out, ...came, ...back])
   }
   if (now?.status !== 'posted' || old?.status === 'posted') return []
   const locationId = now.storeId
   if (now.type === 'receipt') return merge(lines.map((l) => ({ locationId, productId: l.productId, delta: positive(l.quantity) })))
   if (now.type === 'writeoff' || now.type === 'supplierReturn') return merge(lines.map((l) => ({ locationId, productId: l.productId, delta: -positive(l.quantity) })))
-  // інвентаризація: факт − облік (облік — залишок на момент підрахунку: продажі після нього не губляться)
+  // інвентаризація: факт − облік. Облік рядка — залишок у мить, коли рядок порахували (countedAt; продане після підрахунку так і
+  // лишається проданим); рядок без countedAt (не порахований у повній, давня чернетка, «Кількість» у картці товару, імпорт з Excel) —
+  // залишок на сервері в мить проведення (його ставить countNow нижче)
   if (now.type === 'inventory') return merge(lines.map((l) => ({ locationId, productId: l.productId, delta: round3(positive(l.quantity) - (Number(l.expected) || 0)) })))
   return []
 }
@@ -112,4 +116,81 @@ export async function currentStock(client, networkId, pairs) {
     [pairs.map((p) => p.productId), pairs.map((p) => p.locationId), networkId]
   )
   return rows.map(wire(networkId))
+}
+
+/**
+ * Залишки точки під замком (до кінця транзакції): Map productId → кількість (запису немає — 0). Замок на точку
+ * (pg_advisory_xact_lock) + рядки залишку FOR UPDATE: два документи, чи чек і документ, не заберуть той самий останній товар двічі.
+ * Викликати в ТІЙ САМІЙ транзакції, що й запис руху, і ПІСЛЯ спільного замка записів (4242 — push і writeServer, server/sync.js),
+ * інакше можливе взаємне блокування.
+ */
+export async function lockStock(client, storeId, productIds) {
+  const ids = [...new Set((productIds ?? []).filter(Boolean).map(String))].sort()
+  const out = new Map(ids.map((id) => [id, 0]))
+  if (!storeId || !ids.length) return out
+  await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`stock:${storeId}`])
+  const { rows } = await client.query(
+    'SELECT product_id, qty::float8 AS qty FROM stock WHERE location_id = $1 AND product_id = ANY($2::text[]) ORDER BY product_id FOR UPDATE',
+    [String(storeId), ids]
+  )
+  for (const r of rows) out.set(r.product_id, Number(r.qty))
+  return out
+}
+
+/**
+ * Інвентаризацію проводять: рядкам без countedAt облік (expected) — залишок на сервері зараз, під замком (не те, що бачив пристрій:
+ * його залишок міг відстати). Так «Кількість» у картці товару й імпорт з Excel ставлять саме ту кількість, а не різницю від застарілого.
+ * Рядки з countedAt — як порахували (облік у мить підрахунку). → документ (той самий, якщо міняти нічого).
+ */
+export async function countNow(client, old, data) {
+  if (data?.type !== 'inventory' || data.status !== 'posted' || old?.status === 'posted') return data
+  const lines = data.lines ?? []
+  const ids = lines.filter((l) => l?.productId && !l.countedAt).map((l) => l.productId)
+  if (!ids.length) return data
+  const have = await lockStock(client, data.storeId, ids)
+  return { ...data, lines: lines.map((l) => (l?.productId && !l.countedAt ? { ...l, expected: round3(have.get(String(l.productId)) ?? 0) } : l)) }
+}
+
+/**
+ * Не нижче нуля (власник 2026-12-12: «если 2 кассира продают 1 … сделай по уму»). Рухи, що забирають товар (списання, повернення
+ * постачальнику, відправлене переміщення), звіряються із залишком під замком: точка без «Продавати товар, якого немає»
+ * (store.sellAtZero; у складу такого налаштування немає — мінус не можна) — понад залишок відмова «“Товар”: залишок лише N»;
+ * з ним — забирається лише те, що є (як продаж, server/cash.js), залишок у мінус не йде. Інвентаризація — підсумок не нижче нуля
+ * (після підрахунку продали більше, ніж нарахували, — залишок 0). fail(message) → помилка для відмови. → рухи для запису.
+ */
+export async function guardMoves(client, network, old, now, moves, fail) {
+  if (!moves.length || !now) return moves
+  const inventory = now.type === 'inventory'
+  const taking =
+    now.type === 'transfer'
+      ? goneOut(now.status) && !goneOut(old?.status) && now.status !== 'cancelled'
+        ? now.fromId
+        : null
+      : (now.type === 'writeoff' || now.type === 'supplierReturn') && now.status === 'posted' && old?.status !== 'posted'
+        ? now.storeId
+        : null
+  if (!taking && !inventory) return moves
+  const checked = moves.filter((m) => m.delta < 0 && (inventory || m.locationId === taking))
+  if (!checked.length) return moves
+  const byPlace = new Map()
+  for (const m of checked) byPlace.set(m.locationId, [...(byPlace.get(m.locationId) ?? []), m.productId])
+  const have = new Map()
+  for (const [locationId, ids] of byPlace) have.set(locationId, await lockStock(client, locationId, ids))
+  const atZero = (locationId) => (network?.stores ?? []).some((s) => s.id === locationId && s.sellAtZero === true)
+  const nameOf = (productId) => (now.lines ?? []).find((l) => String(l?.productId) === String(productId))?.name || 'Товар'
+  const out = []
+  for (const m of moves) {
+    const qty = m.delta < 0 ? have.get(m.locationId)?.get(String(m.productId)) : undefined
+    if (qty === undefined || round3(qty + m.delta) >= 0) {
+      out.push(m)
+      continue
+    }
+    // переміщення — завжди не більше залишку: відправити те, чого немає, не можна (інакше отримувач отримав би товар «нізвідки»,
+    // а скасування повернуло б відправникові більше, ніж списано)
+    if (!inventory && (now.type === 'transfer' || !atZero(m.locationId))) throw fail(`«${nameOf(m.productId)}»: залишок лише ${round3(Math.max(0, qty))}`)
+    // лише те, що є; від’ємний залишок далі не зменшується
+    const delta = -Math.max(0, round3(qty))
+    if (delta !== 0) out.push({ ...m, delta })
+  }
+  return out
 }

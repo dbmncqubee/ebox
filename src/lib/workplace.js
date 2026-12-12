@@ -13,7 +13,7 @@ import { can, getNetworksSnapshot, soloOf } from '@/lib/networks'
 import { kasyOf } from '@/lib/kasy-core'
 import { getShiftsSnapshot, subscribe as subscribeShifts } from '@/lib/shifts'
 import { showNotice } from '@/lib/notices'
-import { syncNow } from '@/lib/sync'
+import { onNoticeChange, syncNow } from '@/lib/sync'
 
 const KEY = 'ebox.workplace'
 const KYIV_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv' })
@@ -172,7 +172,10 @@ export function useWorkplace(network) {
     const visible = () => !document.hidden && refreshWorkplace(id, { maxAge: 30_000 })
     document.addEventListener('visibilitychange', visible)
     window.addEventListener('online', visible)
+    // власник відповів на запит доступу — сервер каже «є зміни» («живий» канал): стан одразу, а не за 20 с
+    const offRemote = onNoticeChange(() => pending() && refreshWorkplace(id, { maxAge: 0 }))
     return () => {
+      offRemote()
       clearInterval(timer)
       document.removeEventListener('visibilitychange', visible)
       window.removeEventListener('online', visible)
@@ -196,6 +199,7 @@ let notices = {} // userId → [{ id, kind, name, … }]
 let seenNotices = null
 const noticeListeners = new Set()
 let noticeTimer = null
+let noticeRemoteOff = null
 
 export async function refreshWorkplaceNotices() {
   const user = getCurrentUser()
@@ -224,6 +228,8 @@ function subscribeNotices(listener) {
     refreshWorkplaceNotices()
     noticeTimer = setInterval(() => !document.hidden && refreshWorkplaceNotices(), 30_000)
     window.addEventListener('focus', refreshWorkplaceNotices)
+    // сервер каже «є зміни» (запит доступу, відповідь — «живий» канал) — одразу, а не за 30 с
+    noticeRemoteOff = onNoticeChange(refreshWorkplaceNotices)
   }
   const off = subscribeAuth(() => refreshWorkplaceNotices())
   return () => {
@@ -231,6 +237,8 @@ function subscribeNotices(listener) {
     off()
     if (!noticeListeners.size) {
       clearInterval(noticeTimer)
+      noticeRemoteOff?.()
+      noticeRemoteOff = null
       window.removeEventListener('focus', refreshWorkplaceNotices)
     }
   }

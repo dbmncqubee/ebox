@@ -285,6 +285,14 @@ try {
   // аудит 2026-12-04: у магазині відкрита зміна каси — в архів не можна (і власнику); закрили — можна
   check('магазин з відкритою зміною — не в архів', fails(await push(admin, put('networks', toArchive))) && find(await pull(owner), 'networks', 'n1').stores.some((s) => s.id === 's2'))
   await db.query("DELETE FROM records WHERE collection = 'shifts' AND id = 'r2'")
+  // власник 2026-12-12: до «Захід» їде переміщення ПМ-2 — точку не прибрати, доки його не приймуть чи не скасують
+  const refused = await push(admin, put('networks', toArchive))
+  check('переміщення «в дорозі» до точки — не в архів', fails(refused) && /ПМ-2/.test(refused.rejected[0]?.message ?? ''), refused.rejected)
+  const w1Before = (await pull(owner)).stock.find((s) => s.locationId === 'w1').qty
+  const t3 = find(await pull(keeper), 'stockDocs', 't3')
+  check('продавець «Центру» не скасує чуже переміщення', fails(await push(seller, put('stockDocs', { ...t3, status: 'cancelled' }))))
+  check('відправник (комірник складу) скасовує «в дорозі»', passes(await push(keeper, put('stockDocs', { ...t3, status: 'cancelled', cancelledAt: now }))))
+  check('…товар повернувся на склад', (await pull(owner)).stock.find((s) => s.locationId === 'w1').qty === w1Before + 3)
   await push(admin, put('networks', toArchive))
   n = find(await pull(owner), 'networks', 'n1')
   check('«В архів» — точка пішла, архів доповнився', n.stores.length === 2 && n.archive.length === 2 && !n.memberPermissions[id(guest)].locations.s2, n.archive)

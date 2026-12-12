@@ -52,8 +52,8 @@ export const LOCATION_RULE_GROUPS = [
       { key: 'priceEdit', label: 'Змінювати ціну товару в кошику (знижки на такий товар не діють)' },
       { key: 'refund', label: 'Оформлювати повернення' },
       { key: 'closeOthersShift', label: 'Закривати чужу зміну' },
-      // для перевірок: у кошику з’являється галочка «Фіскалізувати чек» (рішення власника 2026-11-28)
-      { key: 'noFiscal', label: 'Продавати без фіскалізації (для перевірок)' },
+      // «Продавати без фіскалізації» прибрано (власник 2026-12-12: для перевірок — тестовий режим каси); старе noFiscal у
+      // збережених правилах normalizeRules відкидає саме — такого ключа більше немає
     ],
   },
   {
@@ -142,7 +142,7 @@ export const NETWORK_RULES = [
  * short — слова для підпису увімкненого розділу.
  */
 export const LOCATION_SECTIONS = [
-  { key: 'sale', group: 'Продаж', label: 'Каса', kinds: ['stores'], rules: ['sell', 'cartRemove', 'discount', 'priceEdit', 'closeOthersShift', 'noFiscal'], start: ['sell', 'cartRemove'] },
+  { key: 'sale', group: 'Продаж', label: 'Каса', kinds: ['stores'], rules: ['sell', 'cartRemove', 'discount', 'priceEdit', 'closeOthersShift'], start: ['sell', 'cartRemove'] },
   { key: 'receipts', group: 'Продаж', label: 'Чеки', kinds: ['stores'], rules: ['reportsOwn', 'reportsAll', 'revenue', 'reprint', 'refund'], start: ['reportsOwn', 'reprint'] },
   { key: 'customers', group: 'Продаж', label: 'Покупці', kinds: ['stores'], rules: ['customersView', 'customersCreate', 'customersEdit', 'bonusSpend'], start: ['customersView', 'customersCreate'] },
   { key: 'products', group: 'Товар', label: 'Товари', kinds: ['stores', 'warehouses'], rules: ['productsView', 'stockOthers', 'purchasePrice', 'productsAdd', 'productsEdit', 'productsDelete', 'labelsPrint'], start: ['productsView', 'labelsPrint'] },
@@ -159,7 +159,7 @@ export const NETWORK_SECTIONS = [
 ]
 /** Коротко про правило — для підпису розділу. */
 export const RULE_SHORT = {
-  sell: 'продаж', cartRemove: 'прибирати з кошика', discount: 'знижка', priceEdit: 'ціна вручну', closeOthersShift: 'чужі зміни', noFiscal: 'без фіскалізації',
+  sell: 'продаж', cartRemove: 'прибирати з кошика', discount: 'знижка', priceEdit: 'ціна вручну', closeOthersShift: 'чужі зміни',
   reportsOwn: 'свої чеки', reportsAll: 'усі чеки', revenue: 'виручка', reprint: 'копії', refund: 'повернення',
   customersView: 'пошук', customersCreate: 'нові', customersEdit: 'зміни', bonusSpend: 'бонуси',
   productsView: 'перегляд', stockOthers: 'інші точки', purchasePrice: 'ціна закупівлі', productsAdd: 'додавати', productsEdit: 'змінювати', productsDelete: 'видаляти', labelsPrint: 'етикетки',
@@ -187,7 +187,7 @@ const KIND_KEYS = { stores: new Set(ruleKeysFor('stores')), warehouses: new Set(
 /** Правила, що відповідають старим рівням доступу (до переходу на правила). */
 const LEGACY = {
   view: ['productsView', 'stockView', 'reportsOwn'],
-  edit: [...ALL_LOCATION_KEYS].filter((k) => !['sell', 'cartRemove', 'discount', 'priceEdit', 'refund', 'closeOthersShift', 'noFiscal', 'bonusSpend', 'customersCreate'].includes(k)),
+  edit: [...ALL_LOCATION_KEYS].filter((k) => !['sell', 'cartRemove', 'discount', 'priceEdit', 'refund', 'closeOthersShift', 'bonusSpend', 'customersCreate'].includes(k)),
   cashier: ['productsView', 'labelsPrint', 'sell', 'cartRemove', 'refund', 'customersView', 'customersCreate', 'bonusSpend', 'reportsOwn', 'reprint'],
 }
 

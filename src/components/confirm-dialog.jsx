@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/alert-dialog'
 
 /** Маленьке вікно підтвердження (AlertDialog) з «Скасувати» і головною дією; помилку дії показує тут же. */
-export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel, onConfirm }) {
+export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel, cancelLabel = 'Скасувати', onConfirm }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   // кожне відкриття — без помилки минулої спроби
@@ -51,7 +51,7 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirmL
         )}
         <AlertDialogFooter>
           <AlertDialogCancel size="lg" disabled={busy}>
-            Скасувати
+            {cancelLabel}
           </AlertDialogCancel>
           <AlertDialogAction size="lg" disabled={busy} onClick={confirm}>
             {busy && <Loader2 className="animate-spin" aria-hidden="true" />}

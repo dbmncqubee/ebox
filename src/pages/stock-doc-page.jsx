@@ -568,8 +568,8 @@ export function StockDocPage({ kind = 'stores' }) {
                 ? `Товари спишуться із залишку тут і будуть «в дорозі», доки «${doc.toName}» їх не прийме.`
                 : inventory
             ? doc.mode === 'full'
-              ? 'Залишки всіх товарів тут стануть такими, як пораховано (не пораховані — 0). Проведений документ не змінюється.'
-              : 'Залишки порахованих товарів стануть такими, як пораховано. Проведений документ не змінюється.'
+              ? 'Залишки всіх товарів тут стануть такими, як пораховано (не пораховані — 0); продане після підрахунку лишиться проданим. Проведений документ не змінюється.'
+              : 'Залишки порахованих товарів стануть такими, як пораховано; продане після підрахунку лишиться проданим. Проведений документ не змінюється.'
             : doc.type === 'order'
               ? 'Замовлення отримає номер. Залишки не зміняться, доки товар не приймуть приходом.'
             : reprice
@@ -864,7 +864,12 @@ function DocLine({ network, doc, line, product, store, mode, currencies, rates, 
   // у прийманні змінюємо «прийнято» (спершу як надіслали), інакше — кількість
   const receiving = mode === 'receive'
   const value = receiving ? (line.received ?? line.quantity) : line.quantity
-  const diff = round3(line.quantity - stock)
+  // інвентаризація: облік — у мить, коли рядок порахували (lib/stock-docs countedLines); продане після того лишається проданим
+  const counted = doc.type === 'inventory' && line.countedAt && Number.isFinite(Number(line.expected))
+  const expected = counted ? round3(Number(line.expected)) : stock
+  const diff = round3(line.quantity - expected)
+  // з підрахунку залишок змінився (продали чи привезли) — тихо кажемо скільки
+  const since = counted ? round3(expected - stock) : 0
   const [qtyText, setQtyText] = useState(fmt(value))
   const [priceText, setPriceText] = useState(fmt(line.price))
   // прихід: нова ціна продажу (у валюті товару); не задано — як у товару
@@ -883,6 +888,18 @@ function DocLine({ network, doc, line, product, store, mode, currencies, rates, 
   if (value !== lastQty) {
     setLastQty(value)
     setQtyText(fmt(value))
+  }
+  // ціни змінили на іншому пристрої — нове значення в поле, якщо людина саме його не редагує (фокус у полі — її текст лишається)
+  const [editing, setEditing] = useState(null) // 'price' | 'sale' | null
+  const [lastPrice, setLastPrice] = useState(line.price)
+  if (line.price !== lastPrice) {
+    setLastPrice(line.price)
+    if (editing !== 'price') setPriceText(fmt(line.price))
+  }
+  const [lastSale, setLastSale] = useState(salePrice)
+  if (salePrice !== lastSale) {
+    setLastSale(salePrice)
+    if (editing !== 'sale') setSaleText(fmt(salePrice))
   }
   const setQty = (next) => onChange({ [receiving ? 'received' : 'quantity']: round3(Math.max(0, next)) })
   // для запиту — скільки є в точці «Звідки» (якщо учаснику можна бачити її залишки)
@@ -980,8 +997,13 @@ function DocLine({ network, doc, line, product, store, mode, currencies, rates, 
         {doc.type === 'inventory' && (
           <span className="flex flex-col items-end gap-1 text-sm tabular-nums">
             <span className="text-muted-foreground">
-              облік {amount.format(stock)} {unit}
+              облік {amount.format(expected)} {unit}
             </span>
+            {since !== 0 && (
+              <span className="text-xs text-muted-foreground">
+                після підрахунку залишок {since > 0 ? '−' : '+'}{amount.format(Math.abs(since))} {unit}
+              </span>
+            )}
             <span
               className={cn(
                 'font-medium',
@@ -1011,7 +1033,11 @@ function DocLine({ network, doc, line, product, store, mode, currencies, rates, 
                     if (event.target.value.trim() === '') onChange({ price: null })
                     else if (Number.isFinite(value) && value >= 0) onChange({ price: Math.round(value * 100) / 100 })
                   }}
-                  onBlur={() => setPriceText(fmt(line.price))}
+                  onFocus={() => setEditing('price')}
+                  onBlur={() => {
+                    setEditing(null)
+                    setPriceText(fmt(line.price))
+                  }}
                   inputMode="decimal"
                   autoComplete="off"
                   placeholder="0,00"
@@ -1032,7 +1058,11 @@ function DocLine({ network, doc, line, product, store, mode, currencies, rates, 
                       if (event.target.value.trim() === '') onChange({ salePrice: null })
                       else if (Number.isFinite(value) && value >= 0) onChange({ salePrice: Math.round(value * 100) / 100 })
                     }}
-                    onBlur={() => setSaleText(fmt(salePrice))}
+                    onFocus={() => setEditing('sale')}
+                    onBlur={() => {
+                      setEditing(null)
+                      setSaleText(fmt(salePrice))
+                    }}
                     inputMode="decimal"
                     autoComplete="off"
                     placeholder="0,00"

@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { API_BASE, apiFetch, getOutOfHours, subscribeOutOfHours } from '@/lib/api'
 import { getAccountToken, getAuthSnapshot, getCurrentUser, subscribe as subscribeAuth } from '@/lib/auth'
 import { showNotice } from '@/lib/notices'
-import { syncNow } from '@/lib/sync'
+import { onNoticeChange, syncNow } from '@/lib/sync'
 
 /*
  * Люди мережі (server/members.js, рішення власника 2026-12-01). Працівника реєструє власник (чи довірений): прізвище, ім’я,
@@ -107,6 +107,7 @@ let loadedFor = new Set()
 const requestListeners = new Set()
 let requestTimer = null
 let requestAuthOff = null
+let requestRemoteOff = null
 const emitRequests = () => requestListeners.forEach((listener) => listener())
 
 const requestKey = (r) => `${r.userId}:${r.networkId}:${r.createdAt}`
@@ -151,6 +152,8 @@ function subscribeRequests(listener) {
     window.addEventListener('focus', refreshAccessRequests)
     // перемкнули / додали профіль — одразу свіжий стан
     requestAuthOff = subscribeAuth(() => refreshAccessRequests())
+    // сервер каже «є зміни» (новий запит, відповідь — «живий» канал) — одразу, а не за 30 с
+    requestRemoteOff = onNoticeChange(refreshAccessRequests)
   }
   return () => {
     requestListeners.delete(listener)
@@ -158,6 +161,8 @@ function subscribeRequests(listener) {
       clearInterval(requestTimer)
       requestAuthOff?.()
       requestAuthOff = null
+      requestRemoteOff?.()
+      requestRemoteOff = null
       window.removeEventListener('focus', refreshAccessRequests)
     }
   }

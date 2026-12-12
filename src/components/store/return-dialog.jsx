@@ -24,7 +24,7 @@ import { registrarsHere } from '@/lib/prro'
 import { modeOf, returnModeOk, returnModeText } from '@/lib/fiscal/docs'
 import { deviceTerminalFor } from '@/lib/device-terminals'
 import { remoteTerminalFor } from '@/lib/terminal-remote'
-import { attemptFor, attemptKey, finishAttempt } from '@/lib/pay-attempts'
+import { attemptFor, attemptKey, cardFor, finishAttempt, rememberCard } from '@/lib/pay-attempts'
 import { PAID_MANUALLY, useTerminalPay } from '@/components/store/terminal-pay'
 import { myShiftOf, pickRegistrar, useCashStatus } from '@/lib/cash'
 import { networkLocationsBrief } from '@/lib/networks'
@@ -51,7 +51,9 @@ import { qtyFormat as amount } from '@/lib/format'
  * товар повертається на залишок магазину. Блоки через 16px.
  * Каса з терміналом і продаж, оплачений через термінал (є RRN): частина «на картку» спершу повертається
  * терміналом (вікно useTerminalPay), видатковий чек — з даними повернення. Термінал повернув, а чек не провівся —
- * повернення пам’ятається (refunded): повтор на картку вдруге не повертає.
+ * повернення пам’ятається на пристрої (lib/pay-attempts rememberCard, а не в пам’яті вікна: власник 2026-12-12 «возврат на карту
+ * может зависнуть»): повтор — і після закриття вікна чи перезапуску програми — вдруге на термінал не йде, а проводить чек з уже
+ * отриманими даними картки; позначка зникає, щойно чек пройшов.
  */
 export function ReturnDialog({ network, store, events, initialSaleId, open, onOpenChange, onDone }) {
   const shifts = useShifts()
@@ -62,8 +64,6 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const terminalPay = useTerminalPay()
-  // повернення на картку, проведене терміналом, але ще без видаткового чека: { saleId, amount, info }
-  const [refunded, setRefunded] = useState(null)
 
   // кожне відкриття — з вибраного в «Чеках» чека (якщо його можна повернути) або зі списку
   const [wasOpen, setWasOpen] = useState(open)
@@ -138,6 +138,8 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
   const split = sale && total > 0 ? refundSplit(network.id, sale.receipt, total) : { cash: 0, card: 0 }
   // чек продажу повертають на касі того самого режиму (вимкнена / тестова / робоча)
   const modeProblem = sale && cashMode && !returnModeOk(sale.receipt.mode, cashMode) ? returnModeText(sale.receipt.mode) : ''
+  // термінал уже повернув на картку за цим чеком, видаткового чека ще немає (позначка на пристрої — і після перезапуску)
+  const cardDone = sale && !busy ? cardFor(attemptKey({ refundOf: sale.id })) : null
   // позицію вибрано — можна повертати, навіть товар за 0 ₴ (сума 0: видатковий чек без виплати)
   const blocked = !sale || (!myShift && !deviceRegistrar) || chosen.length === 0 || Boolean(modeProblem) || Boolean(partProblem) || busy
 
@@ -172,6 +174,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
   const submit = async () => {
     setBusy(true)
     setError('')
+    let refundedCard = false
     try {
       let registrarId = myShift?.registrarId
       // зміни ще немає — відкриваємо на касі цього пристрою (касир — той, хто увійшов)
@@ -179,22 +182,35 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
         const opened = await openShift({ networkId: network.id, storeId: store.id, registrarId: deviceRegistrar.id })
         registrarId = opened.registrarId
       }
+      // повернення за цим чеком — той самий чек, поки він не пройде (lib/pay-attempts): повтор після обриву не проводить друге;
+      // тут же — позначка «термінал уже повернув на картку» (на пристрої, а не в пам’яті вікна)
+      const key = attemptKey({ refundOf: sale.id })
+      let attempt = attemptFor(key)
+      // чек з цим id уже є (відповідь загубилась, а синхронізація його принесла) — то повернення завершено, це нове
+      if ((returns.get(sale.id)?.receipts ?? []).some((r) => r.id === attempt.id)) {
+        finishAttempt(key)
+        attempt = attemptFor(key)
+      }
       // на картку — через термінал каси, якщо продаж оплачено через термінал (повернення за RRN)
       const terminal = deviceTerminalFor(network, registrarId) ?? remoteTerminalFor(network, store) // телефон — через комп’ютер каси в тій самій мережі
-      let card = refunded && refunded.saleId === sale.id && Math.abs(refunded.amount - split.card) <= 0.001 ? refunded.info : null
-      if (terminal && split.card > 0 && sale.receipt.card?.rrn && !card) {
+      const done = cardFor(key) // { amount, info | null } — термінал (чи касир на ньому вручну) уже повернув, чека ще немає
+      let card = null
+      if (done) {
+        if (Math.abs(done.amount - split.card) > 0.001) {
+          setError(`На картку вже повернуто ${formatUah(done.amount)} — виберіть ті самі позиції (на картку ${formatUah(done.amount)}), щоб провести чек повернення.`)
+          return
+        }
+        card = done.info
+      } else if (terminal && split.card > 0 && sale.receipt.card?.rrn) {
         const result = await terminalPay.run(terminal, 'refund', { amount: split.card, rrn: sale.receipt.card.rrn, ref: { receiptId: sale.id, networkId: network.id, storeId: store.id } })
         if (!result) return
-        // термінал не на зв’язку, касир повернув на ньому вручну — видатковий чек без даних картки
-        if (result !== PAID_MANUALLY) {
-          card = result
-          setRefunded({ saleId: sale.id, amount: split.card, info: card })
-        }
+        // термінал не на зв’язку, касир повернув на ньому вручну — видатковий чек без даних картки (і вдруге теж не повертаємо)
+        card = result === PAID_MANUALLY ? null : result
+        rememberCard(key, { amount: split.card, info: card })
       }
-      // те саме повернення — той самий чек, поки він не пройде (lib/pay-attempts): повтор після обриву не проводить друге
-      const key = attemptKey({ r: sale.id, l: chosen.map((l) => [l.index, l.quantity]) })
+      refundedCard = Boolean(cardFor(key))
       const receipt = await refundReceipt({
-        attempt: attemptFor(key),
+        attempt,
         networkId: network.id,
         storeId: store.id,
         registrarId,
@@ -202,11 +218,11 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
         lines: chosen.map((l) => ({ lineIndex: l.index, quantity: l.quantity })),
         card,
       })
-      setRefunded(null)
       finishAttempt(key)
       onDone(receipt, registrarId)
     } catch (err) {
-      setError(err?.message || 'Не вдалося провести повернення. Спробуйте ще раз.')
+      const reason = err?.message || 'Не вдалося провести повернення. Спробуйте ще раз.'
+      setError(refundedCard ? `На картку вже повернуто, але чек повернення не проведено: ${reason} Натисніть «Повернути» ще раз — на термінал удруге не підемо.` : reason)
     } finally {
       setBusy(false)
     }
@@ -328,9 +344,9 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
                 </div>
               )}
             </div>
-            {refunded?.saleId === sale.id && (
+            {cardDone && (
               <p className="text-sm text-muted-foreground">
-                {formatUah(refunded.amount)} уже повернено на картку{refunded.info.rrn ? ` (RRN ${refunded.info.rrn})` : ''}. Проведіть
+                {formatUah(cardDone.amount)} уже повернено на картку{cardDone.info?.rrn ? ` (RRN ${cardDone.info.rrn})` : ''}. Проведіть
                 видатковий чек — на картку вдруге не повертатимемо.
               </p>
             )}

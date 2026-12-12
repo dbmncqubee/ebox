@@ -84,7 +84,6 @@ import { kasaPrro } from '@/lib/kasy-core'
 import { licenseCheck, licenseNotice } from '@/lib/licenses'
 import { exciseOf, isStampCode, normalizeStamp, stampsMissing, uktzedDigits } from '@/lib/excise'
 import { isFiscalMode } from '@/lib/fiscal/docs'
-import { Checkbox } from '@/components/checkbox-cell'
 import { productMatcher, warmProductSearch } from '@/lib/product-search'
 import { playScanSignal, warmScanSound } from '@/lib/scan-sound'
 import { getProductById, UNITS } from '@/lib/products'
@@ -517,8 +516,8 @@ function StoreSale({ networkId, itemId }) {
   const showForeign = tillInfoFor(network).foreignPrice
   // У кошику — не більше, ніж є в цьому магазині (видно лише «є» чи магазин продає товар, якого немає, — без обмеження)
   const available = (productId) => stockHere.cap(productById.get(productId))
-  // false — не додано (сканер камерою показує причину, а не «у кошику»)
-  const add = (productId, n = 1) => {
+  // false — не додано (сканер камерою показує причину, а не «у кошику»); quiet — причину покаже сам сканер
+  const add = (productId, n = 1, { quiet = false } = {}) => {
     if (!selling) return false
     setPayDesk(null)
     if (saveDesk != null) closeSave()
@@ -534,10 +533,24 @@ function StoreSale({ networkId, itemId }) {
     }
     // скільки вже в кошику — з самого кошика (а не з останнього малювання сторінки): два скани поспіль не проходять повз залишок
     const have = qtyInCart(productId)
-    if (have + n > available(productId)) return false
+    const cap = available(productId)
+    if (have + n > cap) {
+      // ваговий чи мірний товар (кг, л, м…; власник 2026-12-12: «исправь весовой остаток»): лишилось менше, ніж просять
+      // (0,75 кг), — у кошик решта; штучний — як і було, нічого
+      const rest = Math.round((cap - have) * 1000) / 1000
+      if (measured(productById.get(productId)) && rest > 0) n = rest
+      else {
+        // не мовчки: те саме, що каже сканер
+        if (!quiet) {
+          playScanSignal('notFound')
+          showNotice({ title: 'Більше немає в наявності', text: `«${productById.get(productId)?.name ?? 'Товар'}» — у кошику вже все, що є в магазині.`, tone: 'error' })
+        }
+        return false
+      }
+    }
     setCart((prev) =>
       prev.some((l) => l.productId === productId)
-        ? prev.map((l) => (l.productId === productId ? { ...l, quantity: l.quantity + n } : l))
+        ? prev.map((l) => (l.productId === productId ? { ...l, quantity: Math.round((l.quantity + n) * 1000) / 1000 } : l))
         : [...prev, { productId, quantity: n }]
     )
     // товар з маркою акцизу — у кошику одразу поле марки з фокусом (власник 2026-12-10)
@@ -602,6 +615,11 @@ function StoreSale({ networkId, itemId }) {
     )
 
   const inCart = (id) => cartQty.get(id) ?? 0
+  // чи ще щось додасться в кошик: штучного — ціла одиниця, вагового — будь-яка решта (0,75 кг)
+  const roomFor = (product) => {
+    const room = available(product.id) - qtyInCart(product.id)
+    return measured(product) ? room > 0.0005 : room >= 1
+  }
   // кількість у кошику просто зараз (кошик пишеться одразу, сторінка перемальовується трохи пізніше)
   const qtyInCart = (id) => getCartSnapshot(itemId).lines.reduce((acc, l) => (l.productId === id ? acc + l.quantity : acc), 0)
 
@@ -643,18 +661,22 @@ function StoreSale({ networkId, itemId }) {
     const product = found[0]
     // що показати в картці сканера камерою (що додано чи чому ні)
     const why = !product ? 'Товар не знайдено' : !selling ? (serverOnline ? closedText : 'Немає зв’язку') : 'Більше немає в наявності'
-    if (!selling || !product || qtyInCart(product.id) + 1 > available(product.id)) {
+    if (!selling || !product || !roomFor(product)) {
       playScanSignal('notFound')
       setQuery(code) // видно, що відскановано
+      // ручний сканер чи Enter — картки сканера камерою немає: причину показуємо сповіщенням, а не лише звуком
+      if (!camera && product && selling) {
+        showNotice({ title: why, text: `«${product.name}» — у кошику вже все, що є в магазині.`, tone: 'error' })
+      }
       return { error: why, name: product?.name }
     }
     const before = qtyInCart(product.id)
-    const added = add(product.id)
+    const added = add(product.id, 1, { quiet: true })
     const now = qtyInCart(product.id)
     if (added === false || now <= before) {
       playScanSignal('notFound')
       setQuery(code)
-      return { error: now + 1 > available(product.id) ? 'Більше немає в наявності' : 'Не додано в кошик', name: product.name }
+      return { error: !roomFor(product) ? 'Більше немає в наявності' : 'Не додано в кошик', name: product.name }
     }
     setQuery('')
     // сканер камерою ще й коротко пищить, коли товар знайдено (ручний сканер пищить сам)
@@ -1397,6 +1419,10 @@ function AddButton({ product, taken, full, ask, onAdd, onAsk }) {
 /** Під назвою: «Арт. 12725 · 4820…» (що є). */
 const saleSub = (product) => [product.sku && `Арт. ${product.sku}`, product.code].filter(Boolean).join(' · ')
 
+/** Ваговий чи мірний товар (одиниця дробиться: кг, г, л, мл, м, м²; lib/units) — у кошик можна й решту залишку, 0,75 кг. */
+const MEASURED_UNITS = new Set(['kg', 'g', 'l', 'ml', 'm', 'm2'])
+const measured = (product) => MEASURED_UNITS.has(product?.unit)
+
 /**
  * Рядок товару в таблиці каси (окремий компонент, memo): додали в кошик, змінилась ціна одного товару — перемальовується
  * лише цей рядок, а не всі видимі. uah — ціна в гривнях, taken — скільки вже в кошику; onAdd / onAsk — сталі функції.
@@ -2035,14 +2061,9 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   // зміни ще немає — відкриється сама з першим чеком на цій касі
   const autoRegistrar = myShift ? null : autoOpenRegistrar(registrars, shifts, cash, { online, userId: currentUser?.id, legacyHere: isShiftHere })
   const saleRegistrarId = myShift?.registrarId ?? autoRegistrar?.id ?? null
-  // «Фіскалізувати чек» (рішення власника 2026-11-28, для перевірок): лише на РОБОЧІЙ касі (ПРРО увімкнено, не тестовий режим —
-  // власник 2026-12-04), лише власнику й тим, хто має правило «Продавати без фіскалізації»; запам’ятовується на пристрої.
-  // ПРРО вимкнено чи тестовий режим — галочки немає: чек і так не фіскальний
+  // галочки «Фіскалізувати чек» більше немає (власник 2026-12-12: «фискальный чек галочку удаляй она не нужна у нас для этого
+  // тестовый режим есть!»): на робочій касі кожен чек — фіскальний, для перевірок — тестовий режим каси
   const saleMode = myShift?.mode ?? autoRegistrar?.mode ?? null
-  const canSkipFiscal = !ordered && saleMode === 'production' && isFiscalMode(saleMode) && (Boolean(network.access?.isOwner) || can(network, store.id, 'noFiscal'))
-  // НЕ запам’ятовується (власник 2026-12-12): раз зняли — лише для цього чека; наступний знову фіскальний
-  const [fiscalize, setFiscalize] = useState(true)
-  const chooseFiscalize = (value) => setFiscalize(value)
   // спосіб оплати: за замовчуванням не обрано; обрати можна лише з товарами й відкритою зміною (або зміною, що відкриється сама)
   const [method, setMethod] = useState(null)
   const [received, setReceived] = useState('')
@@ -2083,10 +2104,12 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   // програма для Windows — термінал каси; телефон і браузер — термінал каси через комп’ютер у тій самій мережі
   // (lib/terminal-remote; термінала в локальній мережі немає — картка проходить без нього)
   const cashTerminal = saleRegistrarId ? (deviceTerminalFor(network, saleRegistrarId) ?? remoteTerminalFor(network, store)) : null
-  // чек фіскальний — лише на робочій касі (ПРРО «робоча», не тестова й не вимкнена) і з «Фіскалізувати чек»; лише тоді картка йде
-  // на термінал. Нефіскальний чек — картка як заглушка: чек «Карткою» без термінала (власник 2026-12-05: «оплата на терминал только
-  // когда чек фискальный! если нет то как заглушка»)
-  const fiscalReceipt = saleMode === 'production' && isFiscalMode(saleMode) && (ordered ? !ordered.order.nofiscal : canSkipFiscal ? fiscalize : true)
+  // чек фіскальний — на робочій касі (ПРРО «робоча», не тестова й не вимкнена); лише тоді картка йде на термінал. Тестовий чек —
+  // картка як заглушка: чек «Карткою» без термінала (власник 2026-12-05: «оплата на терминал только когда чек фискальный! если нет
+  // то как заглушка»)
+  const fiscalReceipt = saleMode === 'production' && isFiscalMode(saleMode)
+  // старе замовлення, передоплату за яким прийняли без ДПС (до 2026-12-12), фіскальним чеком не доплатиш: чека передоплати в ДПС немає
+  const oldNoFiscalOrder = Boolean(ordered?.order?.nofiscal)
   const terminal = fiscalReceipt ? cashTerminal : null
   // телефон: оплата пішла на термінал, а сторінку закрили чи зв’язок обірвався — якщо вона пройшла, чек без другого списання
   useEffect(() => {
@@ -2223,6 +2246,11 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   }
   const payNow = async () => {
     const key = payKey
+    if (oldNoFiscalOrder) {
+      // ще до зміни й термінала: картку не списуємо
+      setError('Передоплату за цим замовленням прийнято без ДПС — доплатити фіскальним чеком не можна. Поверніть передоплату й продайте заново.')
+      return
+    }
     setPaying(true)
     setError('')
     // очікування в панелі: з’явилось раз — лишається до кінця оплати (поля не блимають між кроками)
@@ -2322,7 +2350,6 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
         card,
         quote: quote.current,
         lines: receiptLines(),
-        fiscalize: ordered ? !ordered.order.nofiscal : canSkipFiscal ? fiscalize : true,
         // продавець столу (lib/sellers): чек — від його імені
         sellerId,
         ...(part
@@ -2341,7 +2368,6 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       setReceived('')
       setBonusText('')
       setPaidCard(null)
-      setFiscalize(true)
       finishAttempt(key)
       clearPendingPayment()
       quote.current = null
@@ -2379,7 +2405,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
 
 
   // Кошик в одній панелі (власник 2026-12-04, варіант А: «разделить корзину на товар и оплату не очень идея»): під товарами —
-  // «Разом», знижки, покупець, бонуси, «До сплати», спосіб оплати, «Отримано» · «Решта» в один ряд, «Фіскалізувати чек»,
+  // «Разом», знижки, покупець, бонуси, «До сплати», спосіб оплати, «Отримано» · «Решта» в один ряд,
   // унизу «Відкласти» і «Оплатити». Швидких сум немає (власник: «без кнопок для готовых сумм»)
   // спосіб оплати, «Отримано» · «Решта», заокруглення, помилки — однаково для звичайного чека й часткової сплати
   const payFields = (
@@ -2457,7 +2483,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
 
   // Кошик у дві сторінки (власник 2026-12-04: «корзина как раньше была разделена на 2 вкладки с товаром и оплата»):
   // «Кошик» — товари, «Разом», знижки, «До сплати», «Відкласти» і «Провести оплату →»; «Оплата» — на місці кошика: що в чеку
-  // («Змінити» — назад), покупець, бонуси, передоплата, спосіб оплати, «Отримано» · «Решта», «Фіскалізувати чек», «Оплатити».
+  // («Змінити» — назад), покупець, бонуси, передоплата, спосіб оплати, «Отримано» · «Решта», «Оплатити».
   // Швидких сум немає (власник: «без кнопок для готовых сумм»)
   const pcs = lines.reduce((acc, l) => acc + l.quantity, 0)
   const row = (label, value, valueClass = 'text-sm font-semibold tabular-nums') => (
@@ -2496,16 +2522,6 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   )
   const willGetRow = willGet > 0 && row('Бонусів за чек', `+${formatBonus(willGet)}`, 'text-sm font-semibold text-gs-green-fg tabular-nums')
 
-  const fiscalRow = canSkipFiscal && (
-    <div className="-my-1 -ml-3 flex items-center">
-      <Checkbox checked={fiscalize} onChange={chooseFiscalize} label="Фіскалізувати чек" />
-      <button type="button" className="text-left text-sm" onClick={() => chooseFiscalize(!fiscalize)}>
-        Фіскалізувати чек
-        {!fiscalize && <span className="block text-xs text-muted-foreground">Чек не піде в податкову й не ввійде в Z-звіт</span>}
-      </button>
-    </div>
-  )
-
   // каса з терміналом: картку проводить термінал ПриватБанку — у панелі лише його стан, посередині; ні що в чеку, ні телефону,
   // ні способу оплати (власник 2026-12-05: «прямо в правой панели было ожидание терминала»; «не должно остаться элементов…»)
   if (terminalPay.active) return terminalPay.panel
@@ -2530,7 +2546,6 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
         {willGetRow}
         {payFields}
         <div className="flex flex-col gap-3 pt-1">
-          {fiscalRow}
           <Hint label="Оплатити й відкласти">
             <Button type="button" disabled={blocked} onClick={pay} className="h-10 w-full text-base">
               {paying && <Loader2 className="animate-spin" aria-hidden="true" />}
@@ -2731,7 +2746,6 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       {payFields}
 
       <div className="mt-auto flex flex-col gap-3 pt-1">
-        {fiscalRow}
         {savingRow}
         <Hint label={needMethod ? 'Оплатити' : 'Провести'}>
           <Button type="button" disabled={blocked} onClick={pay} className="h-10 w-full text-base">
