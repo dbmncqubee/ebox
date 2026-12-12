@@ -51,7 +51,7 @@ const NONE = '__none'
  * нефіскальна (lib/kasy-core kasaMode) — тоді картки сірі. Старий режим «Вимкнена» — жодна картка не вибрана, поки не виберуть.
  */
 const MODE_OPTIONS = [
-  { value: 'test', label: REGISTRAR_MODES.test, description: 'Щоб навчитися: чеки йдуть у податкову з позначкою «тестовий» і не рахуються як продаж' },
+  { value: 'test', label: REGISTRAR_MODES.test, description: 'Щоб навчитися: чеки йдуть у податкову з позначкою «тестовий», товар не списується' },
   { value: 'production', label: REGISTRAR_MODES.production, description: 'Справжні фіскальні чеки: кожен продаж і повернення йдуть у податкову' },
 ]
 const MODE_CONFIRM = {

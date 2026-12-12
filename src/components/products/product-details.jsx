@@ -13,7 +13,7 @@ import { BASE_CURRENCY, formatAmount, formatUah, kindOf, resolveRate, toUah } fr
 import { minStockAt, stockState, UNITS } from '@/lib/products'
 import { useStockView } from '@/hooks/use-stock-here'
 import { useSwipe } from '@/hooks/use-swipe'
-import { movesStock, storeEvents } from '@/lib/shifts'
+import { movesStock, storeEvents, testReceipt } from '@/lib/shifts'
 import { DOC_TYPES, lineDelta } from '@/lib/stock-docs'
 import { roundingOf, roundPrice } from '@/lib/rounding'
 import { isVatPayerNetwork } from '@/lib/prro'
@@ -248,8 +248,8 @@ function ProductMovements({ store, product }) {
   const moves = useMemo(() => {
     const list = []
     for (const event of storeEvents(store.id, openShifts, history)) {
-      // передоплата й чергова сплата замовлення товар не рухають — рух лише в остаточному чеку
-      if ((event.type !== 'receipt' && event.type !== 'return') || !movesStock(event.receipt)) continue
+      // передоплата й чергова сплата замовлення товар не рухають — рух лише в остаточному чеку; чек тестової каси — теж ні
+      if ((event.type !== 'receipt' && event.type !== 'return') || !movesStock(event.receipt) || testReceipt(event.receipt)) continue
       const qty = event.receipt.lines.filter((l) => l.productId === product.id).reduce((acc, l) => acc + l.quantity, 0)
       if (!qty) continue
       const sale = event.type === 'receipt'

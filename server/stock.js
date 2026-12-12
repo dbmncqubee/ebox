@@ -3,6 +3,7 @@
  * транзакції, що й сам чек чи документ. Рухи залишку, які надсилає пристрій (op.type 'stock'), на сервері НЕ діють: вони лише для
  * миттєвого вигляду на самому пристрої. Виняток — власник переносить залишки без документа (op.v === 2: «Винести в нову мережу»).
  */
+import { modeOf } from '../src/lib/fiscal/docs.js'
 import { qtyError } from '../src/lib/units.js'
 
 const round3 = (v) => Math.round((Number(v) || 0) * 1000) / 1000
@@ -33,10 +34,19 @@ export function docMoves(old, now) {
   return []
 }
 
-/** Рухи чека: продаж — мінус у магазині, повернення — плюс там, де повернули. Передоплата й чергова сплата (і їхнє повернення) —
- * без руху: товар списує остаточний чек замовлення (receipt.partPay). Частина позиції, продана понад залишок (l.unstocked,
- * «Продавати товар, якого немає»), залишку не міняє — ні в продажі, ні в поверненні. */
-export const receiptMoves = (receipt, storeId) =>
+/**
+ * Чек тестової каси ДПС (receipt.mode 'test'; порожній — теж тестовий, lib/fiscal/docs modeOf) — навчання: залишку не міняє
+ * (власник 2026-12-12: «на тестовом режиме просто реальное списание не происходит»).
+ */
+export const testReceipt = (receipt) => modeOf(receipt?.mode) === 'test'
+
+/** Рухи чека: продаж — мінус у магазині, повернення — плюс там, де повернули. Чек тестової каси — без руху (testReceipt).
+ * Передоплата й чергова сплата (і їхнє повернення) — без руху: товар списує остаточний чек замовлення (receipt.partPay). Частина
+ * позиції, продана понад залишок (l.unstocked, «Продавати товар, якого немає»), залишку не міняє — ні в продажі, ні в поверненні. */
+export const receiptMoves = (receipt, storeId) => (testReceipt(receipt) ? [] : draftMoves(receipt, storeId))
+
+/** Рухи позицій чека без огляду на режим каси — для перевірки залишку ще до чека (і на тестовій касі продаж — не більше, ніж є). */
+export const draftMoves = (receipt, storeId) =>
   receipt?.partPay && receipt.partPay.kind !== 'final'
     ? []
     : merge((receipt?.lines ?? []).filter((l) => l?.productId).map((l) => ({ locationId: storeId, productId: l.productId, delta: (receipt.type === 'return' ? 1 : -1) * round3(positive(l.quantity) - Math.min(positive(l.quantity), positive(l.unstocked))) })))

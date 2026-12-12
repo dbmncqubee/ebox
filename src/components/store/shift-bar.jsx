@@ -225,6 +225,8 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
             {noDps ? ' · без ДПС' : ''}
           </span>
           <span className="truncate text-xs font-normal text-muted-foreground">Відкрита {openedLabel(shift.openedAt)}</span>
+          {/* тестова каса — навчання: товар не списується (власник 2026-12-12: «на тестовом режиме просто реальное списание не происходит») */}
+          {modeOf(mode) === 'test' && <span className="text-xs font-normal break-words text-muted-foreground">Тестовий режим: чеки не фіскальні, залишки не змінюються</span>}
           {sellerPerson && <span className="truncate text-xs font-normal text-muted-foreground">Продавець: {formatShortName(sellerPerson)}</span>}
           {isServerShift(shift) ? (
             // каса на сервері: чеки підписує ключ касира зміни
