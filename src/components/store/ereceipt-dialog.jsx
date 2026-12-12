@@ -6,11 +6,12 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { mailReceipt, receiptUrl, shareLinks, shareText } from '@/lib/ereceipt'
 import { formatUah } from '@/lib/currencies'
-import { attachCustomerEmail, formatPhone, isEmail, phoneDigits } from '@/lib/customers'
+import { attachCustomerEmail, isEmail, phoneDigits } from '@/lib/customers'
 import { useCustomers } from '@/hooks/use-customers'
 import { showNotice } from '@/lib/notices'
 import { AddonButton, AddonField, AddonInput } from '@/components/addon-field'
 import { Label } from '@/components/ui/label'
+import { PhoneInput } from '@/components/phone-input'
 
 const ICONS = { viber: MessageCircle, sms: MessageSquareText }
 
@@ -19,6 +20,9 @@ const ICONS = { viber: MessageCircle, sms: MessageSquareText }
  * поле з посиланням і «Скопіювати» → «Пошта покупця» — поле зі значком «Надіслати» (лист від EBox через сервер, Resend; власник
  * 2026-12-12) → кнопки: Viber · SMS на номер покупця · «Поділитися» (системне меню, де є). Viber і SMS надсилає пристрій касира.
  * Telegram прибрано (власник 2026-12-12: «убери из списка телеграм оставь смс вайбер и почту»).
+ * «Телефон для чека» — перед поштою (власник 2026-12-12): номер покупця чека чи введений у кошику вже в полі, його можна
+ * змінити чи ввести (покупець не хоче в програму лояльності або хоче чек на інший номер) — SMS іде на цей номер, номер
+ * покупця в базі НЕ змінюється. На кнопці SMS номера немає.
  * Рішення власника 2026-12-02: пошта вже прив’язана до покупця — вона в полі; надіслали чек покупцю з номером на нову
  * пошту — пошта прив’язується до нього. SMS — на номер, введений у кошику (вдруге номер не вводять).
  * receipt — чек з publicId; place — реквізити (назва магазину в тексті); phone — номер, введений у кошику (10 цифр).
@@ -30,6 +34,7 @@ export function EReceiptDialog({ receipt, place, phone = '', open, onOpenChange 
   const [email, setEmail] = useState('')
   const [emailError, setEmailError] = useState('')
   const [sending, setSending] = useState(false)
+  const [smsPhone, setSmsPhone] = useState('')
   // відкрили вікно (чи інший чек) — у полі пошта покупця
   const [shownFor, setShownFor] = useState(null)
   const key = open ? `${receipt?.publicId ?? ''}|${customer?.email ?? ''}` : null
@@ -38,6 +43,8 @@ export function EReceiptDialog({ receipt, place, phone = '', open, onOpenChange 
     if (open) {
       setEmail(customer?.email ?? '')
       setEmailError('')
+      // номер покупця чека, інакше — введений у кошику
+      setSmsPhone(phoneDigits(receipt?.customer?.phone || customer?.phone || phone))
     }
   }
   const url = receipt?.publicId ? receiptUrl(receipt.publicId) : ''
@@ -59,8 +66,6 @@ export function EReceiptDialog({ receipt, place, phone = '', open, onOpenChange 
   }
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
   const share = () => navigator.share({ title: 'Ваш чек', text: shareText(receipt, place), url }).catch(() => {})
-  // номер покупця чека, інакше — введений у кошику
-  const smsPhone = receipt?.customer?.phone || phoneDigits(phone)
   const links = receipt ? shareLinks(receipt, place, smsPhone) : []
 
   // «Надіслати» на пошту: лист від EBox (сервер); покупець чека — пошта прив’язується до нього
@@ -106,6 +111,11 @@ export function EReceiptDialog({ receipt, place, phone = '', open, onOpenChange 
             </AddonButton>
           </AddonField>
           {/* пошта покупця: прив’язана — уже в полі; «Надіслати» — у полі, як «Копіювати» */}
+          {/* телефон для чека: SMS іде на нього; номер покупця в базі не міняється */}
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="ereceipt-phone">Телефон для чека</Label>
+            <PhoneInput id="ereceipt-phone" value={smsPhone} onChange={setSmsPhone} onClear={() => setSmsPhone('')} />
+          </div>
           {receipt?.publicId && (
             <form className="flex flex-col gap-2" onSubmit={sendEmail} noValidate>
               <Label htmlFor="ereceipt-email">Пошта покупця</Label>
@@ -145,7 +155,7 @@ export function EReceiptDialog({ receipt, place, phone = '', open, onOpenChange 
                 <Button key={l.key} asChild variant="secondary" className="flex-1">
                   <a href={l.href} target="_blank" rel="noreferrer">
                     <Icon aria-hidden="true" />
-                    {l.key === 'sms' ? <span className="tabular-nums">SMS · {formatPhone(smsPhone)}</span> : l.label}
+                    {l.label}
                   </a>
                 </Button>
               )

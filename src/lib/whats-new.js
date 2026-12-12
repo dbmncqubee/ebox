@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { BarChart3, Banknote, Coins, Building2, FileSpreadsheet, Globe, Layers, Monitor, PackageMinus, Pin, RefreshCw, Scale, ScanLine, ShieldCheck, Smartphone, Tag } from 'lucide-react'
+import { BarChart3, Banknote, Coins, Building2, FileSpreadsheet, Globe, Layers, Mail, Monitor, PackageMinus, Pin, RefreshCw, Scale, ScanLine, ShieldCheck, Smartphone, Tag } from 'lucide-react'
 
 /**
  * «Що нового» (власник 2026-12-12, варіант A «Сторінка»): ОДНА стрічка оновлень для сайту, телефона й програми для Windows.
@@ -18,6 +18,22 @@ export const WHERE = {
 }
 
 export const WHATS_NEW = [
+  {
+    id: '2026-12-12-ereceipt-mail',
+    date: '2026-12-12',
+    where: 'all',
+    icon: Mail,
+    title: 'Чек на пошту — листом від EBox',
+    text: 'Електронний чек на пошту тепер надсилає сам EBox: покупцю приходить лист з назвою магазину, ФОП і сумою та кнопкою «Відкрити чек», поштова програма на касі не потрібна. У вікні «Електронний чек» є поле «Телефон для чека»: номер покупця вже вписаний, його можна змінити — SMS піде на цей номер, а номер покупця в базі не зміниться. На сторінці чека — кнопка «Перевірити в ДПС».',
+  },
+  {
+    id: '2026-12-12-law',
+    date: '2026-12-12',
+    where: 'all',
+    icon: ShieldCheck,
+    title: 'Чек і облік — за законом',
+    text: 'Алкоголь і тютюн каса продає лише з кодом УКТЗЕД у картці, для алкоголю — марка на кожну пляшку. Тестова каса більше не списує товар. Передоплата: кожна частина несе свою частку податку, марки — лише в остаточному чеку, а остаточний чек замовлення можна повернути. QR-код на чеку відкривається в кабінеті ДПС, помилки податкової — зрозумілим текстом: що сталося й що робити.',
+  },
   {
     id: '2026-12-12-receipts-apart',
     date: '2026-12-12',
