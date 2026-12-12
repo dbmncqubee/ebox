@@ -5,6 +5,7 @@ import { AddonField, AddonInput, AddonSelect } from '@/components/addon-field'
 import { Checkbox } from '@/components/checkbox-cell'
 import { EmptyState } from '@/components/empty-state'
 import { FIELD_BUTTON } from '@/components/field-button'
+import { DateField, isoOf, parseIso } from '@/components/date-picker'
 import { FormField } from '@/components/form-field'
 import { ListBox, ListRow } from '@/components/list-box'
 import { HeaderAction } from '@/components/networks/settings-header'
@@ -246,12 +247,12 @@ function PromoForm({ network, promo, preset = null, onClose }) {
         <FormField id="promo-name" label="Назва">
           {(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} placeholder="Напр. Чорна п’ятниця" maxLength={80} autoComplete="off" />}
         </FormField>
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 sm:gap-x-3">
+        <div className="flex flex-col gap-6">
           <FormField id="promo-from" label="З">
-            {(p) => <Input {...p} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />}
+            {(p) => <DateField {...p} title="Діє з" value={parseIso(from)} max={parseIso(to)} onChange={(d) => setFrom(isoOf(d))} />}
           </FormField>
           <FormField id="promo-to" label="По (включно)">
-            {(p) => <Input {...p} type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />}
+            {(p) => <DateField {...p} title="Діє по (включно)" value={parseIso(to)} min={parseIso(from)} onChange={(d) => setTo(isoOf(d))} />}
           </FormField>
         </div>
         <FormField id="promo-value" label="Знижка">

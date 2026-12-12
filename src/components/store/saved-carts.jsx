@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, CalendarClock, Phone, Plus, ReceiptText, Search, ShoppingCart, Undo2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { DateField, isoOf, parseIso } from '@/components/date-picker'
 import { Input } from '@/components/ui/input'
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
 import { Label } from '@/components/ui/label'
@@ -248,7 +249,7 @@ export function SaveCartForm({ initial, total, update = false, paidAlready = fal
               Коли заберуть <span className="font-normal text-muted-foreground">· необов’язково</span>
             </span>
           </Label>
-          <Input id={`${id}-pickup`} type="date" value={pickup} min={todayIso()} onChange={(event) => setPickup(event.target.value)} />
+          <DateField id={`${id}-pickup`} title="Коли заберуть" value={parseIso(pickup)} min={parseIso(todayIso())} onChange={(d) => setPickup(isoOf(d))} />
         </div>
         {!paidAlready && (
           <div className="flex flex-col gap-2">

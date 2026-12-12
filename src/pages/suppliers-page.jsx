@@ -5,6 +5,7 @@ import { HandCoins, PackagePlus, Pencil, Plus, Trash2, Truck, Undo2, Wallet } fr
 import { AddonField, AddonInput, AddonSelect, AddonText } from '@/components/addon-field'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { EmptyTableRow } from '@/components/empty-state'
+import { DateField, isoOf, parseIso } from '@/components/date-picker'
 import { FormField } from '@/components/form-field'
 import { IconBox, ListBox } from '@/components/list-box'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -599,7 +600,7 @@ function MoneyDialog({ open, type, supplier, network, points, defaultPlace, onOp
             )}
           </FormField>
           <FormField id={`${id}-date`} label="Дата" error={errors.date}>
-            {(p) => <Input {...p} type="date" value={form.date ?? ''} onChange={set('date')} />}
+            {(p) => <DateField {...p} value={parseIso(form.date)} onChange={(d) => setForm((f) => ({ ...f, date: isoOf(d) }))} />}
           </FormField>
           {pay && <Segmented label="Чим" showLabel options={PAY_METHODS} value={form.method ?? 'cash'} onChange={(method) => setForm((f) => ({ ...f, method }))} />}
           <FormField id={`${id}-note`} label="Примітка" optional>

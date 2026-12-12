@@ -1,17 +1,17 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { ArrowDownRight, ArrowUpRight, BarChart3, CalendarDays, ReceiptText } from 'lucide-react'
 
 import { EmptyState, EmptyTableRow } from '@/components/empty-state'
-import { FormField } from '@/components/form-field'
 import { ALL_PLACES, PlaceSelect } from '@/components/networks/place-select'
 import { NotFound } from '@/components/not-found'
+import { RangeCalendar, dateText, dayStart, shortDateText } from '@/components/date-picker'
 import { Pill, PillRow } from '@/components/pill'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { TABLE_FRAME } from '@/components/table-frame'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Hint } from '@/components/ui/tooltip'
 import { useWideScreen } from '@/hooks/use-media-query'
@@ -19,7 +19,7 @@ import { useNetwork } from '@/hooks/use-networks'
 import { usePlaceChoice } from '@/hooks/use-place-choice'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import { groupsOf } from '@/lib/discounts-core'
-import { qtyFormat, toInputDate } from '@/lib/format'
+import { qtyFormat } from '@/lib/format'
 import { placesWith } from '@/lib/menu'
 import { can, soloOf } from '@/lib/networks'
 import {
@@ -150,7 +150,7 @@ function Reports({ network, stores, at, picker }) {
   ].filter(Boolean)
 
   const choosePeriod = (value) => {
-    if (value === 'custom') setCustomOpen(true)
+    if (value === 'custom') setCustomOpen((v) => !v)
     else setPeriod(value)
   }
   const receiptsOf = (product) => {
@@ -186,19 +186,43 @@ function Reports({ network, stores, at, picker }) {
       }
     >
       <h1 className="sr-only">Звіти</h1>
+      <Popover open={wide && customOpen} onOpenChange={(v) => !v && setCustomOpen(false)}>
       <div className="flex flex-wrap items-center gap-3">
         {picker}
         <PillRow label="Період" className={cn('max-lg:w-full max-lg:flex-1', STRETCH_ROW)}>
-          {REPORT_PERIODS.map((o) => (
-            <Pill key={o.value} selected={period === o.value} onClick={() => choosePeriod(o.value)} className={STRETCH_PILL}>
-              {o.value === 'custom' && <CalendarDays aria-hidden="true" className="max-sm:hidden" />}
-              {o.value === 'custom' && period === 'custom' ? r.range.label : o.label}
-            </Pill>
-          ))}
+          {REPORT_PERIODS.map((o) => {
+            const pill = (
+              <Pill key={o.value} selected={period === o.value} onClick={() => choosePeriod(o.value)} className={STRETCH_PILL} data-custom-period={o.value === 'custom' || undefined}>
+                {o.value === 'custom' && <CalendarDays aria-hidden="true" className="max-sm:hidden" />}
+                {o.value === 'custom' && period === 'custom' ? r.range.label : o.label}
+              </Pill>
+            )
+            return o.value === 'custom' && wide ? <PopoverAnchor key={o.value} asChild>{pill}</PopoverAnchor> : pill
+          })}
         </PillRow>
       </div>
+      {wide && (
+        <PopoverContent
+          className="w-[22.5rem] p-3"
+          // натиск на саму «Свій період» закриває список кнопкою, а не як «натиск поза»
+          onInteractOutside={(e) => e.target.closest?.('[data-custom-period]') && e.preventDefault()}
+        >
+          <PeriodForm
+            key={String(customOpen)}
+            wide
+            value={custom}
+            now={now}
+            onApply={(value) => {
+              setCustom(value)
+              setPeriod('custom')
+              setCustomOpen(false)
+            }}
+          />
+        </PopoverContent>
+      )}
+      </Popover>
       <CustomPeriodDialog
-        open={customOpen}
+        open={!wide && customOpen}
         onOpenChange={setCustomOpen}
         value={custom}
         now={now}
@@ -617,49 +641,63 @@ function ProductDetails({ details, seesProfit, unit }) {
 
 /* ───────────── «Свій період» ───────────── */
 
-function CustomPeriodDialog({ open, onOpenChange, value, now, onApply }) {
-  const id = useId()
-  const today = toInputDate(now)
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
-  const [error, setError] = useState(null)
-  useEffect(() => {
-    if (!open) return
-    setFrom(value ? toInputDate(value.from) : toInputDate(new Date(now.getFullYear(), now.getMonth(), 1)))
-    setTo(value ? toInputDate(value.to) : today)
-    setError(null)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
-  const parse = (s) => {
-    const [y, m, d] = s.split('-').map(Number)
-    return y && m && d ? new Date(y, m - 1, d) : null
-  }
+/**
+ * «Свій період»: один календар — перший натиск ставить початок, другий кінець; помилились — натискаєте інший день, календар
+ * не закривається, доки не натиснете «Показати» (власник 2026-12-12: «если человек ошибся … снова открывать календарь?!
+ * … с кнопкой сделай в стиле сайта»). Назва місяця відкриває список місяців.
+ * ПК — випадає під кнопкою «Свій період», унизу рядок: вибраний період і скільки днів ліворуч, «Показати» праворуч.
+ * Телефон — вікно на весь екран: період угорі, «Показати» внизу на всю ширину, як в інших вікнах.
+ */
+const daysBetween = (a, b) => Math.round((dayStart(b) - dayStart(a)) / 86400000) + 1
+function periodText(range, short) {
+  const fmt = short ? shortDateText : dateText
+  if (!range.from) return <span className="text-gs-1000">Оберіть перший день</span>
+  if (!range.to) return <>{fmt(range.from)} — <span className="text-gs-1000">оберіть останній день</span></>
+  const n = daysBetween(range.from, range.to)
+  return <>{fmt(range.from)} — {fmt(range.to)} · {qtyFormat.format(n)} {plural(n, "день", "дні", "днів")}</>
+}
+
+function PeriodForm({ value, now, onApply, formId, wide }) {
+  const today = dayStart(now)
+  const [range, setRange] = useState(() => (value ? { from: dayStart(value.from), to: dayStart(value.to) } : { from: null, to: null }))
+  const ready = Boolean(range.from && range.to)
   const submit = (e) => {
     e.preventDefault()
-    const a = parse(from)
-    const b = parse(to)
-    if (!a || !b) return setError('Вкажіть обидві дати')
-    if (b < a) return setError('«По» не раніше, ніж «З»')
-    if (a > now) return setError('Період ще не почався')
-    onApply({ from: a, to: b })
+    if (ready) onApply(range)
   }
+  const text = (
+    <p className="min-w-0 text-sm text-muted-foreground tabular-nums" aria-live="polite">
+      {periodText(range, wide)}
+    </p>
+  )
+  return (
+    <form id={formId} noValidate onSubmit={submit} className="flex flex-col gap-3">
+      {!wide && text}
+      <RangeCalendar value={range} onChange={setRange} max={today} today={today} />
+      {wide && (
+        <div className="flex items-center justify-between gap-3">
+          {text}
+          <Button type="submit" disabled={!ready} className="shrink-0">
+            Показати
+          </Button>
+        </div>
+      )}
+    </form>
+  )
+}
+
+function CustomPeriodDialog({ open, onOpenChange, value, now, onApply }) {
+  const formId = "custom-period-form"
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Свій період</DialogTitle>
-          <DialogDescription className="sr-only">Дати початку й кінця звіту</DialogDescription>
+          <DialogDescription className="sr-only">Оберіть на календарі перший і останній день звіту</DialogDescription>
         </DialogHeader>
-        <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-6">
-          <FormField id={`${id}-from`} label="З">
-            {(p) => <Input {...p} type="date" value={from} max={to || today} onChange={(e) => setFrom(e.target.value)} />}
-          </FormField>
-          <FormField id={`${id}-to`} label="По (включно)" error={error}>
-            {(p) => <Input {...p} type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />}
-          </FormField>
-        </form>
+        {open && <PeriodForm formId={formId} value={value} now={now} onApply={onApply} />}
         <DialogFooter>
-          <Button type="submit" form={`${id}-form`}>
+          <Button type="submit" form={formId}>
             Показати
           </Button>
         </DialogFooter>
