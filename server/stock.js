@@ -21,7 +21,7 @@ export function docMoves(old, now) {
   if (now?.status !== 'posted' || old?.status === 'posted') return []
   const locationId = now.storeId
   if (now.type === 'receipt') return merge(lines.map((l) => ({ locationId, productId: l.productId, delta: positive(l.quantity) })))
-  if (now.type === 'writeoff') return merge(lines.map((l) => ({ locationId, productId: l.productId, delta: -positive(l.quantity) })))
+  if (now.type === 'writeoff' || now.type === 'supplierReturn') return merge(lines.map((l) => ({ locationId, productId: l.productId, delta: -positive(l.quantity) })))
   // інвентаризація: факт − облік (облік — залишок на момент підрахунку: продажі після нього не губляться)
   if (now.type === 'inventory') return merge(lines.map((l) => ({ locationId, productId: l.productId, delta: round3(positive(l.quantity) - (Number(l.expected) || 0)) })))
   return []

@@ -1,6 +1,6 @@
 /**
  * Друковані форми документів «Облік» на A4: прибуткова накладна, акт списання,
- * інвентаризаційний опис. Таблиця позицій, підсумки, підписи. Довгий документ сам ділиться на сторінки
+ * інвентаризаційний опис, акт переоцінки, накладна на повернення постачальнику. Таблиця позицій, підсумки, підписи. Довгий документ сам ділиться на сторінки
  * (lib/a4-pages.js): шапка таблиці на кожній, «Стор. 2 з 5» угорі праворуч.
  * ctx — { subject, storeName, address, currencies } (subject — суб’єкт господарювання).
  */
@@ -44,7 +44,11 @@ export function stockDocHtml(doc, ctx = {}) {
   const received = transfer && doc.status === 'received'
   // замовлення: стовпець «Прийшло», щойно щось прийшло
   const arrived = doc.type === 'order' && doc.lines.some((l) => l.received > 0)
-  const head = transfer
+  // переоцінка: ціна продажу до й після, залишок тут і на скільки змінилась його вартість
+  const reprice = doc.type === 'reprice'
+  const head = reprice
+    ? '<th>№</th><th>Артикул</th><th>Назва</th><th>Од.</th><th class="r">Залишок</th><th class="r">Стара ціна</th><th class="r">Нова ціна</th><th class="r">Різниця</th><th class="r">Сума різниці</th>'
+    : transfer
     ? `<th>№</th><th>Артикул</th><th>Назва</th><th>Од.</th><th class="r">${doc.number ? 'Надіслано' : 'Просять'}</th>${received ? '<th class="r">Прийнято</th>' : ''}<th class="r">Ціна</th><th class="r">Сума</th>`
     : inventory
     ? '<th>№</th><th>Артикул</th><th>Назва</th><th>Од.</th><th class="r">Облік</th><th class="r">Факт</th><th class="r">Різниця</th><th class="r">Ціна</th><th class="r">Сума різниці</th>'
@@ -52,6 +56,11 @@ export function stockDocHtml(doc, ctx = {}) {
   const rows = doc.lines
     .map((l, i) => {
       const unit = escapeHtml(UNITS[l.unit]?.short ?? '')
+      if (reprice) {
+        const diff = l.salePrice != null && l.oldPrice != null ? round2(l.salePrice - l.oldPrice) : null
+        const cur = l.saleCurrency || 'UAH'
+        return `<tr><td>${i + 1}</td><td>${escapeHtml(l.sku || l.code || '')}</td><td>${escapeHtml(l.name)}</td><td>${unit}</td><td class="r">${qty.format(l.quantity || 0)}</td><td class="r">${money(l.oldPrice, cur, currencies)}</td><td class="r">${money(l.salePrice, cur, currencies)}</td><td class="r">${diff != null && diff > 0 ? '+' : ''}${money(diff, cur, currencies)}</td><td class="r">${diff != null ? `${diff > 0 ? '+' : ''}${money(round2(diff * (l.quantity || 0)), cur, currencies)}` : '—'}</td></tr>`
+      }
       if (inventory) {
         const diff = Math.round((l.quantity - (l.expected ?? 0)) * 1000) / 1000
         const sum = l.price != null ? round2(diff * l.price) : null
@@ -67,7 +76,10 @@ export function stockDocHtml(doc, ctx = {}) {
     })
 
   let totals
-  if (inventory) {
+  if (reprice) {
+    const sum = sumByCurrency(doc.lines.map((l) => ({ amount: l.salePrice != null && l.oldPrice != null ? (l.salePrice - l.oldPrice) * (l.quantity || 0) : null, currency: l.saleCurrency })), currencies)
+    totals = `<p><b>Усього позицій:</b> ${doc.lines.length} &nbsp;·&nbsp; <b>Переоцінка залишку:</b> ${escapeHtml(sum)}</p>${doc.note ? `<p><b>Коментар:</b> ${escapeHtml(doc.note)}</p>` : ''}`
+  } else if (inventory) {
     const diffs = doc.lines.map((l) => ({ d: (l.quantity - (l.expected ?? 0)) * (l.price ?? 0), currency: l.currency }))
     const shortage = sumByCurrency(diffs.filter((x) => x.d < 0).map((x) => ({ amount: -x.d, currency: x.currency })), currencies)
     const surplus = sumByCurrency(diffs.filter((x) => x.d > 0).map((x) => ({ amount: x.d, currency: x.currency })), currencies)
@@ -84,6 +96,10 @@ export function stockDocHtml(doc, ctx = {}) {
     doc.type === 'receipt' && doc.payment && `<p><b>Оплата:</b> ${doc.payment.mode === 'paid' ? 'оплачено' : doc.payment.mode === 'part' ? `оплачено ${money(doc.payment.amount, doc.payment.currency, currencies)}, решта — у борг` : 'у борг'}</p>`,
     doc.type === 'order' && `<p><b>Постачальник:</b> ${escapeHtml(doc.supplier || '—')}</p>`,
     doc.type === 'writeoff' && doc.reason && `<p><b>Причина:</b> ${escapeHtml(doc.reason)}</p>`,
+    doc.type === 'supplierReturn' && `<p><b>Постачальник:</b> ${escapeHtml(doc.supplier || '—')}${doc.receiptNumber ? ` · за приходом ${escapeHtml(doc.receiptNumber)}` : ''}</p>`,
+    doc.type === 'supplierReturn' && doc.reason && `<p><b>Причина:</b> ${escapeHtml(doc.reason)}</p>`,
+    doc.type === 'supplierReturn' && `<p><b>Гроші:</b> ${doc.refund === 'debt' ? 'зменшити борг постачальнику' : 'повернули'}</p>`,
+    reprice && '<p>Нові ціни діють в усіх магазинах і складах мережі.</p>',
     inventory && `<p><b>Вид:</b> ${doc.mode === 'full' ? 'повна (усі товари)' : 'часткова (лише пораховані)'}</p>`,
     transfer && `<p><b>Звідки:</b> ${escapeHtml(doc.fromName || '—')} &nbsp;→&nbsp; <b>Куди:</b> ${escapeHtml(doc.toName || '—')}</p>`,
     transfer && doc.requestedAt && `<p><b>Запит:</b> ${escapeHtml(doc.requestedBy ?? '')}, ${dateTime.format(new Date(doc.requestedAt))}</p>`,
@@ -94,9 +110,9 @@ export function stockDocHtml(doc, ctx = {}) {
     .filter(Boolean)
     .join('')
   const signatures =
-    doc.type === 'receipt' || transfer
-      ? [transfer ? 'Відпустив' : 'Здав', 'Прийняв']
-      : doc.type === 'writeoff' || doc.type === 'order'
+    doc.type === 'receipt' || transfer || doc.type === 'supplierReturn'
+      ? [transfer || doc.type === 'supplierReturn' ? 'Відпустив' : 'Здав', 'Прийняв']
+      : doc.type === 'writeoff' || doc.type === 'order' || reprice
         ? ['Склав', 'Затвердив']
         : ['Матеріально відповідальна особа', 'Члени комісії']
   const title = transfer && !doc.number ? 'Запит товару' : type.title

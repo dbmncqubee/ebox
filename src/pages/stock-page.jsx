@@ -1,13 +1,14 @@
 import { PageHeader } from '@/components/page'
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeftRight, ChevronDown, ClipboardList, Copy, Inbox, PackageMinus, PackagePlus, Printer, ScanLine, Store, Tag, TriangleAlert, Truck, Warehouse, X } from 'lucide-react'
+import { ArrowLeftRight, ChevronDown, ClipboardList, Copy, Inbox, PackageMinus, PackagePlus, Printer, ScanLine, Store, Tag, TriangleAlert, Truck, Undo2, Warehouse, X } from 'lucide-react'
 import { ALL_PLACES, PlaceSelect } from '@/components/networks/place-select'
 import { Pill, PillRow } from '@/components/pill'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { OrderDialog } from '@/components/store/order-dialog'
 import { PrintLabelDialog } from '@/components/products/print-label-dialog'
 
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -40,6 +41,7 @@ import { locationStockPath, networkPath } from '@/lib/routes'
 import { orderText, stockDocHtml, sumByCurrency } from '@/lib/stock-doc-print'
 import { DocPrintDialog } from '@/components/print/doc-print-dialog'
 import { lastPaymentMode } from '@/lib/suppliers'
+import { roundingOf, roundPrice } from '@/lib/rounding'
 import {
   cancelRequest,
   closeOrder,
@@ -53,7 +55,10 @@ import {
   needsAction,
   onOrderAt,
   orderStatus,
+  pricesToReview,
   receiveOrder,
+  repriceFromReceipt,
+  returnFromReceipt,
   ruleFor,
   TRANSFER_STATUS,
   transferSide,
@@ -75,7 +80,7 @@ const toMinimum = (product, locationId) => {
   return ['pcs', 'pack'].includes(product.unit) ? Math.max(1, Math.ceil(need)) : Math.max(0.001, Math.round(need * 1000) / 1000)
 }
 
-export const DOC_ICONS = { receipt: PackagePlus, writeoff: PackageMinus, inventory: ScanLine, transfer: ArrowLeftRight, request: Inbox, order: Truck }
+export const DOC_ICONS = { receipt: PackagePlus, writeoff: PackageMinus, inventory: ScanLine, transfer: ArrowLeftRight, request: Inbox, order: Truck, reprice: Tag, supplierReturn: Undo2 }
 
 /** Сума документа: прихід / списання — за цінами закупівлі; інвентаризація — нестача й надлишок. */
 export function docTotal(doc, currencies) {
@@ -86,6 +91,14 @@ export function docTotal(doc, currencies) {
       doc.lines.map((l) => ({ amount: l.price != null ? qty(l) * l.price : null, currency: l.currency })),
       currencies
     )
+  }
+  if (doc.type === 'reprice') {
+    // переоцінка — на скільки змінилась вартість залишку за цінами продажу (зі знаком)
+    const items = doc.lines.map((l) => ({ amount: l.salePrice != null && l.oldPrice != null ? (l.salePrice - l.oldPrice) * (l.quantity || 0) : null, currency: l.saleCurrency }))
+    const up = items.filter((x) => x.amount > 0)
+    const down = items.filter((x) => x.amount < 0).map((x) => ({ ...x, amount: -x.amount }))
+    if (!up.length && !down.length) return '—'
+    return [up.length && `+${sumByCurrency(up, currencies)}`, down.length && `−${sumByCurrency(down, currencies)}`].filter(Boolean).join(' / ')
   }
   if (doc.type === 'inventory') {
     if (doc.status !== 'posted') return '—'
@@ -165,6 +178,8 @@ const FILTERS = [
   { value: 'writeoff', label: 'Списання' },
   { value: 'inventory', label: 'Інвентаризації' },
   { value: 'order', label: 'Замовлення' },
+  { value: 'reprice', label: 'Переоцінки' },
+  { value: 'supplierReturn', label: 'Повернення' },
 ]
 
 /** Кнопка нового документа: одна точка — одразу; кілька — спершу список точок, де людині можна. */
@@ -332,8 +347,10 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
           : side === 'out'
             ? `→ ${doc.toName || '—'}`
             : `← ${doc.fromName || '—'}`
-        : doc.type === 'receipt' || doc.type === 'order'
+        : doc.type === 'receipt' || doc.type === 'order' || doc.type === 'supplierReturn'
           ? doc.supplier || '—'
+          : doc.type === 'reprice'
+            ? doc.note || '—'
           : doc.type === 'writeoff'
             ? doc.reason || '—'
             : doc.mode === 'full'
@@ -374,6 +391,9 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
     { key: 'transfer', icon: ArrowLeftRight, label: 'Переміщення', places: others ? canAt('transferSend') : [], run: (p) => create(p, 'transfer') },
     { key: 'request', icon: Inbox, label: 'Запит товару', places: others ? canAt('transferRequest') : [], run: (p) => create(p, 'transfer', { request: true }) },
     { key: 'order', icon: Truck, label: 'Замовлення', places: canAt('receipt'), run: (p) => create(p, 'order') },
+    // нові документи (власник 2026-12-12, варіант A) — теж кнопками на виду
+    { key: 'reprice', icon: Tag, label: DOC_TYPES.reprice.label, places: canAt('productsEdit'), run: (p) => create(p, 'reprice') },
+    { key: 'supplierReturn', icon: Undo2, label: DOC_TYPES.supplierReturn.short, places: canAt('receipt'), run: (p) => create(p, 'supplierReturn') },
     // головна дія — остання праворуч
     { key: 'receipt', icon: PackagePlus, label: DOC_TYPES.receipt.label, places: canAt('receipt'), run: (p) => create(p, 'receipt'), variant: 'default' },
   ].filter((c) => c.places.length > 0)
@@ -394,6 +414,18 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
       setError('Не вдалося скопіювати. Надрукуйте замовлення.')
     }
   }
+  // проведений прихід: повернути постачальнику (чернетка з цього приходу); закупівля подорожчала — «Переоцінити»
+  const fromReceipt = (make) => {
+    setError('')
+    try {
+      const doc = make(selected.id)
+      navigate(locationStockPath(network.id, kind, store.id, doc.id))
+    } catch (err) {
+      setError(err?.message || 'Не вдалося створити документ. Спробуйте ще раз.')
+    }
+  }
+  const postedReceipt = selected?.type === 'receipt' && selected.status === 'posted'
+  const pricier = postedReceipt && rule('productsEdit') && !allDocs.some((d) => d.type === 'reprice' && d.receiptId === selected.id && d.status === 'posted') ? pricesToReview(selected) : []
   const openOrder = selected?.type === 'order' && selected.status === 'ordered' && rule('receipt')
   const orderPartly = openOrder && selected.lines.some((l) => l.received > 0)
   const print = () => setPrintOpen(true)
@@ -416,6 +448,12 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
                   <PanelIconButton label="Скасувати запит" icon={X} aria-haspopup="dialog" onClick={() => setCancelOpen(true)} />
                 )}
                 {/* проведений прихід — етикетки на все, що прийшло (кожному товару — скільки прийшло) */}
+                {postedReceipt && rule('receipt') && (
+                  <PanelIconButton label="Повернути постачальнику" icon={Undo2} onClick={() => fromReceipt(returnFromReceipt)} />
+                )}
+                {selected.type === 'reprice' && selected.status === 'posted' && rule('labelsPrint') && (
+                  <PanelIconButton label="Цінники з новими цінами" icon={Tag} aria-haspopup="dialog" onClick={() => setLabelsFor(selected.id)} />
+                )}
                 {selected.type === 'receipt' && selected.status === 'posted' && rule('labelsPrint') && (
                   <PanelIconButton label="Етикетки на прихід" icon={Tag} aria-haspopup="dialog" onClick={() => setLabelsFor(selected.id)} />
                 )}
@@ -432,6 +470,20 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
             )
           }
         >
+          {/* закупівля подорожчала, а ціну продажу в приході не міняли — запропонувати переоцінку (власник 2026-12-12) */}
+          {pricier.length > 0 && (
+            <Alert className="items-start py-3">
+              <Tag aria-hidden="true" className="mt-0.5" />
+              {/* текст угорі, кнопка під ним праворуч (власник 2026-12-09: кнопки — праворуч) */}
+              <AlertDescription className="flex flex-col gap-3">
+                <span>Закупівля подорожчала: {plural(pricier.length, PRODUCT_FORMS)}. Ціни продажу ті самі.</span>
+                <Button type="button" variant="secondary" className="self-end" onClick={() => fromReceipt((id) => repriceFromReceipt(id, (v) => roundPrice(v, roundingOf(network))))}>
+                  <Tag aria-hidden="true" />
+                  Переоцінити
+                </Button>
+              </AlertDescription>
+            </Alert>
+          )}
           {selected && (
             <DocPreview
               key={selected.id}
@@ -534,7 +586,8 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
 
       {(() => {
         // етикетки на проведений прихід: свіжі дані товарів (ціна після приходу), кількість — як у документі
-        const doc = labelsFor ? allDocs.find((d) => d.id === labelsFor && d.type === 'receipt' && d.status === 'posted') : null
+        // переоцінка — по одному цінику на товар (нова ціна на полицю)
+        const doc = labelsFor ? allDocs.find((d) => d.id === labelsFor && (d.type === 'receipt' || d.type === 'reprice') && d.status === 'posted') : null
         const place = doc ? viewOf(doc) : null
         const items = doc && ruleAt(place, 'labelsPrint') ? doc.lines.map((l) => products.find((p) => p.id === l.productId)).filter(Boolean) : []
         return (
@@ -542,7 +595,7 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
             network={network}
             store={place?.item ?? store}
             products={items}
-            quantities={doc ? new Map(doc.lines.map((l) => [l.productId, l.quantity])) : null}
+            quantities={doc && doc.type !== 'reprice' ? new Map(doc.lines.map((l) => [l.productId, l.quantity])) : null}
             open={items.length > 0}
             onOpenChange={(open) => {
               if (open) return
@@ -740,7 +793,7 @@ function DocCards({ docs, infoOf, placeOf, currencies, empty, onOpen }) {
 
 /** Назва документа в списку: переміщення — «Переміщення» / «Запит товару» (запити й чернетки запитів). */
 function docLabel(doc, side) {
-  if (doc.type !== 'transfer') return DOC_TYPES[doc.type].label
+  if (doc.type !== 'transfer') return DOC_TYPES[doc.type].short ?? DOC_TYPES[doc.type].label
   const request = ['request-draft', 'requested', 'rejected'].includes(doc.status) || (doc.requestedAt && side === 'in' && doc.status !== 'sent' && doc.status !== 'received')
   return request ? 'Запит товару' : 'Переміщення'
 }

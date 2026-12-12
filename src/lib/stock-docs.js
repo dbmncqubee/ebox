@@ -21,6 +21,13 @@
  *     прийшло все — «отримано», ні — лишається «замовлено» (можна прийняти ще раз або «Закрити»).
  *     Статуси: draft · ordered · done · cancelled. Правило точки — «Прихід».
  *
+ *   Переоцінка (ПО-…)    — нові ціни продажу (рішення власника 2026-12-12, варіант A): рядки — стара ціна (oldPrice) і нова (salePrice),
+ *     quantity — залишок тут у момент проведення (для «переоцінки залишку»); провели → ціна товару в УСІЙ мережі (ціна одна на
+ *     мережу); залишків не змінює. Правило точки — «Змінювати товари» (productsEdit), окремого «Проводити» не треба.
+ *   Повернення постачальнику (ПВ-…) — постачальник, причина, гроші: refund 'debt' (зменшити борг; лише з карткою постачальника) або
+ *     'cash' (повернули гроші); можна з приходу (receiptId); рядки: кількість (не більше залишку) і ціна закупівлі;
+ *     провели → −від залишку. Правило точки — «Прихід» і «Проводити документи».
+ *
  * Прихід: supplierId — картка постачальника (lib/suppliers), payment { mode: 'paid' | 'part' | 'debt', amount, currency }.
  *
  * Чернетка зберігається сама (можна закрити й продовжити); проведений документ не змінюється —
@@ -46,6 +53,8 @@ export const DOC_TYPES = {
   inventory: { label: 'Інвентаризація', prefix: 'ІН', title: 'Інвентаризаційний опис' },
   transfer: { label: 'Переміщення', prefix: 'ПМ', title: 'Накладна на переміщення' },
   order: { label: 'Замовлення', prefix: 'ЗМ', title: 'Замовлення постачальнику' },
+  reprice: { label: 'Переоцінка', prefix: 'ПО', title: 'Акт переоцінки' },
+  supplierReturn: { label: 'Повернення постачальнику', short: 'Повернення', prefix: 'ПВ', title: 'Накладна на повернення постачальнику' },
 }
 
 /** Статус замовлення для списку. */
@@ -88,6 +97,18 @@ export const WRITEOFF_REASONS = [
   'Власні потреби',
 ]
 
+
+/** Причини повернення постачальнику. */
+export const RETURN_REASONS = ['Брак', 'Закінчився термін придатності', 'Пересорт', 'Не те, що замовляли', 'Інше']
+/** Що з грошима за повернення: борг постачальнику менший або гроші вже повернули. */
+export const RETURN_MONEY = [
+  { value: 'debt', label: 'Зменшити борг' },
+  { value: 'cash', label: 'Повернули гроші' },
+]
+
+/** Правило точки, з яким створюють і змінюють документ цього типу. */
+export const typeRule = (type, request = false) =>
+  ({ transfer: request ? 'transferRequest' : 'transferSend', order: 'receipt', supplierReturn: 'receipt', reprice: 'productsEdit' })[type] ?? type
 
 export class StockDocError extends Error {
   constructor(message, { code = 'UNKNOWN', field } = {}) {
@@ -181,8 +202,7 @@ function requireEdit(networkId, storeId, rule) {
 
 /** Яке правило потрібне, щоб змінювати документ у його теперішньому стані. */
 export function ruleFor(doc) {
-  if (doc.type === 'order') return 'receipt'
-  if (doc.type !== 'transfer') return doc.type
+  if (doc.type !== 'transfer') return typeRule(doc.type)
   return { draft: 'transferSend', requested: 'transferSend', 'request-draft': 'transferRequest', sent: 'transferReceive' }[doc.status] ?? 'transferSend'
 }
 
@@ -257,6 +277,17 @@ export function lineFromProduct(product, quantity = 1) {
   }
 }
 
+/** Рядок переоцінки: стара й нова ціна продажу (спершу однакові), залишок тут. */
+export function repriceLine(product, storeId) {
+  const price = Number(product.salePrice)
+  return {
+    ...lineFromProduct(product, stockAt(product, storeId)),
+    oldPrice: Number.isFinite(price) ? price : null,
+    salePrice: Number.isFinite(price) ? price : null,
+    saleCurrency: product.saleCurrency || 'UAH',
+  }
+}
+
 /* ---------- операції ---------- */
 
 /**
@@ -264,7 +295,7 @@ export function lineFromProduct(product, quantity = 1) {
  * запит товару — `createDraft(…, 'transfer', { request: true })`: отримувач тут (`toId`).
  */
 export function createDraft(networkId, storeId, type, extra = {}) {
-  const user = requireEdit(networkId, storeId, type === 'transfer' ? (extra.request ? 'transferRequest' : 'transferSend') : type === 'order' ? 'receipt' : type)
+  const user = requireEdit(networkId, storeId, typeRule(type, extra.request))
   if (!DOC_TYPES[type]) throw new StockDocError('Невідомий тип документа', { code: 'BAD_TYPE' })
   const now = new Date().toISOString()
   if (type === 'transfer') {
@@ -305,7 +336,8 @@ export function createDraft(networkId, storeId, type, extra = {}) {
     authorName: formatShortName(user),
     supplier: '',
     invoice: '',
-    reason: type === 'writeoff' ? WRITEOFF_REASONS[0] : '',
+    reason: type === 'writeoff' ? WRITEOFF_REASONS[0] : type === 'supplierReturn' ? RETURN_REASONS[0] : '',
+    ...(type === 'supplierReturn' ? { refund: 'cash' } : {}),
     mode: type === 'inventory' ? 'partial' : null,
     lines: [],
     ...extra,
@@ -483,7 +515,11 @@ export function postDoc(id) {
   const doc = findDraft(all, id)
   if (doc.type === 'transfer') return sendTransfer(id)
   if (doc.type === 'order') return submitOrder(id)
+  if (doc.type === 'reprice') return postReprice(all, doc)
   requireEdit(doc.networkId, doc.storeId, 'stockPost')
+  if (doc.type === 'supplierReturn' && !doc.supplierId && !String(doc.supplier ?? '').trim()) {
+    throw new StockDocError('Оберіть постачальника', { code: 'NO_SUPPLIER', field: 'supplier' })
+  }
   const products = getProductsSnapshot().filter((p) => p.networkId === doc.networkId)
   const byId = new Map(products.map((p) => [p.id, p]))
   const lines = doc.lines.filter((l) => byId.has(l.productId))
@@ -501,7 +537,12 @@ export function postDoc(id) {
     const canSetPrice = hasRule(doc.networkId, doc.storeId, 'productsEdit')
     posted = lines
       .filter((l) => l.quantity > 0)
-      .map((l) => ({ ...l, before: stockAt(byId.get(l.productId), doc.storeId) }))
+      .map((l) => {
+        const product = byId.get(l.productId)
+        // ціна закупівлі до приходу — для підказки «Переоцінити?» (закупівля зросла, продаж — ні)
+        const prev = Number(product.purchasePrice)
+        return { ...l, before: stockAt(product, doc.storeId), ...(Number.isFinite(prev) && prev > 0 ? { prevPrice: prev } : {}) }
+      })
     changes = posted.map((l) => ({
       productId: l.productId,
       delta: l.quantity,
@@ -509,11 +550,11 @@ export function postDoc(id) {
       // ціна продажу з приходу (поле «Продаж») — лише хто може змінювати товари
       ...(l.salePrice != null && canSetPrice ? { salePrice: l.salePrice } : {}),
     }))
-  } else if (doc.type === 'writeoff') {
+  } else if (doc.type === 'writeoff' || doc.type === 'supplierReturn') {
     posted = lines.filter((l) => l.quantity > 0).map((l) => ({ ...l, before: stockAt(byId.get(l.productId), doc.storeId) }))
     const short = posted.find((l) => l.quantity > l.before)
     if (short) {
-      throw new StockDocError(`«${short.name}»: у магазині лише ${short.before}, списати більше не можна`, {
+      throw new StockDocError(`«${short.name}»: тут лише ${short.before}, ${doc.type === 'writeoff' ? 'списати' : 'повернути'} більше не можна`, {
         code: 'NOT_ENOUGH',
       })
     }
@@ -549,6 +590,84 @@ export function postDoc(id) {
   const closed = order ? withReceived(order, posted, now) : null
   writeAll(all.map((d) => (d.id === id ? done : closed && d.id === closed.id ? closed : d)))
   return done
+}
+
+/**
+ * Провести переоцінку: ціна продажу товарів — нова в усій мережі; у рядках — ціна до (на момент проведення) і залишок тут.
+ * Рядки, де ціна не змінилась, не потрапляють у документ.
+ */
+function postReprice(all, doc) {
+  requireEdit(doc.networkId, doc.storeId, 'productsEdit')
+  const byId = new Map(getProductsSnapshot().filter((p) => p.networkId === doc.networkId).map((p) => [p.id, p]))
+  const posted = doc.lines
+    .filter((l) => byId.has(l.productId) && l.salePrice != null && Number.isFinite(Number(l.salePrice)))
+    .map((l) => {
+      const product = byId.get(l.productId)
+      const before = Number(product.salePrice)
+      return { ...l, salePrice: Math.round(Number(l.salePrice) * 100) / 100, oldPrice: Number.isFinite(before) ? before : null, quantity: stockAt(product, doc.storeId) }
+    })
+    .filter((l) => l.salePrice !== l.oldPrice)
+  if (posted.length === 0) throw new StockDocError('Змініть ціну хоча б одного товару', { code: 'EMPTY' })
+  const seq = all.filter((d) => d.storeId === doc.storeId && d.type === 'reprice' && d.status === 'posted').length + 1
+  const now = new Date().toISOString()
+  const done = { ...doc, lines: posted, status: 'posted', seq, number: `${DOC_TYPES.reprice.prefix}-${seq}`, postedAt: now, updatedAt: now }
+  applyStockChanges(doc.storeId, posted.map((l) => ({ productId: l.productId, delta: 0, salePrice: l.salePrice })))
+  writeAll(all.map((d) => (d.id === doc.id ? done : d)))
+  return done
+}
+
+/** Різниця ціни рядка переоцінки (нова − стара). */
+export const repriceDiff = (line) => (line.salePrice != null && line.oldPrice != null ? Math.round((line.salePrice - line.oldPrice) * 100) / 100 : 0)
+
+/**
+ * «Повернути постачальнику» з проведеного приходу: чернетка повернення з його постачальником і рядками (кількість — 0,
+ * людина вказує, скільки повертає; ціна — з приходу). Почату чернетку з цього приходу відкриваємо, а не створюємо другу.
+ */
+export function returnFromReceipt(id) {
+  const all = readAll()
+  const receipt = all.find((d) => d.id === id && d.type === 'receipt' && d.status === 'posted')
+  if (!receipt) throw new StockDocError('Прихід не знайдено', { code: 'NOT_FOUND' })
+  const started = all.find((d) => d.type === 'supplierReturn' && d.status === 'draft' && d.receiptId === id)
+  if (started) return started
+  return createDraft(receipt.networkId, receipt.storeId, 'supplierReturn', {
+    supplier: receipt.supplier,
+    supplierId: receipt.supplierId ?? null,
+    receiptId: receipt.id,
+    receiptNumber: receipt.number,
+    refund: receipt.supplierId && receipt.payment && receipt.payment.mode !== 'paid' ? 'debt' : 'cash',
+    lines: receipt.lines.map(({ before: _b, salePrice: _s, ...l }) => ({ ...l, quantity: 0 })),
+  })
+}
+
+/**
+ * Товари проведеного приходу, у яких ціна закупівлі зросла, а ціна продажу лишилась старою (не міняли в приході):
+ * [{ productId, name, from, to }] — для підказки «Переоцінити?». Порівнюємо з ціною закупівлі до приходу (prevPrice).
+ */
+export function pricesToReview(doc) {
+  if (doc?.type !== 'receipt' || doc.status !== 'posted') return []
+  return (doc.lines ?? []).filter((l) => l.prevPrice != null && l.price != null && l.price > l.prevPrice && l.salePrice == null)
+}
+
+/**
+ * «Переоцінити» після приходу: чернетка переоцінки з товарами, у яких закупівля подорожчала; нова ціна продажу — з тією самою
+ * націнкою, що була (стара продаж × нова закупівля / стара закупівля), за заокругленням мережі (round — з lib/rounding).
+ * Почату чернетку з цього приходу відкриваємо, а не створюємо другу.
+ */
+export function repriceFromReceipt(id, round = (v) => v) {
+  const all = readAll()
+  const receipt = all.find((d) => d.id === id && d.type === 'receipt' && d.status === 'posted')
+  if (!receipt) throw new StockDocError('Прихід не знайдено', { code: 'NOT_FOUND' })
+  const started = all.find((d) => d.type === 'reprice' && d.status === 'draft' && d.receiptId === id)
+  if (started) return started
+  const byId = new Map(getProductsSnapshot().map((p) => [p.id, p]))
+  const lines = pricesToReview(receipt)
+    .filter((l) => byId.has(l.productId))
+    .map((l) => {
+      const line = repriceLine(byId.get(l.productId), receipt.storeId)
+      const next = line.oldPrice != null ? round(Math.round(((line.oldPrice * l.price) / l.prevPrice) * 100) / 100) : null
+      return { ...line, salePrice: next ?? line.salePrice }
+    })
+  return createDraft(receipt.networkId, receipt.storeId, 'reprice', { receiptId: receipt.id, receiptNumber: receipt.number, note: `Після приходу ${receipt.number}`, lines })
 }
 
 /* ---------- замовлення постачальнику ---------- */
@@ -742,9 +861,9 @@ export function lineDelta(doc, line, locationId) {
     if (locationId === doc.toId && doc.status === 'received') return line.received ?? line.quantity
     return 0
   }
-  if (doc.type === 'order') return 0
+  if (doc.type === 'order' || doc.type === 'reprice') return 0
   if (doc.type === 'receipt') return line.quantity
-  if (doc.type === 'writeoff') return -line.quantity
+  if (doc.type === 'writeoff' || doc.type === 'supplierReturn') return -line.quantity
   return round3(line.quantity - (line.expected ?? 0))
 }
 

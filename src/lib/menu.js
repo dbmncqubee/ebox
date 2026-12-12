@@ -3,13 +3,13 @@
  * (lib/workplace), «Чеки», «Товари» й «Облік» — уся мережа з вибором точки.
  * Окремий магазин чи склад (мережа з однієї точки) — те саме меню без вибору точки.
  */
-import { ClipboardList, Package, Receipt, ShoppingCart, Truck, Users } from 'lucide-react'
+import { BarChart3, ClipboardList, Package, Receipt, ShoppingCart, Truck, Users } from 'lucide-react'
 import { matchPath } from 'react-router-dom'
 
 import { canSeeCustomers } from '@/lib/customers'
 import { canAny, canCreateIn, canEditLocationIn, canNetwork, soloOf } from '@/lib/networks'
 import {
-  customersPath, locationProductsPath, locationStockPath, networkProductsPath, networkReceiptsPath, networkSalePath, networkStockPath, receiptsPath, salePath, suppliersPath,
+  customersPath, locationProductsPath, locationStockPath, networkProductsPath, networkReceiptsPath, networkSalePath, networkStockPath, receiptsPath, reportsPath, salePath, suppliersPath,
 } from '@/lib/routes'
 import { RECEIPT_RULES, STOCK_RULES } from '@/lib/rules'
 import { canSuppliers } from '@/lib/suppliers'
@@ -80,6 +80,8 @@ export function menuOf(network, saleStoreId = null) {
   // ліва панель — як була (рішення власника 2026-11-30)
   const money = own([
     canSuppliers(network) && { key: 'suppliers', to: suppliersPath(id), label: 'Постачальники', icon: Truck },
+    // «Звіти» — підсумки продажу (власник 2026-12-12): де людина бачить виручку
+    placesWith(network, ['revenue'], ['stores']).length > 0 && { key: 'reports', to: reportsPath(id), label: 'Звіти', icon: BarChart3 },
   ])
   const fill = (items) => items.map((x) => ({ match: (p) => p === x.to || p.startsWith(`${x.to}/`), ...x }))
   return [

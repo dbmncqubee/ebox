@@ -12,6 +12,8 @@
  *   Борг = проведені приходи «У борг» (частково — мінус оплачене одразу) + «Додати борг» − оплати; за кожною валютою окремо.
  *   За точкою (рішення власника 2026-11-24): її приходи, її замовлення й оплати з її storeId; оплата без точки зменшує борг
  *   лише всієї мережі (у точці про неї — примітка loose).
+ *   Повернення постачальнику (ПВ, 2026-12-12): refund 'debt' — борг менший на суму повернення; 'cash' — гроші повернули, борг той самий.
+ *     «Куплено» поверненням не зменшується (лише історія й борг).
  *   Приходи без payment (до 2026-11-24) вважаємо оплаченими — боргу не роблять, але в історії покупок є.
  *   Старий прихід (лише текст постачальника) належить картці з такою самою назвою.
  */
@@ -190,7 +192,7 @@ const addTo = (map, code, value) => {
  * Рахунки всіх постачальників мережі (storeId — лише однієї точки): Map(supplierId → { debt: Map(код → сума; мінус —
  * переплата), bought: Map, expected: Map (замовлено й ще не прийшло, сума), orders, receipts, last, entries,
  * byPlace: Map(storeId → борг: Map; '' — без точки), loose: Map (оплати без точки — лише коли storeId) }).
- * entries (нові першими): { id, at, type: 'receipt' | 'order' | 'pay' | 'debt', sums: Map, debt: Map | null, doc? | money? }.
+ * entries (нові першими): { id, at, type: 'receipt' | 'order' | 'return' | 'pay' | 'debt', sums: Map, debt: Map | null, doc? | money? }.
  */
 export function supplierLedgers(networkId, suppliers, docs, money, storeId = null) {
   const own = suppliers.filter((s) => s.networkId === networkId)
@@ -202,7 +204,8 @@ export function supplierLedgers(networkId, suppliers, docs, money, storeId = nul
   }
   for (const doc of docs) {
     const order = doc.type === 'order' && ['ordered', 'done', 'cancelled'].includes(doc.status)
-    if (doc.networkId !== networkId || (!order && (doc.type !== 'receipt' || doc.status !== 'posted'))) continue
+    const back = doc.type === 'supplierReturn' && doc.status === 'posted'
+    if (doc.networkId !== networkId || (!order && !back && (doc.type !== 'receipt' || doc.status !== 'posted'))) continue
     if (storeId && doc.storeId !== storeId) continue
     const ledger = out.get(doc.supplierId || byName.get(nameKey(doc.supplier)))
     if (!ledger) continue
@@ -216,6 +219,15 @@ export function supplierLedgers(networkId, suppliers, docs, money, storeId = nul
         }
       }
       ledger.entries.push({ id: doc.id, at: doc.orderedAt ?? doc.updatedAt, type: 'order', sums, debt: null, doc })
+      continue
+    }
+    if (back) {
+      const debt = doc.refund === 'debt' ? sums : new Map()
+      for (const [code, v] of debt) {
+        addTo(ledger.debt, code, -v)
+        atPlace(ledger, doc.storeId, code, -v)
+      }
+      ledger.entries.push({ id: doc.id, at: doc.postedAt, type: 'return', sums, debt, doc })
       continue
     }
     const debt = docDebt(doc)

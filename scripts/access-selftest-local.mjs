@@ -222,6 +222,13 @@ try {
   check('…прихід +3, один раз', (await stockNow()).w1 === 94, await stockNow())
   await push(keeper, put('stockDocs', doc({ id: 'w9', storeId: 'w1', type: 'writeoff', status: 'posted', number: 'СП-1', seq: 1, lines: [{ ...line, quantity: 4 }] })), put('stockDocs', doc({ id: 'i9', storeId: 'w1', type: 'inventory', status: 'posted', number: 'ІН-1', seq: 1, lines: [{ ...line, quantity: 88, expected: 90 }] })))
   check('…списання −4 й інвентаризація (факт − облік) −2', (await stockNow()).w1 === 88, await stockNow())
+  // повернення постачальнику (ПВ, 2026-12-12): правило «Прихід» + «Проводити»; проведене — мінус із залишку, один раз
+  check('комірник: повернення постачальнику −2', passes(await push(keeper, put('stockDocs', doc({ id: 'v1', storeId: 'w1', type: 'supplierReturn', status: 'posted', number: 'ПВ-1', seq: 1, supplier: 'Постач', supplierId: 'sup1', refund: 'debt', reason: 'Брак', lines: [{ ...line, quantity: 2 }] })))) && (await stockNow()).w1 === 86, await stockNow())
+  check('…вдруге те саме — без руху', (await push(keeper, put('stockDocs', doc({ id: 'v1', storeId: 'w1', type: 'supplierReturn', status: 'posted', number: 'ПВ-1', seq: 1, lines: [{ ...line, quantity: 2 }] })))) && (await stockNow()).w1 === 86)
+  check('продавець: повернення постачальнику — ні', fails(await push(seller, put('stockDocs', doc({ id: 'v2', storeId: 's1', type: 'supplierReturn', status: 'draft' })))))
+  // переоцінка (ПО): правило «Змінювати товари»; залишків не змінює
+  check('комірник: переоцінка', passes(await push(keeper, put('stockDocs', doc({ id: 'po1', storeId: 'w1', type: 'reprice', status: 'posted', number: 'ПО-1', seq: 1, lines: [{ ...line, quantity: 86, oldPrice: 650, salePrice: 690, saleCurrency: 'UAH' }] })))) && (await stockNow()).w1 === 86, await stockNow())
+  check('продавець: переоцінка — ні', fails(await push(seller, put('stockDocs', doc({ id: 'po2', storeId: 's1', type: 'reprice', status: 'draft' })))))
   check('комірник: мінімальний залишок лише своєї точки', passes(await push(keeper, put('products', { ...product, purchasePrice: 420, name: 'Олива 5W', minStock: { s1: 99, w1: 8 } }))))
   const p1 = find(await pull(owner), 'products', 'p1')
   check('…чужий мінімум не змінився', p1.minStock.s1 === 2 && p1.minStock.w1 === 8 && p1.name === 'Олива 5W' && p1.purchasePrice === 420, p1)

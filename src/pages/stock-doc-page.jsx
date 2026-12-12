@@ -3,7 +3,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternal
 import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { hasProductCode, productsByCode } from '@/lib/barcode'
-import { ArrowLeftRight, Check, PackageOpen, PackagePlus, Plus, Send, Store, Warehouse, X } from 'lucide-react'
+import { ArrowLeftRight, Check, ListPlus, PackageOpen, PackagePlus, Plus, Send, Store, Tag, Warehouse, X } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -43,7 +43,7 @@ import { useNetworkProducts } from '@/hooks/use-products'
 import { showNotice } from '@/lib/notices'
 import { docSums, lastPaymentMode, PAYMENT_MODES } from '@/lib/suppliers'
 import { useStockDocs } from '@/hooks/use-stock-docs'
-import { currencySymbol, formatAmount, kindOf } from '@/lib/currencies'
+import { currencySymbol, formatAmount, formatUah, kindOf } from '@/lib/currencies'
 import { can, networkLocationsBrief, stockSight } from '@/lib/networks'
 import { getHaveSnapshot, haveAt, subscribeHave } from '@/lib/stock-have'
 import { productMatcher, warmProductSearch } from '@/lib/product-search'
@@ -58,6 +58,10 @@ import {
   lineFromProduct,
   postDoc,
   receiveTransfer,
+  repriceDiff,
+  repriceLine,
+  RETURN_MONEY,
+  RETURN_REASONS,
   ruleFor,
   rejectRequest,
   sendTransfer,
@@ -72,13 +76,19 @@ import { DOC_ICONS } from '@/pages/stock-page'
 import { EmptyState, EmptyTableRow } from '@/components/empty-state'
 import { ListBox } from '@/components/list-box'
 import { PANEL_DL } from '@/components/panel-styles'
+import { RepriceAllDialog } from '@/components/store/reprice-all-dialog'
 
 /** Головна дія документа словами (знахідний відмінок). */
-const POST_LABELS = { receipt: 'Провести прихід', writeoff: 'Провести списання', inventory: 'Провести інвентаризацію', order: 'Замовлено' }
+const POST_LABELS = { receipt: 'Провести прихід', writeoff: 'Провести списання', inventory: 'Провести інвентаризацію', order: 'Замовлено', reprice: 'Провести переоцінку', supplierReturn: 'Провести повернення' }
 
 const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 const toNumber = (text) => Number(String(text).trim().replace(',', '.'))
 const fmt = (value) => (value == null ? '' : String(round3(value)).replace('.', ','))
+/** Ціна продажу словами: «42,50 ₴»; немає — «—». */
+const priceText = (value, currency = 'UAH') =>
+  value == null || value === '' ? '—' : !currency || currency === 'UAH' ? formatUah(Number(value)) : formatAmount(Number(value), currency)
+/** Сума зі знаком: «+881,76 ₴» / «−12,00 ₴» (переоцінка). */
+const signedSum = (text, value) => (value > 0.004 ? `+${text}` : value < -0.004 ? `−${text}` : text)
 
 /**
  * Чернетка документа «Облік» (прихід / списання / інвентаризація) — як «Каса»:
@@ -112,6 +122,7 @@ export function StockDocPage({ kind = 'stores' }) {
   // перестає бути чернеткою, — тому позначка тут, а не лише в toList)
   const labelsAfter = useRef(false)
   const [rejecting, setRejecting] = useState(false)
+  const [bulk, setBulk] = useState(false)
 
   const doc = docs.find((d) => d.id === docId)
   useEffect(() => {
@@ -151,6 +162,8 @@ export function StockDocPage({ kind = 'stores' }) {
   const mode = transfer ? { draft: 'send', 'request-draft': 'request', requested: 'approve', sent: 'receive' }[doc.status] : null
   const receiving = mode === 'receive'
   const inventory = doc.type === 'inventory'
+  // переоцінка: рядок — стара й нова ціна продажу, кількість не вводять (залишок тут — для «переоцінки залишку»)
+  const reprice = doc.type === 'reprice'
   const currencies = network.currencies ?? []
   const byId = { get: productOf }
 
@@ -179,11 +192,21 @@ export function StockDocPage({ kind = 'stores' }) {
       )
       return
     }
+    if (reprice) {
+      // уже в переоцінці — нічого не додаємо (ціну змінюють у рядку)
+      if (!existing) setLines([...doc.lines, repriceLine(product, store.id)])
+      return
+    }
     setLines(
       existing
         ? doc.lines.map((l) => (l.productId === product.id ? { ...l, quantity: round3(l.quantity + step) } : l))
         : [...doc.lines, lineFromProduct(product, step)]
     )
+  }
+  /** Переоцінка: усі знайдені товари (пошук) — у документ; ті, що вже є, лишаються як були. */
+  const addAll = (list) => {
+    const have = new Set(doc.lines.map((l) => l.productId))
+    setLines([...doc.lines, ...list.filter((p) => !have.has(p.id)).map((p) => repriceLine(p, store.id))])
   }
   const setLine = (productId, patch) => setLines(doc.lines.map((l) => (l.productId === productId ? { ...l, ...patch } : l)))
   const removeLine = (productId) => setLines(doc.lines.filter((l) => l.productId !== productId))
@@ -213,13 +236,16 @@ export function StockDocPage({ kind = 'stores' }) {
     setQuery('')
     if (camera) playScanSignal('found')
     const had = receiving ? (before?.received ?? before?.quantity ?? 0) : (before?.quantity ?? 0)
+    if (reprice) return { name: product.name, note: 'у переоцінці' }
     return { name: product.name, note: `${receiving ? 'прийнято' : 'у документі'} ${amount.format(round3(had + 1))}` }
   }
 
   // проведений прихід (з правилом «Друкувати етикетки») — у списку одразу вікно етикеток на все, що прийшло
   const toList = (id, labels = false) => navigate(`${locationStockPath(network.id, kind, store.id)}?doc=${id}${labels ? '&labels=1' : ''}`)
   const post = async () => {
-    labelsAfter.current = !mode && doc.type === 'receipt' && can(network, store.id, 'labelsPrint')
+    // прихід — етикетки на все, що прийшло; переоцінка — цінники з новими цінами
+    const labels = !mode && (doc.type === 'receipt' || reprice) && can(network, store.id, 'labelsPrint')
+    labelsAfter.current = labels
     const done =
       mode === 'request'
         ? submitRequest(doc.id)
@@ -228,7 +254,7 @@ export function StockDocPage({ kind = 'stores' }) {
           : mode
             ? sendTransfer(doc.id)
             : postDoc(doc.id)
-    toList(done.id, !mode && doc.type === 'receipt' && can(network, store.id, 'labelsPrint'))
+    toList(done.id, labels)
     // сповіщення: що сталося і де тепер цей документ (щоб людина не загубилась)
     const where = `«Облік» точки «${store.name}»`
     if (mode === 'request') {
@@ -251,10 +277,15 @@ export function StockDocPage({ kind = 'stores' }) {
         title: `Замовлення № ${done.number} готове`,
         text: 'Скопіюйте список постачальнику. Приїде товар — відкрийте замовлення й натисніть «Прийняти товар».',
       })
+    } else if (done.type === 'reprice') {
+      showNotice({
+        title: `Переоцінка № ${done.number} проведена`,
+        text: `Нові ціни діють в усіх точках мережі. Документ у ${where}.`,
+      })
     } else {
       showNotice({
         title: `${DOC_TYPES[done.type].label} № ${done.number} проведено`,
-        text: `Документ у ${where}. Залишки оновлено.`,
+        text: `Документ у ${where}. Залишки оновлено.${done.type === 'supplierReturn' && done.refund === 'debt' ? ` Борг «${done.supplier}» зменшено.` : ''}`,
       })
     }
   }
@@ -271,14 +302,22 @@ export function StockDocPage({ kind = 'stores' }) {
   const positions = doc.lines.length
   const qtyOf = (l) => (receiving ? (l.received ?? l.quantity) : l.quantity) || 0
   const totalQty = round3(doc.lines.reduce((acc, l) => acc + qtyOf(l), 0))
+  // переоцінка: на скільки змінилась вартість залишку тут (за цінами продажу)
+  const changed = reprice ? doc.lines.filter((l) => repriceDiff(l) !== 0) : []
   const total = inventory
     ? null
-    : sumByCurrency(doc.lines.map((l) => ({ amount: l.price != null ? qtyOf(l) * l.price : null, currency: l.currency })), currencies)
+    : reprice
+      ? signedSum(sumByCurrency(changed.map((l) => ({ amount: Math.abs(repriceDiff(l) * (l.quantity || 0)), currency: l.saleCurrency })), currencies), changed.reduce((a, l) => a + repriceDiff(l) * (l.quantity || 0), 0))
+      : sumByCurrency(doc.lines.map((l) => ({ amount: l.price != null ? qtyOf(l) * l.price : null, currency: l.currency })), currencies)
   // прихід / списання / інвентаризація: провести — окреме правило «Проводити документи»
-  const canPost = transfer || doc.type === 'order' || can(network, store.id, 'stockPost')
+  const canPost = transfer || doc.type === 'order' || reprice || can(network, store.id, 'stockPost')
   const canCreateProduct = can(network, store.id, 'productsAdd')
   const blocked = inventory
     ? doc.mode === 'partial' && positions === 0
+    : reprice
+      ? changed.length === 0
+      : doc.type === 'supplierReturn' && !doc.supplierId && !String(doc.supplier ?? '').trim()
+        ? true
     : receiving
       ? false
       : !doc.lines.some((l) => l.quantity > 0) || (mode === 'send' && !doc.toId) || (mode === 'request' && !doc.fromId)
@@ -290,7 +329,7 @@ export function StockDocPage({ kind = 'stores' }) {
       request: 'Запит товару · чернетка',
       approve: `Запит від «${doc.toName}»`,
       receive: `Прийняти від «${doc.fromName}»`,
-    }[mode] ?? `${type.label} · чернетка`
+    }[mode] ?? `${type.short ?? type.label} · чернетка`
 
   const panelBody = (
     <>
@@ -308,7 +347,17 @@ export function StockDocPage({ kind = 'stores' }) {
         <EmptyState icon={PackageOpen} title={inventory ? 'Скануйте або оберіть товари' : 'Додайте товари'} />
       ) : (
         <ListBox as="ul" aria-label="Позиції документа">
-          {[...doc.lines].reverse().map((line) => (
+          {[...doc.lines].reverse().map((line) =>
+            reprice ? (
+              <RepriceLine
+                key={line.productId}
+                line={line}
+                product={byId.get(line.productId)}
+                currencies={currencies}
+                onChange={(patch) => setLine(line.productId, patch)}
+                onRemove={() => removeLine(line.productId)}
+              />
+            ) : (
             <DocLine
               key={line.productId}
               network={network}
@@ -322,7 +371,8 @@ export function StockDocPage({ kind = 'stores' }) {
               onChange={(patch) => setLine(line.productId, patch)}
               onRemove={() => removeLine(line.productId)}
             />
-          ))}
+            )
+          )}
         </ListBox>
       )}
     </>
@@ -333,14 +383,14 @@ export function StockDocPage({ kind = 'stores' }) {
       {/* підсумок: рядки «підпис → значення» по центру */}
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-sm text-muted-foreground">Позицій · кількість</span>
+          <span className="text-sm text-muted-foreground">{reprice ? 'Позицій · змінено цін' : 'Позицій · кількість'}</span>
           <span className="text-sm font-medium tabular-nums">
-            {positions} · {amount.format(totalQty)}
+            {positions} · {reprice ? changed.length : amount.format(totalQty)}
           </span>
         </div>
         {total && (
           <div className="flex items-center justify-between gap-2">
-            <span className="text-sm text-muted-foreground">На суму</span>
+            <span className="text-sm text-muted-foreground">{reprice ? 'Переоцінка залишку' : 'На суму'}</span>
             <span className="text-2xl font-semibold tracking-tight leading-none tabular-nums">{total}</span>
           </div>
         )}
@@ -409,6 +459,19 @@ export function StockDocPage({ kind = 'stores' }) {
           // сканер камерою не закривається — товар за товаром у документ
           scanContinuous
         />
+        {/* переоцінка: усі знайдені — у документ; нова ціна всім рядкам разом (на %, на ₴, від закупівлі) */}
+        {reprice && (
+          <div className="flex justify-end gap-3 sm:ml-auto">
+            <Button type="button" variant="secondary" disabled={filtered.length === 0} onClick={() => addAll(filtered)}>
+              <ListPlus aria-hidden="true" />
+              {trimmed ? `Додати знайдені · ${filtered.length}` : 'Додати всі'}
+            </Button>
+            <Button type="button" variant="secondary" aria-haspopup="dialog" disabled={doc.lines.length === 0} onClick={() => setBulk(true)}>
+              <Tag aria-hidden="true" />
+              Змінити всім
+            </Button>
+          </div>
+        )}
         {/* прихід: новий товар — те саме вікно, що на сторінці «Товари»; на телефоні під пошуком праворуч */}
         {doc.type === 'receipt' && canCreateProduct && (
           <div className="flex justify-end sm:ml-auto">
@@ -462,7 +525,7 @@ export function StockDocPage({ kind = 'stores' }) {
                   const Icon = DOC_ICONS[doc.type]
                   return <Icon aria-hidden="true" />
                 })()}
-                {type.label}
+                {type.short ?? type.label}
               </span>
               <span className="tabular-nums">{positions} поз.</span>
             </Button>
@@ -497,6 +560,10 @@ export function StockDocPage({ kind = 'stores' }) {
               : 'Залишки порахованих товарів стануть такими, як пораховано. Проведений документ не змінюється.'
             : doc.type === 'order'
               ? 'Замовлення отримає номер. Залишки не зміняться, доки товар не приймуть приходом.'
+            : reprice
+              ? `Нові ціни продажу (${changed.length}) діятимуть в усіх магазинах і складах мережі. Проведений документ не змінюється.`
+            : doc.type === 'supplierReturn'
+              ? `Товари спишуться із залишку тут.${doc.refund === 'debt' && doc.supplierId ? ` Борг «${doc.supplier}» зменшиться на суму повернення.` : ''} Проведений документ не змінюється.`
             : doc.type === 'receipt'
               ? `Товари додадуться до залишку, ціни закупівлі й продажу оновляться.${doc.payment && doc.payment.mode !== 'paid' && doc.supplierId ? ` Борг «${doc.supplier}» збільшиться.` : ''} Проведений документ не змінюється.`
               : 'Товари спишуться із залишку. Проведений документ не змінюється.'
@@ -504,6 +571,9 @@ export function StockDocPage({ kind = 'stores' }) {
         confirmLabel={doc.type === 'order' ? 'Замовлено' : actionLabel}
         onConfirm={post}
       />
+      {reprice && (
+        <RepriceAllDialog open={bulk} onOpenChange={setBulk} network={network} lines={doc.lines} onApply={setLines} />
+      )}
       <ConfirmDialog
         open={rejecting}
         onOpenChange={setRejecting}
@@ -605,6 +675,8 @@ function DocHeader({ doc, network, docs, onChange }) {
       supplier: name,
       // вибрали постачальника — оплата, як у його останньому приході; прибрали — боргу бути не може
       ...(doc.type === 'receipt' ? { payment: { mode: id ? lastPaymentMode(docs, doc.networkId, id) : 'paid' } } : {}),
+      // повернення: з карткою — спершу «Зменшити борг»; без картки боргу немає
+      ...(doc.type === 'supplierReturn' ? { refund: id ? 'debt' : 'cash' } : {}),
     })
   if (doc.type === 'order') {
     return (
@@ -636,6 +708,63 @@ function DocHeader({ doc, network, docs, onChange }) {
       </div>
       {/* борг ведеться за карткою постачальника — без неї прихід вважається оплаченим */}
       {doc.supplierId && <PaymentFields doc={doc} currencies={network.currencies ?? []} onChange={onChange} />}
+      </div>
+    )
+  }
+  if (doc.type === 'reprice') {
+    return (
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="doc-note">Коментар</Label>
+        <Input
+          id="doc-note"
+          value={doc.note ?? ''}
+          onChange={(event) => onChange({ note: event.target.value })}
+          maxLength={120}
+          autoComplete="off"
+          placeholder="Наприклад: новий прайс постачальника"
+          className="h-10"
+        />
+        <p className="text-sm text-muted-foreground">Нові ціни діятимуть в усіх магазинах і складах мережі.</p>
+      </div>
+    )
+  }
+  if (doc.type === 'supplierReturn') {
+    const refund = doc.refund ?? 'cash'
+    return (
+      <div className="flex flex-col gap-3">
+        <div className="flex min-w-0 flex-col gap-2">
+          <Label htmlFor="doc-supplier">Постачальник</Label>
+          <SupplierField id="doc-supplier" network={network} value={{ id: doc.supplierId ?? null, name: doc.supplier }} onChange={pickSupplier} />
+          {!doc.supplierId && !String(doc.supplier ?? '').trim() ? (
+            <p className="text-sm text-muted-foreground">Оберіть, кому повертаєте товар</p>
+          ) : (
+            doc.receiptNumber && <p className="text-sm text-muted-foreground">За приходом {doc.receiptNumber}</p>
+          )}
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="doc-reason">Причина</Label>
+          <Select value={doc.reason} onValueChange={(reason) => onChange({ reason })}>
+            <SelectTrigger id="doc-reason" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              {RETURN_REASONS.map((reason) => (
+                <SelectItem key={reason} value={reason}>
+                  {reason}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {/* борг ведеться за карткою постачальника — без неї гроші вважаються поверненими */}
+        {doc.supplierId && (
+          <div className="flex flex-col gap-2">
+            <Segmented label="Гроші" showLabel options={RETURN_MONEY} value={refund} onChange={(next) => onChange({ refund: next })} />
+            <p className="text-sm text-muted-foreground">
+              {refund === 'debt' ? `Борг «${doc.supplier}» зменшиться на суму повернення` : 'Борг не зміниться'}
+            </p>
+          </div>
+        )}
       </div>
     )
   }
@@ -792,7 +921,7 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
         />
 
         {/* прихід і замовлення: сума рядка праворуч; ціни — рядком нижче */}
-        {(doc.type === 'receipt' || doc.type === 'order') && (
+        {(doc.type === 'receipt' || doc.type === 'order' || doc.type === 'supplierReturn') && (
           <span className="text-sm font-medium tabular-nums">
             {lineSum != null ? formatAmount(lineSum, line.currency || 'UAH', kindOf(currencies, line.currency)) : '—'}
           </span>
@@ -826,7 +955,7 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
             надіслано {amount.format(line.quantity)} {unit}
           </span>
         )}
-        {doc.type === 'writeoff' && (
+        {(doc.type === 'writeoff' || doc.type === 'supplierReturn') && (
           <span className={cn('text-sm tabular-nums', line.quantity > stock ? 'text-destructive' : 'text-muted-foreground')}>
             є {amount.format(stock)} {unit}
           </span>
@@ -851,7 +980,7 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
       </div>
 
       {/* прихід: «Закупівля» → «Продаж» (з правилом «Змінювати товари») в один ряд, 12px; під ними — націнка або попередження */}
-      {(doc.type === 'receipt' || doc.type === 'order') && (
+      {(doc.type === 'receipt' || doc.type === 'order' || doc.type === 'supplierReturn') && (
         <div className="flex flex-col gap-3">
           <div className={cn('grid gap-3', canSetPrice && doc.type === 'receipt' && 'grid-cols-2')}>
             <div className="flex min-w-0 flex-col gap-3">
@@ -914,10 +1043,76 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
 }
 
 /**
+ * Рядок переоцінки: назва → «Була» (ціна продажу до переоцінки) · нова ціна (поле з валютою) · різниця в ₴ і %. ✕ — прибрати.
+ * Кількість не вводять: переоцінюється ціна товару, а не залишок.
+ */
+function RepriceLine({ line, product, currencies, onChange, onRemove }) {
+  const currency = line.saleCurrency || 'UAH'
+  const [text, setText] = useState(fmt(line.salePrice))
+  // зовні змінилось («Змінити всім») — оновити поле
+  const [last, setLast] = useState(line.salePrice)
+  if (line.salePrice !== last) {
+    setLast(line.salePrice)
+    setText(fmt(line.salePrice))
+  }
+  const diff = repriceDiff(line)
+  const pct = line.oldPrice > 0 && diff !== 0 ? Math.round((diff / line.oldPrice) * 1000) / 10 : null
+  const sign = diff > 0 ? '+' : diff < 0 ? '−' : ''
+  return (
+    <li className="flex flex-col gap-3 px-3 py-3">
+      <div className="flex items-center gap-3">
+        <ProductThumb product={product} name={line.name} />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="text-sm font-medium break-words">{line.name}</span>
+          {(line.sku || line.code) && (
+            <span className="text-xs break-all text-muted-foreground">{[line.sku && `Арт. ${line.sku}`, line.code].filter(Boolean).join(' · ')}</span>
+          )}
+        </div>
+        <Button type="button" variant="secondary" size="icon-sm" className="shrink-0" aria-label={`Прибрати «${line.name}»`} onClick={onRemove}>
+          <X aria-hidden="true" />
+        </Button>
+      </div>
+      <div className="flex items-center gap-3">
+        <span className="flex w-24 shrink-0 flex-col gap-1 text-sm tabular-nums">
+          <span className="text-xs text-muted-foreground">Була</span>
+          {priceText(line.oldPrice, currency)}
+        </span>
+        <AddonField className="min-w-0 flex-1">
+          <AddonInput
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value)
+              const value = toNumber(event.target.value)
+              if (event.target.value.trim() === '') onChange({ salePrice: null })
+              else if (Number.isFinite(value) && value >= 0) onChange({ salePrice: Math.round(value * 100) / 100 })
+            }}
+            onBlur={() => setText(fmt(line.salePrice))}
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="0,00"
+            aria-label={`Нова ціна «${line.name}»`}
+          />
+          <AddonText>{currencySymbol(currency, kindOf(currencies, currency))}</AddonText>
+        </AddonField>
+        <span className={cn('flex w-20 shrink-0 flex-col items-end gap-1 text-sm tabular-nums', diff === 0 && 'text-muted-foreground')}>
+          <span className={cn(diff !== 0 && 'font-medium')}>
+            {diff === 0 ? 'без змін' : `${sign}${priceText(Math.abs(diff), currency)}`}
+          </span>
+          {pct != null && <span className="text-xs text-muted-foreground">{sign}{String(Math.abs(pct)).replace('.', ',')} %</span>}
+        </span>
+      </div>
+    </li>
+  )
+}
+
+/**
  * Товари мережі для документа: товар (мініатюра, назва, під нею «Арт. … · код» — як у «Касі», власник 2026-12-08: «нету
  * фотографий прямо в таблице как на странице товаров»), тут, «у документі»; рядок — +1.
  */
 function PickTable({ products, total, store, doc, receiving = false, onAdd }) {
+  // переоцінка: замість залишку — ціна продажу зараз і нова ціна в документі
+  const reprice = doc.type === 'reprice'
+  const newPrice = reprice ? new Map(doc.lines.map((l) => [l.productId, l])) : null
   // тисячі товарів — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки; фото біля екрана — наперед
   const frame = useRef(null)
   const virtual = useVirtualRows({ count: products.length, scrollRef: frame, keyOf: (i) => products[i].id, photoOf: (i) => mainPhotoOf(products[i]) })
@@ -929,8 +1124,8 @@ function PickTable({ products, total, store, doc, receiving = false, onAdd }) {
         <TableHeader>
           <TableRow>
             <TableHead data-align="start">Товар</TableHead>
-            <TableHead className="text-right">Тут</TableHead>
-            <TableHead className="text-right">{doc.type === 'inventory' ? 'Пораховано' : receiving ? 'Прийнято' : 'У документі'}</TableHead>
+            <TableHead className="text-right">{reprice ? 'Ціна' : 'Тут'}</TableHead>
+            <TableHead className="text-right">{reprice ? 'Нова ціна' : doc.type === 'inventory' ? 'Пораховано' : receiving ? 'Прийнято' : 'У документі'}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -975,11 +1170,17 @@ function PickTable({ products, total, store, doc, receiving = false, onAdd }) {
                     </span>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {amount.format(stockAt(product, store.id))} {unit}
+                    {reprice ? priceText(product.salePrice, product.saleCurrency) : `${amount.format(stockAt(product, store.id))} ${unit}`}
                   </TableCell>
+                  {reprice ? (
+                    <TableCell className={cn('text-right tabular-nums', !newPrice.has(product.id) && 'text-muted-foreground')}>
+                      {newPrice.has(product.id) ? priceText(newPrice.get(product.id).salePrice, newPrice.get(product.id).saleCurrency) : '—'}
+                    </TableCell>
+                  ) : (
                   <TableCell className={cn('text-right tabular-nums', count == null && 'text-muted-foreground')}>
                     {count == null ? '—' : `${amount.format(count)} ${unit}`}
                   </TableCell>
+                  )}
                 </TableRow>
               )
               })}

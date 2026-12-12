@@ -11,6 +11,8 @@ export const journalPath = (networkId) => (networkId ? `/networks/${networkId}/s
 export const customersPath = (networkId) => `/networks/${networkId}/customers`
 /** «Постачальники» мережі чи окремої точки: картки, борги, оплати. */
 export const suppliersPath = (networkId) => `/networks/${networkId}/suppliers`
+/** «Звіти» мережі чи окремого магазину: виручка, прибуток, товари-лідери. */
+export const reportsPath = (networkId) => `/networks/${networkId}/reports`
 /** «Каса» мережі: робоче місце людини (або вибір — «Де ви сьогодні працюєте?»). */
 export const networkSalePath = (networkId) => `/networks/${networkId}/sale`
 const atQuery = (at) => (at ? `?at=${encodeURIComponent(at)}` : '')

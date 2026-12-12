@@ -34,6 +34,7 @@ const PAGE_LOADERS = {
   StockDocPage: () => import('@/pages/stock-doc-page'),
   JoinPage: () => import('@/pages/join-page'),
   CashierKeyPage: () => import('@/pages/cashier-key-page'),
+  ReportsPage: () => import('@/pages/reports-page'),
   ReceiptPublicPage: () => import('@/pages/receipt-public-page'),
   RegisterPage: () => import('@/pages/register-page'),
   ForgotPage: () => import('@/pages/password-reset-pages'),
@@ -94,6 +95,7 @@ const NetworkStockPage = page('NetworkStockPage')
 const StockDocPage = page('StockDocPage')
 const JoinPage = page('JoinPage')
 const CashierKeyPage = page('CashierKeyPage')
+const ReportsPage = page('ReportsPage')
 const ReceiptPublicPage = page('ReceiptPublicPage')
 const RegisterPage = page('RegisterPage')
 const ForgotPage = page('ForgotPage')
@@ -192,6 +194,8 @@ export default function App() {
           <Route path="/networks/:networkId/customers" element={<CustomersPage />} />
           {/* «Постачальники» — правило мережі (lib/rules NETWORK_RULES) */}
           <Route path="/networks/:networkId/suppliers" element={<SuppliersPage />} />
+          {/* «Звіти» — підсумки продажу мережі чи магазину (власник 2026-12-12, варіант A; правило «Бачити виручку») */}
+          <Route path="/networks/:networkId/reports" element={<ReportsPage />} />
           {/* «Товари» мережі — товар один на мережу; залишок у вибраній точці (рішення власника 2026-11-20) */}
           <Route path="/networks/:networkId/products" element={<NetworkProductsPage />} />
           {/* Редактирование сети теперь в окнах; старый адрес ведёт на страницу сети */}

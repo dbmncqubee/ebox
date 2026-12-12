@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { HandCoins, PackagePlus, Pencil, Plus, Trash2, Truck, Wallet } from 'lucide-react'
+import { HandCoins, PackagePlus, Pencil, Plus, Trash2, Truck, Undo2, Wallet } from 'lucide-react'
 
 import { AddonField, AddonInput, AddonSelect, AddonText } from '@/components/addon-field'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
@@ -389,22 +389,26 @@ function SupplierDetails({ supplier, network, currencies, points, storeId, docs,
           <ListBox as="ul">
             {ledger.entries.slice(0, ENTRIES_SHOWN).map((e) => {
               const order = e.type === 'order'
-              const receipt = e.type === 'receipt' || order
-              const title = order ? `Замовлення ${e.doc.number ?? ''}` : receipt ? `Прихід ${e.doc.number ?? ''}` : e.type === 'pay' ? 'Оплата' : 'Борг без приходу'
+              const back = e.type === 'return'
+              // повернення постачальнику — теж документ (відкривається, як прихід)
+              const receipt = e.type === 'receipt' || order || back
+              const title = order ? `Замовлення ${e.doc.number ?? ''}` : back ? `Повернення ${e.doc.number ?? ''}` : receipt ? `Прихід ${e.doc.number ?? ''}` : e.type === 'pay' ? 'Оплата' : 'Борг без приходу'
               const note = order
                 ? [place(e.doc.storeId), orderStatus(e.doc)]
+                : back
+                ? [place(e.doc.storeId), e.debt.size ? 'борг зменшено' : 'гроші повернули']
                 : receipt
                 ? [place(e.doc.storeId), e.debt.size ? `у борг ${sums(e.debt, currencies)}` : 'оплачено']
                 : [place(e.money.storeId), METHOD[e.type === 'pay' ? e.money.method : ''], e.money.note, e.money.authorName]
               const body = (
                 <>
-                  <IconBox icon={order ? Truck : receipt ? PackagePlus : e.type === 'pay' ? Wallet : HandCoins} tone={e.type === 'pay' ? 'success' : order && e.doc.status === 'ordered' ? 'warning' : 'default'} />
+                  <IconBox icon={order ? Truck : back ? Undo2 : receipt ? PackagePlus : e.type === 'pay' ? Wallet : HandCoins} tone={e.type === 'pay' || back ? 'success' : order && e.doc.status === 'ordered' ? 'warning' : 'default'} />
                   <span className="flex min-w-0 flex-1 flex-col gap-1">
                     <span className="truncate text-sm">{title}</span>
                     <span className="text-xs text-muted-foreground tabular-nums">{[dateFormat.format(new Date(e.at)), ...note].filter(Boolean).join(' · ')}</span>
                   </span>
-                  <span className={cn('shrink-0 text-sm font-medium tabular-nums', e.type === 'pay' && 'text-gs-green-fg', order && 'font-normal text-muted-foreground')}>
-                    {e.type === 'pay' ? '−' : ''}
+                  <span className={cn('shrink-0 text-sm font-medium tabular-nums', (e.type === 'pay' || back) && 'text-gs-green-fg', order && 'font-normal text-muted-foreground')}>
+                    {e.type === 'pay' || back ? '−' : ''}
                     {sums(e.sums, currencies)}
                   </span>
                 </>

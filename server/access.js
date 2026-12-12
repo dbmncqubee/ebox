@@ -278,6 +278,9 @@ function docStepRule(doc) {
     }
   }
   if (doc.type === 'order') return [[doc.storeId, 'receipt']]
+  // переоцінка — нові ціни продажу (самі ціни сервер приймає окремо, у записах товарів, з правилом «Змінювати товари»)
+  if (doc.type === 'reprice') return [[doc.storeId, 'productsEdit']]
+  if (doc.type === 'supplierReturn') return [[doc.storeId, 'receipt'], ...(doc.status === 'posted' ? [[doc.storeId, 'stockPost']] : [])]
   if (!['receipt', 'writeoff', 'inventory'].includes(doc.type)) return null
   return [[doc.storeId, doc.type], ...(doc.status === 'posted' ? [[doc.storeId, 'stockPost']] : [])]
 }
