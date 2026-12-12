@@ -29,7 +29,7 @@ import { applyReturn, applySale, getProductById } from '@/lib/products'
 import { vatKey } from '@/lib/vat'
 import { prroOf } from '@/lib/prro'
 import { kasaOf } from '@/lib/kasy-core'
-import { roundingOf } from '@/lib/rounding'
+import { roundingOf, roundOffOf } from '@/lib/rounding'
 import { formatShortName } from '@/lib/user-name'
 import {
   askAboutUncertain,
@@ -635,11 +635,19 @@ function checkLineDiscounts(network, storeId, lines, buyerPct = 0) {
   const groups = groupsOf(network)
   const products = { get: getProductById } // товар за id — з індексу (lib/products), без Map на весь каталог щоразу
   const memberLimit = memberLimitOf(network, storeId)
+  const rounding = roundingOf(network)
   let sum = 0
   let buyerSum = 0
   let promoSum = 0
   for (const line of lines) {
-    const d = round(Number(line.discount) || 0)
+    const full = round(Number(line.discount) || 0)
+    // заокруглення ціни після знижки (правило мережі, lib/rounding-core roundOffOf) — не знижка касира: перевіряємо, що воно саме таке
+    const off = round(Number(line.roundOff) || 0)
+    if (off > 0 && Math.abs(roundOffOf({ gross: round(line.price * line.quantity), quantity: line.quantity, discount: round(full - off), rounding }) - off) > 0.005) {
+      throw new ShiftError(`«${line.name}»: заокруглення ціни змінилось — оновіть кошик`, { code: 'BAD_DISCOUNT' })
+    }
+    sum += off
+    const d = round(full - off)
     // ціна, введена в кошику вручну: лише з правилом, і жодна знижка на таку позицію не діє (сервер перевіряє так само)
     if (line.priceManual) {
       if (!hasRule(network.id, storeId, 'priceEdit')) throw new ShiftError('Немає правила «Змінювати ціну товару в кошику»', { code: 'FORBIDDEN' })

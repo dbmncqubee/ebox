@@ -328,6 +328,16 @@ try {
   await assert.rejects(pay(seller, promoSale('sp-3', 10)), (e) => e.status === 403)
   await push(owner.token, put('networks', { ...netNow, promos: [] }))
   ok('акція: знижка за акцією — без правила «Давати знижку»; більша чи після кінця акції — відмова')
+  // «Ціна зі знижкою — теж за правилом цін» (власник 2026-12-12, варіант D): 100 − 7 % = 93 → вниз до 10 ₴ = 90; заокруглення 3 ₴ —
+  // правило мережі, продавцю без «Давати знижку» можна; вигадане заокруглення чи знижка без нього — відмова
+  await push(owner.token, put('networks', { ...netNow, rounding: { on: true, step: 10, mode: 'up', afterDiscount: true }, promos: [{ id: 'pm2', name: 'Олива −7 %', from: kyivToday, to: kyivToday, productIds: ['pa'], discount: { type: 'percent', value: 7 } }] }))
+  const roundSale = (rid, d, off) => sale(rid, 1, { total: 100 - d, subtotal: 100, discount: d, manualDiscount: d, promoDiscount: 7, lines: [line(1, { discount: d, ...(off ? { roundOff: off } : {}) })] })
+  const rounded = await pay(seller, roundSale('sr-1', 10, 3))
+  assert.equal(rounded.receipt.total, 90)
+  await assert.rejects(pay(seller, roundSale('sr-2', 12, 5)), (e) => e.code === 'DISCOUNT_LIMIT')
+  await assert.rejects(pay(seller, roundSale('sr-3', 10, 0)), (e) => e.status === 403)
+  await push(owner.token, put('networks', { ...netNow, promos: [] }))
+  ok('ціна зі знижкою за правилом цін: 93 → 90 ₴ без правила «Давати знижку»; вигадане заокруглення — відмова')
   const spentSale = await pay(owner, spend('sb-8', 20))
   assert.deepEqual([spentSale.receipt.bonus.accrued, spentSale.receipt.bonus.balance], [8, 27.5])
   const refund = (total) => ({ id: 'sb-r2', type: 'return', method: 'cash', total, payments: { cash: total, card: 0 }, lines: [{ ...line(1), lineIndex: 0 }], refundOf: { receiptId: 'sb-8', number: spentSale.receipt.number, fiscalNumber: spentSale.receipt.fiscalNumber } })

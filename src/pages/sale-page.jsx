@@ -96,7 +96,7 @@ import { NOT_PAID, PAID_MANUALLY, useTerminalPay } from '@/components/store/term
 import { networkPath, productsPath, salePath } from '@/lib/routes'
 import { usesWorkplace, useWorkplace } from '@/lib/workplace'
 import { isShiftHere, networkEvents, openShift, payReceipt, quoteSale, returnsByReceipt, roundCash } from '@/lib/shifts'
-import { roundingOf, roundPrice } from '@/lib/rounding'
+import { roundingOf, roundOffOf, roundPrice } from '@/lib/rounding'
 import { autoOpenRegistrar, cashApi, isServerShift, myShiftOf, pickRegistrar, useCashStatus, useServerOnline } from '@/lib/cash'
 import { noDpsParts } from '@/lib/kasy-core'
 import { getPublicProfile } from '@/lib/auth'
@@ -344,11 +344,14 @@ function StoreSale({ networkId, itemId }) {
   // позиція з ручною ціною для знижок не існує: знижка на чек не рахує її ні у відсотках, ні в сумі
   const discountItems = rawLines.map((l) => (l.priceManual ? { gross: 0, cap: 0, discount: null } : { gross: Math.round((l.gross - l.buyer) * 100) / 100, cap: l.cap, discount: l.entry }))
   const alloc = allocateDiscounts(discountItems, cartState.discount)
-  // discount — уся знижка позиції (покупця + своя + її частка знижки на чек), ₴; сума зі знижкою — до копійки, без заокруглення
-  // (власник 2026-12-06: «эту функции удали вообще закруглять сумму в чеке никогда не закругляй»)
+  // discount — уся знижка позиції (покупця + своя + її частка знижки на чек), ₴. Суму чека не заокруглюємо (власник 2026-12-06);
+  // «Ціна зі знижкою — теж за правилом цін» (власник 2026-12-12, варіант D): ціна одиниці після знижки — вниз до кроку цін,
+  // roundOff — скільки це додало до знижки (без правил і меж касира; сервер перераховує сам)
   const lines = rawLines.map((l, i) => {
     const own = alloc.lines[i].total
-    return { ...l, discount: Math.round((l.buyer + own) * 100) / 100, own: alloc.lines[i].own }
+    const before = Math.round((l.buyer + own) * 100) / 100
+    const roundOff = l.priceManual ? 0 : roundOffOf({ gross: l.gross, quantity: l.quantity, discount: before, rounding })
+    return { ...l, discount: Math.round((before + roundOff) * 100) / 100, roundOff, own: alloc.lines[i].own }
   })
   const total = Math.round(lines.reduce((acc, l) => acc + (l.price ?? 0) * l.quantity, 0) * 100) / 100
   // знижка покупця й акції — окремо (у кошику — окремими рядками)
@@ -1686,7 +1689,7 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
       <EmptyState icon={ShoppingCart} title="Кошик порожній" plain />
     )
   }
-  const lineBody = ({ key, product, quantity, price, listPrice, priceManual, gross, discount, cap, blocked, entry, promo, promoName }, label) => (
+  const lineBody = ({ key, product, quantity, price, listPrice, priceManual, gross, discount, roundOff, cap, blocked, entry, promo, promoName }, label) => (
     <>
       <div className="flex items-start gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -1712,6 +1715,7 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
             <span className="text-xs font-medium text-gs-green-fg tabular-nums">
               Знижка −{formatUah(discount)} ({String(Math.round((discount / gross) * 1000) / 10).replace('.', ',')}%)
               {promoName && promo > 0 ? ` · акція «${promoName}»` : ''}
+              {roundOff > 0 ? ' · ціну заокруглено' : ''}
             </span>
           )}
         </div>
@@ -2149,7 +2153,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   const cashNumber = cashText === '' ? null : parseDecimal(cashText)
   const cashValid = cashNumber == null || (Number.isFinite(cashNumber) && cashNumber >= 0)
 
-  // суму чека не заокруглюємо (власник 2026-12-04): готівкою — до копійки, як і карткою (roundingOf(...).cash — завжди false)
+  // готівка — до 10 коп. (закон; власник 2026-12-12, варіант D), карткою — точно (roundingOf(...).cash — завжди true)
   const cashOn = roundingOf(network).cash
   const cashDue = method === 'cash' ? roundCash(toPay, cashOn) : toPay
   const rounding = round(cashDue - toPay)
@@ -2183,7 +2187,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
 
   // позиції чека — одні й ті самі для перевірки перед карткою і для самого чека
   const receiptLines = () =>
-    lines.map(({ product, quantity, price, listPrice, priceManual, discount: lineDiscount, stamps, stampsAnyway }) => ({
+    lines.map(({ product, quantity, price, listPrice, priceManual, discount: lineDiscount, roundOff, stamps, stampsAnyway }) => ({
       productId: product.id,
       name: product.name,
       sku: product.sku ?? '',
@@ -2195,6 +2199,8 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       ...(costUah(product) != null ? { cost: Math.round(costUah(product) * 100) / 100 } : {}),
       // знижка позиції на касі (₴ на всю кількість): своя + частка знижки на чек
       ...(lineDiscount > 0 ? { discount: lineDiscount } : {}),
+      // з неї — заокруглення ціни після знижки (правило мережі, не знижка касира)
+      ...(roundOff > 0 ? { roundOff } : {}),
       // ціну ввели в кошику вручну (правило «Змінювати ціну товару в кошику»): listPrice — ціна з картки на цей момент
       ...(priceManual ? { priceManual: true, listPrice } : {}),
       // підакцизний: код УКТЗЕД (у чек ДПС) і марки акцизу, по одній на одиницю

@@ -17,7 +17,7 @@ import { pool } from './db.js'
 import { officialRates } from './fx.js'
 import { BASE_CURRENCY, kindOf, resolveRate, toUah } from '../src/lib/currencies.js'
 import { autoPart, groupsOf, lineCap } from '../src/lib/discounts-core.js'
-import { roundingOf, roundPrice } from '../src/lib/rounding-core.js'
+import { roundingOf, roundOffOf, roundPrice } from '../src/lib/rounding-core.js'
 
 const round2 = (v) => Math.round(Number(v) * 100) / 100
 const money = (v) => `${round2(v).toFixed(2).replace('.', ',')} ₴`
@@ -71,6 +71,19 @@ export function costOf(network, product, rates) {
 }
 
 /**
+ * Заокруглення ціни після знижки (правило мережі «Ціна зі знижкою — теж за правилом цін», власник 2026-12-12) — line.roundOff:
+ * пристрою не віримо, перераховуємо тією самою функцією (src/lib/rounding-core roundOffOf). → ₴ цієї позиції (0 — немає).
+ */
+export function lineRoundOff(network, line) {
+  const off = round2(line?.roundOff ?? 0)
+  if (!(off > 0)) return 0
+  const gross = round2(Number(line.price) * Number(line.quantity))
+  const want = roundOffOf({ gross, quantity: line.quantity, discount: round2((line.discount ?? 0) - off), rounding: roundingOf(network) })
+  if (Math.abs(want - off) > 0.005) throw new ApiError(409, `«${line.name}»: заокруглення ціни змінилось — оновіть кошик`, { code: 'DISCOUNT_LIMIT', field: line.productId })
+  return off
+}
+
+/**
  * Ціни й знижки продажу — за картками товарів: інша ціна — PRICE, товару немає — PRODUCT, знижка понад дозволену — DISCOUNT_LIMIT.
  * memberLimit — особистий максимум, %; buyerPct — знижка покупця, %; storeId і at — для акцій (lib/discounts-core autoPart:
  * акція чи знижка покупця, більша — без меж касира). canPrice — людина має правило «Змінювати ціну товару в кошику»: позиція з
@@ -91,7 +104,8 @@ export function checkPrices({ network, products, rates, lines, memberLimit = nul
     if (range && (price < range.min - 0.005 || price > range.max + 0.005)) {
       throw new ApiError(409, `Ціна «${line.name}» тепер ${money((range.min + range.max) / 2)} (у кошику ${money(price)})`, { code: 'PRICE', field: line.productId })
     }
-    const discount = round2(line.discount ?? 0)
+    // заокруглення ціни після знижки — правило мережі, не знижка касира: межі — без нього
+    const discount = round2((line.discount ?? 0) - lineRoundOff(network, line))
     if (!(discount > 0)) continue
     const gross = round2(price * line.quantity)
     const buyer = Math.min(discount, autoPart({ network, product, gross, quantity: line.quantity, storeId, at, groups, buyerPct }).auto)

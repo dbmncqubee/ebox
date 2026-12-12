@@ -21,7 +21,7 @@ import { materialFromStored, signData } from './fiscal/signer.js'
 import { createPgStore } from './fiscal/store.js'
 import { createTransport } from './fiscal/transport.js'
 import { kepStorageReady, loadKepForSigning } from './kep.js'
-import { checkPrices, costOf, listPriceOf, makeQuote, productsOf, ratesFor, validQuote } from './pricing.js'
+import { checkPrices, costOf, lineRoundOff, listPriceOf, makeQuote, productsOf, ratesFor, validQuote } from './pricing.js'
 import { roundingOf } from '../src/lib/rounding-core.js'
 import { currentStock, receiptMoves, receiptPlaces, returnUnstocked, saleUnstocked } from './stock.js'
 import { readRecords, writeServer, writeServerRecords } from './sync.js'
@@ -474,7 +474,7 @@ function checkReceipt(r, shift, network, fiscalize = true) {
   if (cash < 0 || card < 0) throw new ApiError(400, 'Неправильна оплата')
   // готівка заокруглюється до 10 коп. (± 5 коп.), картка — до копійки
   if (Math.abs(cash + card - total) > (cash > 0 ? 0.05 : 0.001)) throw new ApiError(400, 'Оплата не збігається з сумою чека')
-  // суму чека не заокруглюємо (власник 2026-12-04; lib/rounding-core: cash — завжди false) — готівка до копійки
+  // готівка — до 10 коп. (закон; власник 2026-12-12, варіант D; lib/rounding-core: cash — завжди true), картка — до копійки
   if (cash > 0 && roundingOf(network).cash && Math.abs(roundCash(cash) - cash) > 0.001) throw new ApiError(400, 'Готівка — кратна 10 коп.')
   if (r.type === 'return' && shift.fiscal && fiscalize && !r.refundOf?.fiscalNumber) throw new ApiError(409, 'Чек продажу не зареєстровано в ДПС — повернення через ДПС неможливе', { code: 'NO_FISCAL_ORIGINAL' })
 }
@@ -743,10 +743,12 @@ function checkSaleRules(network, user, storeId, draft, customer, products) {
   // знижка покупця й акції — не більші за автоматичну (картка покупця й акції на сервері); решта — знижка касира
   const claimed = (Number(draft.customerDiscount) || 0) + (Number(draft.promoDiscount) || 0)
   const buyer = Math.min(claimed, autoLimit(network, storeId, customer, draft.lines, products, saleMoment(draft)) + 0.001)
-  const own = round2((Number(draft.manualDiscount) || 0) - buyer)
+  // заокруглення ціни після знижки (правило мережі) — не знижка касира
+  const roundOff = round2((draft.lines ?? []).reduce((acc, l) => acc + lineRoundOff(network, l), 0))
+  const own = round2((Number(draft.manualDiscount) || 0) - buyer - roundOff)
   if (own > 0.005 && !hasRule(network, user.id, storeId, 'discount')) {
     // касир знижки не вводив — на пристрої застаріла знижка покупця
-    const stale = Math.abs((Number(draft.manualDiscount) || 0) - claimed) <= 0.005
+    const stale = Math.abs((Number(draft.manualDiscount) || 0) - roundOff - claimed) <= 0.005
     throw new ApiError(403, stale ? 'Знижка покупця чи акція змінилась — оновіть кошик' : 'Немає правила «Давати знижку»', { code: 'FORBIDDEN' })
   }
   if (Number(draft.bonus?.spent) > 0 && !hasRule(network, user.id, storeId, 'bonusSpend')) throw new ApiError(403, 'Немає правила «Списувати бонуси»', { code: 'FORBIDDEN' })

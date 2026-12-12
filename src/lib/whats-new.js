@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { BarChart3, Building2, FileSpreadsheet, Globe, Layers, Monitor, PackageMinus, Pin, ScanLine, ShieldCheck, Smartphone, Tag } from 'lucide-react'
+import { BarChart3, Coins, Building2, FileSpreadsheet, Globe, Layers, Monitor, PackageMinus, Pin, ScanLine, ShieldCheck, Smartphone, Tag } from 'lucide-react'
 
 /**
  * «Що нового» (власник 2026-12-12, варіант A «Сторінка»): ОДНА стрічка оновлень для сайту, телефона й програми для Windows.
@@ -18,6 +18,14 @@ export const WHERE = {
 }
 
 export const WHATS_NEW = [
+  {
+    id: '2026-12-12-rounding-d',
+    date: '2026-12-12',
+    where: 'all',
+    icon: Coins,
+    title: 'Заокруглення ціни зі знижкою й готівки',
+    text: 'У «Заокругленні» — новий перемикач «Ціна зі знижкою — теж за правилом цін»: ціна після знижки округлюється тим самим кроком, але завжди вниз, на користь покупця (130 ₴ − 7 % = 120,90 → 120 ₴). Готівкою тепер — до 10 коп., як вимагає закон; карткою — точна сума.',
+  },
   {
     id: '2026-12-12-safe-till',
     date: '2026-12-12',
