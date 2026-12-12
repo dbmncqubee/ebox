@@ -876,7 +876,10 @@ function checkSaleRules(network, user, storeId, draft, customer, products) {
 /** Марки акцизу рядка, як відскановано: рядки до 64 знаків. */
 const lineStamps = (line) => (Array.isArray(line?.stamps) ? line.stamps.map(normalizeStamp).filter((s) => s && s.length <= 64) : [])
 /** Скільки марок треба рядку: алкоголь з маркою (за кодом, lib/excise stampsByCode) — по одній на кожну одиницю. */
-const stampsNeed = (line, product) => (exciseOf(product)?.stamps ? Math.ceil(Number(line?.quantity) || 0) : 0)
+// у передоплаті / доплаті марок не беремо — лише в остаточному чеку, коли товар видають (partProduct ставить stampsLater)
+const stampsNeed = (line, product) => (exciseOf(product)?.stamps && !product?.stampsLater ? Math.ceil(Number(line?.quantity) || 0) : 0)
+/** Частина замовлення до видачі товару (передоплата, доплата) — марки потім. */
+const stampsLaterOf = (draft) => Boolean(draft?.partPay && draft.partPay.kind !== 'final')
 
 /**
  * Підакцизне в продажу (власник 2026-12-12: «по поводу акцизы так и сделай»; ще до ДПС): алкоголь і тютюн (за кодом чи
@@ -887,8 +890,9 @@ const stampsNeed = (line, product) => (exciseOf(product)?.stamps ? Math.ceil(Num
  */
 function refuseBadExcise(draft, products) {
   const seen = new Set()
+  const later = stampsLaterOf(draft)
   for (const line of draft.lines ?? []) {
-    const product = products.get(String(line?.productId ?? ''))
+    const product = partProduct(products.get(String(line?.productId ?? '')), later)
     if (!product) continue
     const problem = exciseProblem(product)
     if (problem) throw new ApiError(400, problem, { code: 'BAD_EXCISE' })
@@ -1091,7 +1095,7 @@ export async function addReceipt(who, body) {
 }
 
 /** Картка товару для рядка передоплати / чергової сплати: марок акцизу ще не треба (їх сканують в остаточному чеку). */
-const partProduct = (product, stampsLater) => (product && stampsLater ? { ...product, exciseStamps: false } : (product ?? null))
+const partProduct = (product, stampsLater) => (product && stampsLater ? { ...product, stampsLater: true } : (product ?? null))
 
 /** Магазин продає товар, якого немає (залишок 0 і менше): налаштування store.sellAtZero, вмикає лише власник. */
 const sellsAtZero = (network, storeId) => (network.stores ?? []).some((s) => s.id === storeId && s.sellAtZero === true)
