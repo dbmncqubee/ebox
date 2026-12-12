@@ -306,7 +306,8 @@ export function receiptPlace(network, storeId, registrarId, prroId = null) {
   return {
     subject: unit?.orgName ?? prro?.subject?.name ?? null,
     unitName: unit?.name ?? store?.name ?? null,
-    address: unit?.address || store?.address || '',
+    // адреса з ДПС (та сама, що в документах, POINTADDR); у ДПС немає — адреса магазину (у налаштуваннях каси — підказка оновити)
+    address: String(unit?.address ?? '').trim() || store?.address || '',
     taxLine: unit?.ipn ? `ПН ${unit.ipn}` : taxId ? `ІД ${taxId}` : null,
     vatPayer: Boolean(unit?.ipn),
     fiscalNumber: registrar?.fiscalNumber ?? null,

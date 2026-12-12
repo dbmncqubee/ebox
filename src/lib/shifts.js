@@ -40,7 +40,7 @@ import {
   stornoUncertain,
 } from '@/lib/fiscal/engine'
 import { checkDocument, fiscalContext, serviceCashDocument, serviceDocument, zReportDocument } from '@/lib/fiscal/receipts'
-import { modeOf, returnModeOk, returnModeText, saleWithoutDps } from '@/lib/fiscal/docs'
+import { fiscalSumOf, modeOf, returnModeOk, returnModeText, saleWithoutDps } from '@/lib/fiscal/docs'
 import { FiscalError } from '@/lib/fiscal/transport'
 import { DOC } from '@/lib/fiscal/xml'
 import { newPublicId } from '@/lib/ereceipt'
@@ -491,8 +491,18 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
   // доплата за замовленням з передоплатою — знижки ті самі, що в чеку передоплати (їх уже перевірили тоді)
   const order = part && part.kind !== 'prepay' ? part.order : null
   if (part && part.kind !== 'prepay' && !order?.lines?.length) throw new ShiftError('Немає складу замовлення з чека передоплати', { code: 'BAD_PART' })
+  // марки акцизу — лише в остаточному чеку, коли товар видають (передоплата й чергова сплата — без марок: пляшку ще не продано).
+  // Марки, відскановані в кошику, лишаються у відкладеному кошику (lib/saved-carts) і йдуть в остаточний чек
+  if (part && part.kind !== 'final') lines = lines.map(({ stamps: _m, stampsAnyway: _a, ...l }) => l)
   if (order) {
-    lines = order.lines.map((l) => ({ ...l }))
+    const cart = lines
+    lines = order.lines.map(({ stamps: old, stampsAnyway: _a, ...l }, i) => {
+      if (part.kind !== 'final') return { ...l }
+      // марки — з кошика столу (з відкладеного кошика); старий чек передоплати (до 2026-12-12) ніс марки сам
+      const from = cart[i]?.productId === l.productId ? cart[i] : cart.find((x) => x.productId === l.productId)
+      const stamps = from?.stamps?.length ? from.stamps : old
+      return { ...l, ...(stamps?.length ? { stamps } : {}), ...(from?.stamps?.length && from.stampsAnyway?.length ? { stampsAnyway: from.stampsAnyway } : {}) }
+    })
     subtotal = round(lines.reduce((acc, l) => acc + l.price * l.quantity, 0))
   }
   const { sum: manual, buyer: buyerDiscount, promo: promoDiscount } = order
@@ -620,7 +630,7 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
     // чек — у ДПС (онлайн або офлайн); відмова ДПС — продажу немає
     const draft = { receipt: { ...receipt }, bonusDelta, shiftId: shift.id, storeId }
     const result = await fiscal(() => register(ctx, checkDocument(ctx, receipt), { kind: 'check', draft }))
-    Object.assign(receipt, fiscalFields(result), { createdAt: result.at })
+    Object.assign(receipt, fiscalFields(result), { createdAt: result.at, fiscalSum: fiscalSumOf(receipt) })
   }
   return finalizeReceipt(registrarId, storeId, receipt, { bonusDelta })
 }
@@ -872,6 +882,27 @@ export function returnedQuantities(networkId, receiptId) {
 }
 
 /**
+ * Від чого рахувати гроші повернення (як на сервері, server/cash.js checkPartReturn): звичайний чек, передоплата, чергова сплата — від
+ * себе; остаточний розрахунок замовлення з передоплатою — від усього замовлення: оплата (готівка й картка), сума й нараховані бонуси
+ * всіх його частин разом (без частин, повернених до остаточного). Отже повернути можна не більше внесеного за все замовлення і тими
+ * самими способами, якими платили частини.
+ */
+export function refundBaseOf(networkId, receipt) {
+  if (receipt?.partPay?.kind !== 'final') return receipt
+  const cartId = receipt.partPay.savedCartId
+  const all = cartId ? networkReceipts(networkId).map((x) => x.receipt).filter((r) => r.partPay?.savedCartId === cartId) : []
+  const backed = new Set(all.filter((r) => r.type === 'return' && r.refundOf?.receiptId !== receipt.id).map((r) => r.refundOf?.receiptId))
+  const parts = [receipt, ...all.filter((r) => r.type === 'sale' && r.id !== receipt.id && r.partPay && !backed.has(r.id))]
+  const sum = (f) => Math.round(parts.reduce((acc, r) => acc + (Number(f(r)) || 0), 0) * 100) / 100
+  return {
+    ...receipt,
+    total: sum((r) => r.total),
+    payments: { cash: sum((r) => paymentParts(r).cash), card: sum((r) => paymentParts(r).card) },
+    ...(receipt.bonus ? { bonus: { ...receipt.bonus, accrued: sum((r) => r.bonus?.accrued) } } : {}),
+  }
+}
+
+/**
  * Як виплатити повернення: тим самим способом, що й оплата. Змішана — спершу на картку
  * (скільки ще не повернуто з карткової частини), решта — готівкою. → { cash, card }
  */
@@ -911,11 +942,9 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
   }
   const original = found.receipt
   if (!returnModeOk(original.mode, shift.mode)) throw new ShiftError(returnModeText(original.mode), { code: 'MODE' })
-  if (original.partPay?.kind === 'final') {
-    throw new ShiftError('Це остаточний чек замовлення з передоплатою — його повернення поки недоступне', { code: 'PART_RETURN' })
-  }
-  // передоплату (чергову сплату) повертають лише поки замовлення не доплатили й не видали
-  const cartId = original.partPay?.savedCartId
+  // передоплату (чергову сплату) повертають лише поки замовлення не доплатили й не видали; після — повертають остаточний чек (усе
+  // замовлення: гроші всіх частин), щоб гроші не повернули двічі
+  const cartId = original.partPay?.kind !== 'final' ? original.partPay?.savedCartId : null
   if (cartId && networkReceipts(networkId).some(({ receipt }) => receipt.type === 'sale' && receipt.partPay?.kind === 'final' && receipt.partPay.savedCartId === cartId)) {
     throw new ShiftError('Замовлення вже доплачено й видано — передоплату окремо не повертають', { code: 'PART_RETURN' })
   }
@@ -935,17 +964,18 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
     const share = lineDiscountShare(sold, quantity)
     return { ...rest, lineIndex, quantity, ...(share > 0 ? { discount: share } : {}) }
   })
-  // передоплата повертається лише вся (скасування відкладеного кошика)
-  if (original.partPay && (returnLines.length !== original.lines.length || returnLines.some((l) => l.quantity !== original.lines[l.lineIndex].quantity))) {
+  // передоплата повертається лише вся (скасування відкладеного кошика); остаточний чек — як звичайний (будь-які позиції)
+  if (original.partPay && original.partPay.kind !== 'final' && (returnLines.length !== original.lines.length || returnLines.some((l) => l.quantity !== original.lines[l.lineIndex].quantity))) {
     throw new ShiftError('Передоплату повертають лише всю — скасуйте відкладений кошик', { code: 'PART_RETURN' })
   }
   const grossSum = round(returnLines.reduce((acc, l) => acc + l.price * l.quantity, 0))
   const manualBack = round(returnLines.reduce((acc, l) => acc + (l.discount ?? 0), 0))
   // сума позицій зі знижками на касі (те, що покупець за них заплатив до бонусів)
   const linesSum = round(grossSum - manualBack)
-  // частину чека сплачено бонусами — грошима повертаємо пропорційно сплаченому
-  const total = refundAmount(original, linesSum)
-  const split = refundSplit(networkId, original, total)
+  // частину чека сплачено бонусами — грошима повертаємо пропорційно сплаченому; остаточний розрахунок — від усього замовлення
+  const payer = refundBaseOf(networkId, original)
+  const total = refundAmount(payer, linesSum)
+  const split = refundSplit(networkId, payer, total)
 
   // продаж без ДПС (галочку знято, каса була без ДПС) — повернення теж без ДПС, у Z-звіт не входить
   const viaDps = shift.fiscal && !saleWithoutDps(original)
@@ -998,7 +1028,7 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
   if (original.customer?.id) {
     const subtotal = round((original.subtotal ?? original.total) - (original.manualDiscount ?? 0))
     const share = subtotal > 0 ? linesSum / subtotal : 0
-    const withdrawn = round((original.bonus?.accrued ?? 0) * share)
+    const withdrawn = round((payer.bonus?.accrued ?? 0) * share)
     const restored = round((original.bonus?.spent ?? 0) * share)
     bonusDelta = round(restored - withdrawn)
     receipt.customer = original.customer
@@ -1019,7 +1049,7 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
     // видатковий чек — у ДПС (онлайн або офлайн); відмова ДПС — повернення немає (і бонуси не змінюються)
     const draft = { receipt: { ...receipt }, bonusDelta, shiftId: shift.id, storeId }
     const result = await fiscal(() => register(ctx, checkDocument(ctx, receipt), { kind: 'check', draft }))
-    Object.assign(receipt, fiscalFields(result), { createdAt: result.at })
+    Object.assign(receipt, fiscalFields(result), { createdAt: result.at, fiscalSum: fiscalSumOf(receipt) })
   }
   return finalizeReceipt(registrarId, storeId, receipt, { bonusDelta })
 }

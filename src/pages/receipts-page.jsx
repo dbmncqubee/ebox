@@ -410,7 +410,7 @@ function Receipts({ network, stores, picker = null }) {
   const canReprint = Boolean(selected) && can(network, placeOf(selected), 'reprint')
   // електронний чек — у чеків із секретним посиланням (нові, з 2026-11-18; lib/ereceipt), з правилом друку копій
   const shareable = Boolean(selected?.receipt?.publicId) && canReprint
-  const place = selected ? receiptPlace(network, selected.shift.storeId, selected.shift.registrarId) : null
+  const place = selected ? receiptPlace(network, selected.shift.storeId, selected.shift.registrarId, selected.shift.prroId ?? null) : null
 
   const print = () => setPrintOpen(true)
 

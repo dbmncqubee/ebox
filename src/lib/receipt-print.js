@@ -31,7 +31,9 @@ import { UNITS } from '@/lib/products'
 import { phoneLabel } from '@/lib/customers'
 import { receiptUrl } from '@/lib/ereceipt'
 import { receiptParts, serviceTotals, shiftNumberOf, shiftTotals } from '@/lib/shifts'
-import { lineLetters, receiptTaxes, sumTaxes, VAT_RATES } from '@/lib/vat'
+import { lineLetters, receiptTaxesOf, sumTaxes, VAT_RATES } from '@/lib/vat'
+import { checkUrl } from '@/lib/fiscal/docs'
+import { kyivStamp } from '@/lib/fiscal/xml'
 import { formatUktzed } from '@/lib/excise'
 import { round2 } from '@/lib/utils'
 import { qtyFormat as qty } from '@/lib/format'
@@ -40,13 +42,14 @@ import { qtyFormat as qty } from '@/lib/format'
 const SOFTWARE = 'Сервіс EBox'
 
 const money2 = new Intl.NumberFormat('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const dateFmt = new Intl.DateTimeFormat('uk-UA', { day: '2-digit', month: '2-digit', year: 'numeric' })
-const timeFmt = new Intl.DateTimeFormat('uk-UA', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+/**
+ * Дата й час документа — за київським часом, як у документі ДПС (ORDERDATE / ORDERTIME, lib/fiscal/xml kyivStamp), а не за
+ * часовим поясом пристрою: чек, надрукований за кордоном чи на комп’ютері з іншим поясом, показує той самий час, що й ДПС.
+ */
 const at = (iso) => {
-  const date = new Date(iso ?? Date.now())
-  return `${dateFmt.format(date)} ${timeFmt.format(date)}`
+  const { date, time } = kyivStamp(new Date(iso ?? Date.now()))
+  return `${date.slice(0, 2)}.${date.slice(2, 4)}.${date.slice(4)} ${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4)}`
 }
-const pad = (n) => String(n).padStart(2, '0')
 /** Сума з валютою (Положення № 13: суми зазначаються з валютою) — «1 234,50 грн». */
 /** Тестова каса (порожній режим — тестова, як до трьох положень); вимкнена й робоча — ні. */
 const isTestMode = (mode) => mode !== 'production' && mode !== 'off'
@@ -56,19 +59,7 @@ const uah = (value) => `${money2.format(Math.round((value ?? 0) * 100) / 100)} �
 const PART_LABEL = { prepay: 'ПЕРЕДОПЛАТА', next: 'ЧЕРГОВА СПЛАТА', final: 'ОСТАТОЧНИЙ РОЗРАХУНОК' }
 const signed = (value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${uah(Math.abs(value))}`
 
-/**
- * Посилання для QR-коду (перевірка чека в Електронному кабінеті ДПС, Положення № 13, рядок 29): mac — геш документа, лише чек,
- * створений ПРРО офлайн; ФН чека, ФН ПРРО, дата, час, сума. Лише для фіскальних чеків (бойовий режим, є фіскальний номер від ДПС).
- */
-export function checkUrl(receipt, prroFiscalNumber) {
-  if (receipt.mode !== 'production' || !receipt.fiscalNumber || !prroFiscalNumber) return null
-  const d = new Date(receipt.createdAt)
-  const date = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`
-  const time = `${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
-  const sum = (receipt.total ?? 0).toFixed(2)
-  const mac = receipt.offline && receipt.mac ? `mac=${encodeURIComponent(receipt.mac)}&` : ''
-  return `https://cabinet.tax.gov.ua/cashregs/check?${mac}id=${encodeURIComponent(receipt.fiscalNumber)}&fn=${encodeURIComponent(prroFiscalNumber)}&date=${date}&time=${time}&sm=${sum}`
-}
+export { checkUrl }
 
 /** «Локальний №» — лише нефіскального документа (тестовий, без ДПС); номер документа ПРРО, а старі — номер EBox. */
 const localNo = (doc) => {
@@ -276,14 +267,15 @@ export function receiptHtml(receipt, place = {}) {
         ...(receipt.partPay
           ? [
               row('СУМА ЗАМОВЛЕННЯ', uah(receipt.partPay.order)),
-              receipt.partPay.paid > 0 && row('Раніше сплачено', uah(receipt.partPay.paid)),
+              !isReturn && receipt.partPay.paid > 0 && row('Раніше сплачено', uah(receipt.partPay.paid)),
               row(PART_LABEL[receipt.partPay.kind] ?? 'Часткова сплата', ''),
             ]
           : []),
         row('СУМА', uah(receipt.total ?? 0), 'big'),
         receipt.partPay && receipt.partPay.kind !== 'final' && !isReturn && row('Залишок до сплати', uah(round2(receipt.partPay.order - receipt.partPay.paid - (receipt.total ?? 0)))),
         // платник ПДВ: податок за кожною ставкою (літера як біля товарів), звільнені — обіг; підакцизне — акциз 5 % (будь-хто)
-        ...receiptTaxes(receipt.lines, receipt.discount ?? 0, { vatPayer: Boolean(receipt.vatPayer) }).map(taxRow),
+        // часткова сплата — податок лише з цієї частини, як у чеку ДПС (lib/vat receiptTaxesOf)
+        ...receiptTaxesOf(receipt).map(taxRow),
       ]
         .filter(Boolean)
         .join(''),
@@ -387,7 +379,8 @@ export function zReportHtml(fullShift, place = {}, { x = false, at: madeAt = nul
   // групи оподаткування: без даних про ПДВ товарів — одна група «Без ПДВ»
   const group = place.vatPayer ? 'Група оподаткування' : 'Без ПДВ'
   // платник ПДВ: обіг і податок за кожною ставкою (з рядків чеків); інакше — одна група «Без ПДВ»
-  const taxesOf = (list) => sumTaxes(list.map((r) => receiptTaxes(r.lines, r.discount ?? 0, { vatPayer: Boolean(r.vatPayer) })))
+  // часткова сплата — податок лише з її частини (як у Z-звіті ДПС, lib/fiscal/docs): замовлення — один раз, а не з кожної частини
+  const taxesOf = (list) => sumTaxes(list.map((r) => receiptTaxesOf(r, { forZ: true })))
   const groups = (label, list, total) => {
     const taxes = taxesOf(list)
     // неплатник ПДВ: обіг «Без ПДВ» і, якщо продавали підакцизне, — акциз окремим рядком

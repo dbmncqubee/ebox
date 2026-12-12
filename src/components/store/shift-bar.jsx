@@ -248,7 +248,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
         {/* проміжні підсумки зміни: зміну не закриває, у ДПС не йде (працює й офлайн) */}
         <DropdownMenuItem
           onSelect={() => {
-            setZReport({ doc: { kind: 'x', shift, at: new Date().toISOString() }, place: receiptPlace(network, store.id, registrar.id) })
+            setZReport({ doc: { kind: 'x', shift, at: new Date().toISOString() }, place: receiptPlace(network, store.id, registrar.id, shift.prroId ?? null) })
             setZOpen(true)
           }}
         >
@@ -371,7 +371,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
           onConfirm={async () => {
             const closed = await closeShift(registrar.id)
             if (closed) {
-              setZReport({ doc: { kind: 'z', shift: closed }, place: receiptPlace(network, store.id, registrar.id) })
+              setZReport({ doc: { kind: 'z', shift: closed }, place: receiptPlace(network, store.id, registrar.id, closed.prroId ?? null) })
               setZOpen(true)
             }
           }}

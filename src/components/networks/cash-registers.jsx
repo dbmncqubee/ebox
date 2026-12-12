@@ -273,6 +273,9 @@ function KasyList({ network, store, canManage }) {
   )
 }
 
+/** Господарська одиниця в списку: назва · адреса з ДПС (адреси немає — лише назва). */
+const unitText = (u) => [u.name, String(u.address ?? '').trim()].filter(Boolean).join(' · ')
+
 /**
  * Господарська одиниця магазину з кабінету податкової — рядок «Цей магазин у податковій» (з неї — ПРРО кас і касири ДПС, організація).
  * canManage — може прив’язати ГО; synced — коли востаннє отримали дані з податкової (пояснення рядка).
@@ -289,6 +292,9 @@ export function StoreCashCard({ network, store, canManage, synced = '' }) {
   const unitOrg = unit ? orgs.find((o) => o.taxId === orgOfItem(prro, unit)) : null
   const fieldId = useId()
   const label = orgs.length > 1 ? 'Організація й господарська одиниця' : 'Цей магазин у податковій'
+  // адреса — та, що в ДПС (її друкуємо на чеку й шлемо в документах, POINTADDR); немає — на чеку адреса магазину, а в ДПС без адреси
+  const noAddress = Boolean(unit) && !String(unit.address ?? '').trim()
+  const addressHint = 'У ДПС немає адреси цього місця — оновіть дані з ДПС'
 
   const onBind = async (value) => {
     setBusy(true)
@@ -305,10 +311,11 @@ export function StoreCashCard({ network, store, canManage, synced = '' }) {
       <SettingRow
         wide
         label={label}
-        hint={synced}
+        hint={noAddress ? addressHint : synced}
+        tone={noAddress ? 'warning' : undefined}
         control={
           <span className={cn('flex h-10 w-full min-w-0 items-center rounded-md bg-gs-a100 px-3 text-sm', !unit && 'text-muted-foreground')}>
-            <span className="truncate">{unit ? `${orgs.length > 1 && unitOrg ? `${fopLabel(unitOrg)} · ` : ''}${unit.name} · ${unit.address}` : 'Не прив’язано'}</span>
+            <span className="truncate">{unit ? `${orgs.length > 1 && unitOrg ? `${fopLabel(unitOrg)} · ` : ''}${unitText(unit)}` : 'Не прив’язано'}</span>
           </span>
         }
       />
@@ -319,8 +326,8 @@ export function StoreCashCard({ network, store, canManage, synced = '' }) {
       wide
       label={label}
       htmlFor={fieldId}
-      hint={!unit ? 'Не прив’язано — у кас немає ПРРО й касирів ДПС, чеки не фіскальні' : orgs.length > 1 ? `Від цієї організації — її ключем. ${synced}` : synced}
-      tone={!unit ? 'warning' : undefined}
+      hint={!unit ? 'Не прив’язано — у кас немає ПРРО й касирів ДПС, чеки не фіскальні' : noAddress ? addressHint : orgs.length > 1 ? `Від цієї організації — її ключем. ${synced}` : synced}
+      tone={!unit || noAddress ? 'warning' : undefined}
       control={
         <Select value={unit?.id ?? NO_UNIT} onValueChange={onBind} disabled={busy}>
           <SelectTrigger id={fieldId} className="w-full">
@@ -335,7 +342,7 @@ export function StoreCashCard({ network, store, canManage, synced = '' }) {
                     {units.map((u) => (
                       <SelectItem key={u.id} value={u.id}>
                         <span className="truncate">
-                          {u.name} · {u.address}
+                          {unitText(u)}
                         </span>
                       </SelectItem>
                     ))}
@@ -345,7 +352,7 @@ export function StoreCashCard({ network, store, canManage, synced = '' }) {
             {(orgs.length > 1 ? rest : choices).map((u) => (
               <SelectItem key={u.id} value={u.id}>
                 <span className="truncate">
-                  {u.name} · {u.address}
+                  {unitText(u)}
                 </span>
               </SelectItem>
             ))}

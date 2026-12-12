@@ -129,8 +129,9 @@ export function serviceCashXml(head, doc) {
  *     сплата { type: 1 передплата / 2 остаточний / 3 чергова, sum: ця частина, percent?, prepayNum: фіскальний № чека
  *     передплати (для 2 і 3) } — тоді sum = уся сума замовлення, а pays — лише гроші цієї частини;
  *   pays: [{ code, name, sum, provided?, remains? }];
- *   rows: [{ code?, barcode?, uktzed?, name, unitName?, amount, price, letters?, cost, partPaySum?, stamps? }];
- *   taxes: [{ type, letter, prc, name, turnover, sourceSum, sum }] — lib/vat.js receiptTaxes (ПДВ — TYPE 0, акциз — TYPE 1).
+ *   rows: [{ code?, barcode?, uktzed?, name, unitName?, amount, price, letters?, cost, discountSum?, partPaySum?, stamps? }]
+ *     (discountSum — знижка рядка, ₴; total.discountSum — їх сума);
+ *   taxes: [{ type, letter, prc, name, turnover, sourceSum, sum }] — lib/vat.js receiptTaxesOf (ПДВ — TYPE 0, акциз — TYPE 1).
  * Заокруглення (як в офіційному прикладі): RNDSUM = NORNDSUM − SUM.
  */
 export function checkXml(head, doc) {
@@ -170,6 +171,9 @@ export function checkXml(head, doc) {
       el('PRICE', money(r.price)),
       el('LETTERS', cut(r.letters, 15)),
       el('COST', money(r.cost)),
+      // знижка рядка (check01.xsd TROWSBODY: DISCOUNTTYPE 0 — на цей рядок, DISCOUNTSUM — сумою): своя знижка позиції й частка
+      // знижки чека (бонусів); разом — DISCOUNTSUM у CHECKTOTAL
+      r.discountSum > 0 ? el('DISCOUNTTYPE', 0) + el('DISCOUNTSUM', money(r.discountSum)) : '',
       r.partPaySum != null ? el('PARTPAYSUM', money(r.partPaySum)) : '',
       // марки акцизу: серія й номер (до 64 знаків), рядком кожна (check01.xsd CExciseLabels → ROW / EXCISELABEL)
       r.stamps?.length ? block('EXCISELABELS', rows(r.stamps, (s) => el('EXCISELABEL', cut(s, 64)))) : '',

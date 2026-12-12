@@ -123,3 +123,77 @@ export function sumTaxes(lists) {
   }
   return TAX_ORDER.filter((key) => byKey.has(key)).map((key) => byKey.get(key))
 }
+
+/**
+ * Знижка кожного рядка чека (DISCOUNTSUM рядка в ДПС): своя знижка позиції (line.discount) + частка знижки чека понад знижки позицій
+ * (бонуси) — так само, як її ділить receiptTaxes: між ставками пропорційно сумі ставки після знижок позицій, а всередині ставки —
+ * між рядками пропорційно їхній сумі (останній рядок ставки бере залишок). Разом — рівно знижка чека (не більше суми чека).
+ * → [знижка рядка, ₴] у порядку рядків.
+ */
+export function lineDiscounts(lines = [], discount = 0) {
+  const own = lines.map((l) => (Number(l.discount) > 0 ? round2(Number(l.discount)) : 0))
+  const nets = lines.map((l, i) => round2(round2((l.price ?? 0) * (l.quantity ?? 0)) - own[i]))
+  const keyOf = lines.map((l) => vatKey(l.vat))
+  const net = new Map()
+  keyOf.forEach((key, i) => net.set(key, round2((net.get(key) ?? 0) + nets[i])))
+  const total = round2([...net.values()].reduce((acc, v) => acc + v, 0))
+  const ownTotal = round2(own.reduce((acc, v) => acc + v, 0))
+  const rest = Math.max(0, round2((discount || 0) - ownTotal))
+  const keys = VAT_ORDER.filter((key) => net.has(key))
+  let left = round2(Math.min(rest, total))
+  const out = [...own]
+  keys.forEach((key, index) => {
+    const share = index === keys.length - 1 ? left : total > 0 ? round2((rest * net.get(key)) / total) : 0
+    left = round2(left - share)
+    const rows = keyOf.map((k, i) => (k === key ? i : -1)).filter((i) => i >= 0)
+    let groupLeft = share
+    rows.forEach((i, j) => {
+      const part = j === rows.length - 1 ? groupLeft : net.get(key) > 0 ? round2((share * nets[i]) / net.get(key)) : 0
+      groupLeft = round2(groupLeft - part)
+      out[i] = round2(out[i] + part)
+    })
+  })
+  return out
+}
+
+/**
+ * Часткова сплата (PRRO-DPS.md «Часткова сплата»): гроші цієї частини share (до заокруглення готівки) — по рядках (PARTPAYSUM
+ * рядка), пропорційно сумі рядка після знижки (discounts — lineDiscounts); останній рядок бере залишок. → [частка рядка, ₴].
+ */
+export function partShares(lines = [], discounts = [], share = 0) {
+  const nets = lines.map((l, i) => round2(round2((l.price ?? 0) * (l.quantity ?? 0)) - (discounts[i] ?? 0)))
+  const netSum = round2(nets.reduce((a, b) => a + b, 0))
+  let left = round2(share)
+  return nets.map((net, i) => {
+    const value = i === nets.length - 1 ? left : round2(netSum > 0 ? (share * net) / netSum : 0)
+    left = round2(left - value)
+    return round2(value)
+  })
+}
+
+/**
+ * Податки чека EBox — так, як вони йдуть у ДПС і на папір.
+ * Звичайний чек — receiptTaxes. Часткова сплата (receipt.partPay: передоплата, чергова, остаточний розрахунок і їх повернення) —
+ * як в офіційних прикладах ДПС: податок лише з грошей цієї частини (SOURCESUM — частина, SUM — податок з неї), TURNOVER — обіг
+ * рядків чека (усього замовлення). Отже частини замовлення разом дають податок один раз.
+ * forZ — для Z-звіту: обіг частини — теж її частка (інакше обіг замовлення в Z рахувався б стільки разів, скільки частин).
+ */
+export function receiptTaxesOf(receipt, { forZ = false } = {}) {
+  const lines = receipt?.lines ?? []
+  const vatPayer = Boolean(receipt?.vatPayer)
+  if (!receipt?.partPay) return receiptTaxes(lines, receipt?.discount ?? 0, { vatPayer })
+  // у частини бонусів немає (сервер не дає): знижка — лише знижки позицій
+  const discounts = lineDiscounts(lines, 0)
+  const shares = partShares(lines, discounts, round2(receipt.total ?? 0))
+  // рядок «частини»: обіг — та сама частка обігу рядка, знижка — решта (база = частка)
+  const virtual = lines.map((l, i) => {
+    const gross = round2((l.price ?? 0) * (l.quantity ?? 0))
+    const net = round2(gross - discounts[i])
+    const turnover = net > 0 ? round2((gross * shares[i]) / net) : shares[i]
+    return { ...l, price: turnover, quantity: 1, discount: Math.max(0, round2(turnover - shares[i])) }
+  })
+  const part = receiptTaxes(virtual, round2(virtual.reduce((acc, l) => acc + l.discount, 0)), { vatPayer })
+  if (forZ) return part
+  const full = receiptTaxes(lines, round2(discounts.reduce((a, b) => a + b, 0)), { vatPayer })
+  return part.map((t) => ({ ...t, turnover: full.find((f) => f.key === t.key)?.turnover ?? t.turnover }))
+}
