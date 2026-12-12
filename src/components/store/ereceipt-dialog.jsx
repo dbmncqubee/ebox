@@ -151,12 +151,18 @@ export function EReceiptDialog({ receipt, place, phone = '', open, onOpenChange 
           <div className="flex flex-wrap gap-3">
             {links.map((l) => {
               const Icon = ICONS[l.key] ?? Send
-              return (
+              // немає номера — кнопка неактивна; Viber: текст чека ще й у буфер (стара версія Viber чернетку не підставить)
+              return l.href ? (
                 <Button key={l.key} asChild variant="secondary" className="flex-1">
-                  <a href={l.href} target="_blank" rel="noreferrer">
+                  <a href={l.href} target="_blank" rel="noreferrer" onClick={l.key === 'viber' ? () => navigator.clipboard?.writeText(shareText(receipt, place)).catch(() => {}) : undefined}>
                     <Icon aria-hidden="true" />
                     {l.label}
                   </a>
+                </Button>
+              ) : (
+                <Button key={l.key} type="button" variant="secondary" className="flex-1" disabled title="Введіть телефон для чека">
+                  <Icon aria-hidden="true" />
+                  {l.label}
                 </Button>
               )
             })}

@@ -47,8 +47,11 @@ export function shareLinks(receipt, place, phone) {
   const text = shareText(receipt, place)
   const digits = String(phone ?? '').replace(/\D/g, '')
   const full = digits.length === 10 ? `+38${digits}` : ''
+  // Viber і SMS — на номер «Телефон для чека» (власник 2026-12-12: «кнопка смс и вайбер не доступна пока поле будет пустое»):
+  // номера немає — кнопка є, але неактивна (href: null). Viber відкриває чат з цим номером і чернеткою тексту чека.
+  if (!appLinks) return []
   return [
-    { key: 'viber', label: 'Viber', href: `viber://forward?text=${encodeURIComponent(text)}` },
-    full && { key: 'sms', label: 'SMS', href: `sms:${full}?body=${encodeURIComponent(text)}` },
-  ].filter((l) => l && (appLinks || l.href.startsWith('https:')))
+    { key: 'viber', label: 'Viber', href: full ? `viber://chat?number=${encodeURIComponent(full)}&draft=${encodeURIComponent(text)}` : null },
+    { key: 'sms', label: 'SMS', href: full ? `sms:${full}?body=${encodeURIComponent(text)}` : null },
+  ]
 }
