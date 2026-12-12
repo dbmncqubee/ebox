@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { useNavigate } from 'react-router-dom'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, ChevronRight, ImageIcon, List as ListIcon, Loader2, Package, Percent, ReceiptText, Tag } from 'lucide-react'
+import { AlertCircle, ChevronRight, ImageIcon, List as ListIcon, Loader2, Package, Percent, ReceiptText, ScanBarcode, Tag } from 'lucide-react'
 import { BarcodeScannerDialog } from '@/components/store/barcode-scanner-dialog'
 import { SUMMARY_ROW, SummaryList } from '@/components/summary'
 import { BarcodesField } from '@/components/products/barcodes-field'
@@ -11,7 +11,7 @@ import { uktzedName } from '@/lib/uktzed-codes'
 import { licenseCheck } from '@/lib/licenses'
 import { useAccountSettings } from '@/hooks/use-account-settings'
 import { getCurrentUser } from '@/lib/auth'
-import { exciseHeading, formatUktzed, isUktzed, vatChoice } from '@/lib/excise'
+import { EXCISE_KINDS, exciseHeading, formatUktzed, isUktzed, stampsByCode, vatChoice } from '@/lib/excise'
 import { kasaPrro, kasyOf } from '@/lib/kasy-core'
 import { pointPartPath, pointSettingsPath } from '@/lib/routes'
 import { cn } from '@/lib/utils'
@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { Segmented } from '@/components/segmented'
 import { AddonField, AddonInput, AddonSelect, AddonText } from '@/components/addon-field'
 import { FormField } from '@/components/form-field'
 import { usePrinterSettings } from '@/hooks/use-printers'
@@ -102,7 +103,7 @@ const SECTIONS = {
   // ПДВ — у кожного товару, акциз — лише в підакцизного: окремими розділами (власник 2026-12-09: «почему статус налога пдв
   // именно в акцизе … сделай для него отдельный контейнер»)
   vat: { title: 'ПДВ', icon: Percent, fields: ['vat'] },
-  tax: { title: 'УКТЗЕД і акциз', icon: ReceiptText, fields: ['uktzed', 'exciseStamps'] },
+  tax: { title: 'УКТЗЕД і акциз', icon: ReceiptText, fields: ['exciseKind', 'uktzed'] },
   stock: { title: 'Залишок і одиниця', icon: Package, fields: ['quantity', 'unit', 'minStock'] },
   photos: { title: 'Фото', icon: ImageIcon, fields: ['photos'] },
   specs: { title: 'Характеристики', icon: ListIcon, fields: ['specs'] },
@@ -134,9 +135,9 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
   // камера для поля штрихкодів (телефон і планшет)
   const [scanning, setScanning] = useState(false)
   // стан розділів — одним рядком у зведенні
-  const [qtyValue, minValue, groupId, discountMode, discountValue, photos, uktzed, vat, exciseStamps] = useWatch({
+  const [qtyValue, minValue, groupId, discountMode, discountValue, photos, uktzed, vat, exciseKind] = useWatch({
     control,
-    name: ['quantity', 'minStock', 'groupId', 'discountMode', 'discountValue', 'photos', 'uktzed', 'vat', 'exciseStamps'],
+    name: ['quantity', 'minStock', 'groupId', 'discountMode', 'discountValue', 'photos', 'uktzed', 'vat', 'exciseKind'],
   })
   const groups = useMemo(() => groupsOf(network), [network])
   const vatMode = vatChoice({ prro: prroOf(network), hasKasa: hasFiscalKasa(network) })
@@ -151,9 +152,11 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
   const status = {
     vat: [vatMode === 'payer' ? VAT_RATES[vatKey(vat)].label : vatMode === 'free' ? 'Без ПДВ' : 'Немає даних податкової'],
     tax: [
-      isUktzed(uktzed) ? formatUktzed(uktzed) : String(uktzed ?? '').trim() ? 'код УКТЗЕД неповний' : 'УКТЗЕД не вказано',
+      // підакцизний без коду — каса не продасть: кажемо прямо в зведенні
+      (heading || exciseKind) && EXCISE_KINDS[heading?.kind ?? exciseKind],
+      isUktzed(uktzed) ? formatUktzed(uktzed) : String(uktzed ?? '').trim() ? 'код УКТЗЕД неповний' : exciseKind ? 'без коду УКТЗЕД не продати' : 'УКТЗЕД не вказано',
       heading && (heading.retail5 ? 'акциз 5 %' : 'акциз сплачує виробник'),
-      heading && (exciseStamps ? 'марка на кожну' : 'без марок'),
+      heading && (stampsByCode(uktzed) ? 'марка на кожну' : 'без марок'),
     ],
     stock: [
       String(qtyValue ?? '').trim() ? `${String(qtyValue).trim()} ${short} ${quantityLabel === 'Кількість у приході' ? 'у приході' : 'у магазині'}` : UNITS[unit]?.label,
@@ -432,9 +435,14 @@ function VatField({ formId, form, network, store, vatMode, onLeave }) {
   )
 }
 
+/** «Підакцизний»: ні / алкоголь / тютюн (product.exciseKind; lib/excise EXCISE_KINDS). */
+const EXCISE_OPTIONS = [{ value: '', label: 'Ні' }, ...Object.entries(EXCISE_KINDS).map(([value, label]) => ({ value, label }))]
+
 /**
- * «УКТЗЕД і акциз»: код УКТЗЕД (з накладної; за ним — чи товар підакцизний); підакцизний — акциз 5 % (не змінюється, за кодом),
- * марка на кожну одиницю (одна; власник 2026-12-10 прибрав «Марок на одиницю», «Міцність» і «Об’єм»).
+ * «УКТЗЕД і акциз»: «Підакцизний» (ні / алкоголь / тютюн) і код УКТЗЕД (з накладної). Підакцизний код сам ставить «Підакцизний»
+ * (інше тоді не вибрати); позначений без коду — каса його не продасть (власник 2026-12-12: «так и сделай»). Акциз 5 % і марка на
+ * кожну одиницю — лише за кодом, не змінюються (марки для алкоголю не вимкнути; власник 2026-12-10 прибрав «Марок на одиницю»,
+ * «Міцність» і «Об’єм»).
  */
 function TaxFields({ formId, form, network, store, onLeave }) {
   const {
@@ -442,20 +450,40 @@ function TaxFields({ formId, form, network, store, onLeave }) {
     formState: { errors },
   } = form
   const navigate = useNavigate()
-  const uktzed = useWatch({ control, name: 'uktzed' })
+  const [uktzed, exciseKind] = useWatch({ control, name: ['uktzed', 'exciseKind'] })
   const heading = exciseHeading(uktzed)
   // магазин без потрібної ліцензії — каса цей товар не пробиває: кажемо одразу тут (lib/licenses)
   const license = store && heading ? licenseCheck(store, { uktzed }) : { ok: true }
   const owner = network?.ownerId === getCurrentUser()?.id
-  const wasHeading = useRef(heading)
-  // код став підакцизним (чи іншою позицією) — марка за позицією: пиво без марок, горілка з марками
+  const stamps = stampsByCode(uktzed)
+  // код підакцизний — «Підакцизний» за ним: алкоголь чи тютюн
   useEffect(() => {
-    if (heading && heading !== wasHeading.current) form.setValue('exciseStamps', heading.stamps, { shouldDirty: true })
-    wasHeading.current = heading
+    if (heading && form.getValues('exciseKind') !== heading.kind) form.setValue('exciseKind', heading.kind, { shouldDirty: true })
   }, [heading, form])
+  const kindHint = heading
+    ? 'За кодом УКТЗЕД'
+    : exciseKind
+      ? 'Без коду УКТЗЕД каса цей товар не продасть — впишіть код нижче'
+      : 'Алкоголь, пиво, тютюн, рідини для е-сигарет — лише з кодом УКТЗЕД'
 
   return (
     <>
+      <Controller
+        control={control}
+        name="exciseKind"
+        render={({ field }) => (
+          <div className="flex min-w-0 flex-col gap-2">
+            <Segmented
+              label="Підакцизний"
+              showLabel
+              options={EXCISE_OPTIONS.map((o) => ({ ...o, disabled: Boolean(heading) && o.value !== heading.kind }))}
+              value={field.value ?? ''}
+              onChange={field.onChange}
+            />
+            <p className={cn('text-sm', !heading && exciseKind ? 'text-gs-amber-fg' : 'text-muted-foreground')}>{kindHint}</p>
+          </div>
+        )}
+      />
       <div className={SECTION_ONE}>
         <FormField
           id={`${formId}-uktzed`}
@@ -508,22 +536,20 @@ function TaxFields({ formId, form, network, store, onLeave }) {
               {heading.retail5 ? ' — окремим рядком у чеку, рахується сам за кодом УКТЗЕД' : ' — у чеку його немає'}
             </span>
           </p>
-          {/* перемикач — назва ліворуч, перемикач праворуч на всю ширину (як «Налаштування»); те, що він відкриває, — під ним */}
-          <Controller
-            control={control}
-            name="exciseStamps"
-            render={({ field }) => (
-              <label htmlFor={`${formId}-stamps`} className="group/row flex min-h-10 cursor-pointer items-center gap-6">
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="text-sm font-medium">Марка акцизу на кожній одиниці</span>
-                  <span className="text-xs text-muted-foreground">
-                    {field.value ? 'Касир сканує марку кожної пляшки — серія й номер ідуть у чек' : heading.kind === 'tobacco' ? 'Марку тютюну в чек не вносять' : 'Без марок — як пиво'}
-                  </span>
-                </span>
-                <Switch id={`${formId}-stamps`} checked={field.value} onCheckedChange={field.onChange} className="transition-shadow group-hover/row:ring-4 group-hover/row:ring-gs-line" />
-              </label>
-            )}
-          />
+          {/* марка — теж за кодом, не вимикається (власник 2026-12-12): рядок-пояснення, як акциз */}
+          <p className="flex items-start gap-3 text-sm text-muted-foreground">
+            <ScanBarcode aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <span>
+              <span className="font-medium text-gs-1000">{stamps ? 'Марка акцизу на кожній одиниці' : 'Без марок акцизу'}</span>
+              {stamps
+                ? ' — касир сканує марку кожної пляшки, серія й номер ідуть у чек'
+                : heading.kind === 'tobacco'
+                  ? ' — марку тютюну в чек не вносять'
+                  : heading.stamps
+                    ? ' — сидр і перрі без спирту'
+                    : ' — пиво'}
+            </span>
+          </p>
         </>
       )}
     </>

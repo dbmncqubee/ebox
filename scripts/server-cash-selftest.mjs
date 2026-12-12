@@ -17,6 +17,7 @@ import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 
 import { receiptMoves, returnUnstocked, saleUnstocked } from '../server/stock.js'
 import { fitQty, floorQty, qtyError, qtyInput, qtyWithUnit, unitDecimals } from '../src/lib/units.js'
+import { exciseKindOf, exciseOf, exciseProblem, stampsByCode } from '../src/lib/excise.js'
 
 // одиниці виміру (src/lib/units; власник 2026-12-12: «если штука только полные числа… если кг то допустимо грамы 122»)
 assert.deepEqual(['pcs', 'pack', 'set', 'pair', 'g', 'ml', 'kg', 'l', 'm', 'm2', undefined, 'невідома'].map(unitDecimals), [0, 0, 0, 0, 0, 0, 3, 3, 3, 2, 0, 0])
@@ -31,6 +32,16 @@ assert.deepEqual([qtyError(0.122, 'kg'), qtyError('0,122', 'kg'), qtyError(1.1 +
 assert.deepEqual([qtyInput('1,5', 'pcs'), qtyInput('1,', 'pcs'), qtyInput('12', 'pcs'), qtyInput('0,1225', 'kg'), qtyInput('1.234', 'm2'), qtyInput('a1b2', 'pcs')], ['2', '1,', '12', '0,122', '1.23', '12'])
 assert.deepEqual([qtyWithUnit(3, 'pcs'), qtyWithUnit(0.122, 'kg'), qtyWithUnit(1.5, 'm')], ['3 шт', '0,122 кг', '1,5 м'])
 console.log('✓ одиниці виміру: точність, заокруглення, текст помилки, поле вводу (src/lib/units)')
+
+// підакцизне (src/lib/excise; власник 2026-12-12): марки лише за кодом, вид — за кодом чи позначкою, без коду — не продати
+assert.deepEqual(['2208601100', '2204210000', '2203000100', '2206003100', '2206003900', '2402200000', '0401101000', ''].map(stampsByCode), [true, true, false, false, true, false, false, false])
+assert.equal(exciseOf({ uktzed: '2208601100', exciseStamps: false }).stamps, true) // вимкнути марки для горілки не можна
+assert.deepEqual([exciseKindOf({ uktzed: '2402200000' }), exciseKindOf({ exciseKind: 'alcohol' }), exciseKindOf({ exciseKind: 'вода' }), exciseKindOf({})], ['tobacco', 'alcohol', null, null])
+assert.deepEqual(
+  [exciseProblem({ name: 'Горілка', exciseKind: 'alcohol' }), exciseProblem({ name: 'Горілка', uktzed: '2208' }), exciseProblem({ name: 'Горілка', uktzed: '2208601100' }), exciseProblem({ name: 'Хліб' })],
+  ['«Горілка»: вкажіть код УКТЗЕД у картці товару (підакцизний)', '«Горілка»: вкажіть код УКТЗЕД у картці товару (підакцизний)', null, null]
+)
+console.log('✓ підакцизне: марки за кодом (сидр без спирту й пиво — без), вид за кодом чи позначкою, без коду — не продати (src/lib/excise)')
 
 const DPS_PORT = 8797
 const DB_PORT = 55441
@@ -132,7 +143,7 @@ try {
           address: 'м. Київ',
           tin: '3012345678',
           orgName: 'ФОП Тест',
-          registrars: [{ id: 'prro-4000000009', fiscalNumber: '4000000009', localNumber: 1, name: 'Каса 1', mode: 'test' }],
+          registrars: [{ id: 'prro-4000000009', fiscalNumber: '4000000009', localNumber: 1, name: 'Каса 1', mode: 'production' }],
         },
       ],
     },
@@ -262,27 +273,47 @@ try {
   await assert.rejects(api(twin.token, 'POST', '/api/cash/find-sale', { ...base, query: sold.fiscalNumber }), (e) => e.code === 'FORBIDDEN')
   ok('чек для повернення — за точним фіскальним номером (разом із поверненнями), без правила — відмова')
 
-  /* ---------- марка акцизу: одна марка — одна пляшка на весь EBox; «Продати все одно»; повернення звільняє ---------- */
-  await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-vodka', type: 'put', collection: 'products', id: 'pv', data: { id: 'pv', networkId, name: 'Горілка', unit: 'pcs', salePrice: 259.9, uktzed: '2208601100' } }, ...stockOps(['pv'])] })
-  const vodka = (id, stamps, extra = {}) => ({ id, type: 'sale', method: 'cash', total: 259.9, payments: { cash: 259.9, card: 0, received: 259.9, change: 0 }, lines: [{ productId: 'pv', name: 'Горілка', unit: 'pcs', quantity: 1, price: 259.9, stamps, ...extra }] })
+  /* ---------- підакцизне (власник 2026-12-12): без коду УКТЗЕД — ні; марки за кодом, не вимикаються; реєстру марок немає ---------- */
+  const excised = [
+    // горілка: власник колись вимкнув марки (exciseStamps: false) — більше не діє, марка за кодом
+    { id: 'pv', name: 'Горілка', salePrice: 259.9, uktzed: '2208601100', exciseStamps: false },
+    { id: 'pv0', name: 'Горілка без коду', salePrice: 200, exciseKind: 'alcohol' },
+    { id: 'pt0', name: 'Сигарети без коду', salePrice: 90, exciseKind: 'tobacco' },
+    { id: 'pv9', name: 'Вино з чужим кодом', salePrice: 150, exciseKind: 'alcohol', uktzed: '0401101000' },
+    { id: 'pbeer', name: 'Пиво', salePrice: 45, uktzed: '2203000100' },
+    { id: 'pcid', name: 'Сидр', salePrice: 60, uktzed: '2206003100' },
+  ]
+  await api(owner.token, 'POST', '/api/sync/push', { ops: [...excised.map((p) => ({ opId: `op-ex-${p.id}`, type: 'put', collection: 'products', id: p.id, data: { networkId, unit: 'pcs', ...p } })), ...stockOps(excised.map((p) => p.id))] })
+  const exSale = (rid, pid, quantity = 1, extra = {}) => {
+    const p = excised.find((x) => x.id === pid)
+    const total = Math.round(p.salePrice * quantity * 100) / 100
+    return { id: rid, type: 'sale', method: 'cash', total, payments: { cash: total, card: 0, received: total, change: 0 }, lines: [{ productId: pid, name: p.name, unit: 'pcs', quantity, price: p.salePrice, ...extra }] }
+  }
   const STAMP = 'AATE508932 0000412167'
-  const stampSold = async () => (await api(seller.token, 'POST', '/api/cash/stamp', { ...base, stamp: STAMP })).sold
-  await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: vodka('v-0', []) }), (e) => e.status === 400) // без марки — ні
-  assert.equal(await stampSold(), false)
-  const v1 = await api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: vodka('v-1', [STAMP]) })
+  const STAMP2 = 'AATE508932 0000412168'
+  const sell = (receiptDraft) => api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: receiptDraft })
+  // алкоголь і тютюн без коду, з кодом не тієї позиції — відмова BAD_EXCISE (і чеком, і ще до термінала)
+  for (const [rid, pid, text] of [['ex-1', 'pv0', '«Горілка без коду»: вкажіть код УКТЗЕД у картці товару (підакцизний)'], ['ex-2', 'pt0', '«Сигарети без коду»: вкажіть код УКТЗЕД у картці товару (підакцизний)'], ['ex-3', 'pv9', '«Вино з чужим кодом»: код УКТЗЕД не алкогольний — виправте в картці товару']]) {
+    await assert.rejects(sell(exSale(rid, pid)), (e) => e.code === 'BAD_EXCISE' && e.message === text, pid)
+  }
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/check', { ...base, receipt: exSale('ex-4', 'pv0') }), (e) => e.code === 'BAD_EXCISE')
+  ok('алкоголь і тютюн без коду УКТЗЕД (чи з кодом не тієї позиції) — відмова BAD_EXCISE, і чеком, і перед терміналом')
+  // горілка без марки — ні (марку не вимкнути); та сама марка двічі в чеку — ні
+  await assert.rejects(sell(exSale('v-0', 'pv', 1, { stamps: [] })), (e) => e.code === 'NO_STAMP')
+  await assert.rejects(sell(exSale('v-00', 'pv', 2, { stamps: [STAMP] })), (e) => e.code === 'NO_STAMP')
+  await assert.rejects(sell(exSale('v-01', 'pv', 2, { stamps: [STAMP, STAMP] })), (e) => e.code === 'STAMP_TWICE')
+  const v1 = await sell(exSale('v-1', 'pv', 1, { stamps: [STAMP] }))
   assert.deepEqual([v1.receipt.lines[0].stamps, v1.receipt.lines[0].uktzed, v1.receipt.lines[0].excise], [[STAMP], '2208601100', 5])
-  assert.equal(await stampSold(), true)
-  await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: vodka('v-2', [STAMP]) }), (e) => e.code === 'STAMP_SOLD')
-  // касир натиснув «Продати все одно» — чек проходить, у рядку позначка stampsRepeat
-  const v3 = await api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: vodka('v-3', [STAMP], { stampsAnyway: [STAMP] }) })
-  assert.deepEqual([v3.receipt.lines[0].stamps, v3.receipt.lines[0].stampsRepeat, v3.receipt.lines[0].stampsAnyway], [[STAMP], [STAMP], undefined])
-  // повернення першого продажу — марку звільнено
-  await api(seller.token, 'POST', '/api/cash/receipt', {
-    ...base,
-    receipt: { id: 'v-ret', type: 'return', method: 'cash', total: 259.9, payments: { cash: 259.9, card: 0 }, lines: [{ ...v1.receipt.lines[0], lineIndex: 0 }], refundOf: { receiptId: v1.receipt.id, number: v1.receipt.number, fiscalNumber: v1.receipt.fiscalNumber } },
-  })
-  assert.equal(await stampSold(), false)
-  ok('марка акцизу: без марки — ні; продана — ні (STAMP_SOLD); «Продати все одно» — так; повернення марку звільняє')
+  // реєстру проданих марок немає: та сама марка в новому чеку — проходить; «Продати все одно» від старого пристрою — не в чеку
+  const v2 = await sell(exSale('v-2', 'pv', 2, { stamps: [STAMP, STAMP2], stampsAnyway: [STAMP] }))
+  assert.deepEqual([v2.receipt.lines[0].stamps, v2.receipt.lines[0].stampsAnyway, v2.receipt.lines[0].stampsRepeat], [[STAMP, STAMP2], undefined, undefined])
+  assert.equal((await db.query("SELECT to_regclass('excise_stamps') AS t")).rows[0].t, null)
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/stamp', { ...base, stamp: STAMP }), (e) => e.status === 404)
+  // пиво й сидр без спирту — без марок (за кодом), акциз 5 %
+  const beer = await sell(exSale('beer-1', 'pbeer'))
+  const cider = await sell(exSale('cid-1', 'pcid'))
+  assert.deepEqual([beer.receipt.lines[0].stamps, beer.receipt.lines[0].excise, cider.receipt.lines[0].stamps, cider.receipt.lines[0].excise], [undefined, 5, undefined, 5])
+  ok('марки: горілка — на кожну одиницю (не вимкнути), двічі в чеку — ні; проданих марок EBox не веде (таблиці немає, /api/cash/stamp — 404); пиво й сидр — без марок')
 
   /* ---------- залишки й бонуси рахує сервер ---------- */
   let n = 0
@@ -455,12 +486,14 @@ try {
   // правила (server/stock.js): списується лише те, що є; решта позиції — unstocked; повернення спершу забирає unstocked
   const parts = saleUnstocked([{ productId: 'x', quantity: 1 }, { productId: 'x', quantity: 2 }, { productId: 'y', quantity: 1, unstocked: 1 }], new Map([['x', 2], ['y', 5]]))
   assert.deepEqual(parts.map((l) => l.unstocked), [undefined, 1, undefined])
-  assert.deepEqual(receiptMoves({ type: 'sale', lines: parts }, 's'), [{ locationId: 's', productId: 'x', delta: -2 }, { locationId: 's', productId: 'y', delta: -1 }])
+  assert.deepEqual(receiptMoves({ type: 'sale', mode: 'production', lines: parts }, 's'), [{ locationId: 's', productId: 'x', delta: -2 }, { locationId: 's', productId: 'y', delta: -1 }])
+  // чек тестової каси (і без режиму — теж тестовий) залишку не міняє (власник 2026-12-12)
+  assert.deepEqual([receiptMoves({ type: 'sale', mode: 'test', lines: parts }, 's'), receiptMoves({ type: 'sale', lines: parts }, 's')], [[], []])
   assert.equal(saleUnstocked([{ productId: 'x', quantity: 2 }], new Map([['x', -3]]))[0].unstocked, 2)
   const soldX = { lines: [{ productId: 'x', quantity: 3, unstocked: 2 }] }
   assert.equal(returnUnstocked([{ productId: 'x', quantity: 3, lineIndex: 0 }], soldX, new Map([[0, 1]]))[0].unstocked, 1)
   assert.equal(returnUnstocked([{ productId: 'x', quantity: 1, lineIndex: 0, unstocked: 1 }], soldX, new Map([[0, 2]]))[0].unstocked, undefined)
-  assert.deepEqual(receiptMoves({ type: 'return', lines: [{ productId: 'x', quantity: 2, unstocked: 2 }] }, 's'), [])
+  assert.deepEqual(receiptMoves({ type: 'return', mode: 'production', lines: [{ productId: 'x', quantity: 2, unstocked: 2 }] }, 's'), [])
   ok('продаж при нулі (правила): списується лише наявне, решта — без руху; повернення спершу повертає непораховане')
   await push(
     owner.token,
@@ -514,7 +547,7 @@ try {
   const two0 = await netOf(owner.token)
   await push(
     owner.token,
-    put('networks', { ...two0, cashRegisters: [k1, k2], prro: { ...two0.prro, units: two0.prro.units.map((u) => ({ ...u, registrars: [...u.registrars.filter((r) => r.id !== 'prro-4000000010'), { id: 'prro-4000000010', fiscalNumber: '4000000010', localNumber: 2, name: 'Каса 2', mode: 'test' }] })) } }),
+    put('networks', { ...two0, cashRegisters: [k1, k2], prro: { ...two0.prro, units: two0.prro.units.map((u) => ({ ...u, registrars: [...u.registrars.filter((r) => r.id !== 'prro-4000000010'), { id: 'prro-4000000010', fiscalNumber: '4000000010', localNumber: 2, name: 'Каса 2', mode: 'production' }] })) } }),
     put('products', { id: 'pf', networkId, name: 'Фісташки', unit: 'pcs', salePrice: 30 }),
     put('products', { id: 'pk', networkId, name: 'Кава', unit: 'pcs', salePrice: 100 }),
     put('products', { id: 'pl', networkId, name: 'Останній', unit: 'pcs', salePrice: 30 }),
@@ -610,6 +643,20 @@ try {
   await at2(seller, base, kg('kg-2', 0.75))
   assert.equal(await qtyOf('pw'), 0)
   ok('останній товар з двох кас одночасно: один чек, другому — «залишок лише 0» (до ДПС), залишок 0; ваговий 0,75 кг — продається решта')
+
+  // 7. тестова каса (власник 2026-12-12: «на тестовом режиме просто реальное списание не происходит»): продаж і повернення
+  // залишку не міняють; продати більше, ніж є, — і тут ні (тест — як справжній продаж)
+  await api(owner.token, 'POST', '/api/cash/close', base2)
+  const netT = await netOf(owner.token)
+  await push(owner.token, put('networks', { ...netT, prro: { ...netT.prro, units: netT.prro.units.map((u) => ({ ...u, registrars: u.registrars.map((r) => (r.id === 'prro-4000000010' ? { ...r, mode: 'test' } : r)) })) } }))
+  assert.equal((await api(owner.token, 'POST', '/api/cash/open', base2)).shift.mode, 'test')
+  const pfBefore = await qtyOf('pf')
+  const tSale = await at2(owner, base2, pick('t-1', 'pf', 'Фісташки', 2, 30, { cash: 60, card: 0 }))
+  assert.deepEqual([tSale.receipt.mode, Boolean(tSale.receipt.fiscalNumber), await qtyOf('pf')], ['test', true, pfBefore])
+  await at2(owner, base2, backOf('t-r1', tSale.receipt, 30, { cash: 30, card: 0 }))
+  assert.equal(await qtyOf('pf'), pfBefore)
+  await assert.rejects(at2(owner, base2, pick('t-2', 'pl', 'Останній', 1, 30, { cash: 30, card: 0 })), (e) => e.code === 'NO_STOCK')
+  ok('тестова каса: продаж і повернення залишку не міняють; більше, ніж є, — і тут відмова NO_STOCK')
 
   await api(owner.token, 'POST', '/api/cash/close', base2)
   await push(owner.token, put('networks', { ...(await netOf(owner.token)), cashRegisters: [k1] }))

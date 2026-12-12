@@ -11,8 +11,11 @@
  *             (ПКУ 213.1.9); тютюн і рідини — виробник чи імпортер (ПКУ 212.1.17, 213.1.14);
  *   stamps  — марку кожної одиниці сканують на касі й її серія й номер ідуть у чек: лише алкоголь (Закон 265/95 ст. 3 п. 11,
  *             Положення № 13 розд. II рядок 9). Пиво — без марок; тютюн марковано, але в чек марку не вимагають.
- * Перевірено 2026-12-10 (ПКУ ред. 28.11.2026, 265/95 ред. 26.06.2026, check01.xsd 17.08.2026). Сидр і перрі без спирту —
- * без марок (тут — з марками, власник може вимкнути в картці товару).
+ * Перевірено 2026-12-10 (ПКУ ред. 28.11.2026, 265/95 ред. 26.06.2026, check01.xsd 17.08.2026). Сидр і перрі без спирту
+ * (2206 00 31 / 51 / 81) — без марок.
+ *
+ * Власник 2026-12-12 («по поводу акцизы так и сделай»): марки визначає код — вимкнути їх для алкоголю в картці товару не можна;
+ * підакцизний товар (за кодом чи позначкою «Підакцизний» у картці — product.exciseKind) без повного коду УКТЗЕД не продається.
  * Без залежностей від решти програми — перевіряється в Node.
  */
 
@@ -27,6 +30,12 @@ export const EXCISE_HEADINGS = {
   2403: { name: 'Інший тютюн', kind: 'tobacco', retail5: false, stamps: false },
   2404: { name: 'Тютюн для нагрівання, рідини для е-сигарет', kind: 'tobacco', retail5: false, stamps: false },
 }
+
+/** Позначка «Підакцизний» у картці товару (product.exciseKind): алкоголь (і пиво) чи тютюн (і рідини для е-сигарет). */
+export const EXCISE_KINDS = { alcohol: 'Алкоголь', tobacco: 'Тютюн' }
+
+/** Сидр і перрі без додання спирту (ПКУ 215.3.1) — без марок акцизу: перші 8 цифр коду. */
+const CIDER = ['22060031', '22060051', '22060081']
 
 /** Лише цифри коду (пробіли, крапки, дефіси з накладної — геть). */
 export const uktzedDigits = (raw) => String(raw ?? '').replace(/\D/g, '')
@@ -46,16 +55,43 @@ export function exciseHeading(raw) {
   return d.length >= 4 ? (EXCISE_HEADINGS[d.slice(0, 4)] ?? null) : null
 }
 
+/** Чи потрібна марка на кожну одиницю — лише за кодом: алкоголь 2204–2208, крім сидру й перрі без спирту; пиво й тютюн — ні. */
+export function stampsByCode(raw) {
+  if (!exciseHeading(raw)?.stamps) return false
+  const d = uktzedDigits(raw)
+  return !CIDER.some((p) => d.startsWith(p))
+}
+
 /**
- * Акциз товару: null — не підакцизний; інакше { name, kind, retail5, stamps, perUnit }.
- * stamps — марка на кожну одиницю: за позицією, власник може змінити (product.exciseStamps true / false).
+ * Акциз товару за кодом УКТЗЕД: null — код не підакцизний (чи коду немає); інакше { name, kind, retail5, stamps, perUnit }.
+ * stamps — марка на кожну одиницю, лише за кодом (stampsByCode); старе product.exciseStamps більше не діє (власник 2026-12-12).
  * perUnit — марок на одиницю: завжди 1 (власник 2026-12-10: поля «Марок на одиницю», «Міцність», «Об’єм» прибрано).
  */
 export function exciseOf(product) {
   const heading = exciseHeading(product?.uktzed)
   if (!heading) return null
-  const stamps = typeof product.exciseStamps === 'boolean' ? product.exciseStamps : heading.stamps
+  const stamps = stampsByCode(product.uktzed)
   return { ...heading, stamps, perUnit: stamps ? 1 : 0 }
+}
+
+/** Вид підакцизного товару: 'alcohol' | 'tobacco' | null — спершу за кодом, без коду — за позначкою в картці (exciseKind). */
+export function exciseKindOf(product) {
+  const heading = exciseHeading(product?.uktzed)
+  if (heading) return heading.kind
+  return EXCISE_KINDS[product?.exciseKind] ? product.exciseKind : null
+}
+
+/**
+ * Чому підакцизний товар не продати (власник 2026-12-12: без коду УКТЗЕД алкоголь і тютюн не продаються) — текст для каси й
+ * сервера або null: підакцизний (за кодом чи позначкою) — лише з повним кодом (10 цифр) підакцизної позиції.
+ */
+export function exciseProblem(product) {
+  const kind = exciseKindOf(product)
+  if (!kind) return null
+  const name = String(product?.name ?? '').trim() || 'Товар'
+  if (!isUktzed(product?.uktzed)) return `«${name}»: вкажіть код УКТЗЕД у картці товару (підакцизний)`
+  if (!exciseHeading(product.uktzed)) return `«${name}»: код УКТЗЕД не ${kind === 'alcohol' ? 'алкогольний' : 'тютюновий'} — виправте в картці товару`
+  return null
 }
 
 /**

@@ -131,7 +131,7 @@ export function saveCart({ id = null, networkId, storeId, name, phone, pickup = 
     // покупець кошика (знижка, бонуси) — лише якщо його ввели в кошику; номер клієнта відкладеного кошика — окремо (phone):
     // інакше на столі незнайомий номер став би «новим покупцем», і без імені не оплатити
     customer: phoneDigits(cart.customer?.phone) ? { phone: phoneDigits(cart.customer.phone), firstName: cart.customer.firstName ?? '', lastName: cart.customer.lastName ?? '' } : null,
-    lines: cart.lines.map(({ productId, quantity, discount, manualPrice, stamps, stampsAnyway }) => ({ productId, quantity, ...(discount ? { discount } : {}), ...(manualPrice ? { manualPrice } : {}), ...(stamps?.length ? { stamps } : {}), ...(stamps?.length && stampsAnyway?.length ? { stampsAnyway } : {}) })),
+    lines: cart.lines.map(({ productId, quantity, discount, manualPrice, stamps }) => ({ productId, quantity, ...(discount ? { discount } : {}), ...(manualPrice ? { manualPrice } : {}), ...(stamps?.length ? { stamps } : {}) })),
     discount: cart.discount ?? null,
     total: Math.round(Number(total ?? 0) * 100) / 100,
     count: cart.lines.length,

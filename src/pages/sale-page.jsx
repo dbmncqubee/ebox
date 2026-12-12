@@ -82,7 +82,7 @@ import { useCustomers } from '@/hooks/use-customers'
 import { can, canSellIn, sellsAtZero } from '@/lib/networks'
 import { kasaPrro } from '@/lib/kasy-core'
 import { licenseCheck, licenseNotice } from '@/lib/licenses'
-import { exciseOf, isStampCode, normalizeStamp, stampsMissing, uktzedDigits } from '@/lib/excise'
+import { exciseOf, exciseProblem, isStampCode, normalizeStamp, stampsMissing, uktzedDigits } from '@/lib/excise'
 import { isFiscalMode } from '@/lib/fiscal/docs'
 import { productMatcher, warmProductSearch } from '@/lib/product-search'
 import { playScanSignal, warmScanSound } from '@/lib/scan-sound'
@@ -97,7 +97,7 @@ import { networkPath, productsPath, salePath } from '@/lib/routes'
 import { usesWorkplace, useWorkplace } from '@/lib/workplace'
 import { isShiftHere, networkEvents, openShift, payReceipt, quoteSale, returnsByReceipt, roundCash } from '@/lib/shifts'
 import { roundingOf, roundOffOf, roundPrice } from '@/lib/rounding'
-import { autoOpenRegistrar, cashApi, isServerShift, myShiftOf, pickRegistrar, useCashStatus, useServerOnline } from '@/lib/cash'
+import { autoOpenRegistrar, isServerShift, myShiftOf, pickRegistrar, useCashStatus, useServerOnline } from '@/lib/cash'
 import { noDpsParts } from '@/lib/kasy-core'
 import { getPublicProfile } from '@/lib/auth'
 import { cn } from '@/lib/utils'
@@ -527,6 +527,13 @@ function StoreSale({ networkId, itemId }) {
       showNotice({ title: `${linkedSaved.number}: склад не змінюють`, text: 'Після передоплати товар у замовлення не додають. Новий кошик — на іншому столі.' })
       return false
     }
+    // алкоголь і тютюн без коду УКТЗЕД — не продаються (власник 2026-12-12; сервер відмовить так само — BAD_EXCISE)
+    const excise = exciseProblem(productById.get(productId))
+    if (excise) {
+      playScanSignal('notFound')
+      showNotice({ title: 'Підакцизний товар без коду УКТЗЕД', text: excise, tone: 'error' })
+      return false
+    }
     // підакцизний без ліцензії магазину — не пробиваємо (закон № 3817-IX; власник 2026-12-09: «касса не даст пробить»)
     const license = licenseCheck(store, productById.get(productId), sellFiscal)
     if (!license.ok) {
@@ -560,12 +567,11 @@ function StoreSale({ networkId, itemId }) {
   }
   addRef.current = add
   /**
-   * Марка акцизу до позиції кошика (key — lineKey): перевіряємо, що це марка й що її ще немає в кошику; дописуємо;
-   * фокус — знову в пошук. Повертає текст помилки або null.
-   * anyway — касир натиснув «Продати все одно» на марці, яку EBox уже бачив проданою (власник 2026-12-10): без перевірки,
-   * марка — у stampsAnyway рядка (сервер її пропускає)
+   * Марка акцизу до позиції кошика (key — lineKey): перевіряємо, що це марка й що її ще немає в кошику (та сама пляшка двічі);
+   * дописуємо; фокус — знову в пошук. Повертає текст помилки або null. Чи продавали марку раніше, EBox не перевіряє (власник
+   * 2026-12-12: «это не наши проблемы что владелец покупает не у надежного поставщика»).
    */
-  const addStamp = (key, raw, { anyway = false } = {}) => {
+  const addStamp = (key, raw) => {
     const code = normalizeStamp(raw)
     if (!isStampCode(code)) return 'Це не марка акцизу — відскануйте марку на пляшці чи пачці'
     const all = getCartSnapshot(itemId).lines
@@ -573,33 +579,16 @@ function StoreSale({ networkId, itemId }) {
     const line = all.find((l) => lineKey(l) === key)
     if (!line) return 'Позиції вже немає в кошику'
     if (!stampsMissing(productById.get(line.productId), line)) return 'Марки вже є на всі одиниці'
-    setCart((prev) =>
-      prev.map((l) => (lineKey(l) === key ? { ...l, stamps: [...(l.stamps ?? []), code], ...(anyway ? { stampsAnyway: [...(l.stampsAnyway ?? []), code] } : {}) } : l))
-    )
+    setCart((prev) => prev.map((l) => (lineKey(l) === key ? withStamps(l, [...(l.stamps ?? []), code]) : l)))
     setStampFor(null)
     playScanSignal('found')
     requestAnimationFrame(() => searchRef.current?.focus())
-    if (!anyway) verifyStamp(key, line.productId, code)
     return null
   }
-  // марки рядка змінились — «продати все одно» лише для тих, що лишились
+  // марки рядка (stampsAnyway — «Продати все одно» з відкладених до 2026-12-12 кошиків — геть)
   const withStamps = (l, stamps) => {
-    const anyway = (l.stampsAnyway ?? []).filter((s) => stamps.includes(s))
     const { stampsAnyway: _a, ...rest } = l
-    return { ...rest, stamps, ...(anyway.length ? { stampsAnyway: anyway } : {}) }
-  }
-  // марку вже продано (з нею пляшку продали раніше — у будь-якому магазині EBox): прибираємо з кошика, кажемо чому,
-  // фокус знову в поле марки. Немає зв’язку — остаточно перевірить сервер, коли проводитимуть чек
-  const verifyStamp = (key, productId, code) => {
-    if (!sellKasa) return
-    cashApi('stamp', { networkId: network.id, storeId: store.id, registrarId: sellKasa.id, stamp: code })
-      .then((result) => {
-        if (!result?.sold) return
-        setCart((prev) => prev.map((l) => (lineKey(l) === key ? withStamps(l, (l.stamps ?? []).filter((s) => s !== code)) : l)))
-        playScanSignal('notFound')
-        setStampFor({ id: productId, n: Date.now(), note: result.text, sold: code })
-      })
-      .catch(() => {})
+    return { ...rest, stamps }
   }
   const removeStamp = (key, code) =>
     setCart((prev) => prev.map((l) => (lineKey(l) === key ? withStamps(l, (l.stamps ?? []).filter((s) => s !== code)) : l)))
@@ -682,7 +671,7 @@ function StoreSale({ networkId, itemId }) {
     if (added === false || now <= before) {
       playScanSignal('notFound')
       setQuery(code)
-      return { error: !roomFor(product) ? 'Більше немає в наявності' : 'Не додано в кошик', name: product.name }
+      return { error: exciseProblem(product) ? 'Немає коду УКТЗЕД' : !roomFor(product) ? 'Більше немає в наявності' : 'Не додано в кошик', name: product.name }
     }
     setQuery('')
     // сканер камерою ще й коротко пищить, коли товар знайдено (ручний сканер пищить сам)
@@ -803,6 +792,12 @@ function StoreSale({ networkId, itemId }) {
       onStep={(step) => {
         // перед оплатою — ще раз ліцензії: товар міг потрапити в кошик раніше (відкладений кошик, код УКТЗЕД додали потім)
         if (step === 'pay') {
+          // алкоголь і тютюн без коду УКТЗЕД (у картці товару код прибрали чи позначили «Підакцизний» уже після кошика)
+          const noCode = lines.map((l) => exciseProblem(productById.get(l.productId))).find(Boolean)
+          if (noCode) {
+            showNotice({ title: 'Підакцизний товар без коду УКТЗЕД', text: `${noCode} Або приберіть товар з кошика.`, tone: 'error' })
+            return
+          }
           // кожна одиниця з маркою акцизу — з відсканованою маркою (номер іде в чек ДПС)
           const unstamped = lines.find((l) => stampsMissing(l.product, l) > 0)
           if (unstamped) {
@@ -1811,7 +1806,7 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
         <li key={line.key} className="flex flex-col gap-2">
           {lineBody(line, line.product.name)}
           {onStamp && exciseOf(line.product)?.stamps && (
-            <StampField line={line} focus={stampFor?.id === line.productId ? stampFor.n : 0} note={stampFor?.id === line.productId ? stampFor.note : ''} sold={stampFor?.id === line.productId ? stampFor.sold : ''} onStamp={(code, opts) => onStamp(line.key, code, opts)} onRemove={(code) => onStampRemove(line.key, code)} />
+            <StampField line={line} focus={stampFor?.id === line.productId ? stampFor.n : 0} note={stampFor?.id === line.productId ? stampFor.note : ''} onStamp={(code) => onStamp(line.key, code)} onRemove={(code) => onStampRemove(line.key, code)} />
           )}
         </li>
       ))}
@@ -1824,21 +1819,18 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
  * марку и потом фокус снова на поле поиска товара»): відскановані — рядками (серія й номер → ×); бракує — поле «Марка акцизу
  * · N з M» (назва над полем), щойно додали товар — з фокусом. Сканер надсилає марку й Enter — марка в позиції, фокус у пошук.
  */
-function StampField({ line, focus, note = '', sold = '', onStamp, onRemove }) {
+function StampField({ line, focus, note = '', onStamp, onRemove }) {
   const id = useId()
   const [text, setText] = useState('')
   const [error, setError] = useState('')
-  // марку вже продавали в EBox — під полем «Продати все одно» (поки касир не почав іншу марку)
-  const [repeat, setRepeat] = useState('')
   const fieldRef = useRef(null)
   // щойно додали товар (focus — новий знак щоразу) — фокус у поле марки, щоб сканер писав марку, а не новий товар;
-  // note — що не так з маркою (продана, не марка, без марки не оплатити) — червоним під полем, не сповіщенням
+  // note — що не так з маркою (не марка, уже в кошику, без марки не оплатити) — червоним під полем, не сповіщенням
   useEffect(() => {
     if (!focus) return
     fieldRef.current?.focus()
     setError(note || '')
-    setRepeat(sold || '')
-  }, [focus, note, sold])
+  }, [focus, note])
   const stamps = line.stamps ?? []
   const missing = stampsMissing(line.product, line)
   const need = stamps.length + missing
@@ -1846,7 +1838,6 @@ function StampField({ line, focus, note = '', sold = '', onStamp, onRemove }) {
     if (!text.trim()) return
     const problem = onStamp(text)
     setError(problem ?? '')
-    setRepeat('')
     if (problem) playScanSignal('notFound')
     else setText('')
   }
@@ -1882,7 +1873,6 @@ function StampField({ line, focus, note = '', sold = '', onStamp, onRemove }) {
             onChange={(event) => {
               setText(event.target.value)
               setError('')
-              setRepeat('')
             }}
             onKeyDown={(event) => {
               if (event.key !== 'Enter') return
@@ -1895,24 +1885,6 @@ function StampField({ line, focus, note = '', sold = '', onStamp, onRemove }) {
             <p role="alert" className="text-xs text-destructive">
               {error}
             </p>
-          )}
-          {/* збіг — лише за чеками EBox (усі мережі й ФОП), не ДПС: це ще не доказ — касир вирішує сам (власник 2026-12-10) */}
-          {repeat && error && (
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-xs text-muted-foreground">Перевірка EBox, не ДПС — збіг ще нічого не гарантує</p>
-              <Button
-                type="button"
-                variant="ghost"
-                className="shrink-0"
-                onClick={() => {
-                  const problem = onStamp(repeat, { anyway: true })
-                  setError(problem ?? '')
-                  setRepeat('')
-                }}
-              >
-                Продати все одно
-              </Button>
-            </div>
           )}
         </div>
       )}
@@ -2214,7 +2186,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
 
   // позиції чека — одні й ті самі для перевірки перед карткою і для самого чека
   const receiptLines = () =>
-    lines.map(({ product, quantity, price, listPrice, priceManual, discount: lineDiscount, roundOff, stamps, stampsAnyway }) => ({
+    lines.map(({ product, quantity, price, listPrice, priceManual, discount: lineDiscount, roundOff, stamps }) => ({
       productId: product.id,
       name: product.name,
       sku: product.sku ?? '',
@@ -2234,8 +2206,6 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       ...(exciseOf(product) ? { uktzed: uktzedDigits(product.uktzed) } : {}),
       ...(exciseOf(product)?.retail5 ? { excise: 5 } : {}),
       ...(stamps?.length ? { stamps } : {}),
-      // марки, які EBox уже бачив проданими, а касир натиснув «Продати все одно»
-      ...(stamps?.length && stampsAnyway?.length ? { stampsAnyway } : {}),
     }))
   // згода сервера на ці ціни й знижки (перед терміналом) — чек з нею пройде, навіть якщо ціну тим часом змінили
   const quote = useRef(null)

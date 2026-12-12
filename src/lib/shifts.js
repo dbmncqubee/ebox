@@ -695,7 +695,7 @@ function finalizeReceipt(registrarId, storeId, receipt, { bonusDelta = 0, writeS
     fresh[registrarId] = { ...fresh[registrarId], receipts: [...fresh[registrarId].receipts, receipt] }
     writeJson(SHIFTS_KEY, fresh)
   }
-  if (!movesStock(receipt)) return receipt
+  if (!movesStock(receipt) || testReceipt(receipt)) return receipt
   if (receipt.type === 'return') applyReturn(storeId, receipt.lines)
   else applySale(storeId, receipt.lines)
   return receipt
@@ -703,6 +703,12 @@ function finalizeReceipt(registrarId, storeId, receipt, { bonusDelta = 0, writeS
 
 /** Чи рухає чек товар: передоплата й чергова сплата (і їхнє повернення) — ні, товар списує остаточний чек. */
 export const movesStock = (receipt) => !receipt?.partPay || receipt.partPay.kind === 'final'
+
+/**
+ * Чек тестової каси (порожній режим — теж тестовий): залишку не міняє, як і на сервері (server/stock.js testReceipt; власник
+ * 2026-12-12: «на тестовом режиме просто реальное списание не происходит»).
+ */
+export const testReceipt = (receipt) => modeOf(receipt?.mode) === 'test'
 
 /**
  * Чек, від офлайну для якого касир відмовився, а ДПС його все ж зареєструвала (відповідь загубилась).

@@ -23,7 +23,7 @@ import { createTransport } from './fiscal/transport.js'
 import { kepStorageReady, loadKepForSigning } from './kep.js'
 import { checkPrices, costOf, lineRoundOff, listPriceOf, makeQuote, productsOf, ratesFor, validQuote } from './pricing.js'
 import { roundingOf } from '../src/lib/rounding-core.js'
-import { currentStock, qtyProblem, receiptMoves, receiptPlaces, returnUnstocked, saleUnstocked } from './stock.js'
+import { currentStock, draftMoves, qtyProblem, receiptMoves, receiptPlaces, returnUnstocked, saleUnstocked } from './stock.js'
 import { qtyFits } from '../src/lib/units.js'
 import { readRecords, writeServer, writeServerRecords } from './sync.js'
 import { requireWorkplace } from './workplace.js'
@@ -37,7 +37,7 @@ import { canBeSeller } from '../src/lib/sellers.js'
 import { orgOfItem, OWNER_FOP } from '../src/lib/fop-core.js'
 import { kasaMode, kasaOf, kasyOf, noDpsText } from '../src/lib/kasy-core.js'
 import { formatShortName } from '../src/lib/user-name.js'
-import { exciseOf, normalizeStamp, uktzedDigits } from '../src/lib/excise.js'
+import { exciseOf, exciseProblem, normalizeStamp, uktzedDigits } from '../src/lib/excise.js'
 import { paymentParts, refundSplitOf } from '../src/lib/refund-core.js'
 import { UNITS } from '../src/lib/units.js'
 import { underLocks } from './locks.js'
@@ -843,74 +843,55 @@ function checkSaleRules(network, user, storeId, draft, customer, products) {
 // унікальних номерів (екземплярів) більше немає (рішення власника 2026-12-01): instanceId / serials з пристрою не приймаємо
 // ціна вручну (priceManual): ознака — лише true; listPrice («замість …») — з картки товару на сервері, пристрою віримо, лише коли курсу немає
 // unstocked (продано понад залишок) рахує лише сервер (server/stock.js) — з пристрою не приймаємо
+/** Марки акцизу рядка, як відскановано: рядки до 64 знаків. */
+const lineStamps = (line) => (Array.isArray(line?.stamps) ? line.stamps.map(normalizeStamp).filter((s) => s && s.length <= 64) : [])
+/** Скільки марок треба рядку: алкоголь з маркою (за кодом, lib/excise stampsByCode) — по одній на кожну одиницю. */
+const stampsNeed = (line, product) => (exciseOf(product)?.stamps ? Math.ceil(Number(line?.quantity) || 0) : 0)
+
+/**
+ * Підакцизне в продажу (власник 2026-12-12: «по поводу акцизы так и сделай»; ще до ДПС): алкоголь і тютюн (за кодом чи
+ * позначкою в картці) — лише з повним кодом УКТЗЕД (BAD_EXCISE); алкоголь з маркою — марка на кожну одиницю (NO_STAMP), у будь-якому
+ * режимі каси; та сама марка двічі в чеку — ні (STAMP_TWICE: касир відсканував ту саму пляшку двічі). Реєстру проданих марок
+ * немає (власник 2026-12-12: «это не наши проблемы что владелец покупает не у надежного поставщика»). Позиції не з каталогу —
+ * без перевірки. products — картки товарів чека з бази (server/pricing.js productsOf).
+ */
+function refuseBadExcise(draft, products) {
+  const seen = new Set()
+  for (const line of draft.lines ?? []) {
+    const product = products.get(String(line?.productId ?? ''))
+    if (!product) continue
+    const problem = exciseProblem(product)
+    if (problem) throw new ApiError(400, problem, { code: 'BAD_EXCISE' })
+    const stamps = lineStamps(line)
+    if (stamps.length < stampsNeed(line, product)) throw new ApiError(400, `«${product.name ?? line.name}»: відскануйте марку акцизу кожної одиниці`, { code: 'NO_STAMP' })
+    for (const s of stamps.slice(0, stampsNeed(line, product))) {
+      if (seen.has(s)) throw new ApiError(400, `Марка ${s} — двічі в чеку`, { code: 'STAMP_TWICE' })
+      seen.add(s)
+    }
+  }
+}
+
 /**
  * Акциз рядка продажу — лише з картки товару (пристрою не віримо): код УКТЗЕД, роздрібний акциз 5 % (excise: 5) і марки акцизу —
- * для алкоголю по одній на одиницю, без повторів (Закон 265/95 ст. 3 п. 11); марки — рядки до 64 знаків, як відскановано.
+ * для алкоголю по одній на одиницю (Закон 265/95 ст. 3 п. 11; перевірив refuseBadExcise).
  */
 function exciseFields(line, product) {
   const excise = exciseOf(product)
   if (!excise) return {}
-  const stamps = Array.isArray(line.stamps) ? line.stamps.map(normalizeStamp).filter((s) => s && s.length <= 64) : []
-  const need = excise.stamps ? Math.ceil(Number(line.quantity) || 0) : 0
-  if (stamps.length < need) throw new ApiError(400, `«${line.name}»: відскануйте марку акцизу кожної одиниці`)
-  if (new Set(stamps).size !== stamps.length) throw new ApiError(400, `«${line.name}»: одна марка двічі`)
-  const kept = stamps.slice(0, need)
-  const anyway = anywayOf(line)
-  // для журналу: які марки продали «все одно», хоч EBox бачив їх проданими (у ДПС не йде)
-  const repeat = kept.filter((s) => anyway.has(s))
+  const need = stampsNeed(line, product)
   return {
     uktzed: uktzedDigits(product.uktzed),
     ...(excise.retail5 ? { excise: 5 } : {}),
-    ...(need ? { stamps: kept } : {}),
-    ...(repeat.length ? { stampsRepeat: repeat } : {}),
+    ...(need ? { stamps: lineStamps(line).slice(0, need) } : {}),
   }
 }
+// stampsAnyway / stampsRepeat («Продати все одно», до 2026-12-12) — від старого пристрою не приймаємо
 const saleLine = ({ cost: claimed, instanceId: _i, serials: _s, unstocked: _u, priceManual, listPrice: claimedList, uktzed: _k, excise: _e, stamps: _m, stampsAnyway: _a, stampsRepeat: _r, ...line }, cost, list = null, product = null, raw = line) => ({
   ...line,
   ...(cost != null ? { cost } : Number(claimed) > 0 ? { cost: round2(claimed) } : {}),
   ...(priceManual === true ? { priceManual: true, ...(list != null ? { listPrice: list } : Number(claimedList) > 0 ? { listPrice: round2(claimedList) } : {}) } : {}),
   ...exciseFields(raw, product),
 })
-/** Марки тестової каси ДПС не займають марок справжнього продажу (і навпаки). */
-const stampScope = (mode) => (modeOf(mode) === 'test' ? 'test' : 'real')
-// коротко, червоним під полем марки в кошику (власник 2026-12-10: «прямо в корзине красным и короче»)
-const STAMP_SOLD = 'Марку вже продано — ймовірно, підробка. Не продавайте цю пляшку'
-const draftStamps = (lines) => (lines ?? []).flatMap((l) => (Array.isArray(l?.stamps) ? l.stamps.map(normalizeStamp).filter(Boolean) : []))
-/** Які з марок уже продано (в усьому EBox) — до фіскалізації чека. */
-async function soldStamps(db, scope, stamps) {
-  if (!stamps.length) return []
-  const { rows } = await db.query('SELECT stamp FROM excise_stamps WHERE scope = $1 AND stamp = ANY($2::text[])', [scope, stamps])
-  return rows.map((r) => r.stamp)
-}
-// марки, на які касир натиснув «Продати все одно» (власник 2026-12-10: збіг у EBox — ще не доказ, вирішує касир)
-const anywayOf = (line) => new Set(Array.isArray(line?.stampsAnyway) ? line.stampsAnyway.map(normalizeStamp).filter(Boolean) : [])
-async function refuseSoldStamps(scope, lines) {
-  const stamps = draftStamps(lines)
-  if (new Set(stamps).size !== stamps.length) throw new ApiError(400, 'Одна марка акцизу двічі в чеку', { code: 'STAMP_TWICE' })
-  const checked = (lines ?? []).flatMap((l) => {
-    const anyway = anywayOf(l)
-    return draftStamps([l]).filter((s) => !anyway.has(s))
-  })
-  const sold = await soldStamps(pool, scope, checked)
-  if (sold.length) throw new ApiError(409, `${STAMP_SOLD} (марка ${sold[0]})`, { code: 'STAMP_SOLD' })
-}
-
-/**
- * POST /api/cash/stamp { networkId, storeId, registrarId, stamp } → { sold } — касир відсканував марку: чи не продано вже пляшку
- * з нею (у будь-якій мережі EBox; чия саме — не кажемо). Остаточно перевіряє чек (addReceipt).
- */
-export async function checkStamp(who, body) {
-  const network = await loadNetwork(body?.networkId)
-  const storeId = String(body?.storeId ?? '')
-  const registrarId = String(body?.registrarId ?? '')
-  await requireWorkplace(who, network, storeId, registrarId)
-  await requireSeller(network, who.user, storeId, registrarId)
-  const stamp = normalizeStamp(String(body?.stamp ?? ''))
-  if (!stamp || stamp.length > 64) throw new ApiError(400, 'Марка акцизу — до 64 знаків')
-  const shift = await openShiftOf(registrarId, network.id)
-  const sold = await soldStamps(pool, stampScope(shift?.mode), [stamp])
-  return sold.length ? { sold: true, text: STAMP_SOLD } : { sold: false }
-}
 
 // повернення — акциз, код і марки як у чеку продажу (марки — перших одиниць, скільки повертають)
 const returnLine = ({ cost: _c, instanceId: _i, serials: _s, unstocked: _u, uktzed: _k, excise: _e, stamps: _m, stampsAnyway: _a, stampsRepeat: _r, ...line }, sold) => ({
@@ -946,6 +927,7 @@ export async function checkReceiptDraft(who, body) {
   const customer = await findCustomer(pool, network.id, draft.customer?.id)
   const products = await productsOf(network.id, draft.lines)
   refuseBadQty(draft, products, null)
+  refuseBadExcise(draft, products)
   checkSale(network, user, storeId, draft, customer, products, await ratesFor(network, products))
   bonusOf(network, draft, null, customer)
   // залишку немає — ще до термінала (остаточно, під замком магазину, перевіряє сам чек)
@@ -1005,9 +987,10 @@ export async function addReceipt(who, body) {
     const rates = await ratesFor(network, products)
     // доплата за замовленням: ціни й знижки — ті, що в чеку передоплати (checkPart звірив), не за картками товарів сьогодні
     if (draft.type === 'sale' && !agreed && !(part && part.kind !== 'prepay')) checkSale(network, user, storeId, draft, customer, products, rates)
-    // марка акцизу — одна на пляшку: з уже проданою маркою чек не проходить (ще до ДПС)
-    if (draft.type === 'sale') await refuseSoldStamps(stampScope(shift.mode), draft.lines)
-    // залишку не вистачає (два касири, останній товар) — відмова ще до ДПС, під замком магазину
+    // підакцизне: код УКТЗЕД і марки (ще до ДПС)
+    if (draft.type === 'sale') refuseBadExcise(draft, products)
+    // залишку не вистачає (два касири, останній товар) — відмова ще до ДПС, під замком магазину; на тестовій касі теж (тест — як
+    // справжній продаж), хоч і не списує
     if (draft.type === 'sale') await refuseShortStock(network, storeId, draft, products)
     const returned = draft.type === 'return' ? await checkReturn(network, draft, original) : null
     // повернення — на касі в тому самому режимі, що й продаж: фіскальний чек не повертають без ДПС і навпаки
@@ -1064,14 +1047,7 @@ export async function addReceipt(who, body) {
           receipt.lines = saleUnstocked(receipt.lines, have)
         }
         if (receipt.type === 'return') receipt.lines = returnUnstocked(receipt.lines, original, returned?.unstocked)
-        // марки: продаж — займає, повернення — звільняє (лише ті, що цей чек продажу й займав)
-        const stamps = draftStamps(receipt.lines)
-        if (stamps.length && receipt.type === 'sale') {
-          await client.query('INSERT INTO excise_stamps (scope, stamp, network_id, receipt_id) SELECT $1, s, $2, $3 FROM unnest($4::text[]) AS s ON CONFLICT DO NOTHING', [stampScope(shift.mode), network.id, receipt.id, stamps])
-        }
-        if (stamps.length && receipt.type === 'return' && original?.id) {
-          await client.query('DELETE FROM excise_stamps WHERE scope = $1 AND stamp = ANY($2::text[]) AND receipt_id = $3', [stampScope(shift.mode), stamps, original.id])
-        }
+        // чек тестової каси залишку не міняє (server/stock.js testReceipt)
         return { entries, moves: receiptMoves(receipt, storeId), networkId: network.id }
       },
     })
@@ -1123,7 +1099,7 @@ const qtyText = (qty, unit) => `${String(round3(qty)).replace('.', ',')} ${UNITS
 async function refuseShortStock(network, storeId, draft, products) {
   if (!movesStock(draft) || sellsAtZero(network, storeId)) return
   const lines = draft.lines.filter((l) => products.has(String(l?.productId ?? ''))).map(({ unstocked: _u, ...l }) => l)
-  const moves = receiptMoves({ ...draft, lines }, storeId)
+  const moves = draftMoves({ ...draft, lines }, storeId)
   if (!moves.length) return
   const have = new Map((await currentStock(pool, network.id, moves)).map((s) => [String(s.productId), s.qty]))
   for (const m of moves) {
