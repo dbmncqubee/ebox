@@ -372,6 +372,7 @@ export function StockDocPage({ kind = 'stores' }) {
               currencies={currencies}
               rates={rates}
               canSetPrice={can(network, store.id, 'productsEdit')}
+              showPurchase={can(network, store.id, 'purchasePrice')}
               onChange={(patch) => setLine(line.productId, patch)}
               onRemove={() => removeLine(line.productId)}
             />
@@ -857,7 +858,7 @@ function PaymentFields({ doc, currencies, onChange }) {
  * Позиція документа: назва → артикул · код → кількість (− поле +, 40px) і для приходу ціна
  * закупівлі (поле з валютою); для списання — «є N»; для інвентаризації — облік і різниця. ✕ — прибрати.
  */
-function DocLine({ network, doc, line, product, store, mode, currencies, rates, canSetPrice = false, onChange, onRemove }) {
+function DocLine({ network, doc, line, product, store, mode, currencies, rates, canSetPrice = false, showPurchase = false, onChange, onRemove }) {
   const unit = UNITS[line.unit]?.short ?? ''
   const stock = product ? stockAt(product, store.id) : 0
   // у прийманні змінюємо «прийнято» (спершу як надіслали), інакше — кількість
@@ -874,6 +875,8 @@ function DocLine({ network, doc, line, product, store, mode, currencies, rates, 
   const markup = sameCurrency && line.price > 0 && salePrice != null ? Math.round(((salePrice - line.price) / line.price) * 1000) / 10 : null
   // ціна закупівлі за одиницю в гривнях — лише для іноземної валюти
   const unitUah = line.price != null && (line.currency || 'UAH') !== 'UAH' ? uahOf(line.price, line.currency, currencies, rates) : null
+  // списання: ціна закупівлі — полем лише для читання, сума рядка праворуч (власник 2026-12-12), якщо її можна бачити
+  const writeoffPrice = doc.type === 'writeoff' && showPurchase
   const lineSum = line.price != null ? Math.round(line.price * (Number(line.quantity) || 0) * 100) / 100 : null
   // зовні змінилось (скан +1) — оновити поле
   const [lastQty, setLastQty] = useState(value)
@@ -937,7 +940,7 @@ function DocLine({ network, doc, line, product, store, mode, currencies, rates, 
         />
 
         {/* прихід і замовлення: сума рядка праворуч; ціни — рядком нижче */}
-        {(doc.type === 'receipt' || doc.type === 'order' || doc.type === 'supplierReturn') && (
+        {(doc.type === 'receipt' || doc.type === 'order' || doc.type === 'supplierReturn' || writeoffPrice) && (
           <MoneyText value={lineSum} code={line.currency || 'UAH'} currencies={currencies} rates={rates} strong className="text-sm" />
         )}
         {/* переміщення: відправляємо — «є N» тут; просимо — «там є N»; приймаємо — «надіслано N» */}
@@ -969,7 +972,7 @@ function DocLine({ network, doc, line, product, store, mode, currencies, rates, 
             надіслано {amount.format(line.quantity)} {unit}
           </span>
         )}
-        {(doc.type === 'writeoff' || doc.type === 'supplierReturn') && (
+        {((doc.type === 'writeoff' && !writeoffPrice) || doc.type === 'supplierReturn') && (
           <span className={cn('text-sm tabular-nums', line.quantity > stock ? 'text-destructive' : 'text-muted-foreground')}>
             є {amount.format(stock)} {unit}
           </span>
@@ -1058,7 +1061,39 @@ function DocLine({ network, doc, line, product, store, mode, currencies, rates, 
           )}
         </div>
       )}
+
+      {/* списання: «Закупівля» — поле лише для читання (як «Була» в переоцінці); під ним ціна в гривнях і скільки є тут */}
+      {writeoffPrice && (
+        <div className="flex flex-col gap-3">
+          <span className="text-xs text-muted-foreground">Закупівля</span>
+          <ReadOnlyPrice value={line.price} code={line.currency || 'UAH'} currencies={currencies} label={`Ціна закупівлі «${line.name}»`} />
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {unitUah != null && `1 ${unit} ≈ ${formatUah(unitUah)} · `}
+            <span className={cn(line.quantity > stock && 'font-medium text-destructive')}>
+              є {amount.format(stock)} {unit}
+            </span>
+          </span>
+        </div>
+      )}
     </li>
+  )
+}
+
+/** Ціна полем лише для читання: той самий вигляд, що й поле (40px, знак валюти), текст сірий, ввести не можна. */
+function ReadOnlyPrice({ value, code, currencies, label }) {
+  const kind = kindOf(currencies, code)
+  return (
+    <AddonField className="cursor-default hover:bg-gs-field">
+      <AddonInput
+        value={value == null || value === '' ? '' : decimalToField(value, priceDecimals(kind))}
+        placeholder="—"
+        readOnly
+        tabIndex={-1}
+        className="cursor-default text-muted-foreground select-none"
+        aria-label={label}
+      />
+      <AddonText>{currencySymbol(code, kind)}</AddonText>
+    </AddonField>
   )
 }
 
@@ -1106,10 +1141,7 @@ function RepriceLine({ line, product, currencies, rates, rounding, onChange, onR
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-3">
         <div className="flex min-w-0 flex-col gap-3">
           <span className="text-xs text-muted-foreground">Була</span>
-          <AddonField className="cursor-default hover:bg-gs-field">
-            <AddonInput value={priceField(line.oldPrice)} placeholder="—" readOnly tabIndex={-1} className="cursor-default text-muted-foreground select-none" aria-label={`Була ціна «${line.name}»`} />
-            <AddonText>{symbol}</AddonText>
-          </AddonField>
+          <ReadOnlyPrice value={line.oldPrice} code={currency} currencies={currencies} label={`Була ціна «${line.name}»`} />
           {oldUah != null && <span className="text-xs text-muted-foreground tabular-nums">≈ {formatUah(oldUah)}</span>}
         </div>
         <div className="flex min-w-0 flex-col gap-3">
