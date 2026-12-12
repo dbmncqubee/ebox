@@ -1,13 +1,12 @@
 import { useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { matchPath, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, LogOut, Package, Plus, Receipt, Settings, Sparkles, Store, UserRound, Warehouse, Zap } from 'lucide-react'
+import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, LogOut, Package, Plus, Receipt, Settings, Store, UserRound, Warehouse, Zap } from 'lucide-react'
 
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { ScanButton } from '@/components/scan-button'
 import { ActivityButton } from '@/components/app/activity-button'
 import { LOCK_TEXT, useStartWork, WorkplaceList, workplaceStatus } from '@/components/app/workplace'
 import { CountBadge } from '@/components/count-badge'
-import { NewTag } from '@/components/new-tag'
 import { NAV_ITEM, NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/components/nav-item'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { CreateNetworkDialog } from '@/components/networks/network-select'
@@ -27,7 +26,7 @@ import { useNetwork, useNetworks } from '@/hooks/use-networks'
 import { useNotifications, useSettingsDots, useVisibleNotifications } from '@/hooks/use-notifications'
 import { canSeeJournal, useJournalUnread } from '@/lib/journal'
 import { lockDevice, useLock } from '@/lib/lock'
-import { useWhatsNewUnseen, WHATS_NEW_PATH } from '@/lib/whats-new'
+import { useWhatsNewUnseen } from '@/lib/whats-new'
 import { isStaffAccount, leaveNetwork } from '@/lib/members'
 import { canSeePoints, placesWith } from '@/lib/menu'
 import { canSeeCustomers, customerName, phoneLabel } from '@/lib/customers'
@@ -440,13 +439,15 @@ function SettingsButton({ onNavigate, className }) {
 /** Низ панелі одним рядком; відступи — ті самі 12px, що й у панелі над ним, від країв і між кнопками (власник 2026-12-03): профіль (аватар 24, ім’я) → «Сповіщення» → «Заблокувати» (спільний пристрій) → «Мої налаштування». */
 function PanelFooter({ onNavigate }) {
   const notifications = useVisibleNotifications().list.length
+  // «Що нового» ще не відкривали — синя крапка на дзвіночку (сам рядок — угорі «Сповіщень»)
+  const whatsNew = useWhatsNewUnseen()
   const { enabled: canLock } = useLock()
   const icon = ICON_BUTTON
   const run = (fn) => () => {
     onNavigate?.()
     fn()
   }
-  const notesLabel = notifications > 0 ? `Сповіщення: ${notifications}` : 'Сповіщення'
+  const notesLabel = (notifications > 0 ? `Сповіщення: ${notifications}` : 'Сповіщення') + (whatsNew ? ' · є нове в EBox' : '')
   return (
     <div className="flex shrink-0 items-center gap-3 border-t border-gs-line p-3">
       <ProfileMenu onNavigate={onNavigate} />
@@ -454,6 +455,7 @@ function PanelFooter({ onNavigate }) {
         <button type="button" aria-haspopup="dialog" aria-label={notesLabel} className={icon} onClick={run(openNotifications)}>
           <Bell aria-hidden="true" />
           <CountBadge count={notifications} className="absolute -top-0.5 -right-0.5 h-4.5 min-w-4.5 px-1 text-2xs" />
+          {whatsNew && notifications === 0 && <span aria-hidden="true" className="absolute top-2.5 right-2.5 size-2 rounded-full bg-gs-accent ring-2 ring-sidebar" />}
         </button>
       </Hint>
       {canLock && (
@@ -612,6 +614,8 @@ export function CompactPanel() {
     setOpen(true)
   })
   const notifications = useVisibleNotifications().list.length
+  const whatsNew = useWhatsNewUnseen()
+  const compactNotesLabel = (notifications > 0 ? `Сповіщення: ${notifications}` : 'Сповіщення') + (whatsNew ? ' · є нове в EBox' : '')
   // у мережі підпис кнопки — робоче місце (де людина продає), інакше — назва бізнесу
   const atWork = network && usesWorkplace(network) && workplace.store
   const title = atWork ? workplace.store.name : network ? placeName(network) : 'Усі мережі'
@@ -684,10 +688,11 @@ export function CompactPanel() {
           </div>
         ))}
       </div>
-      <Hint label={notifications > 0 ? `Сповіщення: ${notifications}` : 'Сповіщення'} side="right">
-        <button type="button" aria-haspopup="dialog" aria-label={notifications > 0 ? `Сповіщення: ${notifications}` : 'Сповіщення'} className={iconButton} onClick={openNotifications}>
+      <Hint label={compactNotesLabel} side="right">
+        <button type="button" aria-haspopup="dialog" aria-label={compactNotesLabel} className={iconButton} onClick={openNotifications}>
           <Bell aria-hidden="true" />
           <CountBadge count={notifications} dot className="top-2.5 right-2.5 ring-surface" />
+          {whatsNew && notifications === 0 && <span aria-hidden="true" className="absolute top-2.5 right-2.5 size-2 rounded-full bg-gs-accent ring-2 ring-surface" />}
         </button>
       </Hint>
       <ActivityButton compact />
@@ -741,7 +746,7 @@ const PHONE_ROW =
 const PHONE_LIST = 'flex flex-col gap-3 text-card-foreground'
 const PHONE_LABEL = 'px-3.5 text-2xs font-bold tracking-wider text-muted-foreground uppercase'
 
-function PhoneLink({ to, icon, label, sub, current, count = 0, inset = false, extra = null, onNavigate }) {
+function PhoneLink({ to, icon, label, sub, current, count = 0, inset = false, onNavigate }) {
   return (
     <NavLink to={to} end onClick={onNavigate} aria-current={current ? 'page' : undefined} className={cn(PHONE_ROW, inset && 'pl-9', current && 'bg-accent font-medium text-accent-foreground')}>
       {icon}
@@ -749,7 +754,6 @@ function PhoneLink({ to, icon, label, sub, current, count = 0, inset = false, ex
       {sub && <span className="min-w-0 flex-1 truncate text-right text-xs font-normal text-muted-foreground">{sub}</span>}
       <span className="ml-auto flex shrink-0 items-center gap-2">
         <CountBadge count={count} />
-        {extra}
         {current && <Check aria-label="Відкрито" />}
       </span>
     </NavLink>
@@ -873,9 +877,9 @@ function PhoneMore({ more, badge, pathname, onNavigate }) {
               <Bell aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate">Сповіщення</span>
               <CountBadge count={notes.length} />
+              {/* «Що нового» — першим рядком у «Сповіщеннях» (власник 2026-12-12: «на телефоне удали новое все также в уведомлениях»); не відкривали — синій кружок */}
+              {whatsNew && notes.length === 0 && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-gs-accent" />}
             </button>
-            {/* «Що нового» — стрічка оновлень (власник 2026-12-12, варіант A); не відкривали — «Нове» */}
-            <PhoneLink to={WHATS_NEW_PATH} icon={<Sparkles aria-hidden="true" />} label="Що нового" current={pathname === WHATS_NEW_PATH} onNavigate={onNavigate} extra={whatsNew ? <NewTag /> : null} />
             {canLock && (
               <button type="button" className={PHONE_ROW} onClick={run(lockDevice)}>
                 <Lock aria-hidden="true" />
@@ -915,8 +919,7 @@ export function MobileTabBar() {
   const moreActive = moreOpen || moreItems.some((item) => isCurrent(pathname, item))
   // крапка на «Ще» — і нові сповіщення (дзвіночка вгорі екрана на телефоні більше немає)
   // і справи в «Налаштуваннях» (ключ касира) — рядок «Налаштування» в «Ще» теж з крапкою
-  // і «Що нового» ще не відкривали (рядок у «Ще» з міткою «Нове»)
-  const moreCount = moreItems.reduce((n, item) => n + badge(item), 0) + notes.length + settingsDots + (whatsNew ? 1 : 0)
+  const moreCount = moreItems.reduce((n, item) => n + badge(item), 0) + notes.length + settingsDots
   // Смуга — «пігулка» над краєм екрана: у світлій темі біла з тонкою рамкою, як картки (власник 2026-12-09: варіант A),
   // рамка — від shadow-gs-menu (index.css); у темній — як була (#1c1c1f); вибраний пункт — акцентна «пігулка».
   // Між вкладками — той самий відступ, що й від країв смуги, 8px (власник 2026-12-08: «отступы между кнопками должны быть
@@ -944,6 +947,8 @@ export function MobileTabBar() {
             <Ellipsis aria-hidden="true" />
             {/* у куті значка, не на третій крапці «⋯» (власник 2026-12-10: «кнопку в панели навигации ещё нужно пометить красной точкой») */}
             <CountBadge count={moreCount} dot className="-top-0.5 -right-1 size-2.5 ring-surface dark:ring-[#1c1c1f]" />
+            {/* лише «Що нового» ще не відкривали — синій кружок, як на дзвіночку (на синій «пігулці» — білий; червоний — коли чекає справа) */}
+            {whatsNew && moreCount === 0 && <span aria-hidden="true" className={cn('absolute -top-0.5 -right-1 size-2.5 rounded-full', moreActive ? 'bg-gs-accent-fg' : 'bg-gs-accent ring-2 ring-surface dark:ring-[#1c1c1f]')} />}
           </span>
           <span>Ще</span>
         </button>

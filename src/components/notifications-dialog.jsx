@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowDownToLine, ArrowUpFromLine, Bell, Check, Download, KeyRound, RefreshCw, RotateCw, Send, Trash2, TriangleAlert, UserCheck, X } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, Bell, Check, ChevronRight, Download, KeyRound, RefreshCw, RotateCw, Send, Sparkles, Trash2, TriangleAlert, UserCheck, X } from 'lucide-react'
 
 import { PanelIconButton } from '@/components/panel-icon-button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -14,6 +14,7 @@ import { answerAccessRequest } from '@/lib/members'
 import { answerWorkplaceNotice } from '@/lib/workplace'
 import { receiveTransfer, rejectRequest, sendTransfer } from '@/lib/stock-docs'
 import { EmptyState } from '@/components/empty-state'
+import { useWhatsNewUnseen, WHATS_NEW, WHATS_NEW_PATH } from '@/lib/whats-new'
 import { IconBox, ListBox } from '@/components/list-box'
 import { dateTimeShort as dateFormat } from '@/lib/format'
 
@@ -218,8 +219,41 @@ const ACTIONS = {
  * 40px праворуч НАВПРОТИ, через 8px, без тексту (назва — підказкою): «Відхилити» з рамкою → головна
  * дія заповнена. Натиснули на сповіщення (будь-де, крім кнопок) — вікно закривається і відкривається
  * саме там («Облік» точки з документом праворуч; запрошення — «Торгові мережі»). Помилка — під текстом.
- * Немає сповіщень — «Сповіщень немає». Список прокручується у вікні.
+ * Першим рядком завжди «Що нового в EBox» (власник 2026-12-12, варіант C: «всегда был вверху»): поки сторінку не відкривали
+ * на цьому пристрої — синій кружок у рядку й на дзвіночку; відкрили — рядок лишається, але вже без синього.
+ * Немає сповіщень — під ним «Сповіщень немає». Список прокручується у вікні.
  */
+const dayFormat = new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'long' })
+
+/** «Що нового в EBox» — перший і єдиний такий рядок «Сповіщень», завжди; що вийшло останнім днем — під назвою. Синій кружок — лише поки не відкривали. */
+function WhatsNewRow({ onOpen }) {
+  const unseen = useWhatsNewUnseen()
+  const last = WHATS_NEW[0]
+  const titles = WHATS_NEW.filter((x) => x.date === last.date).map((x) => `«${x.title.replace(/«([^»]*)»/g, '„$1“')}»`)
+  return (
+    <li className="flex flex-col gap-1">
+      <div className="relative flex items-center gap-3 rounded-md p-3 transition-colors has-[button[data-open]:hover]:bg-gs-100">
+        <IconBox icon={Sparkles} />
+        <button
+          type="button"
+          data-open=""
+          onClick={onOpen}
+          aria-label={unseen ? 'Що нового в EBox — є нове' : 'Що нового в EBox'}
+          className="flex min-w-0 flex-1 flex-col gap-1 text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-[3px] focus-visible:after:ring-ring focus-visible:after:ring-inset"
+        >
+          <span className="text-sm font-medium">Що нового в EBox</span>
+          <span className="text-xs text-muted-foreground">
+            {dayFormat.format(new Date(last.date))} · {titles.join(', ')}
+          </span>
+        </button>
+        {/* вийшло нове — рядок просто світиться синім кружком (власник 2026-12-12: «просто эта панелька загораеться синим кружком») */}
+        {unseen && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-gs-accent" />}
+        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      </div>
+    </li>
+  )
+}
+
 export function NotificationsDialog() {
   const open = useSyncExternalStore(subscribe, () => isOpen)
   const { list } = useVisibleNotifications()
@@ -232,10 +266,15 @@ export function NotificationsDialog() {
         <DialogHeader>
           <DialogTitle>Сповіщення{list.length > 0 ? ` · ${list.length}` : ''}</DialogTitle>
         </DialogHeader>
-        {list.length === 0 ? (
-          <EmptyState plain icon={Bell} title="Сповіщень немає" />
-        ) : (
-          <ListBox as="ul" aria-label="Сповіщення" className="-mx-1 max-h-[60vh] overflow-y-auto">
+        {/* обгортка: список — останній у ній, тож без лінії під ним (рядки без ліній, варіант C) */}
+        <div className="flex min-h-0 flex-col">
+          <ListBox as="ul" aria-label="Сповіщення" className="-mx-1 max-h-[60vh] gap-3 overflow-y-auto pt-3 pb-0">
+            <WhatsNewRow
+              onOpen={() => {
+                setOpen(false)
+                navigate(WHATS_NEW_PATH)
+              }}
+            />
             {list.map((n) => (
               <NotificationRow
                 // інший вид (оновлення: доступне → завантажується → готове) — новий рядок, без стану попередньої кнопки
@@ -256,7 +295,8 @@ export function NotificationsDialog() {
               />
             ))}
           </ListBox>
-        )}
+        </div>
+        {list.length === 0 && <EmptyState plain icon={Bell} title="Сповіщень немає" className="pt-0" />}
 
       </DialogContent>
     </Dialog>
@@ -291,7 +331,7 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
     // Наведення — заокруглена (6px) плашка gs-100 урівень із заголовком і × (список -mx-1 знімає його поле 4px); усередині 12px
     // з усіх боків — як поле вікна й відступ × від краю (рішення власника 2026-12-02); між рядками — лінії списку
     // останній рядок — без нижніх 4px: плашка до краю вікна 12px, як зліва, справа й до × згори (власник 2026-12-06)
-    <li className="flex flex-col gap-1 py-1 last:pb-0">
+    <li className="flex flex-col gap-1">
       <div className="relative flex items-center gap-3 rounded-md p-3 transition-colors has-[button[data-open]:hover]:bg-gs-100">
         <IconBox icon={Icon} />
         <button

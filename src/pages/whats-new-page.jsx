@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
 
-import { Block } from '@/components/list-box'
-import { Page, PageHeader } from '@/components/page'
 import { NewTag } from '@/components/new-tag'
 import { Pill, PillRow } from '@/components/pill'
+import { StoreLayout } from '@/components/store/side-panel'
 import { markWhatsNewSeen, unseenCount, WHATS_NEW, WHERE, whatsNewByDay } from '@/lib/whats-new'
 
 const FILTERS = [
@@ -41,7 +40,7 @@ function Entry({ item }) {
         <Icon size={20} />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <h4 className="text-sm font-semibold">{item.title}</h4>
+        <h3 className="text-sm font-semibold">{item.title}</h3>
         <p className="text-sm text-muted-foreground">{item.text}</p>
         <WhereTag where={item.where} />
       </div>
@@ -52,7 +51,8 @@ function Entry({ item }) {
 /**
  * «Що нового» (власник 2026-12-12, варіант A): одна стрічка оновлень сайту, телефона й програми для Windows — день → записи,
  * у кожного мітка «де є»; функція, що вийшла всюди, описана один раз («Усюди»). Угорі «пігулки» — показати лише своє.
- * Відкривається з меню профілю (ПК) і з «Ще» (телефон); поки не відкрили — там мітка «Нове», а тут «Нове» в днях,
+ * Відкривається лише рядком угорі «Сповіщень» — на ПК і на телефоні (завжди там; власник 2026-12-12, варіант C); поки не відкрили —
+ * там синій кружок (у рядку, на дзвіночку, на «Сповіщеннях» у «Ще»), а тут «Нове» в днях,
  * яких ще не бачили на цьому пристрої. Дані — lib/whats-new.js.
  */
 export function WhatsNewPage() {
@@ -67,8 +67,9 @@ export function WhatsNewPage() {
   const days = whatsNewByDay(WHATS_NEW.filter((x) => fits(x, filter)))
 
   return (
-    <Page className="gap-3">
-      <PageHeader title="Що нового" />
+    // на всю ширину робочої області, як «Звіти» й «Журнал» (власник 2026-12-12: «почему она не на всю ширину»)
+    <StoreLayout>
+      <h1 className="sr-only">Що нового</h1>
       <PillRow label="Де">
         {FILTERS.map((f) => (
           <Pill key={f.value} selected={filter === f.value} onClick={() => setFilter(f.value)}>
@@ -76,20 +77,20 @@ export function WhatsNewPage() {
           </Pill>
         ))}
       </PillRow>
+      {/* день — картка: 12px від рамки з усіх боків і 12px між записами й між картками; ліній між рядками немає (варіант C) */}
       {days.map((day) => (
-        <Block
-          key={day.date}
-          title={dayLabel(day.date)}
-          actions={day.items.some((x) => freshIds.has(x.id)) ? <NewTag /> : null}
-        >
-          {/* записи — через 12px, як і від краю картки (рядки без ліній, варіант C) */}
+        <section key={day.date} aria-label={dayLabel(day.date)} className="glass-card flex flex-col gap-3 p-3">
+          <div className="flex min-h-6 items-center justify-between gap-3">
+            <h2 className="text-base font-semibold">{dayLabel(day.date)}</h2>
+            {day.items.some((x) => freshIds.has(x.id)) && <NewTag />}
+          </div>
           <ul className="flex flex-col gap-3">
             {day.items.map((item) => (
               <Entry key={item.id} item={item} />
             ))}
           </ul>
-        </Block>
+        </section>
       ))}
-    </Page>
+    </StoreLayout>
   )
 }
