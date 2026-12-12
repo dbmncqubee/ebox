@@ -20,7 +20,6 @@ import { handleApi, startApi } from './server/api.js'
 import { authenticate } from './server/auth.js'
 import { clientIp, LIMITS, overLimit } from './server/login-guard.js'
 import { desktopLatest, handleDesktopUpload, loadDesktopLatest, onDesktopRelease, serveDesktopFile } from './server/desktop.js'
-import { ocrFile, ocrType } from './server/ocr-files.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.join(here, 'dist')
@@ -241,28 +240,6 @@ function sendFile(req, res, file) {
 }
 
 /**
- * Файл pdf.js (/ocr/pdfjs/<версія>/…, server/ocr-files.js): версія в адресі — кешуємо назавжди; скрипти стискаємо gzip на
- * льоту (без кешу в пам’яті: тягнуть їх рідко — лише ті, хто вибрав PDF-накладну; далі браузер бере з кешу).
- */
-function sendOcrFile(req, res, rest) {
-  const file = rest === null ? null : ocrFile(rest)
-  if (!file) {
-    res.writeHead(404, SECURITY_HEADERS)
-    return res.end()
-  }
-  const type = ocrType(file)
-  const headers = { 'Content-Type': type, 'Cache-Control': 'public, max-age=31536000, immutable', ...SECURITY_HEADERS }
-  if (type.startsWith('text/') && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) {
-    res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' })
-    if (req.method === 'HEAD') return res.end()
-    return createReadStream(file).pipe(createGzip()).pipe(res)
-  }
-  res.writeHead(200, { ...headers, 'Content-Length': statSync(file).size })
-  if (req.method === 'HEAD') return res.end()
-  createReadStream(file).pipe(res)
-}
-
-/**
  * /desktop/events — «живий» канал для програми: одразу після підключення шле поточну версію
  * (event: version), далі — щойно latest.json зміниться. Новий випуск = новий деплой: старий сервер
  * зупиняється, програма за кілька секунд перепідключається до нового й одразу дізнається версію.
@@ -432,8 +409,6 @@ async function handleRequest(req, res) {
     res.writeHead(405, SECURITY_HEADERS)
     return res.end()
   }
-  // pdf.js для приходу з PDF-накладної (server/ocr-files.js) — не з dist/, лише перелічені файли
-  if (url.pathname.startsWith('/ocr/')) return sendOcrFile(req, res, decodePath(url.pathname.slice('/ocr/'.length)))
   // лише файли всередині dist/ (без «..»)
   const decoded = decodePath(url.pathname)
   const wanted = decoded === null ? '' : path.normalize(path.join(root, decoded))

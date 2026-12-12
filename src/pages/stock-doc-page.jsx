@@ -34,7 +34,6 @@ import { PrintLabelDialog } from '@/components/products/print-label-dialog'
 import { mainPhotoOf, ProductThumb } from '@/components/product-thumb'
 import { SupplierField } from '@/components/store/supplier-field'
 import { ProductDialog } from '@/components/products/product-dialogs'
-import { InvoiceEntry } from '@/components/stock/invoice-entry'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { Segmented } from '@/components/segmented'
 import { SearchField } from '@/components/store/store-header'
@@ -482,11 +481,8 @@ export function StockDocPage({ kind = 'stores' }) {
           </div>
         )}
         {/* прихід: новий товар — те саме вікно, що на сторінці «Товари»; на телефоні під пошуком праворуч */}
-        {/* прихід з накладної: «З накладної» — фото чи файл (components/stock/invoice-entry) */}
-        {doc.type === 'receipt' && (
-          <div className="flex flex-wrap justify-end gap-3 sm:ml-auto">
-            <InvoiceEntry network={network} store={store} kind={kind} doc={doc} />
-            {canCreateProduct && (
+        {doc.type === 'receipt' && canCreateProduct && (
+          <div className="flex justify-end sm:ml-auto">
             <Button
               type="button"
               aria-haspopup="dialog"
@@ -498,7 +494,6 @@ export function StockDocPage({ kind = 'stores' }) {
               <Plus aria-hidden="true" />
               Створити товар
             </Button>
-            )}
           </div>
         )}
       </div>

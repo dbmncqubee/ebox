@@ -16,10 +16,10 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { SearchBox } from '@/components/search-box'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { PhoneSheet } from '@/components/phone-sheet'
 import { useSidebar } from '@/components/ui/sidebar'
 import { Hint } from '@/components/ui/tooltip'
 import { useAccountSettings } from '@/hooks/use-account-settings'
+import { useSheetDrag } from '@/hooks/use-sheet-drag'
 import { useAuth } from '@/hooks/use-auth'
 import { useCustomers } from '@/hooks/use-customers'
 import { useNetwork, useNetworks } from '@/hooks/use-networks'
@@ -768,6 +768,26 @@ function PhoneLink({ to, icon, label, sub, current, count = 0, inset = false, on
         {current && <Check aria-label="Відкрито" />}
       </span>
     </NavLink>
+  )
+}
+
+/** Шторка знизу з «ручкою» — спільна для «Де я» й «Ще»; потягнути за верх униз — закрити (hooks/use-sheet-drag). */
+function PhoneSheet({ open, onOpenChange, title, description, children }) {
+  const drag = useSheetDrag(() => onOpenChange(false))
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="bottom" showCloseButton={false} onOpenAutoFocus={(event) => event.preventDefault()} className="max-h-[85dvh] gap-0 rounded-t-window border-0 p-0 shadow-gs-border">
+        <SheetHeader className="sr-only">
+          <SheetTitle>{title}</SheetTitle>
+          <SheetDescription>{description}</SheetDescription>
+        </SheetHeader>
+        {/* «ручка»: за неї (і за смугу 24px угорі) шторку тягнуть униз; місця не займає більше, ніж раніше */}
+        <div {...drag} aria-hidden="true" className="relative z-10 -mb-3 flex shrink-0 cursor-grab touch-none justify-center pt-2 pb-3 active:cursor-grabbing">
+          <span className="h-1 w-10 rounded-full bg-muted-foreground/30" />
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{children}</div>
+      </SheetContent>
+    </Sheet>
   )
 }
 

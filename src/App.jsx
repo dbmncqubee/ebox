@@ -34,7 +34,6 @@ const PAGE_LOADERS = {
   StockPage: () => import('@/pages/stock-page'),
   NetworkStockPage: () => import('@/pages/stock-page'),
   StockDocPage: () => import('@/pages/stock-doc-page'),
-  InvoiceCheckPage: () => import('@/pages/invoice-check-page'),
   JoinPage: () => import('@/pages/join-page'),
   CashierKeyPage: () => import('@/pages/cashier-key-page'),
   ReportsPage: () => import('@/pages/reports-page'),
@@ -99,7 +98,6 @@ const NetworkReceiptsPage = page('NetworkReceiptsPage')
 const StockPage = page('StockPage')
 const NetworkStockPage = page('NetworkStockPage')
 const StockDocPage = page('StockDocPage')
-const InvoiceCheckPage = page('InvoiceCheckPage')
 const JoinPage = page('JoinPage')
 const CashierKeyPage = page('CashierKeyPage')
 const ReportsPage = page('ReportsPage')
@@ -226,8 +224,6 @@ export default function App() {
           {/* «Облік» магазину: прихід, списання, інвентаризація (список і чернетка документа) */}
           <Route path="/networks/:networkId/stores/:itemId/stock" element={<StockPage />} />
           <Route path="/networks/:networkId/stores/:itemId/stock/:docId" element={<StockDocPage />} />
-          {/* прихід з накладної (фото на телефоні чи файл): перевірка рядків перед «Додати в прихід» */}
-          <Route path="/networks/:networkId/stores/:itemId/stock/:docId/invoice" element={<InvoiceCheckPage />} />
           {/* Склад — та сама будова, що в магазину: папки → «Товари» і «Облік» (без продажу й чеків) */}
           <Route path="/networks/:networkId/warehouses/:itemId" element={<BusinessRedirect point="warehouses" />} />
           <Route path="/networks/:networkId/warehouses/:itemId/products" element={<StorePage key="warehouses" kind="warehouses" />} />
@@ -235,10 +231,6 @@ export default function App() {
           <Route
             path="/networks/:networkId/warehouses/:itemId/stock/:docId"
             element={<StockDocPage key="warehouses" kind="warehouses" />}
-          />
-          <Route
-            path="/networks/:networkId/warehouses/:itemId/stock/:docId/invoice"
-            element={<InvoiceCheckPage key="warehouses" kind="warehouses" />}
           />
         </Route>
 
