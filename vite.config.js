@@ -61,10 +61,32 @@ function preloadFonts() {
   }
 }
 
+/**
+ * Розпізнавач тексту (прихід з фото накладної) на сайті розробки — ті самі файли, що віддає server.js (/ocr/…,
+ * server/ocr-files.js): з node_modules, не з dist/.
+ */
+function ocrFiles() {
+  return {
+    name: 'ebox-ocr-files',
+    apply: 'serve',
+    async configureServer(server) {
+      const { ocrFile, ocrType } = await import('./server/ocr-files.js')
+      const { createReadStream } = await import('node:fs')
+      server.middlewares.use('/ocr/', (req, res, next) => {
+        const file = ocrFile(decodeURIComponent((req.url ?? '').split('?')[0].replace(/^\//, '')))
+        if (!file) return next()
+        res.setHeader('Content-Type', ocrType(file))
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+        createReadStream(file).pipe(res)
+      })
+    },
+  }
+}
+
 export default defineConfig({
   // Относительные пути, чтобы сборка открывалась по file:// в Electron
   base: './',
-  plugins: [react(), tailwindcss(), preloadFonts(), preloadBoot()],
+  plugins: [react(), tailwindcss(), preloadFonts(), preloadBoot(), ocrFiles()],
   build: {
     rollupOptions: {
       output: {
