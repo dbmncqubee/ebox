@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, ChevronsUpDown, LogOut, UserPlus } from 'lucide-react'
+import { Check, ChevronsUpDown, LogOut, Sparkles, UserPlus } from 'lucide-react'
 
 import {
   DropdownMenu,
@@ -20,7 +20,10 @@ import { PinSwitchDialog } from '@/components/pin-switch-dialog'
 import { hasPin } from '@/lib/pin'
 import { lockEnabled } from '@/lib/lock'
 import { CountBadge } from '@/components/count-badge'
+import { NewTag } from '@/components/new-tag'
 import { useAccessRequestCounts } from '@/lib/members'
+import { useSidebar } from '@/components/ui/sidebar'
+import { useWhatsNewUnseen, WHATS_NEW_PATH } from '@/lib/whats-new'
 
 /** Підпис профілю — лише ім’я «Шевченко Т. Г.» (рядок 36px, як усі пункти — рішення власника 2026-11-21: без пошти й «працює на…»). */
 function ProfileInfo({ user }) {
@@ -31,8 +34,10 @@ function ProfileInfo({ user }) {
  * Кнопка профиля внизу боковой панели и меню:
  *  1) все добавленные профили (нажатие — переключиться); у каждого — число его
  *     ожидающих запрошень, даже если сейчас активен другой профиль;
- *  2) «Додати профіль»;
- *  3) «Вийти з профілю» — выход только из активного профиля.
+ *  2) «Що нового» (ПК; на телефоні — окремим рядком у «Ще»): поки на цьому пристрої не відкривали — мітка «Нове»,
+ *     а на аватарі — синя крапка;
+ *  3) «Додати профіль»;
+ *  4) «Вийти з профілю» — выход только из активного профиля.
  * На кнопке профиля — красная точка, если хоть у одного профиля есть запрошення.
  */
 export function ProfileMenu({ compact = false, onNavigate }) {
@@ -42,6 +47,9 @@ export function ProfileMenu({ compact = false, onNavigate }) {
   // запити працівників «дозвольте працювати» до кожного профілю власника (на спільному комп’ютері — і коли активний інший профіль)
   const requestCounts = useAccessRequestCounts()
   const totalRequests = accounts.reduce((sum, a) => sum + (requestCounts[a.id] ?? 0), 0)
+  // «Що нового» — у цьому меню лише на ПК: на телефоні є свій рядок у шторці «Ще» (app-menu PhoneMore)
+  const { isMobile } = useSidebar()
+  const unseen = useWhatsNewUnseen() && !isMobile
 
   if (!currentUser) return null
 
@@ -90,6 +98,12 @@ export function ProfileMenu({ compact = false, onNavigate }) {
                 <UserAvatar user={currentUser} className={compact ? 'size-7' : 'size-6'} fallbackClassName="text-2xs" />
                 {/* запити працівників — у вузькій панелі червона крапка на аватарі */}
                 {compact && <CountBadge count={totalRequests} dot />}
+                {/* «Що нового» ще не відкривали — синя крапка (червона — лише справи: запити працівників) */}
+                {unseen && !(compact && totalRequests) && (
+                  <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-gs-accent ring-2 ring-sidebar">
+                    <span className="sr-only">є нове в EBox</span>
+                  </span>
+                )}
               </span>
               {!compact && <ProfileInfo user={currentUser} />}
               {/* запити працівників — лічильник праворуч, як у пунктів панелі */}
@@ -128,6 +142,13 @@ export function ProfileMenu({ compact = false, onNavigate }) {
             </DropdownMenuGroup>
 
             <DropdownMenuSeparator />
+            {!isMobile && (
+              <DropdownMenuItem onSelect={() => navigate(WHATS_NEW_PATH)}>
+                <Sparkles aria-hidden="true" />
+                <span className="min-w-0 flex-1">Що нового</span>
+                {unseen && <NewTag />}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onSelect={onAddProfile}>
               <UserPlus aria-hidden="true" />
               Додати профіль

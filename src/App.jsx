@@ -35,6 +35,7 @@ const PAGE_LOADERS = {
   JoinPage: () => import('@/pages/join-page'),
   CashierKeyPage: () => import('@/pages/cashier-key-page'),
   ReportsPage: () => import('@/pages/reports-page'),
+  WhatsNewPage: () => import('@/pages/whats-new-page'),
   ReceiptPublicPage: () => import('@/pages/receipt-public-page'),
   RegisterPage: () => import('@/pages/register-page'),
   ForgotPage: () => import('@/pages/password-reset-pages'),
@@ -96,6 +97,7 @@ const StockDocPage = page('StockDocPage')
 const JoinPage = page('JoinPage')
 const CashierKeyPage = page('CashierKeyPage')
 const ReportsPage = page('ReportsPage')
+const WhatsNewPage = page('WhatsNewPage')
 const ReceiptPublicPage = page('ReceiptPublicPage')
 const RegisterPage = page('RegisterPage')
 const ForgotPage = page('ForgotPage')
@@ -161,6 +163,8 @@ export default function App() {
           <Route index element={<NetworksPage />} />
           <Route path="/archive" element={<ArchivePage />} />
           <Route path="/journal" element={<JournalPage />} />
+          {/* «Що нового» — одна стрічка оновлень сайту, телефона й програми для Windows (власник 2026-12-12, варіант A) */}
+          <Route path="/whats-new" element={<WhatsNewPage />} />
           <Route path="/customers" element={<Navigate to="/" replace />} />
           {/* Налаштування — вікно з лівої панелі; старий адрес веде на головну */}
           <Route path="/settings" element={<Navigate to="/" replace />} />

@@ -1,12 +1,13 @@
 import { useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { matchPath, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, LogOut, Package, Plus, Receipt, Settings, Store, UserRound, Warehouse, Zap } from 'lucide-react'
+import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, LogOut, Package, Plus, Receipt, Settings, Sparkles, Store, UserRound, Warehouse, Zap } from 'lucide-react'
 
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { ScanButton } from '@/components/scan-button'
 import { ActivityButton } from '@/components/app/activity-button'
 import { LOCK_TEXT, useStartWork, WorkplaceList, workplaceStatus } from '@/components/app/workplace'
 import { CountBadge } from '@/components/count-badge'
+import { NewTag } from '@/components/new-tag'
 import { NAV_ITEM, NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/components/nav-item'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { CreateNetworkDialog } from '@/components/networks/network-select'
@@ -26,6 +27,7 @@ import { useNetwork, useNetworks } from '@/hooks/use-networks'
 import { useNotifications, useSettingsDots, useVisibleNotifications } from '@/hooks/use-notifications'
 import { canSeeJournal, useJournalUnread } from '@/lib/journal'
 import { lockDevice, useLock } from '@/lib/lock'
+import { useWhatsNewUnseen, WHATS_NEW_PATH } from '@/lib/whats-new'
 import { isStaffAccount, leaveNetwork } from '@/lib/members'
 import { canSeePoints, placesWith } from '@/lib/menu'
 import { canSeeCustomers, customerName, phoneLabel } from '@/lib/customers'
@@ -739,7 +741,7 @@ const PHONE_ROW =
 const PHONE_LIST = 'flex flex-col gap-3 text-card-foreground'
 const PHONE_LABEL = 'px-3.5 text-2xs font-bold tracking-wider text-muted-foreground uppercase'
 
-function PhoneLink({ to, icon, label, sub, current, count = 0, inset = false, onNavigate }) {
+function PhoneLink({ to, icon, label, sub, current, count = 0, inset = false, extra = null, onNavigate }) {
   return (
     <NavLink to={to} end onClick={onNavigate} aria-current={current ? 'page' : undefined} className={cn(PHONE_ROW, inset && 'pl-9', current && 'bg-accent font-medium text-accent-foreground')}>
       {icon}
@@ -747,6 +749,7 @@ function PhoneLink({ to, icon, label, sub, current, count = 0, inset = false, on
       {sub && <span className="min-w-0 flex-1 truncate text-right text-xs font-normal text-muted-foreground">{sub}</span>}
       <span className="ml-auto flex shrink-0 items-center gap-2">
         <CountBadge count={count} />
+        {extra}
         {current && <Check aria-label="Відкрито" />}
       </span>
     </NavLink>
@@ -820,13 +823,14 @@ function PhonePlaces({ onNavigate }) {
   )
 }
 
-/** Шторка «Ще»: пошук → решта розділів → сповіщення, налаштування, блокування → профіль. */
+/** Шторка «Ще»: пошук → решта розділів → сповіщення, «Що нового», налаштування, блокування → профіль. */
 function PhoneMore({ more, badge, pathname, onNavigate }) {
   const notes = useVisibleNotifications().list
   const { total: settingsDots, first: settingsTab } = useSettingsDots()
   const navigate = useNavigate()
   const openAccountSettings = useAccountSettings()
   const { enabled: canLock } = useLock()
+  const whatsNew = useWhatsNewUnseen()
   const [query, setQuery] = useState('')
   const results = useMenuSearch(query)
   const run = (fn) => () => {
@@ -870,6 +874,8 @@ function PhoneMore({ more, badge, pathname, onNavigate }) {
               <span className="min-w-0 flex-1 truncate">Сповіщення</span>
               <CountBadge count={notes.length} />
             </button>
+            {/* «Що нового» — стрічка оновлень (власник 2026-12-12, варіант A); не відкривали — «Нове» */}
+            <PhoneLink to={WHATS_NEW_PATH} icon={<Sparkles aria-hidden="true" />} label="Що нового" current={pathname === WHATS_NEW_PATH} onNavigate={onNavigate} extra={whatsNew ? <NewTag /> : null} />
             {canLock && (
               <button type="button" className={PHONE_ROW} onClick={run(lockDevice)}>
                 <Lock aria-hidden="true" />
@@ -898,6 +904,7 @@ export function MobileTabBar() {
   const badge = useBadges(networks, network)
   const notes = useVisibleNotifications().list
   const settingsDots = useSettingsDots().total
+  const whatsNew = useWhatsNewUnseen()
   const [moreOpen, setMoreOpen] = useState(false)
   if (!isMobile) return null
   const items = groups.flatMap((g) => g.items)
@@ -908,7 +915,8 @@ export function MobileTabBar() {
   const moreActive = moreOpen || moreItems.some((item) => isCurrent(pathname, item))
   // крапка на «Ще» — і нові сповіщення (дзвіночка вгорі екрана на телефоні більше немає)
   // і справи в «Налаштуваннях» (ключ касира) — рядок «Налаштування» в «Ще» теж з крапкою
-  const moreCount = moreItems.reduce((n, item) => n + badge(item), 0) + notes.length + settingsDots
+  // і «Що нового» ще не відкривали (рядок у «Ще» з міткою «Нове»)
+  const moreCount = moreItems.reduce((n, item) => n + badge(item), 0) + notes.length + settingsDots + (whatsNew ? 1 : 0)
   // Смуга — «пігулка» над краєм екрана: у світлій темі біла з тонкою рамкою, як картки (власник 2026-12-09: варіант A),
   // рамка — від shadow-gs-menu (index.css); у темній — як була (#1c1c1f); вибраний пункт — акцентна «пігулка».
   // Між вкладками — той самий відступ, що й від країв смуги, 8px (власник 2026-12-08: «отступы между кнопками должны быть
