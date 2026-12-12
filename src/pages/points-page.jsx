@@ -1,14 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
-import { Building2, ChevronDown, ChevronRight, MapPin, Plus, Store, Warehouse } from 'lucide-react'
+import { ChevronDown, ChevronRight, MapPin, Plus, Store, Warehouse } from 'lucide-react'
 
 import { EmptyState } from '@/components/empty-state'
-import { DeleteNetwork, networkEdit } from '@/components/networks/network-actions'
-import { kasaStatus, SummaryList, SummaryRow } from '@/components/networks/point-page'
+import { kasaStatus } from '@/components/networks/point-page'
 import { useWorkers } from '@/components/networks/point-work'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { SettingsHeader } from '@/components/networks/settings-header'
-import { NetworkHoursSection } from '@/components/networks/work-hours-section'
 import { NotFound } from '@/components/not-found'
 import { SearchField } from '@/components/store/store-header'
 import { Button } from '@/components/ui/button'
@@ -17,18 +15,17 @@ import { useCreatePlace } from '@/hooks/use-create-place'
 import { useNetwork } from '@/hooks/use-networks'
 import { canCreateIn } from '@/lib/networks'
 import { plural, STORE_FORMS, WAREHOUSE_FORMS } from '@/lib/plural'
-import { networkPath, networkSettingsPath, pointSettingsPath, pointsPath } from '@/lib/routes'
+import { networkPath, pointSettingsPath } from '@/lib/routes'
 import { canSeeNetworkPage } from '@/lib/settings-menu'
 import { smartMatch } from '@/lib/smart-search'
-import { daysOf, hoursSummary } from '@/lib/work-hours'
 import { cn } from '@/lib/utils'
 
 const ROOT = 'Магазини й склади'
 
 /**
  * «Магазини й склади» (ліва панель, група «Мережа») — «Зведення → подробиці» (варіант B; власник 2026-12-09): точки рядками
- * (назва й адреса → стан каси й хто сьогодні працює → ›; натиск — сторінка точки), під ними — рядок «Мережа» (лише власник) →
- * сторінка мережі: назва ✎, робочий час мережі, видалення. Головна дія — «Додати магазин чи склад» угорі праворуч.
+ * (назва й адреса → стан каси й хто сьогодні працює → ›; натиск — сторінка точки). Головна дія — «Додати магазин чи склад» угорі
+ * праворуч. Назва мережі, її робочий час і видалення — на сторінці мережі в «Мережах» (власник 2026-12-12; pages/networks-settings-page).
  */
 export function PointsPage() {
   const { networkId } = useParams()
@@ -41,26 +38,11 @@ export function PointsPage() {
   if (!network) return <NotFound title="Мережу не знайдено" />
   if (!canSeeNetworkPage(network)) return <Navigate to={networkPath(network.id)} replace />
 
-  const owner = Boolean(network.access?.isOwner)
   const counts = [network.stores.length > 0 && plural(network.stores.length, STORE_FORMS), network.warehouses.length > 0 && plural(network.warehouses.length, WAREHOUSE_FORMS)].filter(Boolean).join(', ')
-  const days = daysOf(network.hours)
   return (
     <div className={PAGE}>
       <SettingsHeader title={ROOT} text={`${network.name} · ${counts || 'ще без магазинів і складів'}`} actions={<AddPointButton network={network} />} />
-      <Blocks
-        key={network.id}
-        blocks={[
-          { title: 'Точки', untitled: true, content: <PointsList network={network} /> },
-          owner && {
-            title: 'Мережа',
-            content: (
-              <SummaryList label="Мережа">
-                <SummaryRow icon={Building2} title={network.name} status={`Робочий час: ${days ? hoursSummary(days) : 'цілодобово'}`} to={networkSettingsPath(network.id)} />
-              </SummaryList>
-            ),
-          },
-        ]}
-      />
+      <Blocks key={network.id} blocks={[{ title: 'Точки', untitled: true, content: <PointsList network={network} /> }]} />
     </div>
   )
 }
@@ -150,35 +132,6 @@ function PointsList({ network }) {
           })}
         </ul>
       )}
-    </div>
-  )
-}
-
-/**
- * Сторінка мережі (з рядка «Мережа»; лише власник): шлях «Магазини й склади › Квітка» → назва мережі ✎ → «Робочий час мережі» →
- * червоне «Видалення». Свій графік магазину — на його сторінці; працівники — за графіком свого магазину (рішення власника 2026-12-04).
- */
-export function NetworkSettingsPage() {
-  const { networkId } = useParams()
-  const network = useNetwork(networkId)
-
-  useEffect(() => {
-    if (network) document.title = `${network.name} · ${ROOT} — EBox`
-  }, [network])
-
-  if (!network) return <NotFound title="Мережу не знайдено" />
-  if (!canSeeNetworkPage(network)) return <Navigate to={networkPath(network.id)} replace />
-  if (!network.access?.isOwner) return <Navigate to={pointsPath(network.id)} replace />
-  return (
-    <div className={PAGE}>
-      <SettingsHeader key={`head:${network.id}`} title={network.name} edit={networkEdit(network)} crumbs={[{ label: ROOT, to: pointsPath(network.id) }, { label: network.name }]} />
-      <Blocks
-        key={network.id}
-        blocks={[
-          { title: 'Робочий час мережі', content: <NetworkHoursSection network={network} /> },
-          { title: 'Видалення', danger: true, content: <DeleteNetwork network={network} /> },
-        ]}
-      />
     </div>
   )
 }

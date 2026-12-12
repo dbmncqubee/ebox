@@ -9,7 +9,6 @@ import { CustomerDiscountNote, DiscountFlow, NetworkDiscountsTab } from '@/compo
 import { PromosSection } from '@/components/networks/promos-section'
 import { NetworkPrintTab } from '@/components/networks/network-print-tab'
 import { NetworkRoundingTab, roundingSummary } from '@/components/networks/network-rounding-tab'
-import { ProductNamesShare } from '@/components/networks/product-names-share'
 import { pointPartTitle, PointView } from '@/components/networks/point-page'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { HeaderSlotProvider, SettingsHeader } from '@/components/networks/settings-header'
@@ -57,7 +56,7 @@ function currenciesStatus(network) {
  * Розділи керування: key → { text — для чого сторінка, blocks: [{ title, text, content, key?, summary? }], actions? — кнопки
  * вгорі праворуч }. summary — розділ у спокої рядком зведення, натиск — його підсторінка «Сторінка › Розділ» (власник 2026-12-09).
  * Люди, точки, журнал і архів — свої сторінки.
- * Назву мережі змінюють і мережу видаляють на її сторінці (pages/points-page): «✎» у заголовку й червоний блок «Видалення».
+ * Назва мережі, робочий час, «Ділитися назвами товарів» і видалення — на сторінці мережі в «Мережах» (pages/networks-settings-page).
  */
 const SECTIONS = {
   discounts: (network) => ({
@@ -121,11 +120,6 @@ const SECTIONS = {
   print: (network) => ({
     text: 'Як виглядають етикетки з цінами — в усіх магазинах однаково.',
     blocks: [{ title: 'Шаблони', content: <NetworkPrintTab network={network} /> }],
-  }),
-  // підказки назв за штрихкодом між мережами (власник 2026-12-09)
-  names: (network) => ({
-    text: 'Вписали штрихкод нового товару — під полем видно, як цей товар називають інші магазини. Вибирати не обов’язково.',
-    blocks: [{ title: 'Підказки', content: <ProductNamesShare network={network} /> }],
   }),
 }
 

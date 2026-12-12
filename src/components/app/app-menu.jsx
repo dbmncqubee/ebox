@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { matchPath, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, LogOut, Package, Plus, Receipt, Settings, Store, UserRound, Warehouse, Zap } from 'lucide-react'
+import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, LogOut, Package, Plus, Receipt, Settings, Settings2, Store, UserRound, Warehouse, Zap } from 'lucide-react'
 
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { ScanButton } from '@/components/scan-button'
@@ -34,7 +34,7 @@ import { can, canNetwork, placeName, soloOf } from '@/lib/networks'
 import { countInNetwork } from '@/lib/notifications'
 import { plural } from '@/lib/plural'
 import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
-import { archivePath, customersPath, locationProductsPath, networkPath, networkProductsPath, networksPath, pointSettingsPath, salePath, settingsPath } from '@/lib/routes'
+import { archivePath, customersPath, locationProductsPath, networkPath, networkProductsPath, networksListPath, networksPath, pointSettingsPath, salePath, settingsPath } from '@/lib/routes'
 import { homeOf, panelGroupsOf } from '@/lib/settings-menu'
 import { usesWorkplace, useWorkplace, workplaceLabel, workplaceOf } from '@/lib/workplace'
 import { cn } from '@/lib/utils'
@@ -284,7 +284,7 @@ const EMPTY_PLACE = { stores: [], requests: [], store: null, storeId: null, lock
 
 /**
  * Плитка вгорі панелі: бізнес, під ним — де людина сьогодні працює («● Центр · Каса 1»). Натиснули — список: магазини, де вона
- * продає, → її бізнеси → «Усі мережі», «Створити мережу». Відкрита зміна — решта магазинів із замком.
+ * продає, → її бізнеси → «Усі мережі», «Мережі» (усі мережі й їхні налаштування; власник 2026-12-12). Відкрита зміна — решта магазинів із замком.
  * Вибирати нічого — просто плитка (із замком, якщо магазин зафіксовано).
  */
 function PlaceTile({ networks, network, onNavigate }) {
@@ -315,8 +315,10 @@ function PlaceTile({ networks, network, onNavigate }) {
         : 'Мережа'
   const stores = sells && (place.stores.length > 1 || place.locked) ? place.stores : []
   const lockText = place.locked ? LOCK_TEXT[place.locked](place) : ''
-  // що є під списком мереж: «Створити мережу» (не працівнику), «Вийти з мережі» (чужа мережа, не працівник)
+  // що є під списком мереж: «Мережі» (не працівнику), «Вийти з мережі» (чужа мережа, не працівник)
   const hasTail = !staff
+  // «Мережі» відкриваються в контексті відкритої мережі (на головній — першої)
+  const listOf = network ?? networks[0] ?? null
   const content = (
     <>
       <BusinessIcon network={network} className="size-4 shrink-0 text-muted-foreground" />
@@ -370,12 +372,21 @@ function PlaceTile({ networks, network, onNavigate }) {
           )}
           {/* розділювач — лише коли під ним щось є: працівник мережу не створює, список закінчується на останній мережі (власник 2026-12-03) */}
           {networks.length > 0 && hasTail && <DropdownMenuSeparator />}
-          {!staff && (
-            <DropdownMenuItem onSelect={create}>
-              <Plus aria-hidden="true" />
-              Створити мережу
-            </DropdownMenuItem>
-          )}
+          {/* «Мережі» замість «Створити мережу» (власник 2026-12-12): усі мережі, їхні налаштування й видалення; створити — там угорі праворуч.
+              Мереж ще немає — одразу «Створити мережу» */}
+          {!staff &&
+            (listOf ? (
+              <DropdownMenuItem onSelect={() => go(networksListPath(listOf.id))}>
+                {/* не значок мережі: інакше «Мережі» схожі на ще одну мережу в списку над ними */}
+                <Settings2 aria-hidden="true" />
+                Мережі
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem onSelect={create}>
+                <Plus aria-hidden="true" />
+                Створити мережу
+              </DropdownMenuItem>
+            ))}
           {/* чужа мережа (старий власний акаунт) — вийти самому; працівника звільняє лише власник (server/members.js) */}
           {network && !network.access?.isOwner && !staff && (
             <DropdownMenuItem variant="destructive" onSelect={() => setLeaving(true)}>
@@ -795,6 +806,7 @@ function PhonePlaces({ onNavigate }) {
   const notes = useNotifications()
   const { create, dialog } = useCreateNetwork(onNavigate)
   const staff = isStaffAccount(useAuth().currentUser)
+  const listOf = network ?? networks[0] ?? null
   return (
     <div className="flex flex-col gap-3">
       {network && usesWorkplace(network) && (
@@ -816,10 +828,14 @@ function PhonePlaces({ onNavigate }) {
       )}
       {!staff && (
         <div className={PHONE_LIST}>
-          <button type="button" aria-haspopup="dialog" className={cn(PHONE_ROW, 'text-muted-foreground')} onClick={create}>
-            <Plus aria-hidden="true" />
-            Створити мережу
-          </button>
+          {listOf ? (
+            <PhoneLink to={networksListPath(listOf.id)} icon={<Settings2 aria-hidden="true" />} label="Мережі" current={pathname.startsWith(networksListPath(listOf.id))} onNavigate={onNavigate} />
+          ) : (
+            <button type="button" aria-haspopup="dialog" className={cn(PHONE_ROW, 'text-muted-foreground')} onClick={create}>
+              <Plus aria-hidden="true" />
+              Створити мережу
+            </button>
+          )}
         </div>
       )}
       {dialog}

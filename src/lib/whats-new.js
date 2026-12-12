@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { BarChart3, FileSpreadsheet, Globe, Layers, Monitor, PackageMinus, ScanLine, Smartphone, Tag } from 'lucide-react'
+import { BarChart3, Building2, FileSpreadsheet, Globe, Layers, Monitor, PackageMinus, ScanLine, Smartphone, Tag } from 'lucide-react'
 
 /**
  * «Що нового» (власник 2026-12-12, варіант A «Сторінка»): ОДНА стрічка оновлень для сайту, телефона й програми для Windows.
@@ -18,6 +18,14 @@ export const WHERE = {
 }
 
 export const WHATS_NEW = [
+  {
+    id: '2026-12-12-networks',
+    date: '2026-12-12',
+    where: 'all',
+    icon: Building2,
+    title: 'Сторінка «Мережі»',
+    text: 'Усі ваші мережі в одному місці — у списку мережі вгорі панелі. У кожної своя сторінка: назва, робочий час, «Ділитися назвами товарів» і видалення.',
+  },
   {
     id: '2026-12-12-reports',
     date: '2026-12-12',

@@ -28,8 +28,10 @@ export const settingsPath = (networkId, section) => `/networks/${networkId}/sett
 export const pointSettingsPath = (networkId, kind, itemId) => `/networks/${networkId}/settings/${kind}/${itemId}`
 /** «Магазини й склади» мережі: хто де працює (at — відкрита точка). */
 export const pointsPath = (networkId) => `/networks/${networkId}/settings/points`
-/** Сторінка мережі в «Магазинах і складах»: назва, робочий час мережі, видалення. */
-export const networkSettingsPath = (networkId) => `${pointsPath(networkId)}/network`
+/** «Мережі» — усі мережі людини (з переключача мережі вгорі панелі); networkId — відкрита зараз мережа. */
+export const networksListPath = (networkId) => `/networks/${networkId}/settings/networks`
+/** Сторінка мережі targetId у «Мережах»: назва, робочий час, назви товарів, видалення (part: hours — підсторінка графіка). */
+export const networkSettingsPath = (networkId, targetId = networkId, part) => `${networksListPath(networkId)}/${targetId}${part ? `/${part}` : ''}`
 /** Підсторінка магазину чи складу (part: cash | people | hours | supply) — зі зведення на сторінці точки. */
 export const pointPartPath = (networkId, kind, itemId, part) => `${pointSettingsPath(networkId, kind, itemId)}/${part}`
 export const storePath = (networkId, storeId) => `/networks/${networkId}/stores/${storeId}`

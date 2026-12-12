@@ -21,7 +21,9 @@ const PAGE_LOADERS = {
   CustomersPage: () => import('@/pages/customers-page'),
   SuppliersPage: () => import('@/pages/suppliers-page'),
   PointsPage: () => import('@/pages/points-page'),
-  NetworkSettingsPage: () => import('@/pages/points-page'),
+  NetworksListPage: () => import('@/pages/networks-settings-page'),
+  NetworkPage: () => import('@/pages/networks-settings-page'),
+  NetworkPageRedirect: () => import('@/pages/networks-settings-page'),
   PeoplePage: () => import('@/pages/people-page'),
   SettingsPage: () => import('@/pages/settings-page'),
   StorePage: () => import('@/pages/store-page'),
@@ -83,7 +85,9 @@ const JournalPage = page('JournalPage')
 const CustomersPage = page('CustomersPage')
 const SuppliersPage = page('SuppliersPage')
 const PointsPage = page('PointsPage')
-const NetworkSettingsPage = page('NetworkSettingsPage')
+const NetworksListPage = page('NetworksListPage')
+const NetworkPage = page('NetworkPage')
+const NetworkPageRedirect = page('NetworkPageRedirect')
 const PeoplePage = page('PeoplePage')
 const SettingsPage = page('SettingsPage')
 const StorePage = page('StorePage')
@@ -123,7 +127,8 @@ const START_PAGES = [
   [/\/customers$/, 'CustomersPage'],
   [/\/suppliers$/, 'SuppliersPage'],
   [/\/settings\/points$/, 'PointsPage'],
-  [/\/settings\/points\/network$/, 'NetworkSettingsPage'],
+  [/\/settings\/networks$/, 'NetworksListPage'],
+  [/\/settings\/networks\/[^/]+(\/[^/]+)?$/, 'NetworkPage'],
   [/\/settings\/people$/, 'PeoplePage'],
   [/\/settings(\/|$)/, 'SettingsPage'],
   [/^\/networks\/[^/]+(\/(stores|warehouses)\/[^/]+)?$/, 'SalePage'],
@@ -184,7 +189,12 @@ export default function App() {
           {/* налаштування мережі, магазинів і складів — сторінками; список розділів — у лівій панелі (рішення власника 2026-11-25) */}
           <Route path="/networks/:networkId/settings" element={<SettingsPage />} />
           <Route path="/networks/:networkId/settings/points" element={<PointsPage />} />
-          <Route path="/networks/:networkId/settings/points/network" element={<NetworkSettingsPage />} />
+          {/* «Мережі» (власник 2026-12-12): сторінка мережі переїхала з «Магазинів і складів», «Назви товарів» — на неї */}
+          <Route path="/networks/:networkId/settings/networks" element={<NetworksListPage />} />
+          <Route path="/networks/:networkId/settings/networks/:targetId" element={<NetworkPage />} />
+          <Route path="/networks/:networkId/settings/networks/:targetId/:part" element={<NetworkPage />} />
+          <Route path="/networks/:networkId/settings/points/network" element={<NetworkPageRedirect />} />
+          <Route path="/networks/:networkId/settings/names" element={<NetworkPageRedirect />} />
           <Route path="/networks/:networkId/settings/people" element={<PeoplePage />} />
           <Route path="/networks/:networkId/settings/journal" element={<JournalPage />} />
           <Route path="/networks/:networkId/settings/archive" element={<ArchivePage />} />
