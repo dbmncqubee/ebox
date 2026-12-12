@@ -17,7 +17,7 @@ import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 
 import { receiptMoves, returnUnstocked, saleUnstocked } from '../server/stock.js'
 import { fitQty, floorQty, qtyError, qtyInput, qtyWithUnit, unitDecimals } from '../src/lib/units.js'
-import { exciseKindOf, exciseOf, exciseProblem, stampsByCode } from '../src/lib/excise.js'
+import { exciseKindOf, exciseOf, exciseProblem, stampsByCode, vatByCode } from '../src/lib/excise.js'
 
 // одиниці виміру (src/lib/units; власник 2026-12-12: «если штука только полные числа… если кг то допустимо грамы 122»)
 assert.deepEqual(['pcs', 'pack', 'set', 'pair', 'g', 'ml', 'kg', 'l', 'm', 'm2', undefined, 'невідома'].map(unitDecimals), [0, 0, 0, 0, 0, 0, 3, 3, 3, 2, 0, 0])
@@ -36,12 +36,18 @@ console.log('✓ одиниці виміру: точність, заокругл
 // підакцизне (src/lib/excise; власник 2026-12-12): марки лише за кодом, вид — за кодом чи позначкою, без коду — не продати
 assert.deepEqual(['2208601100', '2204210000', '2203000100', '2206003100', '2206003900', '2402200000', '0401101000', ''].map(stampsByCode), [true, true, false, false, true, false, false, false])
 assert.equal(exciseOf({ uktzed: '2208601100', exciseStamps: false }).stamps, true) // вимкнути марки для горілки не можна
-assert.deepEqual([exciseKindOf({ uktzed: '2402200000' }), exciseKindOf({ exciseKind: 'alcohol' }), exciseKindOf({ exciseKind: 'вода' }), exciseKindOf({})], ['tobacco', 'alcohol', null, null])
+// перемикача немає (власник 2026-12-13): стара позначка exciseKind не діє — лише код
+assert.deepEqual([exciseKindOf({ uktzed: '2402200000' }), exciseKindOf({ uktzed: '2203000100' }), exciseKindOf({ exciseKind: 'alcohol' }), exciseKindOf({})], ['tobacco', 'alcohol', null, null])
 assert.deepEqual(
   [exciseProblem({ name: 'Горілка', exciseKind: 'alcohol' }), exciseProblem({ name: 'Горілка', uktzed: '2208' }), exciseProblem({ name: 'Горілка', uktzed: '2208601100' }), exciseProblem({ name: 'Хліб' })],
-  ['«Горілка»: вкажіть код УКТЗЕД у картці товару (підакцизний)', '«Горілка»: вкажіть код УКТЗЕД у картці товару (підакцизний)', null, null]
+  [null, '«Горілка»: впишіть повний код УКТЗЕД у картці товару — 10 цифр', null, null]
 )
-console.log('✓ підакцизне: марки за кодом (сидр без спирту й пиво — без), вид за кодом чи позначкою, без коду — не продати (src/lib/excise)')
+// ставка ПДВ за кодом: алкоголь і тютюн — 20 % (без вибору), зерно — 14 % (без вибору), ліки — 7 % (можна змінити), решта — нічого
+assert.deepEqual(
+  ['2208601100', '2402200000', '1001990000', '1206009900', '3004900000', '0401101000', '1101001500', ''].map((c) => (vatByCode(c) ? `${vatByCode(c).vat}${vatByCode(c).fixed ? '!' : ''}` : null)),
+  ['20!', '20!', '14!', '14!', '7', null, null, null]
+)
+console.log('✓ підакцизне й ПДВ лише за кодом УКТЗЕД: марки (сидр без спирту й пиво — без), вид, ставка ПДВ; неповний код — не продати (src/lib/excise)')
 
 const DPS_PORT = 8797
 const DB_PORT = 55441
@@ -412,9 +418,9 @@ try {
   const excised = [
     // горілка: власник колись вимкнув марки (exciseStamps: false) — більше не діє, марка за кодом
     { id: 'pv', name: 'Горілка', salePrice: 259.9, uktzed: '2208601100', exciseStamps: false },
-    { id: 'pv0', name: 'Горілка без коду', salePrice: 200, exciseKind: 'alcohol' },
-    { id: 'pt0', name: 'Сигарети без коду', salePrice: 90, exciseKind: 'tobacco' },
-    { id: 'pv9', name: 'Вино з чужим кодом', salePrice: 150, exciseKind: 'alcohol', uktzed: '0401101000' },
+    // лише група коду (4 цифри) — у чек ДПС так не можна
+    { id: 'pv0', name: 'Горілка без повного коду', salePrice: 200, uktzed: '2208' },
+    { id: 'pt0', name: 'Сигарети без повного коду', salePrice: 90, uktzed: '2402' },
     { id: 'pbeer', name: 'Пиво', salePrice: 45, uktzed: '2203000100' },
     { id: 'pcid', name: 'Сидр', salePrice: 60, uktzed: '2206003100' },
   ]
@@ -429,11 +435,11 @@ try {
   const STAMP2 = 'AATE508932 0000412168'
   const sell = (receiptDraft) => api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: receiptDraft })
   // алкоголь і тютюн без коду, з кодом не тієї позиції — відмова BAD_EXCISE (і чеком, і ще до термінала)
-  for (const [rid, pid, text] of [['ex-1', 'pv0', '«Горілка без коду»: вкажіть код УКТЗЕД у картці товару (підакцизний)'], ['ex-2', 'pt0', '«Сигарети без коду»: вкажіть код УКТЗЕД у картці товару (підакцизний)'], ['ex-3', 'pv9', '«Вино з чужим кодом»: код УКТЗЕД не алкогольний — виправте в картці товару']]) {
+  for (const [rid, pid, text] of [['ex-1', 'pv0', '«Горілка без повного коду»: впишіть повний код УКТЗЕД у картці товару — 10 цифр'], ['ex-2', 'pt0', '«Сигарети без повного коду»: впишіть повний код УКТЗЕД у картці товару — 10 цифр']]) {
     await assert.rejects(sell(exSale(rid, pid)), (e) => e.code === 'BAD_EXCISE' && e.message === text, pid)
   }
   await assert.rejects(api(seller.token, 'POST', '/api/cash/check', { ...base, receipt: exSale('ex-4', 'pv0') }), (e) => e.code === 'BAD_EXCISE')
-  ok('алкоголь і тютюн без коду УКТЗЕД (чи з кодом не тієї позиції) — відмова BAD_EXCISE, і чеком, і перед терміналом')
+  ok('алкоголь і тютюн з неповним кодом УКТЗЕД — відмова BAD_EXCISE, і чеком, і перед терміналом')
   // горілка без марки — ні (марку не вимкнути); та сама марка двічі в чеку — ні
   await assert.rejects(sell(exSale('v-0', 'pv', 1, { stamps: [] })), (e) => e.code === 'NO_STAMP')
   await assert.rejects(sell(exSale('v-00', 'pv', 2, { stamps: [STAMP] })), (e) => e.code === 'NO_STAMP')

@@ -531,7 +531,7 @@ function StoreSale({ networkId, itemId }) {
     const excise = exciseProblem(productById.get(productId))
     if (excise) {
       playScanSignal('notFound')
-      showNotice({ title: 'Підакцизний товар без коду УКТЗЕД', text: excise, tone: 'error' })
+      showNotice({ title: 'Неповний код УКТЗЕД', text: excise, tone: 'error' })
       return false
     }
     // підакцизний без ліцензії магазину — не пробиваємо (закон № 3817-IX; власник 2026-12-09: «касса не даст пробить»)
@@ -671,7 +671,7 @@ function StoreSale({ networkId, itemId }) {
     if (added === false || now <= before) {
       playScanSignal('notFound')
       setQuery(code)
-      return { error: exciseProblem(product) ? 'Немає коду УКТЗЕД' : !roomFor(product) ? 'Більше немає в наявності' : 'Не додано в кошик', name: product.name }
+      return { error: exciseProblem(product) ? 'Неповний код УКТЗЕД' : !roomFor(product) ? 'Більше немає в наявності' : 'Не додано в кошик', name: product.name }
     }
     setQuery('')
     // сканер камерою ще й коротко пищить, коли товар знайдено (ручний сканер пищить сам)
@@ -795,7 +795,7 @@ function StoreSale({ networkId, itemId }) {
           // алкоголь і тютюн без коду УКТЗЕД (у картці товару код прибрали чи позначили «Підакцизний» уже після кошика)
           const noCode = lines.map((l) => exciseProblem(productById.get(l.productId))).find(Boolean)
           if (noCode) {
-            showNotice({ title: 'Підакцизний товар без коду УКТЗЕД', text: `${noCode} Або приберіть товар з кошика.`, tone: 'error' })
+            showNotice({ title: 'Неповний код УКТЗЕД', text: `${noCode} Або приберіть товар з кошика.`, tone: 'error' })
             return
           }
           // кожна одиниця з маркою акцизу — з відсканованою маркою (номер іде в чек ДПС)
