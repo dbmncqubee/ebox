@@ -39,6 +39,9 @@ import { STOCK_RULES } from '@/lib/rules'
 import { receiptPlace } from '@/lib/prro'
 import { locationStockPath, networkPath } from '@/lib/routes'
 import { orderText, stockDocHtml, sumByCurrency } from '@/lib/stock-doc-print'
+import { repriceUah, totalParts, totalsByCurrency } from '@/components/money-text'
+import { useRates } from '@/hooks/use-rates'
+import { BASE_CURRENCY, formatUah } from '@/lib/currencies'
 import { DocPrintDialog } from '@/components/print/doc-print-dialog'
 import { lastPaymentMode } from '@/lib/suppliers'
 import { roundingOf, roundPrice } from '@/lib/rounding'
@@ -111,6 +114,41 @@ export function docTotal(doc, currencies) {
     doc.lines.map((l) => ({ amount: l.price != null ? l.quantity * l.price : null, currency: l.currency })),
     currencies
   )
+}
+
+/**
+ * Сума документа для списку: у валюті товарів і в гривнях за курсом мережі (власник 2026-12-12: «конвертацию в гривну … везде»).
+ * → { main, sub }: одна іноземна валюта — main у ній, sub «≈ … ₴»; кілька валют — main у гривнях, sub валюти;
+ * переоцінка й інвентаризація — main як docTotal, sub — те саме в гривнях. Усе в гривнях — sub немає.
+ */
+export function docMoney(doc, currencies, rates, rounding = null) {
+  const main = docTotal(doc, currencies)
+  const priced = (l) => l.price != null
+  if (doc.type === 'reprice' || doc.type === 'inventory') {
+    const items =
+      doc.type === 'reprice'
+        ? doc.lines.map((l) => ({ amount: l.salePrice != null && l.oldPrice != null ? (l.salePrice - l.oldPrice) * (l.quantity || 0) : null, currency: l.saleCurrency }))
+        : doc.status === 'posted'
+          ? doc.lines.map((l) => ({ amount: lineDelta(doc, l) * (l.price ?? 0), currency: l.currency }))
+          : []
+    if (!items.some((x) => x.amount && (x.currency || BASE_CURRENCY) !== BASE_CURRENCY)) return { main, sub: null }
+    const up = items.filter((x) => x.amount > 0)
+    const down = items.filter((x) => x.amount < 0).map((x) => ({ ...x, amount: -x.amount }))
+    // переоцінка — як у документі: різниця цін, кожна в гривнях за заокругленням мережі
+    const repriceSide = (positive) => {
+      const parts = doc.lines.filter((l) => l.salePrice != null && l.oldPrice != null && (positive ? l.salePrice > l.oldPrice : l.salePrice < l.oldPrice)).map((l) => repriceUah([l], currencies, rates, rounding))
+      return parts.includes(null) ? null : Math.abs(parts.reduce((a, v) => a + v, 0))
+    }
+    const uahOfGroup = (group) => totalParts(totalsByCurrency(group), currencies, rates).uah
+    const upUah = doc.type === 'reprice' ? repriceSide(true) : uahOfGroup(up)
+    const downUah = doc.type === 'reprice' ? repriceSide(false) : uahOfGroup(down)
+    if (upUah == null || downUah == null) return { main, sub: rates?.loading ? 'курс оновлюється…' : 'курс недоступний' }
+    const parts = doc.type === 'inventory' ? [`−${formatUah(downUah)}`, `+${formatUah(upUah)}`] : [up.length && `+${formatUah(upUah)}`, down.length && `−${formatUah(downUah)}`].filter(Boolean)
+    return { main, sub: `≈ ${parts.join(' / ')}` }
+  }
+  const qty = (l) => (doc.type === 'transfer' && doc.status === 'received' ? (l.received ?? l.quantity) : l.quantity)
+  const parts = totalParts(totalsByCurrency(doc.lines.map((l) => ({ amount: priced(l) ? qty(l) * l.price : null, currency: l.currency }))), currencies, rates)
+  return parts.foreign ? { main: parts.main, sub: parts.sub } : { main, sub: null }
 }
 
 /** Контекст друкованої форми: суб’єкт, магазин, адреса, валюти. */
@@ -284,6 +322,8 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
   const inFilter = (d) => (filter === 'all' ? true : filter === 'action' ? waitsHere(d) : d.type === filter)
 
   const currencies = network.currencies ?? []
+  // курси валют — суми документів ще й у гривнях
+  const rates = useRates()
   // «Розумний» пошук (lib/smart-search.js): слова в будь-якому порядку — по всіх даних документа; відкладено
   // (useDeferredValue) — поле відповідає одразу, документи фільтруються за ним
   const searchQuery = useDeferredValue(query)
@@ -657,6 +697,8 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
           infoOf={infoOf}
           placeOf={many ? placeText : null}
           currencies={currencies}
+          rates={rates}
+          rounding={roundingOf(network)}
           empty={listed.length === 0 ? 'Документів поки немає' : 'Нічого не знайдено'}
           onOpen={open}
         />
@@ -717,7 +759,9 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
                     {many && <TableCell className="font-medium">{placeText(doc)}</TableCell>}
                     <TableCell className={cn('whitespace-normal', !(doc.supplier || doc.reason || side) && 'text-muted-foreground')}>{who}</TableCell>
                     <TableCell className="text-right tabular-nums">{doc.lines.length}</TableCell>
-                    <TableCell className="text-right tabular-nums">{docTotal(doc, currencies)}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      <DocSum money={docMoney(doc, currencies, rates, roundingOf(network))} />
+                    </TableCell>
                     <TableCell>{doc.authorName}</TableCell>
                   </TableRow>
                 )
@@ -746,7 +790,18 @@ const POSITION_FORMS = ['позиція', 'позиції', 'позицій']
  * стан» і праворуч сума (інвентаризація — «+надлишок» і під ним дрібно «−нестача»); нижче дрібно сірим — дата, час · точка ·
  * постачальник / причина · позицій · хто склав. Картка — як плитка каси (surface, 12px, поле 12px), між картками 12px.
  */
-function DocCards({ docs, infoOf, placeOf, currencies, empty, onOpen }) {
+/** Сума в рядку списку: головна, під нею дрібно сірим — у гривнях (або валюти, якщо головна — гривня). */
+function DocSum({ money }) {
+  if (!money.sub) return money.main
+  return (
+    <span className="flex flex-col items-end gap-1">
+      <span>{money.main}</span>
+      <span className="text-xs text-muted-foreground">{money.sub}</span>
+    </span>
+  )
+}
+
+function DocCards({ docs, infoOf, placeOf, currencies, rates, rounding, empty, onOpen }) {
   // сотні й тисячі документів — віртуальний список (components/virtual-rows): лише видимі картки й запас, без «Ще N…»
   // (рішення власника 2026-12-02); проміжок 12px між картками — відступом знизу картки, щоб висота рядка була точна
   const listRef = useRef(null)
@@ -758,7 +813,8 @@ function DocCards({ docs, infoOf, placeOf, currencies, empty, onOpen }) {
       {virtual.rows.map(({ index, key }) => {
         const doc = docs[index]
         const { side, Icon, at, action, status, who } = infoOf(doc)
-        const total = docTotal(doc, currencies)
+        const money = docMoney(doc, currencies, rates, rounding)
+        const total = money.main
         const [minus, plus] = doc.type === 'inventory' && total.includes(' / ') ? total.split(' / ') : [null, total]
         const details = [`${dateFormat.format(at)}, ${timeFormat.format(at)}`, placeOf?.(doc), who !== '—' && who, plural(doc.lines.length, POSITION_FORMS), doc.authorName]
         return (
@@ -779,6 +835,7 @@ function DocCards({ docs, infoOf, placeOf, currencies, empty, onOpen }) {
                 <span className="flex shrink-0 flex-col items-end tabular-nums">
                   <span className="text-base font-semibold">{plus}</span>
                   {minus && <span className="text-xs text-muted-foreground">{minus}</span>}
+                  {money.sub && <span className="text-xs text-muted-foreground">{money.sub}</span>}
                 </span>
               </span>
               <span className="truncate text-xs text-muted-foreground tabular-nums">{details.filter(Boolean).join(' · ')}</span>

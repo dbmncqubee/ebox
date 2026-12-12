@@ -5,7 +5,8 @@
  * ctx — { subject, storeName, address, currencies } (subject — суб’єкт господарювання).
  */
 import { a4Document } from '@/lib/a4-pages'
-import { formatAmount, formatUah, kindOf } from '@/lib/currencies'
+import { formatAmount, formatRateLine, formatUah, kindOf, resolveRate, toUah } from '@/lib/currencies'
+import { getRatesSnapshot } from '@/lib/rates'
 import { escapeHtml, printA4 } from '@/lib/printers'
 import { UNITS } from '@/lib/products'
 import { DOC_TYPES } from '@/lib/stock-docs'
@@ -25,6 +26,30 @@ export function sumByCurrency(items, currencies = []) {
   return [...totals]
     .map(([code, value]) => (code === 'UAH' ? formatUah(value) : formatAmount(value, code, kindOf(currencies, code))))
     .join(' + ')
+}
+
+/**
+ * Іноземні суми в гривнях за курсом мережі (власник 2026-12-12): «≈ 1 331,32 ₴ (1 USD = 41,50 ₴)».
+ * Усе в гривнях — порожньо; курсу немає — «курс недоступний».
+ */
+export function uahNote(items, currencies = [], rates = getRatesSnapshot()) {
+  let total = 0
+  const lines = new Map()
+  for (const { amount, currency } of items) {
+    if (amount == null || !Number.isFinite(amount) || amount === 0) continue
+    const code = currency || 'UAH'
+    if (code === 'UAH') {
+      total += amount
+      continue
+    }
+    const info = resolveRate(currencies, code, rates)
+    const part = toUah(amount, info)
+    if (part == null) return 'курс недоступний'
+    total += part
+    lines.set(code, formatRateLine(code, info.rate))
+  }
+  if (lines.size === 0) return ''
+  return `≈ ${formatUah(round2(total))} (${[...lines.values()].join('; ')})`
 }
 
 // сума для HTML — завжди екранована (код валюти приходить з даних, аудит 2026-12-06)
@@ -78,16 +103,20 @@ export function stockDocHtml(doc, ctx = {}) {
   let totals
   if (reprice) {
     const sum = sumByCurrency(doc.lines.map((l) => ({ amount: l.salePrice != null && l.oldPrice != null ? (l.salePrice - l.oldPrice) * (l.quantity || 0) : null, currency: l.saleCurrency })), currencies)
-    totals = `<p><b>Усього позицій:</b> ${doc.lines.length} &nbsp;·&nbsp; <b>Переоцінка залишку:</b> ${escapeHtml(sum)}</p>${doc.note ? `<p><b>Коментар:</b> ${escapeHtml(doc.note)}</p>` : ''}`
+    const repriceUah = uahNote(doc.lines.map((l) => ({ amount: l.salePrice != null && l.oldPrice != null ? (l.salePrice - l.oldPrice) * (l.quantity || 0) : null, currency: l.saleCurrency })), currencies)
+    totals = `<p><b>Усього позицій:</b> ${doc.lines.length} &nbsp;·&nbsp; <b>Переоцінка залишку:</b> ${escapeHtml(sum)}${repriceUah ? ` ${escapeHtml(repriceUah)}` : ''}</p>${doc.note ? `<p><b>Коментар:</b> ${escapeHtml(doc.note)}</p>` : ''}`
   } else if (inventory) {
     const diffs = doc.lines.map((l) => ({ d: (l.quantity - (l.expected ?? 0)) * (l.price ?? 0), currency: l.currency }))
     const shortage = sumByCurrency(diffs.filter((x) => x.d < 0).map((x) => ({ amount: -x.d, currency: x.currency })), currencies)
     const surplus = sumByCurrency(diffs.filter((x) => x.d > 0).map((x) => ({ amount: x.d, currency: x.currency })), currencies)
-    totals = `<p><b>Нестача:</b> ${escapeHtml(shortage)} &nbsp;·&nbsp; <b>Надлишок:</b> ${escapeHtml(surplus)}</p>`
+    const shortUah = uahNote(diffs.filter((x) => x.d < 0).map((x) => ({ amount: -x.d, currency: x.currency })), currencies)
+    const overUah = uahNote(diffs.filter((x) => x.d > 0).map((x) => ({ amount: x.d, currency: x.currency })), currencies)
+    totals = `<p><b>Нестача:</b> ${escapeHtml(shortage)}${shortUah ? ` ${escapeHtml(shortUah)}` : ''} &nbsp;·&nbsp; <b>Надлишок:</b> ${escapeHtml(surplus)}${overUah ? ` ${escapeHtml(overUah)}` : ''}</p>`
   } else {
     const q = (l) => (received ? (l.received ?? l.quantity) : l.quantity)
     const sum = sumByCurrency(doc.lines.map((l) => ({ amount: l.price != null ? q(l) * l.price : null, currency: l.currency })), currencies)
-    totals = `<p><b>Усього позицій:</b> ${doc.lines.length} &nbsp;·&nbsp; <b>На суму:</b> ${escapeHtml(sum)}</p>`
+    const sumUah = uahNote(doc.lines.map((l) => ({ amount: l.price != null ? q(l) * l.price : null, currency: l.currency })), currencies)
+    totals = `<p><b>Усього позицій:</b> ${doc.lines.length} &nbsp;·&nbsp; <b>На суму:</b> ${escapeHtml(sum)}${sumUah ? ` ${escapeHtml(sumUah)}` : ''}</p>`
   }
 
   const details = [

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { BarChart3, Coins, Building2, FileSpreadsheet, Globe, Layers, Monitor, PackageMinus, Pin, ScanLine, ShieldCheck, Smartphone, Tag } from 'lucide-react'
+import { BarChart3, Banknote, Coins, Building2, FileSpreadsheet, Globe, Layers, Monitor, PackageMinus, Pin, ScanLine, ShieldCheck, Smartphone, Tag } from 'lucide-react'
 
 /**
  * «Що нового» (власник 2026-12-12, варіант A «Сторінка»): ОДНА стрічка оновлень для сайту, телефона й програми для Windows.
@@ -18,6 +18,14 @@ export const WHERE = {
 }
 
 export const WHATS_NEW = [
+  {
+    id: '2026-12-12-stock-money-uah',
+    date: '2026-12-12',
+    where: 'all',
+    icon: Banknote,
+    title: 'Суми в «Обліку» ще й у гривнях',
+    text: 'У замовленні, приході, переоцінці, поверненні й інших документах ціни в доларах чи євро тепер показано й у гривнях за курсом мережі — як на сторінці «Товари». У замовленні зліва з’явився стовпець «Закупівля». Кілька валют в одному документі — головна сума в гривнях. У переоцінці стара ціна — теж поле, лише для читання.',
+  },
   {
     id: '2026-12-12-rounding-d',
     date: '2026-12-12',

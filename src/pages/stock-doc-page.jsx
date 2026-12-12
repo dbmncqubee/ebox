@@ -43,14 +43,16 @@ import { useNetworkProducts } from '@/hooks/use-products'
 import { showNotice } from '@/lib/notices'
 import { docSums, lastPaymentMode, PAYMENT_MODES } from '@/lib/suppliers'
 import { useStockDocs } from '@/hooks/use-stock-docs'
-import { currencySymbol, formatAmount, formatUah, kindOf } from '@/lib/currencies'
+import { currencySymbol, decimalToField, formatAmount, formatUah, kindOf, priceDecimals } from '@/lib/currencies'
 import { can, networkLocationsBrief, stockSight } from '@/lib/networks'
 import { getHaveSnapshot, haveAt, subscribeHave } from '@/lib/stock-have'
 import { productMatcher, warmProductSearch } from '@/lib/product-search'
 import { getProductById, stockAt, UNITS } from '@/lib/products'
 import { locationStockPath } from '@/lib/routes'
 import { playScanSignal, warmScanSound } from '@/lib/scan-sound'
-import { sumByCurrency } from '@/lib/stock-doc-print'
+import { MoneyText, repriceUah, totalParts, totalsByCurrency, uahOf } from '@/components/money-text'
+import { useRates } from '@/hooks/use-rates'
+import { roundingOf } from '@/lib/rounding'
 import {
   deleteDraft,
   DOC_TYPES,
@@ -84,11 +86,6 @@ const POST_LABELS = { receipt: 'Провести прихід', writeoff: 'Пр�
 const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 const toNumber = (text) => Number(String(text).trim().replace(',', '.'))
 const fmt = (value) => (value == null ? '' : String(round3(value)).replace('.', ','))
-/** Ціна продажу словами: «42,50 ₴»; немає — «—». */
-const priceText = (value, currency = 'UAH') =>
-  value == null || value === '' ? '—' : !currency || currency === 'UAH' ? formatUah(Number(value)) : formatAmount(Number(value), currency)
-/** Сума зі знаком: «+881,76 ₴» / «−12,00 ₴» (переоцінка). */
-const signedSum = (text, value) => (value > 0.004 ? `+${text}` : value < -0.004 ? `−${text}` : text)
 
 /**
  * Чернетка документа «Облік» (прихід / списання / інвентаризація) — як «Каса»:
@@ -111,6 +108,8 @@ export function StockDocPage({ kind = 'stores' }) {
   const docs = useStockDocs()
   const navigate = useNavigate()
   const wide = useWideScreen()
+  // курси валют — суми в документі показуємо ще й у гривнях (власник 2026-12-12)
+  const rates = useRates()
   const [query, setQuery] = useState('')
   const [panelOpen, setPanelOpen] = useState(false)
   const [error, setError] = useState('')
@@ -165,6 +164,7 @@ export function StockDocPage({ kind = 'stores' }) {
   // переоцінка: рядок — стара й нова ціна продажу, кількість не вводять (залишок тут — для «переоцінки залишку»)
   const reprice = doc.type === 'reprice'
   const currencies = network.currencies ?? []
+  const rounding = roundingOf(network)
   const byId = { get: productOf }
 
   const save = (patch) => {
@@ -304,11 +304,12 @@ export function StockDocPage({ kind = 'stores' }) {
   const totalQty = round3(doc.lines.reduce((acc, l) => acc + qtyOf(l), 0))
   // переоцінка: на скільки змінилась вартість залишку тут (за цінами продажу)
   const changed = reprice ? doc.lines.filter((l) => repriceDiff(l) !== 0) : []
+  // підсумок: у валюті товарів і в гривнях (кілька валют — головна гривня)
   const total = inventory
     ? null
     : reprice
-      ? signedSum(sumByCurrency(changed.map((l) => ({ amount: Math.abs(repriceDiff(l) * (l.quantity || 0)), currency: l.saleCurrency })), currencies), changed.reduce((a, l) => a + repriceDiff(l) * (l.quantity || 0), 0))
-      : sumByCurrency(doc.lines.map((l) => ({ amount: l.price != null ? qtyOf(l) * l.price : null, currency: l.currency })), currencies)
+      ? totalParts(totalsByCurrency(changed.map((l) => ({ amount: repriceDiff(l) * (l.quantity || 0), currency: l.saleCurrency }))), currencies, rates, { sign: true, uah: repriceUah(changed, currencies, rates, rounding) })
+      : totalParts(totalsByCurrency(doc.lines.map((l) => ({ amount: l.price != null ? qtyOf(l) * l.price : null, currency: l.currency }))), currencies, rates)
   // прихід / списання / інвентаризація: провести — окреме правило «Проводити документи»
   const canPost = transfer || doc.type === 'order' || reprice || can(network, store.id, 'stockPost')
   const canCreateProduct = can(network, store.id, 'productsAdd')
@@ -354,6 +355,8 @@ export function StockDocPage({ kind = 'stores' }) {
                 line={line}
                 product={byId.get(line.productId)}
                 currencies={currencies}
+                rates={rates}
+                rounding={rounding}
                 onChange={(patch) => setLine(line.productId, patch)}
                 onRemove={() => removeLine(line.productId)}
               />
@@ -367,6 +370,7 @@ export function StockDocPage({ kind = 'stores' }) {
               store={store}
               mode={mode}
               currencies={currencies}
+              rates={rates}
               canSetPrice={can(network, store.id, 'productsEdit')}
               onChange={(patch) => setLine(line.productId, patch)}
               onRemove={() => removeLine(line.productId)}
@@ -389,9 +393,12 @@ export function StockDocPage({ kind = 'stores' }) {
           </span>
         </div>
         {total && (
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-start justify-between gap-2">
             <span className="text-sm text-muted-foreground">{reprice ? 'Переоцінка залишку' : 'На суму'}</span>
-            <span className="text-2xl font-semibold tracking-tight leading-none tabular-nums">{total}</span>
+            <span className="flex flex-col items-end gap-1 text-right">
+              <span className="text-2xl font-semibold tracking-tight leading-none tabular-nums">{total.main}</span>
+              {total.sub && <span className="text-sm text-muted-foreground tabular-nums">{total.sub}</span>}
+            </span>
           </div>
         )}
       </div>
@@ -511,6 +518,10 @@ export function StockDocPage({ kind = 'stores' }) {
         store={store}
         doc={doc}
         receiving={receiving}
+        currencies={currencies}
+        rates={rates}
+        rounding={rounding}
+        showPurchase={can(network, store.id, 'purchasePrice')}
         onAdd={(p) => add(p)}
       />
 
@@ -805,12 +816,15 @@ function DocHeader({ doc, network, docs, onChange }) {
 /** Оплата приходу: «Оплачено» · «Частково» (сума) · «У борг»; частково — лише коли всі позиції в одній валюті. */
 function PaymentFields({ doc, currencies, onChange }) {
   const payment = doc.payment ?? { mode: 'paid' }
+  const rates = useRates()
   const sums = docSums(doc)
   const currency = sums.size === 1 ? [...sums.keys()][0] : 'UAH'
   const total = sums.get(currency) ?? 0
   const [text, setText] = useState(payment.amount ? fmt(payment.amount) : '')
   const modes = PAYMENT_MODES.map((m) => (m.value === 'part' ? { ...m, disabled: sums.size > 1 } : m))
   const rest = Math.round((total - (Number(payment.amount) || 0)) * 100) / 100
+  // борг в іноземній валюті — ще й у гривнях
+  const restUah = currency !== 'UAH' && rest > 0 ? uahOf(rest, currency, currencies, rates) : null
   return (
     <div className="flex flex-col gap-3">
       <Segmented label="Оплата" showLabel options={modes} value={payment.mode} onChange={(mode) => onChange({ payment: mode === 'part' ? { mode, amount: Number(payment.amount) || 0, currency } : { mode } })} />
@@ -832,7 +846,7 @@ function PaymentFields({ doc, currencies, onChange }) {
             />
             <AddonText>{currencySymbol(currency, kindOf(currencies, currency))}</AddonText>
           </AddonField>
-          <p className="text-sm text-muted-foreground">{rest > 0 ? `Решта в борг: ${formatAmount(rest, currency, kindOf(currencies, currency))}` : 'Оплачено повністю — боргу не буде'}</p>
+          <p className="text-sm text-muted-foreground">{rest > 0 ? `Решта в борг: ${formatAmount(rest, currency, kindOf(currencies, currency))}${restUah != null ? ` ≈ ${formatUah(restUah)}` : ''}` : 'Оплачено повністю — боргу не буде'}</p>
         </div>
       )}
     </div>
@@ -843,7 +857,7 @@ function PaymentFields({ doc, currencies, onChange }) {
  * Позиція документа: назва → артикул · код → кількість (− поле +, 40px) і для приходу ціна
  * закупівлі (поле з валютою); для списання — «є N»; для інвентаризації — облік і різниця. ✕ — прибрати.
  */
-function DocLine({ network, doc, line, product, store, mode, currencies, canSetPrice = false, onChange, onRemove }) {
+function DocLine({ network, doc, line, product, store, mode, currencies, rates, canSetPrice = false, onChange, onRemove }) {
   const unit = UNITS[line.unit]?.short ?? ''
   const stock = product ? stockAt(product, store.id) : 0
   // у прийманні змінюємо «прийнято» (спершу як надіслали), інакше — кількість
@@ -858,6 +872,8 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
   const [saleText, setSaleText] = useState(fmt(salePrice))
   const sameCurrency = (line.currency || 'UAH') === saleCurrency
   const markup = sameCurrency && line.price > 0 && salePrice != null ? Math.round(((salePrice - line.price) / line.price) * 1000) / 10 : null
+  // ціна закупівлі за одиницю в гривнях — лише для іноземної валюти
+  const unitUah = line.price != null && (line.currency || 'UAH') !== 'UAH' ? uahOf(line.price, line.currency, currencies, rates) : null
   const lineSum = line.price != null ? Math.round(line.price * (Number(line.quantity) || 0) * 100) / 100 : null
   // зовні змінилось (скан +1) — оновити поле
   const [lastQty, setLastQty] = useState(value)
@@ -922,9 +938,7 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
 
         {/* прихід і замовлення: сума рядка праворуч; ціни — рядком нижче */}
         {(doc.type === 'receipt' || doc.type === 'order' || doc.type === 'supplierReturn') && (
-          <span className="text-sm font-medium tabular-nums">
-            {lineSum != null ? formatAmount(lineSum, line.currency || 'UAH', kindOf(currencies, line.currency)) : '—'}
-          </span>
+          <MoneyText value={lineSum} code={line.currency || 'UAH'} currencies={currencies} rates={rates} strong className="text-sm" />
         )}
         {/* переміщення: відправляємо — «є N» тут; просимо — «там є N»; приймаємо — «надіслано N» */}
         {(mode === 'send' || mode === 'approve') && (
@@ -1026,14 +1040,20 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
               </div>
             )}
           </div>
-          {doc.type === 'order' && (
+          {/* під полем: ціна за одиницю в гривнях (іноземна валюта) · для замовлення — скільки є тут */}
+          {/* під полем одним рядком через « · »: ціна за одиницю в гривнях (іноземна валюта), «Тут є N» (замовлення),
+              націнка (прихід; закупівля дорожча — червоним) */}
+          {(unitUah != null || doc.type === 'order' || (markup != null && doc.type === 'receipt')) && (
             <span className="text-xs text-muted-foreground tabular-nums">
-              Тут є {amount.format(stock)} {unit}
-            </span>
-          )}
-          {markup != null && doc.type === 'receipt' && (
-            <span className={cn('text-xs tabular-nums', markup < 0 ? 'font-medium text-destructive' : 'text-muted-foreground')}>
-              {markup < 0 ? 'Закупівля дорожча за ціну продажу' : `Націнка ${String(markup).replace('.', ',')}%`}
+              {[unitUah != null && `1 ${unit} ≈ ${formatUah(unitUah)}`, doc.type === 'order' && `Тут є ${amount.format(stock)} ${unit}`].filter(Boolean).join(' · ')}
+              {markup != null && doc.type === 'receipt' && (
+                <>
+                  {unitUah != null && ' · '}
+                  <span className={cn(markup < 0 && 'font-medium text-destructive')}>
+                    {markup < 0 ? 'Закупівля дорожча за ціну продажу' : `Націнка ${String(markup).replace('.', ',')}%`}
+                  </span>
+                </>
+              )}
             </span>
           )}
         </div>
@@ -1046,18 +1066,27 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
  * Рядок переоцінки: назва → «Була» (ціна продажу до переоцінки) · нова ціна (поле з валютою) · різниця в ₴ і %. ✕ — прибрати.
  * Кількість не вводять: переоцінюється ціна товару, а не залишок.
  */
-function RepriceLine({ line, product, currencies, onChange, onRemove }) {
+function RepriceLine({ line, product, currencies, rates, rounding, onChange, onRemove }) {
   const currency = line.saleCurrency || 'UAH'
-  const [text, setText] = useState(fmt(line.salePrice))
+  // ціна — з копійками, як «Була» («9,90», не «9,9»)
+  const priceField = (value) => (value == null ? '' : decimalToField(value, priceDecimals(kindOf(currencies, currency))))
+  const [text, setText] = useState(priceField(line.salePrice))
   // зовні змінилось («Змінити всім») — оновити поле
   const [last, setLast] = useState(line.salePrice)
   if (line.salePrice !== last) {
     setLast(line.salePrice)
-    setText(fmt(line.salePrice))
+    setText(priceField(line.salePrice))
   }
   const diff = repriceDiff(line)
   const pct = line.oldPrice > 0 && diff !== 0 ? Math.round((diff / line.oldPrice) * 1000) / 10 : null
   const sign = diff > 0 ? '+' : diff < 0 ? '−' : ''
+  const symbol = currencySymbol(currency, kindOf(currencies, currency))
+  // іноземна валюта — під полями ціна в гривнях (за курсом і заокругленням мережі)
+  const foreign = currency !== 'UAH'
+  const oldUah = foreign ? uahOf(line.oldPrice, currency, currencies, rates, rounding) : null
+  const newUah = foreign ? uahOf(line.salePrice, currency, currencies, rates, rounding) : null
+  // різниця в гривнях — між уже показаними під полями сумами (щоб цифри сходились)
+  const diffUah = oldUah != null && newUah != null ? Math.round((newUah - oldUah) * 100) / 100 : null
   return (
     <li className="flex flex-col gap-3 px-3 py-3">
       <div className="flex items-center gap-3">
@@ -1072,51 +1101,80 @@ function RepriceLine({ line, product, currencies, onChange, onRemove }) {
           <X aria-hidden="true" />
         </Button>
       </div>
-      <div className="flex items-center gap-3">
-        <span className="flex w-24 shrink-0 flex-col gap-1 text-sm tabular-nums">
+      {/* «Була» — таке саме поле, але лише для читання (власник 2026-12-12); «Нова ціна» — вводять; праворуч різниця.
+          Назви над полями; іноземна валюта — під полем ціна в гривнях */}
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-3">
+        <div className="flex min-w-0 flex-col gap-3">
           <span className="text-xs text-muted-foreground">Була</span>
-          {priceText(line.oldPrice, currency)}
-        </span>
-        <AddonField className="min-w-0 flex-1">
-          <AddonInput
-            value={text}
-            onChange={(event) => {
-              setText(event.target.value)
-              const value = toNumber(event.target.value)
-              if (event.target.value.trim() === '') onChange({ salePrice: null })
-              else if (Number.isFinite(value) && value >= 0) onChange({ salePrice: Math.round(value * 100) / 100 })
-            }}
-            onBlur={() => setText(fmt(line.salePrice))}
-            inputMode="decimal"
-            autoComplete="off"
-            placeholder="0,00"
-            aria-label={`Нова ціна «${line.name}»`}
-          />
-          <AddonText>{currencySymbol(currency, kindOf(currencies, currency))}</AddonText>
-        </AddonField>
-        <span className={cn('flex w-20 shrink-0 flex-col items-end gap-1 text-sm tabular-nums', diff === 0 && 'text-muted-foreground')}>
-          <span className={cn(diff !== 0 && 'font-medium')}>
-            {diff === 0 ? 'без змін' : `${sign}${priceText(Math.abs(diff), currency)}`}
+          <AddonField className="cursor-default hover:bg-gs-field">
+            <AddonInput value={priceField(line.oldPrice)} placeholder="—" readOnly tabIndex={-1} className="cursor-default text-muted-foreground select-none" aria-label={`Була ціна «${line.name}»`} />
+            <AddonText>{symbol}</AddonText>
+          </AddonField>
+          {oldUah != null && <span className="text-xs text-muted-foreground tabular-nums">≈ {formatUah(oldUah)}</span>}
+        </div>
+        <div className="flex min-w-0 flex-col gap-3">
+          <span className="text-xs text-muted-foreground">Нова ціна</span>
+          <AddonField>
+            <AddonInput
+              value={text}
+              onChange={(event) => {
+                setText(event.target.value)
+                const value = toNumber(event.target.value)
+                if (event.target.value.trim() === '') onChange({ salePrice: null })
+                else if (Number.isFinite(value) && value >= 0) onChange({ salePrice: Math.round(value * 100) / 100 })
+              }}
+              onBlur={() => setText(priceField(line.salePrice))}
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0,00"
+              aria-label={`Нова ціна «${line.name}»`}
+            />
+            <AddonText>{symbol}</AddonText>
+          </AddonField>
+          {newUah != null && <span className="text-xs text-muted-foreground tabular-nums">≈ {formatUah(newUah)}</span>}
+        </div>
+        <div className={cn('flex min-w-20 flex-col items-end gap-3 whitespace-nowrap text-sm tabular-nums', diff === 0 && 'text-muted-foreground')}>
+          <span className="text-xs text-muted-foreground">Різниця</span>
+          <span className="flex min-h-10 flex-col items-end justify-center gap-1">
+            {diff === 0 ? (
+              <span>без змін</span>
+            ) : (
+              <>
+                <span className="font-medium">{sign}{formatAmount(Math.abs(diff), currency, kindOf(currencies, currency))}</span>
+                {foreign && <span className="text-xs text-muted-foreground">{diffUah == null ? (rates?.loading ? 'курс оновлюється…' : 'курс недоступний') : `≈ ${diffUah > 0 ? '+' : diffUah < 0 ? '−' : ''}${formatUah(Math.abs(diffUah))}`}</span>}
+              </>
+            )}
+            {pct != null && <span className="text-xs text-muted-foreground">{sign}{String(Math.abs(pct)).replace('.', ',')} %</span>}
           </span>
-          {pct != null && <span className="text-xs text-muted-foreground">{sign}{String(Math.abs(pct)).replace('.', ',')} %</span>}
-        </span>
+        </div>
       </div>
     </li>
   )
+}
+
+/** Закупівля рядком: «12,13 $ ≈ 503,40 ₴» (гривня — одна сума). */
+function purchaseText(product, currencies, rates) {
+  const code = product.purchaseCurrency || 'UAH'
+  const value = Number(product.purchasePrice)
+  if (code === 'UAH') return formatUah(value)
+  const uah = uahOf(value, code, currencies, rates)
+  return `${formatAmount(value, code, kindOf(currencies, code))}${uah != null ? ` ≈\u00a0${formatUah(uah)}` : ''}`
 }
 
 /**
  * Товари мережі для документа: товар (мініатюра, назва, під нею «Арт. … · код» — як у «Касі», власник 2026-12-08: «нету
  * фотографий прямо в таблице как на странице товаров»), тут, «у документі»; рядок — +1.
  */
-function PickTable({ products, total, store, doc, receiving = false, onAdd }) {
+function PickTable({ products, total, store, doc, receiving = false, currencies = [], rates, rounding = null, showPurchase = false, onAdd }) {
   // переоцінка: замість залишку — ціна продажу зараз і нова ціна в документі
   const reprice = doc.type === 'reprice'
   const newPrice = reprice ? new Map(doc.lines.map((l) => [l.productId, l])) : null
   // тисячі товарів — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки; фото біля екрана — наперед
   const frame = useRef(null)
   const virtual = useVirtualRows({ count: products.length, scrollRef: frame, keyOf: (i) => products[i].id, photoOf: (i) => mainPhotoOf(products[i]) })
-  const cols = 3
+  // замовлення, прихід, повернення, списання — ще й ціна закупівлі (у валюті товару й у гривнях), якщо її можна бачити
+  const purchase = showPurchase && ['order', 'receipt', 'supplierReturn', 'writeoff'].includes(doc.type)
+  const cols = purchase ? 4 : 3
   const inDoc = new Map(doc.lines.map((l) => [l.productId, receiving ? (l.received ?? l.quantity) : l.quantity]))
   return (
     <div ref={frame} className={TABLE_FRAME}>
@@ -1124,6 +1182,8 @@ function PickTable({ products, total, store, doc, receiving = false, onAdd }) {
         <TableHeader>
           <TableRow>
             <TableHead data-align="start">Товар</TableHead>
+            {/* вузька таблиця (телефон) — без стовпця: закупівля рядком під назвою */}
+            {purchase && <TableHead className="text-right @max-[34rem]:hidden">Закупівля</TableHead>}
             <TableHead className="text-right">{reprice ? 'Ціна' : 'Тут'}</TableHead>
             <TableHead className="text-right">{reprice ? 'Нова ціна' : doc.type === 'inventory' ? 'Пораховано' : receiving ? 'Прийнято' : 'У документі'}</TableHead>
           </TableRow>
@@ -1166,15 +1226,25 @@ function PickTable({ products, total, store, doc, receiving = false, onAdd }) {
                             {product.code && <span className={cn(product.sku && '@max-[34rem]:hidden')}>{product.sku && ' · '}{product.code}</span>}
                           </span>
                         )}
+                        {purchase && product.purchasePrice != null && product.purchasePrice !== '' && (
+                          <span className="hidden text-xs text-muted-foreground tabular-nums @max-[34rem]:block">
+                            Закупівля {purchaseText(product, currencies, rates)}
+                          </span>
+                        )}
                       </span>
                     </span>
                   </TableCell>
+                  {purchase && (
+                    <TableCell className="text-right tabular-nums @max-[34rem]:hidden">
+                      <MoneyText value={product.purchasePrice} code={product.purchaseCurrency || 'UAH'} currencies={currencies} rates={rates} />
+                    </TableCell>
+                  )}
                   <TableCell className="text-right tabular-nums">
-                    {reprice ? priceText(product.salePrice, product.saleCurrency) : `${amount.format(stockAt(product, store.id))} ${unit}`}
+                    {reprice ? <MoneyText value={product.salePrice} code={product.saleCurrency || 'UAH'} currencies={currencies} rates={rates} rounding={rounding} /> : `${amount.format(stockAt(product, store.id))} ${unit}`}
                   </TableCell>
                   {reprice ? (
                     <TableCell className={cn('text-right tabular-nums', !newPrice.has(product.id) && 'text-muted-foreground')}>
-                      {newPrice.has(product.id) ? priceText(newPrice.get(product.id).salePrice, newPrice.get(product.id).saleCurrency) : '—'}
+                      {newPrice.has(product.id) ? <MoneyText value={newPrice.get(product.id).salePrice} code={newPrice.get(product.id).saleCurrency || 'UAH'} currencies={currencies} rates={rates} rounding={rounding} /> : '—'}
                     </TableCell>
                   ) : (
                   <TableCell className={cn('text-right tabular-nums', count == null && 'text-muted-foreground')}>
