@@ -91,7 +91,7 @@ export async function mailReceipt(body) {
   const email = String(body?.email ?? '').trim().toLowerCase()
   if (!EMAIL_RE.test(email) || email.length > 254) throw new ApiError(400, 'Неправильний формат пошти, наприклад: name@example.com', { code: 'BAD_EMAIL', field: 'email' })
   const publicId = String(body?.publicId ?? '')
-  if (!mailConfigured()) throw new ApiError(503, 'Пошта EBox зараз не працює — надішліть чек у Viber чи SMS', { code: 'MAIL_OFF' })
+  if (!mailConfigured()) throw new ApiError(503, 'Пошта EBox зараз не працює — впишіть телефон і надішліть чек у Viber чи SMS', { code: 'MAIL_OFF' })
   const sent = mailsSent.get(publicId) ?? 0
   if (sent >= MAILS_PER_RECEIPT) throw new ApiError(429, 'Цей чек уже надіслано кілька разів. Надішліть посилання інакше.', { code: 'TOO_MANY_MAILS' })
   const { receipt, place } = await publicReceiptById(publicId)
@@ -107,6 +107,8 @@ export async function mailReceipt(body) {
     date,
     number: receipt.fiscalNumber || receipt.number,
     url: `${appUrl()}/#/r/${encodeURIComponent(publicId)}`,
+    // фіскальний — чек робочої каси з номером ДПС (як кнопка «Перевірити в ДПС» на сторінці чека)
+    fiscal: receipt.mode === 'production' && Boolean(receipt.fiscalNumber),
   })
   mailsSent.set(publicId, sent + 1)
   try {
@@ -114,7 +116,7 @@ export async function mailReceipt(body) {
   } catch (err) {
     mailsSent.set(publicId, sent)
     console.error('ereceipt mail', err?.code ?? err)
-    throw new ApiError(502, 'Лист не надіслано — спробуйте ще раз або надішліть у Viber чи SMS', { code: 'MAIL_SEND' })
+    throw new ApiError(502, 'Лист не надіслано — спробуйте ще раз або впишіть телефон і надішліть у Viber чи SMS', { code: 'MAIL_SEND' })
   }
   return { ok: true }
 }

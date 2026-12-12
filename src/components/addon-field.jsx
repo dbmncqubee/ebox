@@ -39,7 +39,7 @@ export function AddonField({ className, ...props }) {
     <div
       data-addon-field=""
       className={cn(
-        'bg-gs-field hover:bg-gs-field-hover has-[:focus-visible]:bg-gs-field-hover has-[[data-state=open]]:bg-gs-field-hover relative flex h-10 w-full min-w-0 items-stretch overflow-hidden rounded-md transition-[color,box-shadow,background-color] has-[[aria-invalid=true]]:ring-2 has-[[aria-invalid=true]]:ring-destructive',
+        'bg-gs-field hover:bg-gs-field-hover has-[:focus-visible]:bg-gs-field-hover has-[[data-state=open]]:bg-gs-field-hover relative flex h-10 w-full min-w-0 items-stretch overflow-hidden rounded-md transition-[color,box-shadow,background-color] has-[[aria-invalid=true]]:ring-2 has-[[aria-invalid=true]]:ring-destructive has-[[aria-invalid=true]]:bg-destructive/10',
         className
       )}
       {...props}
@@ -52,7 +52,7 @@ export function AddonInput({ className, ...props }) {
   return (
     <Input
       className={cn(
-        'h-full min-w-0 flex-1 rounded-none border-0 bg-transparent shadow-none hover:bg-transparent hover:shadow-none focus-visible:shadow-none focus-visible:ring-0 focus-visible:bg-transparent aria-invalid:ring-0 dark:bg-transparent',
+        'h-full min-w-0 flex-1 rounded-none border-0 bg-transparent shadow-none hover:bg-transparent hover:shadow-none focus-visible:shadow-none focus-visible:ring-0 focus-visible:bg-transparent aria-invalid:ring-0 aria-invalid:bg-transparent dark:bg-transparent dark:aria-invalid:bg-transparent',
         className
       )}
       {...props}

@@ -177,15 +177,18 @@ export function inviteLetter({ inviter, network, places, role, url, expiresAt })
  * чека … но без вложенного чека»): лист від EBox, у темі й тексті — магазин, ФОП, сума; сам чек — на сторінці за кнопкою
  * (там же «Перевірити в ДПС»). storeName — назва магазину; subject — ФОП / організація з ДПС; total — «245,00 ₴»; date — «12.12.2026 14:05».
  */
-export function receiptLetter({ storeName, subject, total, date, number, url }) {
+export function receiptLetter({ storeName, subject, total, date, number, url, fiscal = true }) {
   const who = [storeName, subject].filter(Boolean).join(' · ')
+  // «ФОП Тест Т.Т.» уже з крапкою — другої не ставимо
+  const lead = who ? (who.endsWith('.') ? who : `${who}.`) : 'Магазин.'
   return {
     subject: `${who ? `${who} · ` : ''}чек на ${total}`,
     ...letter({
-      title: 'Ваш фіскальний чек',
-      text: `${who || 'Магазин'}. Сума ${total}${date ? `, ${date}` : ''}${number ? `, чек №${number}` : ''}.`,
+      title: fiscal ? 'Ваш фіскальний чек' : 'Ваш чек',
+      text: `${lead} Сума ${total}${date ? `, ${date}` : ''}${number ? `, чек №${number}` : ''}.`,
       button: { label: 'Відкрити чек', href: url },
-      after: 'Чек надіслано на прохання покупця. На сторінці чека — кнопка «Перевірити в ДПС».',
+      // нефіскальний (тестова каса) — без кнопки ДПС на сторінці, тож і в листі про неї ні слова
+      after: fiscal ? 'Чек надіслано на прохання покупця. На сторінці чека — кнопка «Перевірити в ДПС».' : 'Чек надіслано на прохання покупця. Це тестовий чек, не фіскальний.',
     }),
   }
 }

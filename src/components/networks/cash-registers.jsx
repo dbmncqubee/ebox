@@ -51,7 +51,7 @@ const NONE = '__none'
  * нефіскальна (lib/kasy-core kasaMode) — тоді картки сірі. Старий режим «Вимкнена» — жодна картка не вибрана, поки не виберуть.
  */
 const MODE_OPTIONS = [
-  { value: 'test', label: REGISTRAR_MODES.test, description: 'Щоб навчитися: чеки йдуть у податкову з позначкою «тестовий», товар не списується' },
+  { value: 'test', label: REGISTRAR_MODES.test, description: 'Щоб навчитися: чеки тестові, не фіскальні (податкова позначає їх «тестовий»), товар не списується' },
   { value: 'production', label: REGISTRAR_MODES.production, description: 'Справжні фіскальні чеки: кожен продаж і повернення йдуть у податкову' },
 ]
 const MODE_CONFIRM = {
@@ -294,7 +294,7 @@ export function StoreCashCard({ network, store, canManage, synced = '' }) {
   const label = orgs.length > 1 ? 'Організація й господарська одиниця' : 'Цей магазин у податковій'
   // адреса — та, що в ДПС (її друкуємо на чеку й шлемо в документах, POINTADDR); немає — на чеку адреса магазину, а в ДПС без адреси
   const noAddress = Boolean(unit) && !String(unit.address ?? '').trim()
-  const addressHint = 'У ДПС немає адреси цього місця — оновіть дані з ДПС'
+  const addressHint = 'У ДПС немає адреси цього місця — додайте її в кабінеті ДПС і натисніть «Оновити з ДПС»'
 
   const onBind = async (value) => {
     setBusy(true)

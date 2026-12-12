@@ -114,7 +114,13 @@ export function EReceiptDialog({ receipt, place, phone = '', open, onOpenChange 
           {/* телефон для чека: SMS іде на нього; номер покупця в базі не міняється */}
           <div className="flex flex-col gap-2">
             <Label htmlFor="ereceipt-phone">Телефон для чека</Label>
-            <PhoneInput id="ereceipt-phone" value={smsPhone} onChange={setSmsPhone} onClear={() => setSmsPhone('')} />
+            <PhoneInput id="ereceipt-phone" value={smsPhone} onChange={setSmsPhone} onClear={() => setSmsPhone('')} aria-describedby="ereceipt-phone-hint" />
+            {/* без номера Viber і SMS неактивні — кажемо чому (на телефоні підказки при наведенні немає) */}
+            {phoneDigits(smsPhone).length !== 10 && (
+              <p id="ereceipt-phone-hint" className="text-sm text-muted-foreground">
+                Впишіть телефон, щоб надіслати чек у Viber чи SMS
+              </p>
+            )}
           </div>
           {receipt?.publicId && (
             <form className="flex flex-col gap-2" onSubmit={sendEmail} noValidate>
@@ -153,21 +159,21 @@ export function EReceiptDialog({ receipt, place, phone = '', open, onOpenChange 
               const Icon = ICONS[l.key] ?? Send
               // немає номера — кнопка неактивна; Viber: текст чека ще й у буфер (стара версія Viber чернетку не підставить)
               return l.href ? (
-                <Button key={l.key} asChild variant="secondary" className="flex-1">
+                <Button key={l.key} asChild variant="secondary" className="min-w-0 flex-1 basis-0">
                   <a href={l.href} target="_blank" rel="noreferrer" onClick={l.key === 'viber' ? () => navigator.clipboard?.writeText(shareText(receipt, place)).catch(() => {}) : undefined}>
                     <Icon aria-hidden="true" />
                     {l.label}
                   </a>
                 </Button>
               ) : (
-                <Button key={l.key} type="button" variant="secondary" className="flex-1" disabled title="Введіть телефон для чека">
+                <Button key={l.key} type="button" variant="secondary" className="min-w-0 flex-1 basis-0" disabled title="Введіть телефон для чека">
                   <Icon aria-hidden="true" />
                   {l.label}
                 </Button>
               )
             })}
             {canShare && (
-              <Button type="button" variant="secondary" className="flex-1" onClick={share}>
+              <Button type="button" variant="secondary" className="min-w-0 flex-1 basis-0" onClick={share}>
                 <Share2 aria-hidden="true" />
                 Поділитися
               </Button>

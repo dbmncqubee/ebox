@@ -323,7 +323,7 @@ export function receiptHtml(receipt, place = {}) {
         row('Дата', at(receipt.createdAt), 'keep'),
         url && `<div class="qr">${qrSvg(url)}</div>`,
         siteUrl && `<div class="qr">${qrSvg(siteUrl)}</div><div class="center">Чек на сайті EBox</div>`,
-        ...fiscalTail(place, unfiscal ? { unfiscal: true } : receipt, testMode ? `${title} · ТЕСТОВИЙ` : unfiscal ? (isReturn ? 'ЧЕК ПОВЕРНЕННЯ · НЕ ФІСКАЛЬНИЙ' : 'ЧЕК · НЕ ФІСКАЛЬНИЙ') : title),
+        ...fiscalTail(place, unfiscal ? { unfiscal: true } : receipt, testMode ? (isReturn ? 'ТЕСТОВИЙ ЧЕК ПОВЕРНЕННЯ · НЕ ФІСКАЛЬНИЙ' : 'ТЕСТОВИЙ НЕФІСКАЛЬНИЙ ЧЕК') : unfiscal ? (isReturn ? 'ЧЕК ПОВЕРНЕННЯ · НЕ ФІСКАЛЬНИЙ' : 'ЧЕК · НЕ ФІСКАЛЬНИЙ') : title),
       ]
         .filter(Boolean)
         .join(''),
@@ -435,7 +435,7 @@ export function zReportHtml(fullShift, place = {}, { x = false, at: madeAt = nul
     ...footer(
       place,
       unfiscal ? { unfiscal: true } : { offline: shift.fiscal?.zOffline, controlNumber: shift.fiscal?.zControlNumber },
-      x ? 'X-ЗВІТ · НЕ ФІСКАЛЬНИЙ' : testMode ? 'ФІСКАЛЬНИЙ ЗВІТНИЙ ЧЕК · ТЕСТОВИЙ' : unfiscal ? 'ЗВІТ · НЕ ФІСКАЛЬНИЙ' : 'ФІСКАЛЬНИЙ ЗВІТНИЙ ЧЕК'
+      x ? 'X-ЗВІТ · НЕ ФІСКАЛЬНИЙ' : testMode ? 'ТЕСТОВИЙ ЗВІТ · НЕ ФІСКАЛЬНИЙ' : unfiscal ? 'ЗВІТ · НЕ ФІСКАЛЬНИЙ' : 'ФІСКАЛЬНИЙ ЗВІТНИЙ ЧЕК'
     ),
   ]
   return tapeHtml(`${x ? 'X' : 'Z'}-звіт · зміна № ${shiftNumberOf(shift)}`, html)
