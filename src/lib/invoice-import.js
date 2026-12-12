@@ -1,14 +1,13 @@
 /**
- * «Прихід з накладної» — стан між читанням і «Додати в прихід» (власник 2026-12-12, варіант A). Один запис на чернетку приходу:
- *   { docId, networkId, storeId, kind, source: 'photo' | 'file', fileName, status: 'reading' | 'ready' | 'error',
- *     progress: { page, pages, rows }, error, pages: [{ width, height }], header, lines, decisions, edits, createdAt }
+ * «Прихід з накладної» — стан між читанням файлу і «Додати в прихід» (власник 2026-12-12, варіант A; фото прибрано —
+ * «удали фото только файл»). Один запис на чернетку приходу:
+ *   { docId, networkId, storeId, kind, source: 'file', fileName, status: 'ready', header, lines, decisions, edits, createdAt }
  *   decisions[n]: { kind: 'product', productId, addCode } — «Так, це він» / «Інший товар»;
  *                 { kind: 'new', fields } — «Новий товар» (товар ще НЕ створено — лише позначка);
  *                 { kind: 'removed' } — «Прибрати».
  *   edits[n]: { qty, price } — поправлені кількість і ціна.
- * Зберігається в IndexedDB цього пристрою (фото сторінок — там же): закрили екран посеред читання чи перевірки — повернулися,
- * а все на місці. Читання фото йде далі й без відкритого екрана (поки відкрита вкладка). Товари й рядки приходу — лише
- * після «Додати в прихід» (applyInvoice).
+ * Зберігається в IndexedDB цього пристрою: закрили екран посеред перевірки — повернулися, а все на місці. Товари й рядки
+ * приходу — лише після «Додати в прихід» (applyInvoice).
  */
 import { lineFromProduct, updateDraft } from '@/lib/stock-docs'
 import { addProduct, getProductById, updateProduct, UNITS } from '@/lib/products'
@@ -52,7 +51,6 @@ const idbDeletePrefix = (prefix) => idb('readwrite', (s) => s.delete(IDBKeyRange
 const records = new Map()
 const loading = new Map()
 const listeners = new Set()
-const jobs = new Map()
 
 function emit() {
   for (const fn of listeners) fn()
@@ -71,8 +69,9 @@ export function getInvoice(docId) {
       idbGet(`rec:${docId}`)
         .catch(() => null)
         .then((rec) => {
-          // читання обірвалось (закрили вкладку) — фото сторінок збережено, можна прочитати ще раз
-          const value = rec && rec.status === 'reading' && !jobs.has(docId) ? { ...rec, status: 'error', error: 'interrupted' } : (rec ?? null)
+          // запис із часів читання фото (недочитаний чи з помилкою) — прибираємо: перевіряти нічого
+          const value = rec?.status === 'ready' ? rec : null
+          if (rec && !value) dropInvoice(docId)
           if (!records.has(docId)) records.set(docId, value)
           emit()
         })
@@ -91,10 +90,8 @@ export function patchInvoice(docId, patch) {
   if (rec) save({ ...rec, ...(typeof patch === 'function' ? patch(rec) : patch) })
 }
 
-/** Прибрати запис і фото сторінок (скасували чи додали в прихід). */
+/** Прибрати запис (скасували чи додали в прихід); фото сторінок — з часів читання фото. */
 export async function dropInvoice(docId) {
-  jobs.get(docId)?.abort()
-  jobs.delete(docId)
   records.set(docId, null)
   emit()
   await idbDeletePrefix(`rec:${docId}`).catch(() => {})
@@ -102,96 +99,40 @@ export async function dropInvoice(docId) {
   await idbDeletePrefix(`src:${docId}:`).catch(() => {})
 }
 
-/** Вирівняна сторінка фото (Blob JPEG) — для вирізки рядка. */
-export const getPageImage = (docId, page) => idbGet(`img:${docId}:${page}`).catch(() => null)
+/* ---------- читання файлу ---------- */
 
-/* ---------- читання ---------- */
+const NO_TABLE = 'Таблицю з товарами не знайдено: потрібні стовпці «Товар» і «Кількість», «Ціна» чи «Сума».'
+const NO_ROWS = 'У таблиці немає рядків з товарами.'
 
-const base = (doc, store, kind, source, fileName) => ({
-  docId: doc.id,
-  networkId: doc.networkId,
-  storeId: store.id,
-  kind,
-  source,
-  fileName,
-  header: null,
-  lines: [],
-  decisions: {},
-  edits: {},
-  pages: [],
-  createdAt: new Date().toISOString(),
-})
-
-/**
- * Фото сторінок → читання в телефоні (lib/invoice-ocr — підвантажується лише тут). source / fileName — для PDF-скану
- * (сторінки картинками з файлу): на сторінці перевірки — «З файлу», «Файл «…»».
- */
-export async function startPhotoImport({ doc, store, kind, files, source = 'photo', fileName = '' }) {
+/** Прочитане → запис для перевірки. → { ok } чи { error }. */
+async function keep({ doc, store, kind, file, parsed }) {
+  if (!parsed.lines.length) return { error: parsed.found ? NO_ROWS : NO_TABLE }
   await dropInvoice(doc.id)
-  for (const [i, file] of files.entries()) await idbPut(`src:${doc.id}:${i}`, file).catch(() => {})
-  save({ ...base(doc, store, kind, source, fileName), status: 'reading', progress: { page: 0, pages: files.length, rows: 0 }, sourceCount: files.length })
-  runOcr(doc.id, files)
-}
-
-/** Прочитати ще раз (читання обірвалось) — з тих самих фото. */
-export async function retryPhotoImport(docId) {
-  const rec = records.get(docId)
-  if (!rec) return
-  const files = []
-  for (let i = 0; i < (rec.sourceCount ?? 0); i += 1) {
-    const file = await idbGet(`src:${docId}:${i}`).catch(() => null)
-    if (file) files.push(file)
-  }
-  if (!files.length) return
-  save({ ...rec, status: 'reading', error: '', progress: { page: 0, pages: files.length, rows: 0 } })
-  runOcr(docId, files)
-}
-
-async function runOcr(docId, files) {
-  const controller = new AbortController()
-  jobs.set(docId, controller)
-  try {
-    const { readInvoicePhotos } = await import('@/lib/invoice-ocr')
-    const result = await readInvoicePhotos(files, {
-      signal: controller.signal,
-      onProgress: (progress) => patchInvoice(docId, { progress }),
-      onPageImage: (i, blob) => idbPut(`img:${docId}:${i}`, blob).catch(() => {}),
-    })
-    if (controller.signal.aborted) return
-    const rec = records.get(docId)
-    if (!rec) return
-    if (!result.lines.length) save({ ...rec, status: 'error', error: result.found ? 'empty' : 'notable', header: result.header, pages: result.pages })
-    else save({ ...rec, status: 'ready', header: result.header, lines: result.lines, pages: result.pages })
-    // фото вже не потрібні: вирізки беремо з вирівняних сторінок
-    await idbDeletePrefix(`src:${docId}:`).catch(() => {})
-  } catch (err) {
-    if (controller.signal.aborted || err?.name === 'AbortError') return
-    console.error('Накладна не прочиталась', err)
-    const rec = records.get(docId)
-    if (rec) save({ ...rec, status: 'error', error: navigator.onLine === false ? 'offline' : 'failed' })
-  } finally {
-    if (jobs.get(docId) === controller) jobs.delete(docId)
-  }
-}
-
-/** Файл накладної (.xlsx / .xls / .csv) → ті самі рядки. → { ok } чи { error } (нічого не знайшли). */
-export async function startFileImport({ doc, store, kind, file }) {
-  const { readSheetRows } = await import('@/lib/xlsx-file')
-  const rows = await readSheetRows(file, null, { formatted: false })
-  const parsed = parseInvoiceRows(rows)
-  if (!parsed.lines.length) return { error: parsed.found ? 'У файлі немає рядків з товарами.' : 'Не знайшов таблицю з товарами: потрібні стовпці «Товар» і «Кількість» чи «Ціна».' }
-  await dropInvoice(doc.id)
-  save({ ...base(doc, store, kind, 'file', file.name), status: 'ready', header: parsed.header, lines: parsed.lines })
+  save({
+    docId: doc.id,
+    networkId: doc.networkId,
+    storeId: store.id,
+    kind,
+    source: 'file',
+    fileName: file.name,
+    status: 'ready',
+    header: parsed.header,
+    lines: parsed.lines,
+    decisions: {},
+    edits: {},
+    createdAt: new Date().toISOString(),
+  })
   return { ok: true }
 }
 
-/** Скан читаємо не більше стількох сторінок — як фото (розпізнавання повільне). */
-const MAX_SCAN_PAGES = 6
+/** Файл накладної (.xlsx / .xls / .csv) → рядки товарів. → { ok } чи { error }. */
+export async function startFileImport({ doc, store, kind, file }) {
+  const { readSheetRows } = await import('@/lib/xlsx-file')
+  const rows = await readSheetRows(file, null, { formatted: false })
+  return keep({ doc, store, kind, file, parsed: parseInvoiceRows(rows) })
+}
 
-/**
- * PDF-накладна (lib/invoice-pdf-load — pdf.js підвантажується лише тут): з текстом → одразу перевірка (сторінки картинками —
- * для вирізок рядків); скан → розпізнавання, як фото. → { ok, reading? } чи { error }.
- */
+/** PDF-накладна з текстом (lib/invoice-pdf-load — pdf.js підвантажується лише тут); скан не читаємо. → { ok } чи { error }. */
 export async function startPdfImport({ doc, store, kind, file }) {
   const { readInvoicePdf } = await import('@/lib/invoice-pdf-load')
   let result
@@ -199,18 +140,11 @@ export async function startPdfImport({ doc, store, kind, file }) {
     result = await readInvoicePdf(file)
   } catch (err) {
     console.error('PDF не прочитався', err)
-    return { error: err?.name === 'PasswordException' ? 'PDF захищено паролем.' : 'Не вдалося відкрити PDF. Перевірте, що файл цілий.' }
+    if (err?.name === 'PasswordException') return { error: 'PDF захищено паролем.' }
+    return { error: navigator.onLine === false ? 'Немає зв’язку — перевірте інтернет.' : 'Не вдалося відкрити PDF. Перевірте, що файл цілий.' }
   }
-  if (result.kind === 'text') {
-    await dropInvoice(doc.id)
-    for (const [i, blob] of result.images.entries()) await idbPut(`img:${doc.id}:${i}`, blob).catch(() => {})
-    save({ ...base(doc, store, kind, 'file', file.name), status: 'ready', header: result.parsed.header, lines: result.parsed.lines, pages: result.pages })
-    return { ok: true }
-  }
-  if (!result.images.length) return { error: 'У PDF немає сторінок.' }
-  const files = result.images.slice(0, MAX_SCAN_PAGES)
-  await startPhotoImport({ doc, store, kind, files, source: 'file', fileName: file.name })
-  return { ok: true, reading: true }
+  if (result.kind === 'scan') return { error: 'Цей PDF — скан, у ньому немає тексту. Потрібен файл накладної з текстом: Excel, CSV чи PDF з програми постачальника.' }
+  return keep({ doc, store, kind, file, parsed: result.parsed })
 }
 
 /* ---------- запам’ятовані відповіді: артикул постачальника → товар (лише цей пристрій) ---------- */
@@ -256,7 +190,7 @@ export function viewLines(rec, products) {
     const d = rec.decisions?.[line.n]
     const e = rec.edits?.[line.n]
     const m = line.match
-    // числа: поправлені людиною → прочитані (кількість не прочиталась — те, з якою сходиться сума)
+    // числа: поправлені людиною → з файлу (кількості немає — та, з якою сходиться сума)
     const qty = e?.qty ?? line.qty ?? m.math.qty ?? null
     const price = e?.price ?? line.price ?? m.math.price ?? null
     let status = m.status
@@ -289,7 +223,7 @@ export function countLines(lines) {
 export function newFieldsOf(line) {
   return {
     name: line.name || '',
-    code: /^\d{8,14}$/.test(line.code) && !line.match?.reasons?.some((r) => r.kind === 'badCode') ? line.code : '',
+    code: line.code || '',
     sku: line.sku || '',
     groupId: '',
     salePrice: '',

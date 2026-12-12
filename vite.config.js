@@ -62,7 +62,7 @@ function preloadFonts() {
 }
 
 /**
- * Розпізнавач тексту (прихід з фото накладної) на сайті розробки — ті самі файли, що віддає server.js (/ocr/…,
+ * pdf.js (прихід з PDF-накладної) на сайті розробки — ті самі файли, що віддає server.js (/ocr/pdfjs/…,
  * server/ocr-files.js): з node_modules, не з dist/.
  */
 function ocrFiles() {

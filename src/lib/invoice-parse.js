@@ -1,111 +1,325 @@
 /**
- * Розбір накладної постачальника (прихід з фото чи файлу; власник 2026-12-12) — без React і без браузера:
- *   parseOcrPages(pages)  — слова з розпізнавача (текст + прямокутник на фото) → таблиця товарів і шапка документа;
- *   parseInvoiceRows(rows) — рядки таблиці з файлу (.xlsx / .xls / .csv) → те саме.
- * Результат: { header: { number, date, supplier, taxId, total }, lines: [{ n, name, sku, code, unit, qty, price, sum,
- *   unread: { qty?, price?, sum?, code? }, box?, headBox? }], found: так / ні (знайшлась шапка таблиці) }.
- * box / headBox — де рядок і шапка таблиці на вирівняному фото ({ page, x, y, w, h }) — для вирізки рядка на сторінці перевірки.
- * Стовпці шукаємо за назвами в шапці (№, Товар / Найменування, Артикул, Штрихкод, Од., Кількість, Ціна, Сума — українською й
- * російською; ті самі назви, що й у завантаженні товарів, lib/products-columns), рядки — за висотою на фото.
+ * Розбір накладної постачальника з файлу — без React і без браузера (власник 2026-12-12: «удали фото только файл … в файле
+ * могут быть поля такие как адресса поставщик получатель номера телфонов … нужно чтобы именно товар сканировался»).
+ * Вхід — рядки клітинок: таблиця Excel / CSV як є або PDF з текстом, розкладений по стовпцях (lib/invoice-pdf pdfRows).
+ *
+ * Беремо ЛИШЕ таблицю товарів:
+ *   шапка — за назвами стовпців (Найменування / Товар / Назва / Номенклатура, Артикул, Код, Штрихкод / EAN, Од., Кількість,
+ *     Ціна без / з ПДВ, Сума без / з ПДВ), буває у два рядки («Ціна» над «без ПДВ» і «з ПДВ»);
+ *   рядки — від шапки до «Разом / Всього / Итого», підписів чи порожнього блоку; та сама шапка ще раз (наступна сторінка PDF,
+ *     «Разом по сторінці») — таблиця триває далі;
+ *   рядок товару — є назва (літери) і число в кількості, ціні чи сумі; номер рядка, ПДВ, УКТ ЗЕД, знижки — не беремо.
+ * Реквізити (адреси, телефони, IBAN, ЄДРПОУ, договір, підстава, підписи) стоять поза таблицею, а з таблиці беремо лише
+ * клітинки своїх стовпців, тож у товари вони не потрапляють. З реквізитів беремо тільки: постачальника (блок «Постачальник /
+ * Продавець», не «Покупець / Одержувач») і його ЄДРПОУ чи ІПН, № і дату («Видаткова накладна № … від …»), «Разом / Всього».
+ *
+ * → { header: { number, date, supplier, taxId, total }, lines: [{ n, name, sku, code, unit, qty, price, sum }],
+ *     found: чи знайшлась шапка таблиці }.
  */
-import { headerKey, isBarcode } from '@/lib/products-columns'
+import { isBarcode } from '@/lib/products-columns'
+
+const cellText = (cell) => String(cell ?? '').replace(/[  ]/g, ' ').replace(/\s+/g, ' ').trim()
+const rowOf = (row) => (Array.isArray(row) ? row : [row])
+const textOf = (row) => rowOf(row).map(cellText).filter(Boolean).join(' ')
+const low = (text) => cellText(text).toLocaleLowerCase('uk').replace(/[’ʼ`´']/gu, '')
+// після слова — не літера (\b у JavaScript — лише для латиниці)
+const W = '(?![\\p{L}])'
 
 /* ---------- числа ---------- */
 
-/** Схожі на цифри літери, які розпізнавач плутає в стовпцях чисел. */
-const DIGIT_LOOKALIKE = { O: '0', o: '0', О: '0', о: '0', D: '0', l: '1', I: '1', '|': '1', і: '1', І: '1', з: '3', З: '3', б: '6', S: '5', s: '5', B: '8', В: '8' }
-
 /**
- * Число з накладної: «1 080,00», «1080.00», «1.080,00», «1,080.00», «54» → число; не число — null.
- * fixed — довелося замінити літеру на цифру (такому числу менше віри).
+ * Число з клітинки: «1 080,00», «1080.00», «1.080,00», «1,080.50», «54», «5 шт» → число; інше — null.
+ * Дата («10.12.2026»), телефон («067 123 45 67»), IBAN, ЄДРПОУ з літерами — не числа: тисячі — лише групами по три цифри.
  */
 export function parseAmount(raw) {
-  if (typeof raw === 'number') return Number.isFinite(raw) ? { value: raw, fixed: false } : null
-  let text = String(raw ?? '')
-    .replace(/[  ]/g, ' ')
-    .replace(/(грн\.?|uah|₴|шт\.?)/giu, '')
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null
+  let text = cellText(raw)
+    .replace(/(грн\.?|uah|₴|шт\.?)$/iu, '')
     .trim()
-  if (!text) return null
-  let fixed = false
-  text = text.replace(/[A-Za-zА-Яа-яІіЇїЄє|]/gu, (ch) => {
-    if (DIGIT_LOOKALIKE[ch]) {
-      fixed = true
-      return DIGIT_LOOKALIKE[ch]
-    }
-    return ch
-  })
-  text = text.replace(/\s+/g, '').replace(/[’'`]/g, '')
-  if (!/^-?[\d.,]+$/.test(text)) return null
-  const lastComma = text.lastIndexOf(',')
-  const lastDot = text.lastIndexOf('.')
-  let normalized
-  if (lastComma >= 0 && lastDot >= 0) {
-    // «1.080,00» чи «1,080.00»: останній знак — десятковий
-    const dec = lastComma > lastDot ? ',' : '.'
-    normalized = text.replace(dec === ',' ? /\./g : /,/g, '').replace(dec, '.')
-  } else if (lastComma >= 0 || lastDot >= 0) {
-    const parts = text.split(lastComma >= 0 ? ',' : '.')
-    // один знак — десятковий («0,125» кг теж буває); кілька однакових («1.080.000») — тисячі
-    normalized = parts.length > 2 ? parts.join('') : parts.join('.')
-  } else normalized = text
+  if (!text || !/^-?\d[\d\s.,]*$/.test(text)) return null
+  // пробіли — лише між групами тисяч («10 974,00»), інакше це не одне число («067 123 45 67», «5 10»)
+  if (/\s/.test(text)) {
+    if (!/^-?\d{1,3}( \d{3})+([.,]\d+)?$/.test(text)) return null
+    text = text.replace(/\s/g, '')
+  }
+  const commas = (text.match(/,/g) ?? []).length
+  const dots = (text.match(/\./g) ?? []).length
+  let normalized = text
+  if (commas && dots) {
+    // «1.080,00» чи «1,080.50»: останній знак — десятковий, інший — тисячі (групами по три)
+    const dec = text.lastIndexOf(',') > text.lastIndexOf('.') ? ',' : '.'
+    const [int, frac] = [text.slice(0, text.lastIndexOf(dec)), text.slice(text.lastIndexOf(dec) + 1)]
+    if (!/^-?\d{1,3}([.,]\d{3})+$/.test(int) || (dec === ',' ? int.includes(',') : int.includes('.'))) return null
+    normalized = `${int.replace(/[.,]/g, '')}.${frac}`
+  } else if (commas + dots > 1) {
+    // кілька однакових знаків — лише тисячі («1.080.000»); «10.12.2026» — дата
+    if (!/^-?\d{1,3}([.,]\d{3})+$/.test(text)) return null
+    normalized = text.replace(/[.,]/g, '')
+  } else normalized = text.replace(',', '.')
+  if (/[.,]$/.test(normalized)) return null
   const value = Number(normalized)
-  return Number.isFinite(value) ? { value, fixed } : null
+  return Number.isFinite(value) ? value : null
 }
 
-/** Лише цифри коду (штрихкод: «4820 2451 0006 0» → «4820245100060»); «—», «-» — немає. */
-export function codeDigits(raw) {
-  const text = String(raw ?? '').trim()
-  if (!text || /^[-—–_.]+$/.test(text)) return ''
-  const compact = text.replace(/[\s ]/g, '')
-  return /^\d+$/.test(compact) ? compact : text
+/** Штрихкод з клітинки: 8, 12, 13 чи 14 цифр із правильною контрольною цифрою («4820 2451 0006 0»); інше — ''. */
+export function barcodeOf(raw) {
+  const digits = typeof raw === 'number' ? (Number.isInteger(raw) ? String(raw) : '') : cellText(raw).replace(/\s/g, '')
+  return isBarcode(digits) ? digits : ''
 }
 
-/** Схоже на EAN / UPC (8, 12, 13 цифр), але контрольна цифра не та — значить, цифру прочитано неправильно. */
-export function isBrokenBarcode(code) {
-  return /^(\d{8}|\d{12,13})$/.test(code) && !isBarcode(code)
-}
+// не артикул: телефон, IBAN, дата, ЄДРПОУ з підписом — таке в стовпець товару потрапляє лише з чужого рядка
+const NOT_SKU = /^(\+?3?8?0\d{9}|ua\d{27}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})$/iu
 
 /* ---------- назви стовпців ---------- */
 
-const norm = (text) =>
-  String(text ?? '')
-    .toLocaleLowerCase('uk')
-    .replace(/[’ʼ`´']/gu, '')
-    .replace(/\s+/g, ' ')
+/**
+ * Назва стовпця → { key, vat } або null (не наш стовпець). key: n, name, sku, code (штрихкод), codeLike («Код» — артикул чи
+ * штрихкод вирішує вміст), unit, qty, price, sum; vat: 'with' — з ПДВ, 'without' — без ПДВ, null — не сказано.
+ */
+export function columnOf(raw) {
+  const text = low(raw)
+    // «Кіль-кість» (перенос у шапці PDF) → «Кількість»
+    .replace(/(\p{L})-\s+(\p{L})/gu, '$1$2')
+    .replace(/[:*]+$/u, '')
     .trim()
-
-/** Слово (чи кілька) шапки → стовпець накладної. «код» — двозначне (артикул чи штрихкод — вирішує вміст). */
-const HEAD_WORDS = [
-  ['n', /^(№|n|no|nº|#|мо|ме|ne|n°|№п\/п|п\/п|№ п\/п|н\/п|поз\.?|позиція)$/u],
-  ['code', /^(штрих.?код\w*|штрих|ean.?\d*|gtin|barcode|шк)$/u],
-  ['sku', /^(артикул\w*|арт\.?|sku|vendor.?code)$/u],
-  ['codeLike', /^(код|code|код товару|код товара)$/u],
-  ['name', /^(товар\w*|найменуван\w*|наименован\w*|назва|название|номенклатура|product|позиції|продукція)$/u],
-  ['unit', /^(од\.?|од\.? ?вим\.?|одиниц\w*|ед\.?|ед\.? ?изм\.?|вим\.?|unit)$/u],
-  ['qty', /^(кількість|к-?сть|к-?ть|кільк\.?|количество|кол-?во|к-?во|qty|quantity)$/u],
-  ['price', /^(ціна|цена|price|ціна,?|вартість од\w*)$/u],
-  ['sum', /^(сума|сумма|sum|amount|вартість|стоимость|разом|всього)$/u],
-]
-
-/** Текст клітинки шапки (файл) чи слова шапки (фото) → стовпець або null. */
-export function headWord(raw) {
-  const text = norm(raw).replace(/[:*]+$/u, '').replace(/,$/, '')
   if (!text) return null
-  for (const [key, re] of HEAD_WORDS) if (re.test(text)) return key
-  // цілі назви з файлів інших програм («Ціна без ПДВ, грн», «Сума з ПДВ», «Найменування товару») — за першим словом
-  // і через спільний словник завантаження товарів
-  const first = text.split(/[\s,(]/u)[0]
-  if (first && first !== text) {
-    for (const [key, re] of HEAD_WORDS) if (re.test(first)) return key
-  }
-  const found = headerKey(raw).key
-  return { name: 'name', sku: 'sku', code: 'code', unit: 'unit', quantity: 'qty', purchasePrice: 'price', salePrice: 'price' }[found] ?? null
+  if (/^(№|n|no|nº|#|№ ?п\/п|п\/п|н\/п|поз\.?|позиція|№ поз\.?)$/u.test(text)) return { key: 'n', vat: null }
+  // не беремо: код УКТ ЗЕД (10 цифр — не штрихкод), ставка й сума ПДВ, знижка, вага, країна, термін, залишок
+  if (/(укт ?зед|укт ?вед|тн ?вэд|ставк|знижк|скидк|ваг[аи]|маса|країн|страна|термін|срок|серія|примітк|залиш|остат|акциз)/u.test(text)) return null
+  const tax = /(пдв|ндс)/u.test(text)
+  const vat = /без\s*(пдв|ндс)/u.test(text)
+    ? 'without'
+    : new RegExp(`(?<![\\p{L}])(з|із|с|в т\\.? ?ч\\.?|у т\\.? ?ч\\.?|включ\\p{L}*)\\s*(урахуванням\\s*)?(пдв|ндс)`, 'u').test(text)
+      ? 'with'
+      : null
+  // «ПДВ», «Сума ПДВ» — сума податку, не сума рядка
+  if (tax && !vat) return null
+  const of = (key) => ({ key, vat })
+  if (/(штрих|ean|gtin|barcode|^шк$)/u.test(text)) return of('code')
+  if (new RegExp(`^(артикул|арт\\.?${W}|sku|vendor ?code|каталожн|код (постачальника|виробника|производителя|поставщика)|part ?(no|number))`, 'u').test(text)) return of('sku')
+  if (new RegExp(`^(код|code)${W}`, 'u').test(text)) return of('codeLike')
+  if (new RegExp(`^(найменуван|наименован|товар|назва|название|номенклатур|product|продукці|опис${W}|описание)`, 'u').test(text)) return of('name')
+  if (new RegExp(`^(од\\.?${W}|од\\.? ?вим|одиниц|ед\\.?${W}|ед\\.? ?изм|вим\\.?${W}|unit|о/в)`, 'u').test(text)) return of('unit')
+  if (new RegExp(`^(кількість|к-?сть|к-?ть|кільк|количество|кол-?во|к-?во|qty|quantity)`, 'u').test(text)) return of('qty')
+  if (new RegExp(`^(ціна|цена|price|вартість (од|за)|стоимость (ед|за))`, 'u').test(text)) return of('price')
+  if (new RegExp(`^(сума|сумма|sum|amount|вартість|стоимость|всього|разом)${W}`, 'u').test(text)) return of('sum')
+  return null
 }
 
-/* ---------- шапка документа ---------- */
+/** Стовпці шапки (масив назв) → { n, name, sku, code, unit, qty, codeLike: [], prices: [{ index, vat }], sums: [...] }. */
+function columnsOf(names) {
+  const cols = { codeLike: [], prices: [], sums: [] }
+  names.forEach((name, index) => {
+    const col = columnOf(name)
+    if (!col) return
+    if (col.key === 'codeLike') cols.codeLike.push(index)
+    else if (col.key === 'price') cols.prices.push({ index, vat: col.vat })
+    else if (col.key === 'sum') cols.sums.push({ index, vat: col.vat })
+    else if (!(col.key in cols)) cols[col.key] = index
+  })
+  return cols
+}
 
-// форма власності на початку назви (\b у JavaScript — лише для латиниці, тому межі слова — через \p{L})
-const FIRM_RE = /(?<!\p{L})(ТОВ|ФОП|ПП|ПрАТ|ПАТ|ТзОВ|ООО|ЧП|АТ)(?!\p{L})/u
+/** Скільки наших стовпців у шапці; 0 — це не шапка (потрібні назва і кількість, ціна чи сума). */
+function headScore(names) {
+  const cols = columnsOf(names)
+  if (cols.name == null || (cols.qty == null && !cols.prices.length && !cols.sums.length)) return 0
+  return ['n', 'name', 'sku', 'code', 'unit', 'qty'].filter((k) => cols[k] != null).length + cols.codeLike.length + cols.prices.length + cols.sums.length
+}
+
+const hasLetters = (row) => rowOf(row).some((c) => /\p{L}/u.test(cellText(c)))
+
+/**
+ * Шапка у два рядки (об’єднані клітинки Excel): «Ціна» над «без ПДВ» і «з ПДВ» → «Ціна без ПДВ», «Ціна з ПДВ».
+ * Верхня об’єднана клітинка має текст лише в першій колонці — тягнемо її праворуч над усіма підписами нижнього рядка.
+ */
+function mergedHead(upper, lower) {
+  const width = Math.max(upper.length, lower.length)
+  const out = []
+  let carry = ''
+  for (let c = 0; c < width; c += 1) {
+    const u = cellText(upper[c])
+    const l = cellText(lower[c])
+    if (u) carry = l ? u : ''
+    else if (!l) carry = ''
+    out.push([u || (l ? carry : ''), l].filter(Boolean).join(' '))
+  }
+  return out
+}
+
+/** Шапка таблиці, що починається в рядку i: { names, size } — один рядок чи два (другий — без чисел, з літерами). */
+function headAt(rows, i) {
+  const row = rowOf(rows[i]).map(cellText)
+  const one = { names: row, size: 1, score: headScore(row) }
+  if (!one.score) return null
+  const next = rows[i + 1]
+  if (next && !next.loose && hasLetters(next) && !rowOf(next).some((c) => parseAmount(c) != null)) {
+    const names = mergedHead(row, rowOf(next))
+    const score = headScore(names)
+    if (score >= one.score && names.some((n, c) => n !== row[c])) return { names, size: 2, score }
+  }
+  return one
+}
+
+/* ---------- рядки товарів ---------- */
+
+const END_WORDS =
+  'разом|всього|усього|итого|всего|до сплати|к оплате|загальна сума|відвантажив|відпустив|видав|здав|отримав|прийняв|' +
+  'получил|отпустил|сдал|принял|підпис\\p{L}*|м\\.\\s?п\\.?|директор|бухгалтер|головний бухгалтер|від постачальника|від покупця|' +
+  'сума прописом|у т\\.\\s?ч\\.|в т\\.\\s?ч\\.|у тому числі|в том числе|пдв|ндс'
+// кінець таблиці: підсумки й підписи на початку рядка
+const END_RE = new RegExp(`^(${END_WORDS})(?![\\p{L}-])`, 'iu')
+const TOTAL_RE = new RegExp(`^(разом|всього|усього|итого|всего|до сплати|к оплате|загальна сума)${W}`, 'iu')
+/** Рядок тексту — кінець таблиці товарів: «Разом / Всього», ПДВ, підписи (lib/invoice-pdf). */
+export const isTableEnd = (text) => END_RE.test(cellText(text))
+
+/** Номер рядка, що прилип до назви в PDF («4 Ланцюг привідний» — стовпця «№» у шапці немає) — прибираємо, якщо це саме він. */
+function withoutRowNumber(name, n) {
+  const m = /^(\d{1,3})[.)]?\s+(?=\p{L})/u.exec(name)
+  return m && Number(m[1]) === n ? name.slice(m[0].length) : name
+}
+
+const agrees = (q, p, s) => q != null && p != null && s != null && Math.abs(q * p - s) <= Math.max(0.02, Math.abs(q) * 0.005 + 0.005)
+const VAT_ORDER = { with: 0, null: 1, without: 2 }
+
+/**
+ * Ціна й сума рядка з кількох стовпців. Дві ціни (без ПДВ і з ПДВ): беремо ту, з якою сходиться сума рядка
+ * (кількість × ціна = сума); сходяться обидві чи жодна — ціну з ПДВ: саме її магазин платить постачальнику, тобто це
+ * справжня ціна закупівлі (ФОП-неплатник ПДВ не повертає). Сума — у парі з вибраною ціною.
+ */
+function pickMoney(qty, prices, sums) {
+  const byVat = (a, b) => VAT_ORDER[a.vat] - VAT_ORDER[b.vat]
+  const ps = prices.filter((p) => p.value != null).sort(byVat)
+  const ss = sums.filter((s) => s.value != null).sort(byVat)
+  for (const p of ps) {
+    const s = ss.find((x) => agrees(qty, p.value, x.value))
+    if (s) return { price: p.value, sum: s.value }
+  }
+  const price = ps[0] ?? null
+  const sum = (price && ss.find((s) => s.vat === price.vat)) ?? ss[0] ?? null
+  return { price: price?.value ?? null, sum: sum?.value ?? null }
+}
+
+/** Рядок таблиці → товар або null (немає назви з літерами чи жодного числа в кількості, ціні, сумі). */
+function lineOf(row, cols, n) {
+  const at = (i) => (i == null ? '' : rowOf(row)[i])
+  const name = withoutRowNumber(cellText(at(cols.name)), n)
+  if ((name.match(/\p{L}/gu) ?? []).length < 2) return null
+  const qty = parseAmount(at(cols.qty))
+  const prices = cols.prices.map((p) => ({ vat: p.vat, value: parseAmount(at(p.index)) }))
+  const sums = cols.sums.map((s) => ({ vat: s.vat, value: parseAmount(at(s.index)) }))
+  if (qty == null && prices.every((p) => p.value == null) && sums.every((s) => s.value == null)) return null
+  const { price, sum } = pickMoney(qty, prices, sums)
+  let sku = cellText(at(cols.sku))
+  if (NOT_SKU.test(sku.replace(/[\s()-]/g, '')) || sku.length > 40) sku = ''
+  let code = barcodeOf(at(cols.code))
+  // штрихкод у стовпці «Артикул» — теж штрихкод (якщо контрольна цифра правильна)
+  if (!code && barcodeOf(sku)) {
+    code = barcodeOf(sku)
+    sku = ''
+  }
+  const unit = cellText(at(cols.unit))
+  return {
+    n,
+    name,
+    sku,
+    code,
+    unit: /\p{L}/u.test(unit) && unit.length <= 12 ? unit : '',
+    qty,
+    price,
+    // немає суми в накладній — звіряти нічого (кількість × ціна рахує звірка)
+    sum,
+  }
+}
+
+/** «Код» — за вмістом: здебільшого правильні штрихкоди → штрихкод, інакше артикул (якщо такого стовпця ще немає). */
+function settleCodeLike(cols, body) {
+  for (const index of cols.codeLike) {
+    const values = body.map((r) => rowOf(r)[index]).filter((v) => cellText(v))
+    const barcodes = values.filter((v) => barcodeOf(v)).length
+    if (values.length && barcodes / values.length >= 0.6 && cols.code == null) cols.code = index
+    else if (cols.sku == null) cols.sku = index
+  }
+  cols.codeLike = []
+  return cols
+}
+
+/**
+ * Рядки клітинок → накладна. rows[i].loose — рядок тексту поза сіткою стовпців (PDF: реквізити, підписи) — товаром не буває.
+ */
+export function parseInvoiceRows(rows) {
+  let head = null
+  let headIndex = -1
+  rows.forEach((row, i) => {
+    if (row?.loose) return
+    const h = headAt(rows, i)
+    if (h && (!head || h.score > head.score)) {
+      head = h
+      headIndex = i
+    }
+  })
+  if (!head) return { header: finishHeader(docFields(rows), []), lines: [], found: false }
+
+  const outside = rows.slice(0, headIndex)
+  const lines = []
+  let cols = null
+  let ended = false
+  let empty = 0
+  const setHead = (h, from) => {
+    // «Код» вирішуємо за рядками під цією шапкою
+    cols = settleCodeLike(columnsOf(h.names), rows.slice(from, from + 200))
+  }
+  setHead(head, headIndex + head.size)
+  for (let i = headIndex + head.size; i < rows.length; i += 1) {
+    const row = rows[i]
+    const text = textOf(row)
+    if (!text) {
+      empty += 1
+      // порожній блок після товарів — таблиця скінчилась (далі — хіба та сама шапка на наступній сторінці)
+      if (lines.length && empty >= 3) ended = true
+      continue
+    }
+    empty = 0
+    // та сама шапка ще раз (наступна сторінка) — таблиця триває
+    const again = row?.loose ? null : headAt(rows, i)
+    if (again && again.score >= Math.min(head.score, 3)) {
+      setHead(again, i + again.size)
+      ended = false
+      i += again.size - 1
+      continue
+    }
+    if (ended) {
+      outside.push(row)
+      continue
+    }
+    const line = row?.loose ? null : lineOf(row, cols, lines.length + 1)
+    // справжній товар (кількість і ціна чи сума) не обриває таблицю, навіть якщо назва схожа на підпис
+    const sure = line && line.qty != null && (line.price != null || line.sum != null) && !TOTAL_RE.test(line.name)
+    if (!sure && END_RE.test(text)) {
+      ended = true
+      outside.push(row)
+      continue
+    }
+    if (line) lines.push(line)
+    // інакше — підзаголовок розділу, нумерація стовпців, «Сторінка 1 з 2»: не товар і не реквізит
+    else if (row?.loose) outside.push(row)
+  }
+  return { header: finishHeader(docFields(outside), lines), lines, found: true }
+}
+
+/* ---------- реквізити ---------- */
+
+// форма власності на початку назви
+const FIRM_RE = /(?<!\p{L})(ТОВ|ФОП|ПП|ПрАТ|ПАТ|ТзОВ|ООО|ЧП|АТ|ФЛП|ИП)(?!\p{L})/u
+const SELLER_RE = new RegExp(`^(постачальник|продавець|поставщик|продавец|виконавець|исполнитель)${W}`, 'iu')
+const SHIPPER_RE = new RegExp(`^(вантажовідправник|відправник|грузоотправитель|отправитель)${W}`, 'iu')
+const OTHER_RE = new RegExp(
+  `^(покупець|покупатель|одержувач|отримувач|получатель|вантажоодержувач|грузополучатель|платник|плательщик|замовник|заказчик|` +
+    `договір|договор|підстава|основание|склад|адреса доставки|пункт|місце|через|довіреність|доверенность|умов[аи]|условия|` +
+    `видаткова|расходная|товарна|накладна|накладная)${W}`,
+  'iu'
+)
+const isLabel = (text) => SELLER_RE.test(text) || SHIPPER_RE.test(text) || OTHER_RE.test(text)
 
 const MONTHS = ['січ', 'лют', 'берез', 'квіт', 'трав', 'черв', 'лип', 'серп', 'верес', 'жовт', 'листоп', 'груд']
 const MONTHS_RU = ['янв', 'фев', 'март', 'апр', 'ма', 'июн', 'июл', 'авг', 'сент', 'окт', 'нояб', 'дек']
@@ -113,11 +327,11 @@ const pad = (n) => String(n).padStart(2, '0')
 
 /** Дата в тексті → «ДД.ММ.РРРР» або ''. */
 export function findDate(text) {
-  const t = norm(text)
-  const num = /(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{4}|\d{2})\b/u.exec(t)
+  const t = low(text)
+  const num = /(?<!\d)(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{4}|\d{2})(?!\d)/u.exec(t)
   if (num) {
     const [, d, m, y] = num
-    if (Number(d) <= 31 && Number(m) <= 12) return `${pad(d)}.${pad(m)}.${y.length === 2 ? `20${y}` : y}`
+    if (Number(d) >= 1 && Number(d) <= 31 && Number(m) >= 1 && Number(m) <= 12) return `${pad(d)}.${pad(m)}.${y.length === 2 ? `20${y}` : y}`
   }
   const words = /(\d{1,2})\s+([а-яіїєґ]+)\s+(\d{4})/u.exec(t)
   if (words) {
@@ -129,157 +343,111 @@ export function findDate(text) {
   return ''
 }
 
-const TOTAL_RE = /(разом|всього|усього|итого|всего|до сплати|к оплате|сума до сплати)/iu
-const STOP_RE = /^(разом|всього|усього|итого|всего|до сплати|к оплате|продовження|продолжение)/iu
-
-/**
- * Шапка документа з рядків тексту (зверху вниз): № і дата накладної, постачальник (ТОВ / ФОП …), ЄДРПОУ (8 цифр) чи
- * РНОКПП / ІПН (10), сума за накладною («Разом», «Всього», «До сплати»).
- */
-export function docFields(textLines) {
-  const out = { number: '', date: '', supplier: '', taxId: '', totals: [] }
-  textLines.forEach((raw, i) => {
-    const line = String(raw ?? '').replace(/\s+/g, ' ').trim()
-    if (!line) return
-    if (!out.number) {
-      const m = /накладн[\p{L}]*\s*(?:№|n[oº°]?|мо|ме|ne|#)?\s*:?\s*([\p{L}\p{N}][\p{L}\p{N}\-/.]*\d[\p{L}\p{N}\-/.]*)/iu.exec(line)
-      if (m) {
-        out.number = m[1].replace(/[.,]$/, '')
-        // дата — у тому ж рядку («№ 12 від 10.12.2026») або в наступному («від 10 грудня 2026 р.»)
-        out.date = findDate(line.slice(m.index + m[0].length)) || findDate(textLines[i + 1] ?? '') || out.date
-      }
-    }
-    if (!out.supplier && /постачальник|поставщик|продавець|продавец/iu.test(line)) {
-      const after = line.replace(/^.*?(постачальник|поставщик|продавець|продавец)\s*:?\s*/iu, '')
-      out.supplier = cleanSupplier(after)
-      out.taxId = out.taxId || taxIdOf(line) || taxIdOf(textLines[i + 1] ?? '')
-    }
-    if (TOTAL_RE.test(line)) {
-      // «Разом 4380» у файлі — і без копійок
-      const nums = [...line.matchAll(/\d[\d\s ]*(?:[.,]\d{2})?(?!\d)/gu)].map((m) => parseAmount(m[0])?.value).filter((v) => v != null)
-      if (nums.length) out.totals.push(nums[nums.length - 1])
-    }
-  })
-  if (!out.supplier) {
-    const firm = textLines.map((l) => String(l ?? '')).find((l) => FIRM_RE.test(l))
-    if (firm) {
-      out.supplier = cleanSupplier(firm.slice(firm.search(FIRM_RE)))
-      out.taxId = out.taxId || taxIdOf(firm)
-    }
-  }
-  if (!out.taxId) out.taxId = textLines.map(taxIdOf).find(Boolean) ?? ''
-  return out
-}
-
-function taxIdOf(line) {
-  const text = String(line ?? '')
-  const edr = /(єдрпоу|едрпоу|єдрпоу|код)\D{0,12}(\d{8})\b/iu.exec(text)
+/** ЄДРПОУ (8 цифр) чи РНОКПП / ІПН (10) — лише з підписом поруч: голі цифри можуть бути телефоном чи рахунком. */
+function taxIdOf(text) {
+  const t = String(text ?? '')
+  const edr = /(єдрпоу|едрпоу|єдрпо|код)\D{0,14}?(?<!\d)(\d{8})(?!\d)/iu.exec(t)
   if (edr) return edr[2]
-  const ipn = /(іпн|рнокпп|инн|ідентифікаційний)\D{0,12}(\d{10})\b/iu.exec(text)
+  const ipn = /(іпн|рнокпп|инн|ідентифікаційний(?: номер)?|реєстраційний номер облікової картки)\D{0,14}?(?<!\d)(\d{10})(?!\d)/iu.exec(t)
   return ipn ? ipn[2] : ''
 }
 
-/** «ТОВ «Мото-Трейд», ЄДРПОУ 43219876, м. Київ…» → «ТОВ «Мото-Трейд»». */
+/** «ТОВ «Мото-Трейд», ЄДРПОУ 43219876, м. Київ, тел. …» → «ТОВ «Мото-Трейд»». */
 function cleanSupplier(text) {
-  return String(text ?? '')
-    .split(/,?\s*(єдрпоу|едрпоу|іпн|рнокпп|инн|код|адреса|м\.\s|тел)/iu)[0]
-    .replace(/[,;:\s]+$/u, '')
-    // сміття розпізнавання перед назвою («; ТОВ …»)
-    .replace(/^[^\p{L}\p{N}«"]+/u, '')
+  return cellText(text)
+    .replace(/^[:\s–—-]+/u, '')
+    .split(/[,;]?\s*(?<![\p{L}\p{N}])(?:єдрпоу|едрпоу|код(?:\s|:)|іпн|рнокпп|инн|адреса|юр\.|юридична|тел\.?|телефон|iban|р\/р|п\/р|рахунок|мфо|свідоцтво|платник|e-?mail|ел\.\s?пошта|м\.\s|вул\.|\d{5}(?!\d))/iu)[0]
+    .replace(/[,;:\s–—-]+$/u, '')
     .trim()
     .slice(0, 100)
 }
 
-/* ---------- таблиця з файлу ---------- */
-
-/** Рядки файлу (масиви клітинок) → накладна. Шапка таблиці — серед перших 40 рядків, де найбільше наших стовпців. */
-export function parseInvoiceRows(rows) {
-  let headAt = -1
-  let best = null
-  rows.slice(0, 40).forEach((row, i) => {
-    const keys = (row ?? []).map((cell) => headWord(cell))
-    const set = new Set(keys.filter(Boolean))
-    if (!set.has('name') || !(set.has('qty') || set.has('price') || set.has('sum'))) return
-    if (!best || set.size > best.size) {
-      best = set
-      headAt = i
+/**
+ * Блок «Постачальник / Продавець»: текст після підпису (та сама клітинка й праворуч — до наступного підпису, як «Покупець»
+ * поруч), а також до 4 рядків під ним у тих самих стовпцях — до наступного підпису чи порожнього рядка.
+ * → { name, text } або null.
+ */
+function blockOf(rows, re) {
+  for (let i = 0; i < rows.length; i += 1) {
+    const cells = rowOf(rows[i]).map(cellText)
+    const k = cells.findIndex((c) => re.test(c))
+    if (k < 0) continue
+    // межа праворуч — наступний підпис у цьому рядку (наприклад «Покупець:» поруч)
+    let stop = cells.findIndex((c, j) => j > k && isLabel(c))
+    if (stop < 0) stop = Infinity
+    const first = [cells[k].replace(re, ''), ...cells.slice(k + 1, stop === Infinity ? undefined : stop)].map((c) => c.replace(/^[:\s]+/, '')).filter(Boolean)
+    const more = []
+    for (let j = i + 1; j < Math.min(rows.length, i + 5); j += 1) {
+      if (rows[j] && !rows[j].loose && headAt(rows, j)) break
+      const next = rowOf(rows[j]).map(cellText)
+      const part = next.slice(k, stop === Infinity ? undefined : stop).filter(Boolean)
+      if (!part.length || isLabel(part[0]) || next.slice(0, k).some(isLabel)) break
+      more.push(part.join(' '))
     }
-  })
-  const textOf = (row) => (row ?? []).map((c) => String(c ?? '').trim()).filter(Boolean).join(' ')
-  if (headAt < 0) {
-    const header = finishHeader(docFields(rows.map(textOf)), [])
-    return { header, lines: [], found: false }
+    const name = cleanSupplier(first[0] ?? more[0] ?? '')
+    return { name, text: [...first, ...more].join(' ') }
   }
-  const cols = {}
-  const ambiguous = []
-  ;(rows[headAt] ?? []).forEach((cell, index) => {
-    const key = headWord(cell)
-    if (key === 'codeLike') ambiguous.push(index)
-    else if (key && !(key in cols)) cols[key] = index
-  })
-  const body = []
-  let after = rows.length
-  for (let i = headAt + 1; i < rows.length; i += 1) {
-    const row = rows[i] ?? []
-    const text = textOf(row)
-    if (STOP_RE.test(text) || (TOTAL_RE.test(text) && !String(row[cols.name] ?? '').trim())) {
-      after = i
-      break
-    }
-    body.push(row)
-  }
-  // «Код» — за вмістом: штрихкоди → штрихкод, інакше артикул (якщо такого стовпця ще немає)
-  for (const index of ambiguous) {
-    const values = body.map((r) => String(r[index] ?? '').trim()).filter(Boolean)
-    const barcodes = values.filter((v) => isBarcode(v.replace(/\s/g, ''))).length
-    if (values.length && barcodes / values.length >= 0.6 && !('code' in cols)) cols.code = index
-    else if (!('sku' in cols)) cols.sku = index
-  }
-  const lines = []
-  for (const row of body) {
-    const name = String(row[cols.name] ?? '').replace(/\s+/g, ' ').trim()
-    const qty = parseAmount(row[cols.qty])
-    const price = parseAmount(row[cols.price])
-    const sum = parseAmount(row[cols.sum])
-    // рядок товару: є назва і хоч одне число (порожні й підзаголовки розділів — пропускаємо)
-    if (!name || (!qty && !price && !sum)) continue
-    lines.push(
-      makeLine(lines.length + 1, {
-        name,
-        sku: String(row[cols.sku] ?? '').trim(),
-        code: codeDigits(typeof row[cols.code] === 'number' ? String(row[cols.code]) : row[cols.code]),
-        unit: String(row[cols.unit] ?? '').trim(),
-        qty,
-        price,
-        sum,
-      })
-    )
-  }
-  const fields = docFields([...rows.slice(0, headAt).map(textOf), ...rows.slice(after).map(textOf)])
-  return { header: finishHeader(fields, lines), lines, found: true }
+  return null
 }
 
-function makeLine(n, { name, sku, code, unit, qty, price, sum, box, headBox }) {
-  const unread = {}
-  if (!qty) unread.qty = true
-  if (!price) unread.price = true
-  if (qty?.fixed) unread.qty = true
-  if (price?.fixed) unread.price = true
-  if (sum?.fixed) unread.sum = true
-  return {
-    n,
-    name,
-    sku: sku || '',
-    code: code || '',
-    unit: unit || '',
-    qty: qty ? qty.value : null,
-    price: price ? price.value : null,
-    // немає суми в накладній — кількість × ціна (звіряти нічого)
-    sum: sum ? sum.value : null,
-    unread,
-    ...(box ? { box } : {}),
-    ...(headBox ? { headBox } : {}),
+/**
+ * Реквізити з рядків поза таблицею товарів: № і дата накладної, постачальник (лише продавець, не покупець) і його ЄДРПОУ / ІПН,
+ * суми «Разом / Всього» (крім рядків самого ПДВ).
+ */
+export function docFields(rows) {
+  const out = { number: '', date: '', supplier: '', taxId: '', totals: [] }
+  rows.forEach((row, i) => {
+    const line = textOf(row)
+    if (!line) return
+    if (!out.number) {
+      const m = /накладн\p{L}*\s*(?:№|n[oº°]?\.?(?!\p{L})|#)?\s*:?\s*([\p{L}\p{N}][\p{L}\p{N}\-/.]*\d[\p{L}\p{N}\-/.]*)/iu.exec(line)
+      if (m && !findDate(m[1])) {
+        out.number = m[1].replace(/[.,/-]$/, '')
+        // дата — у тому ж рядку («№ 12 від 10.12.2026») або в наступному («від 10 грудня 2026 р.»)
+        out.date = findDate(line.slice(m.index + m[0].length)) || findDate(textOf(rows[i + 1] ?? ''))
+      }
+    }
+    const t = low(line)
+    if (TOTAL_RE.test(t) && !/(прописом)/u.test(t)) {
+      // «ПДВ: 1 829,00» / «Разом ПДВ» — сума податку, не накладної
+      if (/(пдв|ндс)/u.test(t) && !/(з|із|с|без)\s*(урахуванням\s*)?(пдв|ндс)/u.test(t)) return
+      const value = lastNumber(row)
+      if (value != null && value > 0) out.totals.push(value)
+    }
+  })
+  const seller = blockOf(rows, SELLER_RE) ?? blockOf(rows, SHIPPER_RE)
+  if (seller) {
+    out.supplier = seller.name
+    out.taxId = taxIdOf(seller.text)
   }
+  if (!out.supplier) {
+    // підпису «Постачальник» немає — перша фірма вгорі, що не в блоці покупця
+    let buyer = -10
+    rows.forEach((row, i) => {
+      if (out.supplier) return
+      const cells = rowOf(row).map(cellText)
+      if (cells.some((c) => OTHER_RE.test(c) && !/^(видаткова|расходная|товарна|накладна|накладная)/iu.test(c))) buyer = i
+      if (i - buyer <= 3) return
+      const firm = cells.find((c) => FIRM_RE.test(c))
+      if (firm) {
+        out.supplier = cleanSupplier(firm.slice(firm.search(FIRM_RE)))
+        out.taxId = taxIdOf(cells.join(' ')) || taxIdOf(textOf(rows[i + 1] ?? ''))
+      }
+    })
+  }
+  return out
+}
+
+/** Остання (найправіша) сума в рядку «Разом / Всього»: окремою клітинкою чи в кінці тексту. */
+function lastNumber(row) {
+  const cells = rowOf(row)
+  for (let c = cells.length - 1; c >= 0; c -= 1) {
+    const whole = parseAmount(cells[c])
+    if (whole != null) return whole
+    const tokens = [...cellText(cells[c]).matchAll(/\d{1,3}(?: \d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?/gu)].map((m) => parseAmount(m[0])).filter((v) => v != null)
+    if (tokens.length) return tokens.at(-1)
+  }
+  return null
 }
 
 /** Сума за накладною: з кількох «Разом / Всього» — та, що збігається з рядками, інакше остання. */
@@ -288,320 +456,3 @@ function finishHeader(fields, lines) {
   const total = fields.totals.find((t) => Math.abs(t - linesSum) < 0.01) ?? fields.totals.at(-1) ?? null
   return { number: fields.number, date: fields.date, supplier: fields.supplier, taxId: fields.taxId, total }
 }
-
-/* ---------- таблиця з фото ---------- */
-
-const median = (values) => {
-  const sorted = [...values].sort((a, b) => a - b)
-  return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0
-}
-
-/** Слова → рядки тексту: слово йде в рядок, з яким перекривається по висоті хоч наполовину; у рядку — зліва направо. */
-function textLinesOf(words) {
-  const H = median(words.map((w) => w.y1 - w.y0)) || 20
-  const sorted = [...words].sort((a, b) => (a.y0 + a.y1) / 2 - (b.y0 + b.y1) / 2)
-  const lines = []
-  for (const w of sorted) {
-    const cy = (w.y0 + w.y1) / 2
-    let line = null
-    for (let i = lines.length - 1; i >= 0 && i >= lines.length - 4; i -= 1) {
-      const l = lines[i]
-      // висока пляма поруч («00091» разом із лінією під ним) — за перекриттям з основною смугою рядка
-      const overlap = Math.min(w.y1, l.cy + H / 2) - Math.max(w.y0, l.cy - H / 2)
-      if (Math.abs(l.cy - cy) < H * 0.55 || overlap >= Math.min(H, w.y1 - w.y0) * 0.6) {
-        line = l
-        break
-      }
-    }
-    if (line) {
-      line.words.push(w)
-      // середина рядка — за словами звичайної висоти
-      const normal = line.words.filter((x) => x.y1 - x.y0 < H * 1.4)
-      const base = normal.length ? normal : line.words
-      line.cy = base.reduce((s, x) => s + (x.y0 + x.y1) / 2, 0) / base.length
-    } else lines.push({ cy, words: [w] })
-  }
-  for (const l of lines) {
-    l.words.sort((a, b) => a.x0 - b.x0)
-    l.y0 = Math.min(...l.words.map((w) => w.y0))
-    l.y1 = Math.max(...l.words.map((w) => w.y1))
-    l.text = l.words.map((w) => w.text).join(' ')
-  }
-  return { lines, H }
-}
-
-/** Шапка таблиці на сторінці: рядок тексту (чи два поспіль) з найбільшою кількістю назв стовпців. */
-function findHead(lines) {
-  let best = null
-  lines.forEach((line, i) => {
-    const group = [line, lines[i + 1]].filter(Boolean)
-    // другий рядок — лише якщо він одразу під першим (шапка у два рядки: «Ціна» / «без ПДВ»)
-    // і без цифр (інакше це вже перший товар)
-    const second = group[1]
-    const two = second && second.y0 - line.y1 < (line.y1 - line.y0) * 1.2 && !/\d/.test(second.text) ? group : [line]
-    const cols = []
-    for (const l of two) {
-      for (const w of l.words) {
-        const key = headWord(w.text)
-        if (key) cols.push({ key, x0: w.x0, x1: w.x1, y0: w.y0, y1: w.y1 })
-      }
-    }
-    const keys = new Set(cols.map((c) => c.key))
-    if (!keys.has('name') || !(keys.has('qty') || keys.has('price') || keys.has('sum')) || keys.size < 3) return
-    if (!best || keys.size > best.keys.size) best = { index: i, keys, cols, lines: two }
-  })
-  return best
-}
-
-/** Слова сторінки, що можуть бути текстом: з літерами чи цифрами і не тонкі риски (залишки ліній таблиці, плями). */
-function realWords(words) {
-  // «№» — не літера й не цифра, але це шапка стовпця номерів
-  const list = (words ?? []).filter((w) => /[\p{L}\p{N}№]/u.test(String(w.text ?? '')))
-  const H = median(list.map((w) => w.y1 - w.y0)) || 20
-  return list.filter((w) => w.x1 - w.x0 >= Math.max(3, H * 0.15) && w.y1 - w.y0 >= H * 0.35)
-}
-
-/**
- * Таблиця сторінки: шапка, смуги стовпців, рядки товарів (клітинки), межі таблиці, текст над і під нею. null — шапки немає.
- * page.extra — слова другого читання окремих стовпців ([{ key, words }], lib/invoice-ocr): ними заповнюємо порожні клітинки
- * (одну цифру кількості розпізнавач у загальному читанні часто пропускає).
- */
-function tableOf(page) {
-  const words = realWords(page.words)
-  if (!words.length) return { textLines: [], head: null }
-  const { lines: textLines, H } = textLinesOf(words)
-  const head = findHead(textLines)
-  if (!head) return { textLines, head: null, H }
-  const headEnd = head.index + head.lines.length
-  // стовпці: слово шапки → межі; одна назва з кількох слів («Од. вим.») — найширша
-  const cols = []
-  for (const c of head.cols) {
-    const key = c.key === 'codeLike' ? (head.keys.has('code') ? 'sku' : head.keys.has('sku') ? 'code' : 'codeLike') : c.key
-    const same = cols.find((x) => x.key === key)
-    if (same) {
-      same.x0 = Math.min(same.x0, c.x0)
-      same.x1 = Math.max(same.x1, c.x1)
-    } else cols.push({ key, x0: c.x0, x1: c.x1 })
-  }
-  cols.sort((a, b) => a.x0 - b.x0)
-  const headY0 = Math.min(...head.cols.map((c) => c.y0))
-  const headY1 = Math.max(...head.lines.map((l) => l.y1))
-  let tableX0 = Math.min(...cols.map((c) => c.x0))
-  let tableX1 = Math.max(...cols.map((c) => c.x1))
-  const before = textLines.slice(0, head.index).map((l) => l.text)
-  const after = []
-  // рядки таблиці: від шапки до «Разом / Всього / Продовження» чи великої порожнечі
-  const tableLines = []
-  let stopped = false
-  for (const line of textLines.slice(headEnd)) {
-    const prevLine = tableLines.at(-1)
-    if (stopped || STOP_RE.test(line.text.trim()) || TOTAL_RE.test(line.words.slice(0, 3).map((w) => w.text).join(' ')) || (prevLine && line.y0 - prevLine.y1 > H * 5)) {
-      stopped = true
-      after.push(line.text)
-      continue
-    }
-    tableLines.push(line)
-  }
-  const bands = columnBands(tableLines, head, cols, H)
-  const rows = []
-  for (const line of tableLines) {
-    const prev = rows.at(-1)
-    const cells = {}
-    for (const w of line.words) {
-      const key = bandOf(bands, (w.x0 + w.x1) / 2)
-      if (!key) continue
-      if (cells[key]) {
-        cells[key].text += ` ${w.text}`
-        cells[key].conf = Math.min(cells[key].conf, w.conf ?? 100)
-      } else cells[key] = { text: w.text, conf: w.conf ?? 100 }
-    }
-    // порожні клітинки — з другого читання стовпця
-    for (const { key, words: more } of page.extra ?? []) {
-      if (cells[key]) continue
-      const band = bands.find((b) => b.key === key)
-      const hits = (more ?? []).filter((w) => {
-        const cx = (w.x0 + w.x1) / 2
-        const cy = (w.y0 + w.y1) / 2
-        return /\d/.test(w.text) && cy >= line.y0 - H * 0.3 && cy <= line.y1 + H * 0.3 && (!band || (cx >= band.x0 - H && cx <= band.x1 + H))
-      })
-      if (hits.length) cells[key] = { text: hits.map((w) => w.text).join(' '), conf: Math.min(...hits.map((w) => w.conf ?? 100)) }
-    }
-    const nCell = cells.n && /^\D?\d{1,4}\D?$/.test(cells.n.text.replace(/\s/g, ''))
-    const hasNumbers = ['qty', 'price', 'sum'].filter((k) => cells[k] && parseAmount(cells[k].text)).length >= 2
-    const starts = cols.some((c) => c.key === 'n') ? nCell || hasNumbers : hasNumbers
-    if (starts) {
-      rows.push({ cells, y0: line.y0, y1: line.y1, hasNumbers })
-      tableX0 = Math.min(tableX0, line.words[0].x0)
-      tableX1 = Math.max(tableX1, line.words.at(-1).x1)
-    } else if (prev && cells.name && !hasNumbers && Object.keys(cells).length <= 2) {
-      // назва в два рядки — продовження попереднього товару
-      if (prev.cells.name) prev.cells.name.text = `${prev.cells.name.text} ${cells.name.text}`
-      else prev.cells.name = cells.name
-      prev.y1 = line.y1
-    }
-    // інакше — друга лінія шапки чи пояснення під нею: не товар
-  }
-  return { textLines, H, head, bands, rows, tableX0, tableX1, headY0, headY1, before, after }
-}
-
-/**
- * Що прочитати ще раз окремо (lib/invoice-ocr): вузька смуга стовпця «Кількість» на всю висоту таблиці — одинокі цифри
- * («4», «6») у загальному читанні губляться, а в стовпці читаються надійно. → [{ key, rect: { left, top, width, height } }].
- */
-export function secondPassRects(page) {
-  const t = tableOf(page)
-  if (!t.head || !t.rows.length) return []
-  const out = []
-  for (const key of ['qty']) {
-    const band = t.bands.find((b) => b.key === key)
-    if (!band || t.rows.every((r) => r.cells[key])) continue
-    const left = Math.max(0, Math.floor(band.x0 - t.H * 0.6))
-    const top = Math.max(0, Math.floor(t.headY1 + t.H * 0.2))
-    const right = Math.min(page.width ?? Infinity, Math.ceil(band.x1 + t.H * 0.6))
-    const bottom = Math.min(page.height ?? Infinity, Math.ceil(t.rows.at(-1).y1 + t.H * 0.6))
-    if (right > left && bottom > top) out.push({ key, rect: { left, top, width: right - left, height: bottom - top } })
-  }
-  return out
-}
-
-/**
- * Сторінки розпізнавання → накладна. pages: [{ words: [{ text, x0, y0, x1, y1, conf }], width, height, extra? }] — координати
- * на вирівняному фото (lib/invoice-image prepareInvoicePage).
- */
-export function parseOcrPages(pages) {
-  const allText = []
-  const lines = []
-  let found = false
-  pages.forEach((page, pageIndex) => {
-    const t = tableOf(page)
-    if (!t.head) {
-      allText.push(...t.textLines.map((l) => l.text))
-      return
-    }
-    found = true
-    allText.push(...t.before, ...t.after)
-    const pad = t.H * 0.45
-    for (const r of t.rows) {
-      const get = (k) => r.cells[k]?.text ?? ''
-      const amount = (k) => {
-        const parsed = r.cells[k] ? parseAmount(r.cells[k].text) : null
-        // розпізнавач зовсім не впевнений у цифрах — число під сумнівом (звірка «кількість × ціна = сума» вирішить)
-        return parsed && r.cells[k].conf < 35 ? { ...parsed, fixed: true } : parsed
-      }
-      const code = codeDigits(get('code').replace(/[^\d\s—–-]/g, (ch) => DIGIT_LOOKALIKE[ch] ?? ch))
-      lines.push(
-        makeLine(lines.length + 1, {
-          name: withoutRowNumber(get('name').replace(/\s+/g, ' ').trim(), lines.length + 1),
-          sku: get('sku').replace(/\s+/g, '').trim(),
-          code: /^\d+$/.test(code) ? code : code.replace(/\s/g, ''),
-          unit: get('unit'),
-          qty: amount('qty'),
-          price: amount('price'),
-          sum: amount('sum'),
-          box: { page: pageIndex, x: t.tableX0 - pad, y: r.y0 - pad, w: t.tableX1 - t.tableX0 + pad * 2, h: r.y1 - r.y0 + pad * 2 },
-          headBox: { page: pageIndex, x: t.tableX0 - pad, y: t.headY0 - pad, w: t.tableX1 - t.tableX0 + pad * 2, h: t.headY1 - t.headY0 + pad * 2 },
-        })
-      )
-    }
-  })
-  const header = finishHeader(docFields(allText), lines)
-  return { header, lines, found }
-}
-
-/** Номер рядка, що прилип до назви («4 Ланцюг привідний» — стовпець «№» без назви в шапці) — прибираємо, якщо це саме він. */
-function withoutRowNumber(name, n) {
-  const m = /^(\d{1,3})[.)]?\s+(?=\p{L})/u.exec(name)
-  return m && Number(m[1]) === n ? name.slice(m[0].length) : name
-}
-
-/**
- * Межі стовпців — за «білими смугами» таблиці: де по всій висоті рядків немає жодного слова, там межа клітинок
- * (назва товару тягнеться праворуч від слова «Товар», числа — ліворуч від «Сума», тож саме слово шапки межі не дає).
- * Смуга без назви в шапці — до найближчої назви; дві назви в одній смузі (клітинки впритул) — ділимо між ними посередині.
- * → [{ key, x0, x1 }] зліва направо.
- */
-function columnBands(tableLines, head, cols, H) {
-  const words = [...tableLines.flatMap((l) => l.words), ...head.cols]
-  if (!words.length) return cols.map((c) => ({ ...c }))
-  // смітне слово (залишок лінії, пляма) в одному-двох рядках не склеює стовпці: межа там, де слів майже немає
-  const noise = Math.floor(tableLines.length * 0.1)
-  const minX = Math.floor(Math.min(...words.map((w) => w.x0)))
-  const maxX = Math.ceil(Math.max(...words.map((w) => w.x1)))
-  const cover = new Uint16Array(maxX - minX + 2)
-  for (const w of words) for (let x = Math.floor(w.x0); x <= Math.ceil(w.x1); x += 1) cover[x - minX] += 1
-  // проміжок між словами однієї клітинки (пробіл, «1 080,00») — не межа
-  const bridge = H * 0.6
-  const runs = []
-  let from = -1
-  let gap = 0
-  for (let i = 0; i < cover.length; i += 1) {
-    if (cover[i] > noise) {
-      if (from < 0) from = i
-      gap = 0
-    } else if (from >= 0) {
-      gap += 1
-      if (gap > bridge) {
-        runs.push([from + minX, i - gap + minX])
-        from = -1
-        gap = 0
-      }
-    }
-  }
-  if (from >= 0) runs.push([from + minX, cover.length - 1 - gap + minX])
-  const bands = []
-  for (const [x0, x1] of runs) {
-    const inside = cols.filter((c) => Math.min(x1, c.x1) - Math.max(x0, c.x0) > 0)
-    if (inside.length <= 1) {
-      const key = inside[0]?.key ?? null
-      const last = bands.at(-1)
-      // та сама назва, що й у сусідньої смуги ліворуч (назва з великим пробілом) — одна смуга
-      if (last && key && last.key === key) last.x1 = x1
-      else bands.push({ key, x0, x1 })
-    } else {
-      inside.sort((a, b) => a.x0 - b.x0)
-      inside.forEach((c, i) => {
-        const left = i === 0 ? x0 : (inside[i - 1].x1 + c.x0) / 2
-        const right = i === inside.length - 1 ? x1 : (c.x1 + inside[i + 1].x0) / 2
-        bands.push({ key: c.key, x0: left, x1: right })
-      })
-    }
-  }
-  // смуга без назви в шапці (назву прочитано погано: «Сума» → «ome»): числа праворуч від ціни — сума, між кількістю й сумою —
-  // ціна; решта — до найближчої назви
-  const has = (key) => bands.some((b) => b.key === key)
-  const numeric = (band) => {
-    const values = tableLines.flatMap((l) => l.words.filter((w) => (w.x0 + w.x1) / 2 >= band.x0 && (w.x0 + w.x1) / 2 <= band.x1))
-    return values.length > 0 && values.filter((w) => /^[\d\s.,]+$/.test(w.text)).length / values.length >= 0.6
-  }
-  bands.forEach((band, i) => {
-    if (band.key) return
-    const leftKeys = bands.slice(0, i).map((b) => b.key)
-    if (numeric(band) && !has('sum') && leftKeys.includes('price')) band.key = 'sum'
-    else if (numeric(band) && !has('price') && leftKeys.includes('qty')) band.key = 'price'
-    else if (numeric(band) && !has('qty') && (leftKeys.includes('unit') || leftKeys.includes('code'))) band.key = 'qty'
-    else band.key = nearestCol(cols, (band.x0 + band.x1) / 2)?.key ?? null
-  })
-  return bands
-}
-
-function nearestCol(cols, x) {
-  let best = null
-  let dist = Infinity
-  for (const c of cols) {
-    const d = x < c.x0 ? c.x0 - x : x > c.x1 ? x - c.x1 : 0
-    if (d < dist) {
-      dist = d
-      best = c
-    }
-  }
-  return best
-}
-
-/** Середина слова → стовпець (смуга, у яку вона влучила, інакше найближча). */
-function bandOf(bands, x) {
-  const key = (bands.find((b) => x >= b.x0 && x <= b.x1) ?? nearestCol(bands, x))?.key ?? null
-  return key === 'codeLike' ? 'sku' : key
-}
-
-// для перевірок (scripts/invoice-selftest.mjs)
-export const __test = { textLinesOf, columnBands, findHead }

@@ -1,9 +1,9 @@
 /**
- * Частини екрана «Прихід з накладної» (власник 2026-12-12, варіант A «Список з фільтрами»): Боксік, зведення накладної,
- * рядки, вирізка рядка з фото, звірка з товаром, поля кількості й ціни, новий товар, вибір іншого товару.
+ * Частини екрана «Прихід з накладної» (власник 2026-12-12, варіант A «Список з фільтрами»): зведення накладної, рядки,
+ * звірка з товаром, поля кількості й ціни, новий товар, вибір іншого товару.
  * Сторінка — pages/invoice-check-page.jsx; макет, з якого це взято, — pages/mock-photo-receipt-page.jsx.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Check, ChevronRight, CircleCheck, CircleHelp, FileText, Minus, PackagePlus, Plus, Search, Trash2, TriangleAlert, Truck } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -19,7 +19,6 @@ import { BASE_CURRENCY, formatAmount, formatUah, kindOf, parseDecimal } from '@/
 import { uahOf } from '@/components/money-text'
 import { useRates } from '@/hooks/use-rates'
 import { groupPath, groupsOf } from '@/lib/discounts-core'
-import { getPageImage } from '@/lib/invoice-import'
 import { similarProducts, skuKey } from '@/lib/invoice-match'
 import { productMatcher } from '@/lib/product-search'
 import { stockAt, UNITS } from '@/lib/products'
@@ -47,26 +46,6 @@ const unitShort = (product) => UNITS[product?.unit]?.short ?? 'шт'
 export const ROW_BTN =
   'flex w-full items-center gap-3 rounded-md p-2 text-left outline-none transition-colors hover:bg-gs-a100 focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-gs-blue'
 
-/** Боксік «думає» — значок програми з поглядом угору й рівним ротом (лише на екрані читання). Кольори — як у значка (app-logo.jsx, CLAUDE.md), не з палітри. */
-export function ThinkingLogo({ className }) {
-  return (
-    <svg viewBox="0 0 32 32" aria-hidden="true" className={cn('shrink-0', className)}>
-      <defs>
-        <linearGradient id="inv-think" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#4cc3ff" />
-          <stop offset="1" stopColor="#2b63f0" />
-        </linearGradient>
-      </defs>
-      <rect width="32" height="32" rx="9" fill="url(#inv-think)" />
-      <ellipse cx="11.26" cy="13.63" rx="3.26" ry="4.15" fill="#ffffff" />
-      <ellipse cx="21.33" cy="13.63" rx="3.26" ry="4.15" fill="#ffffff" />
-      <circle cx="12.6" cy="12.1" r="1.78" fill="#0b1a3a" />
-      <circle cx="22.67" cy="12.1" r="1.78" fill="#0b1a3a" />
-      <path d="M14.2 23.1L19.8 22.5" fill="none" stroke="#ffffff" strokeWidth="1.78" strokeLinecap="round" />
-    </svg>
-  )
-}
-
 /* ───────────── зведення накладної ───────────── */
 
 /**
@@ -80,7 +59,7 @@ export function DocSummary({ supplier, number, date, source, recon, onSupplier, 
         <button type="button" className={ROW_BTN} onClick={onSupplier} aria-haspopup="dialog">
           <IconBox icon={Truck} />
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className={cn('truncate text-sm font-medium', !supplier.name && 'text-muted-foreground')}>{supplier.name || 'Постачальник не прочитався'}</span>
+            <span className={cn('truncate text-sm font-medium', !supplier.name && 'text-muted-foreground')}>{supplier.name || 'Постачальника не знайдено'}</span>
             {supplier.note && <span className="text-xs text-muted-foreground">{supplier.note}</span>}
           </span>
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -91,7 +70,7 @@ export function DocSummary({ supplier, number, date, source, recon, onSupplier, 
           <IconBox icon={FileText} />
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className={cn('truncate text-sm font-medium tabular-nums', !number && 'text-muted-foreground')}>
-              {number ? `№ ${number}${date ? ` від ${date}` : ''}` : 'Номер не прочитався'}
+              {number ? `№ ${number}${date ? ` від ${date}` : ''}` : 'Номера немає'}
             </span>
             <span className="truncate text-xs text-muted-foreground">{source}</span>
           </span>
@@ -169,62 +148,6 @@ export function StatusText({ status }) {
   )
 }
 
-/* ───────────── вирізка рядка з фото ───────────── */
-
-/**
- * Рядок з вирівняного фото: дві смуги одна під одною (ліва й права половина таблиці), у кожній — шапка стовпців і сам рядок,
- * щоб на телефоні читалось без збільшення. Фото немає (накладна з файлу) — нічого.
- */
-export function RowCrop({ docId, line, wide = false }) {
-  const [url, setUrl] = useState(null)
-  const box = line.box
-  useEffect(() => {
-    if (!box) return undefined
-    let alive = true
-    let made = null
-    getPageImage(docId, box.page).then((blob) => {
-      if (!alive || !blob) return
-      made = URL.createObjectURL(blob)
-      setUrl(made)
-    })
-    return () => {
-      alive = false
-      if (made) URL.revokeObjectURL(made)
-    }
-  }, [docId, box])
-  if (!box) return null
-  const head = line.headBox ?? box
-  // ПК — одна смуга на всю ширину таблиці; телефон — дві половини
-  const parts = wide ? [[box.x, box.w]] : [[box.x, box.w / 2], [box.x + box.w / 2, box.w / 2]]
-  // тло — біле в обох темах: це папір накладної, не інтерфейс
-  return (
-    <figure className="flex flex-col gap-1 overflow-hidden rounded-md border border-gs-line bg-white" aria-label={`Рядок ${line.n} на фото`}>
-      {parts.map(([x, w]) => (
-        <CropStrip key={x} url={url} x={x} w={w} head={head} box={box} />
-      ))}
-    </figure>
-  )
-}
-
-function CropStrip({ url, x, w, head, box }) {
-  const ref = useRef(null)
-  const h = head.h + box.h
-  useEffect(() => {
-    const canvas = ref.current
-    if (!canvas || !url) return
-    const img = new Image()
-    img.onload = () => {
-      const ctx = canvas.getContext('2d')
-      ctx.fillStyle = '#fff'
-      ctx.fillRect(0, 0, canvas.width, canvas.height)
-      ctx.drawImage(img, x, head.y, w, head.h, 0, 0, w, head.h)
-      ctx.drawImage(img, x, box.y, w, box.h, 0, head.h, w, box.h)
-    }
-    img.src = url
-  }, [url, x, w, head, box])
-  return <canvas ref={ref} width={Math.max(1, Math.round(w))} height={Math.max(1, Math.round(h))} className="block h-auto w-full" style={{ aspectRatio: `${w} / ${h}` }} />
-}
-
 /* ───────────── звірка з товаром ───────────── */
 
 function Verdict({ kind, children }) {
@@ -249,33 +172,30 @@ export function Compare({ line, product, codeOwner, network }) {
   const rates = useRates()
   const currencies = network?.currencies ?? []
   const codes = [product.code, ...(product.altCodes ?? [])].filter(Boolean)
-  const reasons = new Set(line.match.reasons.map((r) => r.kind))
   const score = line.match.productId === product.id ? line.match.score : null
   const rows = [
     {
       label: 'Штрихкод',
-      photo: line.code || 'немає',
+      invoice: line.code || 'немає',
       product: codes.join(', ') || 'немає',
       verdict: !line.code
         ? ['none', 'Немає в накладній']
         : codes.includes(line.code)
           ? ['ok', 'Збігається']
-          : reasons.has('badCode')
-            ? ['bad', 'Не прочитався']
-            : codeOwner && codeOwner.id !== product.id
+          : codeOwner && codeOwner.id !== product.id
               ? ['bad', 'Від іншого товару']
               : ['part', 'Немає в базі'],
       note: codeOwner && codeOwner.id !== product.id ? `Це штрихкод «${codeOwner.name}»` : null,
     },
     {
       label: 'Артикул',
-      photo: line.sku || 'немає',
+      invoice: line.sku || 'немає',
       product: product.sku || 'немає',
       verdict: !line.sku ? ['none', 'Немає в накладній'] : skuKey(line.sku) === skuKey(product.sku) ? ['ok', 'Збігається'] : ['part', 'Різний'],
     },
     {
       label: 'Назва',
-      photo: line.name || 'немає',
+      invoice: line.name || 'немає',
       product: product.name,
       verdict: score == null ? ['info', 'Вибрано вручну'] : score >= 0.95 ? ['ok', `Збігається · ${Math.round(score * 100)} %`] : ['part', `Схожа на ${Math.round(score * 100)} %`],
     },
@@ -287,7 +207,7 @@ export function Compare({ line, product, codeOwner, network }) {
     const diff = was ? ((line.view.price - was) / was) * 100 : null
     rows.push({
       label: 'Ціна закупівлі',
-      photo: formatUah(line.view.price),
+      invoice: formatUah(line.view.price),
       product:
         code === BASE_CURRENCY
           ? formatUah(product.purchasePrice)
@@ -302,7 +222,7 @@ export function Compare({ line, product, codeOwner, network }) {
   return (
     <ul aria-label="Звірка з товаром" className="flex flex-col gap-3">
       {rows.map((r) => {
-        const same = r.verdict[0] === 'ok' && r.photo === r.product
+        const same = r.verdict[0] === 'ok' && r.invoice === r.product
         return (
           <li key={r.label} className="flex flex-col gap-1">
             <span className="flex min-h-5 items-center justify-between gap-3">
@@ -310,11 +230,11 @@ export function Compare({ line, product, codeOwner, network }) {
               <Verdict kind={r.verdict[0]}>{r.verdict[1]}</Verdict>
             </span>
             {same ? (
-              <span className="text-xs [overflow-wrap:anywhere] text-muted-foreground tabular-nums">{r.photo}</span>
+              <span className="text-xs [overflow-wrap:anywhere] text-muted-foreground tabular-nums">{r.invoice}</span>
             ) : (
               <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs tabular-nums">
                 <dt className="text-muted-foreground">У накладній</dt>
-                <dd className="[overflow-wrap:anywhere]">{r.photo}</dd>
+                <dd className="[overflow-wrap:anywhere]">{r.invoice}</dd>
                 <dt className="text-muted-foreground">{r.productLabel ?? 'У товарі'}</dt>
                 <dd className="[overflow-wrap:anywhere]">{r.product}</dd>
               </dl>
@@ -441,14 +361,13 @@ export function SalePriceField({ line, draft }) {
   )
 }
 
-/** Тіло сторінки рядка: вирізка → товар (запропонований / знайдений / новий) і інші рішення → звірка → поля. */
-export function RowBody({ rec, line, product, codeOwner, draft, network, store, wide, onNew, onOther, onRemove }) {
+/** Тіло сторінки рядка: товар (запропонований / знайдений / новий) і інші рішення → звірка → поля. */
+export function RowBody({ line, product, codeOwner, draft, network, store, onNew, onOther, onRemove }) {
   const status = line.view.status
   const isNew = status === 'new' || (status === 'doubt' && !product)
   const title = lineTitle(line, product)
   return (
     <div className="flex flex-col gap-6">
-      <RowCrop docId={rec.docId} line={line} wide={wide} />
       {product && !isNew ? (
         <section aria-labelledby="inv-product" className="flex flex-col gap-3">
           <h2 id="inv-product" className="text-base font-semibold">

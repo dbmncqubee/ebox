@@ -1,11 +1,11 @@
 /**
  * PDF-накладна в браузері: pdf.js — з нашого сервера (/ocr/pdfjs/<версія>/…, server/ocr-files.js), підвантажується лише
  * тоді, коли людина вибрала PDF; у збірку інтерфейсу (dist/) не входить. Файл нікуди не відправляється.
- *   PDF з текстом → слова з координатами → той самий розбір таблиці, що для фото (lib/invoice-pdf, lib/invoice-parse);
- *   скан (тексту немає) → сторінки картинками → розпізнавання, як фото (lib/invoice-import runOcr).
+ * Читаємо лише PDF з текстом (вивантажений з програми постачальника): слова з координатами → рядки клітинок
+ * (lib/invoice-pdf) → той самий розбір, що й для Excel (lib/invoice-parse). Скан (лише картинка) не читаємо.
  */
-import { MIN_TEXT_CHARS, pageViewport, pdfPageWords, textCharsOf } from '@/lib/invoice-pdf'
-import { parseOcrPages } from '@/lib/invoice-parse'
+import { MIN_TEXT_CHARS, pageViewport, pdfPageWords, pdfRows, textCharsOf } from '@/lib/invoice-pdf'
+import { parseInvoiceRows } from '@/lib/invoice-parse'
 
 /** Версія pdfjs-dist — частина адреси файлів (server/ocr-files.js; перевірка — scripts/invoice-selftest.mjs). */
 export const PDF_VERSION = '6.5.438'
@@ -25,50 +25,26 @@ function loadPdfjs() {
   })
 }
 
-/** Сторінка → картинка (Blob) тієї ж ширини, що й слова (OCR_WIDTH), на білому тлі. */
-async function renderPage(page, viewport, type, quality) {
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(viewport.width)
-  canvas.height = Math.round(viewport.height)
-  await page.render({ canvas, viewport, background: '#ffffff' }).promise
-  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Сторінку не намальовано'))), type, quality))
-}
-
-/**
- * PDF → { kind: 'text', parsed, images, pages } — таблицю знайдено в тексті (images — сторінки JPEG для вирізок рядків);
- * { kind: 'scan', images } — тексту немає чи таблиці в ньому немає: читати картинки (PNG) розпізнавачем.
- */
+/** PDF → { kind: 'text', parsed } (parsed — як parseInvoiceRows) або { kind: 'scan' } — тексту немає. */
 export async function readInvoicePdf(file) {
   const { pdfjs, base } = await loadPdfjs()
   const task = pdfjs.getDocument({
     data: new Uint8Array(await file.arrayBuffer()),
     cMapUrl: `${base}/cmaps/`,
     standardFontDataUrl: `${base}/standard_fonts/`,
-    wasmUrl: `${base}/wasm/`,
-    iccUrl: `${base}/iccs/`,
     // CSP сайту — без eval
     isEvalSupported: false,
   })
   const pdf = await task.promise
   try {
-    const count = Math.min(pdf.numPages, MAX_PDF_PAGES)
     const pages = []
-    const views = []
-    for (let i = 1; i <= count; i += 1) {
+    for (let i = 1; i <= Math.min(pdf.numPages, MAX_PDF_PAGES); i += 1) {
       const page = await pdf.getPage(i)
       const viewport = pageViewport(page)
-      views.push({ page, viewport })
-      pages.push({ words: pdfPageWords(pdfjs, await page.getTextContent(), viewport), width: Math.round(viewport.width), height: Math.round(viewport.height), extra: [] })
+      pages.push({ words: pdfPageWords(pdfjs, await page.getTextContent(), viewport), width: viewport.width })
     }
-    const parsed = textCharsOf(pages) >= MIN_TEXT_CHARS ? parseOcrPages(pages) : null
-    if (parsed?.lines.length) {
-      const images = []
-      for (const { page, viewport } of views) images.push(await renderPage(page, viewport, 'image/jpeg', 0.8))
-      return { kind: 'text', parsed, images, pages: pages.map((p) => ({ width: p.width, height: p.height, angle: 0 })) }
-    }
-    const images = []
-    for (const { page, viewport } of views) images.push(await renderPage(page, viewport, 'image/png'))
-    return { kind: 'scan', images }
+    if (textCharsOf(pages) < MIN_TEXT_CHARS) return { kind: 'scan' }
+    return { kind: 'text', parsed: parseInvoiceRows(pdfRows(pages)) }
   } finally {
     task.destroy().catch(() => {})
   }

@@ -241,8 +241,8 @@ function sendFile(req, res, file) {
 }
 
 /**
- * Файл розпізнавача (/ocr/<версія>/…, server/ocr-files.js): версія в адресі — кешуємо назавжди; скрипти стискаємо gzip на
- * льоту (без кешу в пам’яті: ~4 МБ кожен, тягнуть їх рідко — лише ті, хто фотографує накладну; далі браузер бере з кешу).
+ * Файл pdf.js (/ocr/pdfjs/<версія>/…, server/ocr-files.js): версія в адресі — кешуємо назавжди; скрипти стискаємо gzip на
+ * льоту (без кешу в пам’яті: тягнуть їх рідко — лише ті, хто вибрав PDF-накладну; далі браузер бере з кешу).
  */
 function sendOcrFile(req, res, rest) {
   const file = rest === null ? null : ocrFile(rest)
@@ -432,7 +432,7 @@ async function handleRequest(req, res) {
     res.writeHead(405, SECURITY_HEADERS)
     return res.end()
   }
-  // розпізнавач тексту для приходу з фото накладної (server/ocr-files.js) — не з dist/, лише перелічені файли
+  // pdf.js для приходу з PDF-накладної (server/ocr-files.js) — не з dist/, лише перелічені файли
   if (url.pathname.startsWith('/ocr/')) return sendOcrFile(req, res, decodePath(url.pathname.slice('/ocr/'.length)))
   // лише файли всередині dist/ (без «..»)
   const decoded = decodePath(url.pathname)

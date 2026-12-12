@@ -7,15 +7,11 @@
  * Стан рядка: 'ok' — «Знайдено», 'doubt' — «Перевірити» (є причини), 'new' — «Новий» (нічого схожого).
  */
 import { productsByBarcode } from '@/lib/barcode'
-import { isBrokenBarcode } from '@/lib/invoice-parse'
 
 /* ---------- назви й артикули ---------- */
 
-// літери, що однаково пишуться кирилицею й латиницею (розпізнавач і люди їх плутають) → латиниця
-const LOOKALIKE = {
-  а: 'a', в: 'b', е: 'e', є: 'e', к: 'k', м: 'm', н: 'h', о: 'o', р: 'p', с: 'c', т: 't', у: 'y', х: 'x', і: 'i', ї: 'i',
-  г: 'r', п: 'n', ґ: 'r', з: '3', ш: 'w',
-}
+// літери, що однаково пишуться кирилицею й латиницею (у артикулах їх змішують: «КС-125Р» набрано то так, то так) → латиниця
+const LOOKALIKE = { а: 'a', в: 'b', е: 'e', к: 'k', м: 'm', н: 'h', о: 'o', р: 'p', с: 'c', т: 't', у: 'y', х: 'x', і: 'i' }
 const fold = (text) =>
   String(text ?? '')
     .toLocaleLowerCase('uk')
@@ -33,7 +29,7 @@ export function nameTokens(name) {
     .filter((t) => t.length >= 2 || /\d/.test(t))
 }
 
-/** Артикул для порівняння: без пробілів і рисок, кирилиця-латиниця однаково («КГ-125П» = «Kr-125n» = «KG125P» — ні: лише вигляд). */
+/** Артикул для порівняння: без пробілів і рисок, кирилиця-латиниця однаково («КС-125Р» = «KC-125P»; «KS125R» — ні: лише вигляд). */
 export const skuKey = (sku) => fold(sku).replace(/[^\p{L}\p{N}]/gu, '')
 
 const trigrams = (text) => {
@@ -45,7 +41,7 @@ const trigrams = (text) => {
 
 /**
  * Схожість назв 0…1: більша з двох — слова (однакові чи одне — початок іншого від 3 літер: «гальм.» = «гальмівні») і
- * трійки літер (помилки розпізнавання всередині слова).
+ * трійки літер (описка чи інше закінчення всередині слова).
  */
 export function nameSimilarity(a, b) {
   const all = [nameTokens(a), nameTokens(b)]
@@ -125,32 +121,27 @@ const fmt = (v) => String(round2(v)).replace('.', ',')
  */
 export function checkMath(line) {
   const { qty, price, sum } = line
-  const unread = line.unread ?? {}
   // допуск — копійки округлення ціни на кожну одиницю (ціна 0,333 × 3 = 1,00)
   const agrees = (q, p, s) => q != null && p != null && s != null && Math.abs(q * p - s) <= Math.max(0.02, Math.abs(q) * 0.005 + 0.005)
-  // суми немає — звіряти нічого; кількість і ціна прочитані впевнено — гаразд
+  // суми немає — звіряти нічого; є кількість і ціна — гаразд
   if (sum == null) {
-    if (qty != null && price != null && !unread.qty && !unread.price) return { ok: true, qty, price, sum: round2(qty * price) }
-    return { ok: false, qty, price, sum: null, hint: qty == null ? 'Кількість не прочиталась' : 'Ціна не прочиталась' }
+    if (qty != null && price != null) return { ok: true, qty, price, sum: round2(qty * price) }
+    return { ok: false, qty, price, sum: null, hint: qty == null ? 'Немає кількості' : 'Немає ціни' }
   }
-  if (agrees(qty, price, sum) && !unread.qty && !unread.price) return { ok: true, qty, price, sum }
+  if (agrees(qty, price, sum)) return { ok: true, qty, price, sum }
   // кількість з ціни й суми — ціле (чи до 3 знаків для ваги)
   const qtyAlt = price ? Math.round((sum / price) * 1000) / 1000 : null
   const qtyFits = qtyAlt != null && qtyAlt > 0 && agrees(qtyAlt, price, sum) && (Number.isInteger(qtyAlt) || qty == null || !Number.isInteger(qty))
-  if (agrees(qty, price, sum)) {
-    // числа сходяться, але розпізнавач не впевнений — усе одно сходиться, отже прочитано правильно
-    return { ok: true, qty, price, sum }
-  }
   if (qtyFits && qtyAlt !== qty) {
     return {
       ok: false,
       qty: qtyAlt,
       price,
       sum,
-      hint: qty == null ? `Кількість не прочиталась. З ${fmt(qtyAlt)} сума сходиться` : `${fmt(qty)} чи ${fmt(qtyAlt)}? З ${fmt(qtyAlt)} сума сходиться`,
+      hint: qty == null ? `Немає кількості. З ${fmt(qtyAlt)} сума сходиться` : `${fmt(qty)} чи ${fmt(qtyAlt)}? З ${fmt(qtyAlt)} сума сходиться`,
     }
   }
-  // ціна з суми — лише точна до копійки (1950 / 8 = 243,75); 720,09 / 15 = 48,006 — то вже сума прочиталась не так
+  // ціна з суми — лише точна до копійки (1950 / 8 = 243,75); 720,09 / 15 = 48,006 — то вже помилка в самій сумі
   const priceAlt = qty ? round2(sum / qty) : null
   if (priceAlt != null && priceAlt > 0 && Math.abs(priceAlt * qty - sum) < 0.005) {
     return {
@@ -158,7 +149,7 @@ export function checkMath(line) {
       qty,
       price: priceAlt,
       sum,
-      hint: price == null ? `Ціна не прочиталась. З ${fmt(priceAlt)} сума сходиться` : `${fmt(price)} чи ${fmt(priceAlt)}? З ${fmt(priceAlt)} сума сходиться`,
+      hint: price == null ? `Немає ціни. З ${fmt(priceAlt)} сума сходиться` : `${fmt(price)} чи ${fmt(priceAlt)}? З ${fmt(priceAlt)} сума сходиться`,
     }
   }
   if (qty != null && price != null) {
@@ -173,8 +164,8 @@ export function checkMath(line) {
  * Звірити рядки з товарами. memory — запам’ятовані відповіді людини: { [skuKey постачальника]: productId } (цей постачальник,
  * lib/invoice-import). → ті самі рядки з `match`:
  *   { status: 'ok' | 'doubt' | 'new', productId, reasons: [{ kind, text }], score?, codeOwnerId?, addCode?, freeCode?, alt?, math }
- * reasons.kind: 'codeOther' — штрихкод від іншого товару; 'codeNew' — штрихкоду немає в базі; 'badCode' — штрихкод не
- * прочитався (контрольна цифра); 'skuName' — артикул той, назва інша; 'name' — схожий лише за назвою; 'math' — числа.
+ * reasons.kind: 'codeOther' — штрихкод від іншого товару; 'codeNew' — штрихкоду немає в базі; 'skuName' — артикул той,
+ * назва інша; 'name' — схожий лише за назвою; 'math' — числа. Штрихкод у рядку — завжди правильний (lib/invoice-parse barcodeOf).
  */
 export function matchLines(lines, products, { memory = {} } = {}) {
   const list = products ?? []
@@ -187,8 +178,7 @@ function matchLine(line, products, index, byId, memory) {
   const reasons = []
   const code = String(line.code ?? '').trim()
   const sku = skuKey(line.sku)
-  const broken = code && isBrokenBarcode(code)
-  const owner = code && !broken ? productsByBarcode(products, code)[0] : null
+  const owner = code ? productsByBarcode(products, code)[0] : null
   const skuHits = sku ? (index.sku.get(sku) ?? []).map((i) => products[i]) : []
   const sim = (p) => (line.name ? nameSimilarity(line.name, p.name) : 0)
   const skuSame = (p) => Boolean(sku) && skuKey(p.sku) === sku
@@ -231,8 +221,7 @@ function matchLine(line, products, index, byId, memory) {
         reasons.push({ kind: 'name', text: `Схоже на «${best.product.name}» · ${Math.round(best.score * 100)} %` })
       }
     }
-    if (broken) reasons.push({ kind: 'badCode', text: 'Штрихкод не прочитався' })
-    else if (code && product) {
+    if (code && product) {
       // штрихкоду з накладної в базі немає — спитати: додати його до товару (власник: «если его нету в нашей базе тогда спрашиваем»)
       addCode = code
       reasons.push({
@@ -252,8 +241,8 @@ function matchLine(line, products, index, byId, memory) {
     ...(score != null ? { score: Math.round(score * 100) / 100 } : {}),
     ...(codeOwnerId ? { codeOwnerId } : {}),
     ...(addCode ? { addCode } : {}),
-    // штрихкод з накладної, якого немає в базі (не зіпсований) — можна додати до товару, який вибере людина
-    ...(code && !broken && !owner ? { freeCode: code } : {}),
+    // штрихкод з накладної, якого немає в базі — можна додати до товару, який вибере людина
+    ...(code && !owner ? { freeCode: code } : {}),
     ...(alt ? { alt } : {}),
     math,
   }
@@ -272,7 +261,8 @@ function bestOther(line, products, index, skuHits, exceptId) {
 
 const supplierKey = (name) =>
   nameTokens(String(name ?? '').replace(/^(тов|фоп|пп|прат|пат|ат|тзов)\s+/iu, ''))
-    .filter((t) => !['тов', 'фоп', 'пп', 'прат', 'ат', 'tob', 'фon'].includes(t))
+    // форма власності посередині («Мото-Трейд ТОВ»); слова тут уже «складені» (fold): «тов» → «tob»
+    .filter((t) => !['tob', 'фoп', 'пп', 'пpat', 'пat', 'at', 'tзob'].includes(t))
     .join(' ')
 
 /** Картка постачальника з накладної: за ЄДРПОУ / ІПН, інакше за назвою (від 80 %). null — немає такої. */

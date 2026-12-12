@@ -9,7 +9,7 @@
  */
 import { useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Check, ChevronRight, CircleHelp, PackagePlus, RotateCcw, ScanText } from 'lucide-react'
+import { Check, ChevronRight, CircleHelp, PackagePlus } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -32,7 +32,6 @@ import {
   RowBody,
   STATUS,
   StatusText,
-  ThinkingLogo,
   useRowDraft,
 } from '@/components/stock/invoice-parts'
 import { invoicePath } from '@/components/stock/invoice-entry'
@@ -43,7 +42,7 @@ import { useNetworkProducts } from '@/hooks/use-products'
 import { useStockDocs } from '@/hooks/use-stock-docs'
 import { useSuppliers } from '@/hooks/use-suppliers'
 import { formatUah } from '@/lib/currencies'
-import { applyInvoice, countLines, dropInvoice, newFieldsOf, patchInvoice, retryPhotoImport, viewLines } from '@/lib/invoice-import'
+import { applyInvoice, countLines, newFieldsOf, patchInvoice, viewLines } from '@/lib/invoice-import'
 import { matchSupplier, reconcile } from '@/lib/invoice-match'
 import { can } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
@@ -72,91 +71,7 @@ export function InvoiceCheckPage({ kind = 'stores' }) {
     { label: 'Облік', to: locationStockPath(network.id, kind, store.id) },
     { label: 'Прихід', to: docPath },
   ]
-  if (rec.status === 'reading') return <ReadingScreen rec={rec} crumbs={crumbs} docPath={docPath} />
-  if (rec.status === 'error') return <ErrorScreen rec={rec} crumbs={crumbs} docPath={docPath} />
   return <Review rec={rec} network={network} store={store} kind={kind} doc={doc} docs={docs} crumbs={crumbs} docPath={docPath} />
-}
-
-/* ───────────── читання ───────────── */
-
-/** Боксік думає; можна піти — прочитане чекатиме в цьому приході. */
-function ReadingScreen({ rec, crumbs, docPath }) {
-  const navigate = useNavigate()
-  const { page = 0, pages = 1, rows = 0 } = rec.progress ?? {}
-  return (
-    <div className="flex min-h-[calc(100dvh-8.5rem)] w-full flex-col gap-6">
-      <SourceHeader rec={rec} crumbs={crumbs} />
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-        <ThinkingLogo className="size-16 motion-safe:animate-pulse" />
-        <h2 className="text-xl leading-tight font-semibold tracking-tight">Читаю накладну…</h2>
-        <p role="status" className="text-sm text-muted-foreground tabular-nums">
-          {page === 0 ? 'Готую розпізнавач' : `Сторінка ${page} з ${pages}`}
-          {rows > 0 ? ` · знайдено ${plural(rows, ['рядок', 'рядки', 'рядків'])}` : ''}
-        </p>
-        <p className="max-w-xs pt-3 text-sm text-muted-foreground">
-          {page === 0 ? 'Уперше — довше: завантажую розпізнавач. ' : ''}Можна закрити — прочитане чекатиме в цьому приході.
-        </p>
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={async () => {
-            await dropInvoice(rec.docId)
-            navigate(docPath)
-          }}
-        >
-          Скасувати
-        </Button>
-      </div>
-    </div>
-  )
-}
-
-/** Шапка екранів читання й помилки — той самий шлях, що й на перевірці («Облік › Прихід › З фото»). */
-function SourceHeader({ rec, crumbs }) {
-  const photo = rec.source === 'photo'
-  return <SettingsHeader title={photo ? 'Прихід з фото' : 'Прихід з файлу'} crumbs={[...crumbs, { label: photo ? 'З фото' : 'З файлу' }]} />
-}
-
-function ErrorScreen({ rec, crumbs, docPath }) {
-  const navigate = useNavigate()
-  const cancel = async () => {
-    await dropInvoice(rec.docId)
-    navigate(docPath)
-  }
-  // прочитати ще раз — з тих самих картинок (фото чи сторінки PDF-скану)
-  const retry = rec.sourceCount > 0 && ['interrupted', 'failed', 'offline'].includes(rec.error)
-  const photo = rec.source === 'photo'
-  const text = {
-    interrupted: ['Читання перервалось', photo ? 'Прочитати ще раз ті самі фото?' : 'Прочитати файл ще раз?'],
-    offline: ['Немає зв’язку', 'Уперше треба завантажити розпізнавач — перевірте інтернет.'],
-    failed: ['Не вдалося прочитати', photo ? 'Спробуйте ще раз або зніміть накладну заново.' : 'Спробуйте ще раз або виберіть Excel чи фото накладної.'],
-    empty: ['Таблицю знайдено, рядків — ні', photo ? 'Зніміть сторінку ближче, щоб усі рядки було добре видно.' : 'Скан нечіткий — спробуйте фото накладної.'],
-    notable: [
-      'Не знайшов таблицю з товарами',
-      photo ? 'Зніміть сторінку рівно, цілу й без відблисків: потрібні стовпці «Товар» і «Кількість» чи «Ціна».' : 'Потрібні стовпці «Товар» і «Кількість» чи «Ціна». Спробуйте фото накладної.',
-    ],
-  }[rec.error] ?? ['Не вдалося прочитати', '']
-  return (
-    <div className="flex min-h-[calc(100dvh-8.5rem)] w-full flex-col gap-6">
-      <SourceHeader rec={rec} crumbs={crumbs} />
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-        <ScanText aria-hidden="true" className="size-8 text-muted-foreground" />
-        <h2 className="text-xl leading-tight font-semibold tracking-tight">{text[0]}</h2>
-        {text[1] && <p className="max-w-sm text-sm text-muted-foreground">{text[1]}</p>}
-        <div className="flex flex-wrap items-center justify-center gap-3 pt-3">
-          <Button type="button" variant="secondary" onClick={cancel}>
-            {retry ? 'Скасувати' : 'До приходу'}
-          </Button>
-          {retry && (
-            <Button type="button" onClick={() => retryPhotoImport(rec.docId)}>
-              <RotateCcw aria-hidden="true" />
-              Прочитати ще раз
-            </Button>
-          )}
-        </div>
-      </div>
-    </div>
-  )
 }
 
 /* ───────────── перевірка ───────────── */
@@ -182,7 +97,7 @@ function Review({ rec, network, store, kind, doc, docs, crumbs, docPath }) {
   const shown = live.filter((l) => (filter === 'check' ? l.view.status === 'doubt' : filter === 'all' ? true : l.view.status === filter))
   const header = rec.header ?? {}
   const pagePath = invoicePath(network.id, kind, store.id, doc.id)
-  const listCrumbs = [...crumbs, { label: rec.source === 'photo' ? 'З фото' : 'З файлу' }]
+  const listCrumbs = [...crumbs, { label: 'З файлу' }]
 
   // постачальник: уже вибрано в приході → як є; інакше вибраний тут → картка за ЄДРПОУ / назвою → новий з накладної
   const docHasSupplier = Boolean(doc.supplierId || String(doc.supplier ?? '').trim())
@@ -194,7 +109,7 @@ function Review({ rec, network, store, kind, doc, docs, crumbs, docPath }) {
       : rec.supplier?.name || header.supplier
         ? { name: rec.supplier?.name || header.supplier, note: rec.supplier ? 'Без картки' : 'Новий — створиться картка' }
         : { name: '', note: 'Виберіть постачальника' }
-  const source = rec.source === 'photo' ? `Фото: ${plural(rec.pages?.length || rec.sourceCount || 1, ['сторінка', 'сторінки', 'сторінок'])}` : `Файл «${rec.fileName}»`
+  const source = `Файл «${rec.fileName}»`
 
   const setParams = (next) => {
     const params = new URLSearchParams(search)
@@ -332,7 +247,7 @@ function Review({ rec, network, store, kind, doc, docs, crumbs, docPath }) {
           )
         }
       >
-        <SettingsHeader title={rec.source === 'photo' ? 'Прихід з фото' : 'Прихід з файлу'} text={`${store.name} · ${plural(counts.all, ['рядок', 'рядки', 'рядків'])}`} crumbs={listCrumbs} pin={false} />
+        <SettingsHeader title="Прихід з файлу" text={`${store.name} · ${plural(counts.all, ['рядок', 'рядки', 'рядків'])}`} crumbs={listCrumbs} pin={false} />
         {pills}
         <div className={TABLE_FRAME}>
           <Table>
@@ -412,7 +327,7 @@ function Review({ rec, network, store, kind, doc, docs, crumbs, docPath }) {
   /* Телефон: список */
   return (
     <div className="flex w-full flex-col gap-6">
-      <SettingsHeader title={rec.source === 'photo' ? 'Прихід з фото' : 'Прихід з файлу'} text={`${store.name} · ${plural(counts.all, ['рядок', 'рядки', 'рядків'])}`} crumbs={listCrumbs} />
+      <SettingsHeader title="Прихід з файлу" text={`${store.name} · ${plural(counts.all, ['рядок', 'рядки', 'рядків'])}`} crumbs={listCrumbs} />
       {summary}
       <div className="flex flex-col gap-3">
         {pills}
@@ -445,7 +360,7 @@ function BottomBar({ children }) {
 /* ───────────── рядок ───────────── */
 
 /** Стан рядка: товар, власник «чужого» штрихкоду, чернетка полів, рішення. Спільне для телефона й панелі ПК. */
-function useRow({ rec, line, products, network, store, decide, remove }) {
+function useRow({ line, products, network, store, decide, remove }) {
   const [picking, setPicking] = useState(false)
   const product = line.view.productId ? getProductById(line.view.productId) : null
   const codeOwner = line.match.codeOwnerId ? getProductById(line.match.codeOwnerId) : null
@@ -457,16 +372,14 @@ function useRow({ rec, line, products, network, store, decide, remove }) {
     else decide(line, { kind: 'product', productId: product.id, addCode: true }, edits)
   }
   const mainLabel = isNew ? 'Готово' : line.view.status === 'doubt' ? 'Так, це він' : 'Готово'
-  const body = (wide) => (
+  const body = () => (
     <RowBody
-      rec={rec}
       line={line}
       product={product}
       codeOwner={codeOwner}
       draft={draft}
       network={network}
       store={store}
-      wide={wide}
       onNew={() => decide(line, { kind: 'new', fields: newFieldsOf(line) }, draft.values(), { stay: true })}
       onOther={() => setPicking(true)}
       onRemove={() => remove(line)}
@@ -494,7 +407,7 @@ function RowPage({ line, crumbs, total, ...props }) {
   return (
     <div className="flex w-full flex-col gap-6">
       <SettingsHeader title={title} text={`Рядок ${line.n} з ${total} · ${STATUS[line.view.status].label.toLowerCase()}`} crumbs={crumbs} />
-      {row.body(false)}
+      {row.body()}
       <BottomBar>
         <Button type="button" className="w-full" onClick={row.commit} disabled={row.isNew && !row.draft.fields.name.trim() && !line.name}>
           <Check aria-hidden="true" />
@@ -522,7 +435,7 @@ function RowPanel({ line, onBack, total, ...props }) {
         </Button>
       }
     >
-      {row.body(true)}
+      {row.body()}
       {row.picker()}
     </SidePanel>
   )
