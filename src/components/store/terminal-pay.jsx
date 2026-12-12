@@ -5,8 +5,8 @@ import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFoo
 import { Button } from '@/components/ui/button'
 import { formatUah } from '@/lib/currencies'
 import { runTerminal, TerminalError, terminalStatusOf } from '@/lib/terminal'
-import { clearPendingPayment, findRemoteTerminals, isRemote, remoteTroubleText, rememberTerminal, runRemote } from '@/lib/terminal-remote'
-import { cn } from '@/lib/utils'
+import { allowLocalRefund, clearPendingPayment, findRemoteTerminals, finishLocalRefund, isRemote, recordLocalPurchase, remoteTroubleText, rememberTerminal, runRemote } from '@/lib/terminal-remote'
+import { cn, newId } from '@/lib/utils'
 
 /**
  * Оплата або повернення на банківському терміналі каси (ПриватБанк).
@@ -115,7 +115,7 @@ export function useTerminalPay({ inline = false, keep = null } = {}) {
     (job, target) => {
       job.interrupted = false
       setState({ kind: job.kind, amount: job.amount, stage: 'connecting', error: null })
-      track(job, runRemote(job.terminal, target, job.kind, { amount: job.amount, rrn: job.rrn, onStage: onStage(job), resumeId: target ? undefined : job.resumeId }))
+      track(job, runRemote(job.terminal, target, job.kind, { amount: job.amount, rrn: job.rrn, ref: job.ref, onStage: onStage(job), resumeId: target ? undefined : job.resumeId }))
     },
     [track]
   )
@@ -175,13 +175,51 @@ export function useTerminalPay({ inline = false, keep = null } = {}) {
       return
     }
     setState({ kind: job.kind, amount: job.amount, stage: 'connecting', error: null })
-    track(job, runTerminal(job.terminal, job.kind, { amount: job.amount, rrn: job.rrn, onStage: onStage(job) }))
+    if (job.kind === 'refund') {
+      // повернення на термінал цього комп’ютера: спершу дозвіл сервера (RRN і межа суми — за чеком, власник 2026-12-12)
+      job.localId ??= newId()
+      const id = job.localId
+      allowLocalRefund(id, job.amount, job.ref).then(
+        (allowed) => {
+          if (pending.current !== job) return
+          const op = runTerminal(job.terminal, 'refund', { amount: job.amount, rrn: allowed.rrn, onStage: onStage(job) })
+          const done = op.done.then(
+            (card) => {
+              finishLocalRefund(id, card)
+              return card
+            },
+            (error) => {
+              // точно не пройшло — суму звільняємо; обрив посеред операції — лишається зайнятою (не повернути двічі)
+              if (!error?.midway) {
+                finishLocalRefund(id, null)
+                job.localId = null
+              }
+              throw error
+            }
+          )
+          track(job, { ...op, done })
+        },
+        (error) => {
+          if (pending.current !== job) return
+          setState((current) => current && { ...current, stage: 'failed', error: new TerminalError(error?.message || 'Немає зв’язку з EBox — повернення на картку не дозволено.') })
+        }
+      )
+      return
+    }
+    const op = runTerminal(job.terminal, job.kind, { amount: job.amount, rrn: job.rrn, onStage: onStage(job) })
+    // оплата пройшла — запис на сервері: повернути її без чека можна лише за ним (server/terminals.js localPaid)
+    const done = op.done.then((card) => {
+      if (job.kind === 'purchase') recordLocalPurchase(job.amount, job.ref, card)
+      return card
+    })
+    track(job, { ...op, done })
   }, [track, payRemote, searchRemote])
 
   const run = useCallback(
-    (terminal, kind, { amount, rrn, resumeId } = {}) =>
+    // ref — до чого повернення на картку (сервер перевіряє, server/terminals.js refundBasis): { receiptId } чи { purchaseRrn }
+    (terminal, kind, { amount, rrn, resumeId, ref } = {}) =>
       new Promise((resolve) => {
-        pending.current = { terminal, kind, amount, rrn, resolve, resumeId, resumeOnly: Boolean(resumeId) }
+        pending.current = { terminal, kind, amount, rrn, ref, resolve, resumeId, resumeOnly: Boolean(resumeId) }
         start({ retry: false })
       }),
     [start]
@@ -189,6 +227,8 @@ export function useTerminalPay({ inline = false, keep = null } = {}) {
 
   const cancel = useCallback(() => {
     const job = pending.current
+    // дозвіл на повернення взяли, а термінал так і не почав — суму звільняємо
+    if (job?.localId && !job.op) finishLocalRefund(job.localId, null)
     pending.current = null
     setState(null)
     job?.resolve(null)

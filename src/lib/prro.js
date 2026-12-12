@@ -206,7 +206,8 @@ export function linkCashiers(network, directory, orgTax = null) {
 export function registrarsHere(network, storeId, cash = null) {
   return kasyOf(network, storeId).map((k) => {
     const seen = cash?.registers?.find((r) => r.registrarId === k.id)
-    return { ...k, mode: seen?.mode ?? kasaMode(network, k) }
+    // noDps — каса без ДПС (з сервера): зміна не відкриється, продавати не можна (власник 2026-12-12)
+    return { ...k, mode: seen?.mode ?? kasaMode(network, k), noDps: seen?.noDps ?? null }
   })
 }
 

@@ -61,7 +61,8 @@ export function myShiftOf(registrars, shifts, cash, { userId, legacyHere }) {
 export function autoOpenRegistrar(registrars, shifts, cash, { online, userId, legacyHere }) {
   if (!online || !cash.cashier?.hasKey) return null
   const registrar = pickRegistrar(registrars, shifts, { userId, legacyHere })
-  return registrar && !shifts[registrar.id] ? registrar : null
+  // каса без ДПС — зміна не відкриється (власник 2026-12-12): сама не відкриваємо, причину показує ShiftBar
+  return registrar && !shifts[registrar.id] && !registrar.noDps ? registrar : null
 }
 
 export class CashError extends Error {

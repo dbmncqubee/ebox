@@ -26,6 +26,7 @@ import { overLimit } from './login-guard.js'
 import { appUrl, inviteLetter } from './mail-templates.js'
 import { enqueueMail, mailMode } from './outbox.js'
 import { writeServerRecords } from './sync.js'
+import { closeShiftsSignedBy } from './cash.js'
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex')
 const LINK_HOURS = 7 * 24
@@ -334,6 +335,8 @@ export async function acceptInvite(body) {
  * удаляется») — крім тих, у кого своя мережа: там цей ключ — ключ його власної організації.
  */
 async function removeMember(network, userId, actorId) {
+  // відкриті зміни, які підписує ключ цієї людини, — спершу закрити (потім ключа не буде, і каса стане; власник 2026-12-12)
+  await closeShiftsSignedBy(network, null, { userId })
   const { [userId]: _p, ...memberPermissions } = network.memberPermissions ?? {}
   const { [userId]: _a, ...staffAccess } = network.staffAccess ?? {}
   const ownKeySigners = (network.ownKeySigners ?? []).filter((id) => id !== userId)

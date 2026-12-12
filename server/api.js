@@ -64,6 +64,8 @@ export function startApi() {
       startPhotoSweep()
       startHousekeeping()
       startOutbox()
+      // зміни закриває сам сервер: за часом магазину або через 23 год (власник 2026-12-12)
+      cash.startShiftAutoClose()
     })
     .catch((err) => {
       console.error('API: не вдалося підготувати базу', err)
@@ -279,6 +281,9 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/terminal/find') return send(res, 200, await terminals.find(req, who, await body(SMALL_BODY))), true
     if (route === 'GET /api/terminal/find') return send(res, 200, await terminals.findResult(who, url)), true
     if (route === 'POST /api/terminal/pay') return send(res, 200, await terminals.pay(who, await body(SMALL_BODY))), true
+    if (route === 'POST /api/terminal/local-refund') return send(res, 200, await terminals.localRefund(who, await body(SMALL_BODY))), true
+    if (route === 'POST /api/terminal/local-refund/done') return send(res, 200, await terminals.localRefundDone(who, await body(SMALL_BODY))), true
+    if (route === 'POST /api/terminal/local-paid') return send(res, 200, await terminals.localPaid(who, await body(SMALL_BODY))), true
     if (route === 'GET /api/terminal/job') return send(res, 200, await terminals.job(who, url)), true
     if (route === 'POST /api/terminal/cancel') return send(res, 200, await terminals.cancel(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/terminal/found') return send(res, 200, await terminals.found(req, who, await body(SMALL_BODY))), true

@@ -90,13 +90,15 @@ import { playScanSignal, warmScanSound } from '@/lib/scan-sound'
 import { getProductById, UNITS } from '@/lib/products'
 import { receiptPlace, registrarsHere } from '@/lib/prro'
 import { deviceTerminalFor } from '@/lib/device-terminals'
+import { attemptFor, attemptKey, cardFor, finishAttempt, forgetCard, rememberCard } from '@/lib/pay-attempts'
 import { clearPendingPayment, isRemote, pendingPayment, recoverPending, remoteTerminalFor } from '@/lib/terminal-remote'
 import { NOT_PAID, PAID_MANUALLY, useTerminalPay } from '@/components/store/terminal-pay'
 import { networkPath, productsPath, salePath } from '@/lib/routes'
 import { usesWorkplace, useWorkplace } from '@/lib/workplace'
 import { isShiftHere, networkEvents, openShift, payReceipt, quoteSale, returnsByReceipt, roundCash } from '@/lib/shifts'
 import { roundingOf, roundPrice } from '@/lib/rounding'
-import { autoOpenRegistrar, cashApi, isServerShift, myShiftOf, useCashStatus, useServerOnline } from '@/lib/cash'
+import { autoOpenRegistrar, cashApi, isServerShift, myShiftOf, pickRegistrar, useCashStatus, useServerOnline } from '@/lib/cash'
+import { noDpsParts } from '@/lib/kasy-core'
 import { getPublicProfile } from '@/lib/auth'
 import { cn } from '@/lib/utils'
 import { StockBadge } from '@/components/stock-badge'
@@ -262,6 +264,12 @@ function StoreSale({ networkId, itemId }) {
   const selling = (here ? (isServerShift(here) ? serverOnline && Boolean(cash.cashier?.hasKey) : Boolean(key)) : false) ||
     // зміни ще немає — вона відкриється сама з першим чеком (lib/cash autoOpenRegistrar): кошик працює одразу
     Boolean(autoKasa)
+  // каса без ДПС (власник 2026-12-12): зміна не відкриється — у кошику й підказках причина, а не «Зміну не відкрито»
+  const blockedKasa = here ? null : pickRegistrar(registrars, shifts, { userId: currentUser?.id, legacyHere: isShiftHere })
+  const closedText =
+    (blockedKasa?.noDps && noDpsParts(blockedKasa.noDps, cash.registers?.find((r) => r.registrarId === blockedKasa.id)?.cashier?.cashierName)?.title) || 'Зміну не відкрито'
+  // у вузькій смузі кошика на телефоні — коротко
+  const closedShort = !blockedKasa?.noDps ? 'Зміну не відкрито' : blockedKasa.noDps === 'no-key' ? 'Немає ключа КЕП' : 'Каса без ДПС'
   // фіскальний номер каси, з якої продаємо (null — каса без ПРРО): підакцизне — лише з каси, що є в ліцензії (lib/licenses)
   const sellKasa = registrars.find((k) => k.id === (here?.registrarId ?? autoKasa?.id)) ?? null
   const sellFiscal = sellKasa ? (kasaPrro(network, sellKasa)?.fiscalNumber ?? null) : null
@@ -631,7 +639,7 @@ function StoreSale({ networkId, itemId }) {
     }
     const product = found[0]
     // що показати в картці сканера камерою (що додано чи чому ні)
-    const why = !product ? 'Товар не знайдено' : !selling ? (serverOnline ? 'Зміну не відкрито' : 'Немає зв’язку') : 'Більше немає в наявності'
+    const why = !product ? 'Товар не знайдено' : !selling ? (serverOnline ? closedText : 'Немає зв’язку') : 'Більше немає в наявності'
     if (!selling || !product || qtyInCart(product.id) + 1 > available(product.id)) {
       playScanSignal('notFound')
       setQuery(code) // видно, що відскановано
@@ -1232,7 +1240,7 @@ function StoreSale({ networkId, itemId }) {
                 </span>
                 <span className="flex min-w-0 flex-col">
                   <span className="text-base leading-tight font-bold tabular-nums">
-                    {selling ? formatUah(Math.round((total - discountTotal) * 100) / 100) : !serverOnline ? 'Немає зв’язку' : 'Зміну не відкрито'}
+                    {selling ? formatUah(Math.round((total - discountTotal) * 100) / 100) : !serverOnline ? 'Немає зв’язку' : closedShort}
                   </span>
                   <span className="truncate text-xs leading-tight font-medium opacity-85">
                     {[
@@ -1458,9 +1466,6 @@ function addState({ product, here, taken, canAdd, elsewhere, zero = false }) {
   const ask = !zero && taken === 0 && other?.ask.length ? other.ask : null
   return { full, ask, other }
 }
-
-/** Останній вибір галочки «Фіскалізувати чек» на цьому пристрої. */
-const FISCALIZE_KEY = 'ebox.fiscalize'
 
 /**
  * Зміна, що відкривається сама з першим чеком, — одна на касу: { promise, settled }. Починаємо, щойно касир перейшов на
@@ -2031,21 +2036,9 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   // ПРРО вимкнено чи тестовий режим — галочки немає: чек і так не фіскальний
   const saleMode = myShift?.mode ?? autoRegistrar?.mode ?? null
   const canSkipFiscal = !ordered && saleMode === 'production' && isFiscalMode(saleMode) && (Boolean(network.access?.isOwner) || can(network, store.id, 'noFiscal'))
-  const [fiscalize, setFiscalize] = useState(() => {
-    try {
-      return localStorage.getItem(FISCALIZE_KEY) !== '0'
-    } catch {
-      return true
-    }
-  })
-  const chooseFiscalize = (value) => {
-    setFiscalize(value)
-    try {
-      localStorage.setItem(FISCALIZE_KEY, value ? '1' : '0')
-    } catch {
-      // не запам’ятали — діє до перезавантаження
-    }
-  }
+  // НЕ запам’ятовується (власник 2026-12-12): раз зняли — лише для цього чека; наступний знову фіскальний
+  const [fiscalize, setFiscalize] = useState(true)
+  const chooseFiscalize = (value) => setFiscalize(value)
   // спосіб оплати: за замовчуванням не обрано; обрати можна лише з товарами й відкритою зміною (або зміною, що відкриється сама)
   const [method, setMethod] = useState(null)
   const [received, setReceived] = useState('')
@@ -2134,6 +2127,20 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   const needMethod = !((spend > 0 || discount > 0) && toPay === 0)
   // скільки бонусів нарахуємо (бонусна програма) — від суми, сплаченої грошима
   const program = bonusProgramOf(network)
+  // той самий кошик — той самий чек, поки він не пройде (lib/pay-attempts): повтор після обриву не проводить другий чек;
+  // ключ — що продаємо (без способу оплати); тут же — схвалена банком картка без чека (не губиться при зміні столу)
+  const payKey = attemptKey({
+    n: network.id,
+    s: store.id,
+    l: lines.map((l) => [l.product.id, l.quantity, l.price, l.discount ?? 0, l.priceManual ? 1 : 0]),
+    c: phoneDigits(customerDraft?.phone ?? ''),
+    b: spend,
+    p: part ? [partKind, toPay, part.savedCartId ?? null, ordered?.prepayReceiptId ?? null, ordered?.paid ?? 0] : null,
+  })
+  useEffect(() => {
+    const saved = lines.length ? cardFor(payKey) : null
+    if (saved) setPaidCard((current) => current ?? saved)
+  }, [payKey, lines.length])
   const willGet =
     (ordered ? Boolean(ordered.order.customerId) : cartCustomer.customer || (cartCustomer.isNew && canCreateCustomer)) && program.enabled ? bonusFor(program, toPay) : 0
 
@@ -2209,6 +2216,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
     }
   }
   const payNow = async () => {
+    const key = payKey
     setPaying(true)
     setError('')
     // очікування в панелі: з’явилось раз — лишається до кінця оплати (поля не блимають між кроками)
@@ -2238,7 +2246,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
     const unfinished = isRemote(cashTerminal) && cardAmount > 0 && !card ? pendingPayment({ networkId: network.id, storeId: store.id }) : null
     if (unfinished) {
       const same = Math.abs(unfinished.amount - cardAmount) <= 0.001
-      const result = await terminalPay.run(cashTerminal, 'purchase', { amount: unfinished.amount, resumeId: unfinished.id })
+      const result = await terminalPay.run(cashTerminal, 'purchase', { amount: unfinished.amount, resumeId: unfinished.id, ref: { networkId: network.id, storeId: store.id } })
       if (!result) {
         setPaying(false)
         return
@@ -2253,6 +2261,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
         manually = true
       } else if (result !== NOT_PAID) {
         setPaidCard({ amount: unfinished.amount, info: result })
+        rememberCard(key, { amount: unfinished.amount, info: result })
         if (!same) {
           setPaying(false)
           return
@@ -2272,7 +2281,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       }
     }
     if (terminal && cardAmount > 0 && !card && !manually) {
-      const result = await terminalPay.run(terminal, 'purchase', { amount: cardAmount })
+      const result = await terminalPay.run(terminal, 'purchase', { amount: cardAmount, ref: { networkId: network.id, storeId: store.id } })
       if (!result) {
         setPaying(false)
         return
@@ -2281,6 +2290,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       if (result !== PAID_MANUALLY) {
         card = result
         setPaidCard({ amount: cardAmount, info: card })
+        rememberCard(key, { amount: cardAmount, info: card })
       }
     }
     // після термінала (чи вже показаного очікування) — «Проводимо чек» у панелі; готівка без очікування — «Проводимо…» на кнопці
@@ -2295,6 +2305,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
           ? createCustomer(network.id, customerDraft, store.id).id
           : null
       const receipt = await payReceipt({
+        attempt: attemptFor(key),
         customerId,
         networkId: network.id,
         storeId: store.id,
@@ -2324,6 +2335,8 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       setReceived('')
       setBonusText('')
       setPaidCard(null)
+      setFiscalize(true)
+      finishAttempt(key)
       clearPendingPayment()
       quote.current = null
       // номер, введений у кошику, — для е-чека SMS (навіть якщо покупця не створено)
@@ -2346,9 +2359,11 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
     setPaying(true)
     setError('')
     try {
-      const back = await terminalPay.run(cashTerminal, 'refund', { amount: paidCard.amount, rrn: paidCard.info.rrn }) // гроші вже списано — повертаємо на термінал
+      // гроші вже списано, чека немає — повертаємо на термінал (телефон: сервер звіряє з оплатою за RRN)
+      const back = await terminalPay.run(cashTerminal, 'refund', { amount: paidCard.amount, rrn: paidCard.info.rrn, ref: { purchaseRrn: paidCard.info.rrn, networkId: network.id, storeId: store.id } })
       if (back) {
         setPaidCard(null)
+        forgetCard(payKey)
         clearPendingPayment()
       }
     } finally {

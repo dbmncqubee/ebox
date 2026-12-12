@@ -195,14 +195,15 @@ async function waitJob(id, onStage) {
  * Оплата / повернення на вибраному терміналі. target — { findId, key }. resumeId — чекати вже відправлену операцію.
  * → { id, done, interrupt }.
  */
-export function runRemote(terminal, target, kind, { amount, rrn, onStage, resumeId } = {}) {
+export function runRemote(terminal, target, kind, { amount, rrn, ref, onStage, resumeId } = {}) {
   const id = resumeId ?? crypto.randomUUID()
   let cancelled = false
   const work = async () => {
     onStage?.('connecting')
     if (!resumeId) {
       if (kind === 'purchase') writeJson(PENDING_KEY, { id, networkId: terminal.networkId, storeId: terminal.storeId, amount, at: Date.now(), userId: getCurrentUser()?.id })
-      const body = { id, findId: target.findId, key: target.key, kind, amount, rrn }
+      // повернення — з посиланням на чек чи оплату (ref): RRN і межу суми сервер бере звідти (власник 2026-12-12)
+      const body = { id, findId: target.findId, key: target.key, kind, amount, rrn, ...(kind === 'refund' && ref ? { receiptId: ref.receiptId, purchaseRrn: ref.purchaseRrn } : {}) }
       for (let attempt = 0; ; attempt++) {
         try {
           await call('/api/terminal/pay', body)
@@ -256,4 +257,24 @@ export async function recoverPending({ networkId, storeId }) {
     if (!err?.midway) clearPendingPayment()
     return null
   }
+}
+
+/**
+ * Повернення на термінал цього комп’ютера (програма для Windows): спершу дозвіл сервера — RRN і межа суми за чеком
+ * (server/terminals.js localRefund; без дозволу гроші не повертаємо), потім підсумок термінала.
+ * ref: { networkId, storeId, receiptId | purchaseRrn }.
+ */
+export function allowLocalRefund(id, amount, ref) {
+  return call('/api/terminal/local-refund', { id, amount, networkId: ref?.networkId, storeId: ref?.storeId, receiptId: ref?.receiptId, purchaseRrn: ref?.purchaseRrn })
+}
+
+/** Підсумок повернення з термінала цього комп’ютера (повтор безпечний; помилку зв’язку пропускаємо — сума лишиться зайнятою). */
+export function finishLocalRefund(id, card) {
+  return call('/api/terminal/local-refund/done', { id, approved: Boolean(card), ...(card ? { card: { rrn: card.rrn, authCode: card.authCode, pan: card.pan } } : {}) }).catch(() => {})
+}
+
+/** Оплата пройшла на терміналі цього комп’ютера — запис на сервері (для повернення без чека). Помилку пропускаємо. */
+export function recordLocalPurchase(amount, ref, card) {
+  if (!ref?.networkId || !card?.rrn) return Promise.resolve()
+  return call('/api/terminal/local-paid', { id: `lp-${card.rrn}-${Math.round(amount * 100)}`, amount, networkId: ref.networkId, storeId: ref.storeId, card: { rrn: card.rrn, authCode: card.authCode, pan: card.pan } }).catch(() => {})
 }

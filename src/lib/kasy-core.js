@@ -199,3 +199,22 @@ export function kasyProblem(network) {
   }
   return null
 }
+
+/**
+ * Каса без ДПС — ні зміни, ні продажу (власник 2026-12-12: «если касса не подключена с дпс сделай просто что открытие смены и
+ * продажа не возможна! но можно подключить и в тестовом режиме пробывать»). Причина ('no-prro' | 'prro-off' | 'no-cashier' |
+ * 'no-key') — з сервера (server/cash.js noDpsWhy); тут — текст для каси й для помилки сервера.
+ */
+export function noDpsParts(why, cashierName = null) {
+  if (why === 'no-prro') return { title: 'Каса не підключена до ДПС', hint: 'Підключіть ПРРО в налаштуваннях каси — спробувати можна й у тестовому режимі.' }
+  if (why === 'prro-off') return { title: 'ПРРО каси вимкнено', hint: 'Увімкніть робочий або тестовий режим у налаштуваннях каси.' }
+  if (why === 'no-cashier') return { title: 'У каси не вибрано касира ДПС', hint: 'Виберіть касира в налаштуваннях каси.' }
+  if (why === 'no-key') return { title: `Немає ключа КЕП касира${cashierName ? ` ${cashierName}` : ''}`, hint: 'Завантажте ключ у налаштуваннях.' }
+  return null
+}
+
+/** Те саме одним реченням (помилка сервера, підказка в кошику). */
+export function noDpsText(why, cashierName = null) {
+  const parts = noDpsParts(why, cashierName)
+  return parts ? `${parts.title} — продавати не можна. ${parts.hint}` : null
+}

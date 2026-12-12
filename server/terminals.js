@@ -46,6 +46,8 @@ CREATE TABLE IF NOT EXISTS terminal_jobs (
 );
 CREATE INDEX IF NOT EXISTS terminal_jobs_active ON terminal_jobs(terminal_key) WHERE state IN ('queued', 'running');
 ALTER TABLE terminal_jobs ADD COLUMN IF NOT EXISTS host_user_id text;
+-- повернення на картку — до чого (власник 2026-12-12): 'receipt:<id чека продажу>' чи 'rrn:<RRN оплати без чека>'
+ALTER TABLE terminal_jobs ADD COLUMN IF NOT EXISTS refund_of text;
 `
 
 const QUEUE_SEC = 10 // комп’ютер має взяти завдання за стільки
@@ -54,6 +56,62 @@ const FIND_MS = 10 * 60 * 1000
 const ID_RE = /^[\w-]{8,100}$/
 
 const str = (v, max = 200) => String(v ?? '').trim().slice(0, max)
+
+/* ---------- повернення на картку: лише за оплатою (власник 2026-12-12) ---------- */
+
+const round2 = (n) => Math.round(n * 100) / 100
+
+/**
+ * Повернення на картку з телефона — НЕ довільна сума на довільну картку: лише за чеком продажу, оплаченим карткою
+ * (body.receiptId), або за оплатою карткою, схваленою банком, на яку чека ще немає (body.purchaseRrn, касир передумав
+ * продавати). RRN — з чека / оплати (не з телефона), сума — не більша за сплачене карткою мінус уже повернуте.
+ * → { rrn, ref } або ApiError.
+ */
+async function refundBasis(network, body, amount, db = pool) {
+  const receiptId = str(body?.receiptId, 100)
+  const purchaseRrn = str(body?.purchaseRrn, 40)
+  // скільки вже повертали на картку цим шляхом (і ще повертають)
+  const jobsBack = async (ref) =>
+    Number((await db.query("SELECT COALESCE(SUM(amount), 0) AS s FROM terminal_jobs WHERE network_id = $1 AND kind = 'refund' AND refund_of = $2 AND state IN ('queued', 'running', 'approved')", [network.id, ref])).rows[0].s)
+  const tooMuch = (max) => new ApiError(409, max > 0 ? `На картку можна повернути не більше ${max.toFixed(2).replace('.', ',')} ₴` : 'За цією оплатою на картку вже все повернуто', { code: 'TOO_MANY' })
+  if (receiptId) {
+    const { rows } = await db.query(
+      `SELECT r AS receipt FROM records, jsonb_array_elements(data->'receipts') r
+        WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'networkId' = $1 AND data->'receipts' @> $2::jsonb
+          AND (r->>'id' = $3 OR r->'refundOf'->>'receiptId' = $3)`,
+      [network.id, JSON.stringify([{ id: receiptId }]), receiptId]
+    )
+    const sale = rows.map((x) => x.receipt).find((r) => r.id === receiptId && r.type === 'sale')
+    if (!sale?.card?.rrn) throw new ApiError(404, 'Чек продажу карткою не знайдено — повернути на картку можна лише за ним', { code: 'NOT_FOUND' })
+    const { rows: backRows } = await db.query(
+      `SELECT r AS receipt FROM records, jsonb_array_elements(data->'receipts') r
+        WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'networkId' = $1 AND data->'receipts' @> $2::jsonb AND r->'refundOf'->>'receiptId' = $3`,
+      [network.id, JSON.stringify([{ refundOf: { receiptId } }]), receiptId]
+    )
+    const byReceipts = backRows.reduce((acc, x) => acc + (Number(x.receipt.payments?.card) || 0), 0)
+    const ref = `receipt:${receiptId}`
+    const max = round2((Number(sale.payments?.card) || 0) - Math.max(byReceipts, await jobsBack(ref)))
+    if (amount > max + 0.001) throw tooMuch(max)
+    return { rrn: String(sale.card.rrn), ref, label: `за чеком №${sale.number ?? '—'}` }
+  }
+  if (purchaseRrn) {
+    const paid = (
+      await db.query("SELECT amount FROM terminal_jobs WHERE network_id = $1 AND kind = 'purchase' AND state = 'approved' AND result->'card'->>'rrn' = $2 ORDER BY created_at DESC LIMIT 1", [network.id, purchaseRrn])
+    ).rows[0]
+    if (!paid) throw new ApiError(404, 'Оплату карткою не знайдено — повернути на картку можна лише за нею', { code: 'NOT_FOUND' })
+    // на цю оплату вже є чек — гроші повертають оформленим поверненням (інакше товар у покупця, а гроші — назад)
+    const { rows } = await db.query(
+      "SELECT 1 FROM records WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'networkId' = $1 AND data->'receipts' @> $2::jsonb LIMIT 1",
+      [network.id, JSON.stringify([{ type: 'sale', card: { rrn: purchaseRrn } }])]
+    )
+    if (rows.length) throw new ApiError(409, 'За цією оплатою вже є чек — оформіть повернення за чеком', { code: 'HAS_RECEIPT' })
+    const ref = `rrn:${purchaseRrn}`
+    const max = round2(Number(paid.amount) - (await jobsBack(ref)))
+    if (amount > max + 0.001) throw tooMuch(max)
+    return { rrn: purchaseRrn, ref, label: `оплата без чека, RRN ${purchaseRrn}` }
+  }
+  throw new ApiError(400, 'Повернення на картку — лише за чеком продажу', { code: 'NO_BASIS' })
+}
 
 /* ---------- права ---------- */
 
@@ -203,6 +261,8 @@ export async function pay(who, body) {
   await saleNetwork(who, { networkId: entry.network.id, storeId: entry.storeId }, [kind === 'refund' ? 'refund' : 'sell'].concat(kind === 'refund' ? ['sell'] : []))
   const target = terminalsOf(entry).find((t) => t.key === str(body?.key, 300))
   if (!target) throw new ApiError(404, 'Термінал більше не на зв’язку', { code: 'NO_TERMINAL' })
+  // повернення — лише за чеком чи оплатою, RRN і межа суми — звідти (не з телефона)
+  const basis = kind === 'refund' ? await refundBasis(entry.network, body, amount) : null
   const client = await pool.connect()
   let row
   try {
@@ -215,11 +275,18 @@ export async function pay(who, body) {
     if (busy.rows.length) throw new ApiError(409, 'Термінал зайнятий іншою оплатою. Завершіть її й повторіть.', { code: 'BUSY' })
     row = (
       await client.query(
-        `INSERT INTO terminal_jobs (id, network_id, store_id, registrar_id, terminal_key, host_id, kind, amount, rrn, user_id, user_name, host_user_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
-        [id, entry.network.id, entry.storeId, target.registrarId, target.key, target.hostId, kind, amount, str(body?.rrn, 40) || null, who.user.id, formatShortName(who.user.lastName ? who.user : toAccount(who.user)), target.hostUserId ?? null]
+        `INSERT INTO terminal_jobs (id, network_id, store_id, registrar_id, terminal_key, host_id, kind, amount, rrn, user_id, user_name, host_user_id, refund_of)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *`,
+        [id, entry.network.id, entry.storeId, target.registrarId, target.key, target.hostId, kind, amount, basis?.rrn ?? null, who.user.id, formatShortName(who.user.lastName ? who.user : toAccount(who.user)), target.hostUserId ?? null, basis?.ref ?? null]
       )
     ).rows[0]
+    // повернення на картку — у «Журнал дій» (важливе): хто, скільки, за чим
+    if (basis) {
+      await client.query(
+        'INSERT INTO journal (network_id, store_id, user_id, user_name, kind, text, important) VALUES ($1, $2, $3, $4, $5, $6, true)',
+        [entry.network.id, entry.storeId ?? null, who.user.id, row.user_name, 'sale', `Повернення на картку через термінал ${amount.toFixed(2).replace('.', ',')} ₴ (${basis.label})`]
+      )
+    }
     await client.query("DELETE FROM terminal_jobs WHERE created_at < now() - interval '30 days'")
     await client.query('COMMIT')
   } catch (err) {
@@ -300,5 +367,88 @@ export async function result(who, body) {
     state,
     JSON.stringify(card ? { card } : { error }),
   ])
+  return { ok: true }
+}
+
+/* ---------- повернення з термінала цього комп’ютера (програма для Windows) ---------- */
+
+/**
+ * Термінал підключено прямо до програми (не з телефона): гроші повертає сам комп’ютер, але дозвіл, RRN і межу суми
+ * дає сервер — як для телефона (refundBasis; власник 2026-12-12). Повернення пишеться в «Журнал дій».
+ * POST /api/terminal/local-refund { id, networkId, storeId, registrarId?, amount, receiptId | purchaseRrn } → { id, rrn, state }
+ */
+export async function localRefund(who, body) {
+  const id = str(body?.id)
+  if (!ID_RE.test(id)) throw new ApiError(400, 'Неправильна операція')
+  const amount = Math.round(Number(body?.amount) * 100) / 100
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) throw new ApiError(400, 'Неправильна сума')
+  // той самий запит ще раз (обрив зв’язку) — той самий дозвіл
+  const again = (await pool.query('SELECT * FROM terminal_jobs WHERE id = $1', [id])).rows[0]
+  if (again) {
+    if (again.user_id !== who.user.id || again.host_id !== 'local') throw new ApiError(403, 'Немає доступу', { code: 'FORBIDDEN' })
+    return { id, rrn: again.rrn, state: again.state }
+  }
+  const { network, storeId } = await saleNetwork(who, body, ['refund', 'sell'])
+  const first = await refundBasis(network, body, amount)
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    // два повернення за тим самим чеком одночасно — по черзі: друге бачить, що перше вже забрало
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`refund:${network.id}:${first.ref}`])
+    const basis = await refundBasis(network, body, amount, client)
+    const userName = formatShortName(who.user.lastName ? who.user : toAccount(who.user))
+    await client.query(
+      `INSERT INTO terminal_jobs (id, network_id, store_id, registrar_id, terminal_key, host_id, kind, amount, rrn, state, user_id, user_name, refund_of)
+       VALUES ($1, $2, $3, $4, $5, 'local', 'refund', $6, $7, 'running', $8, $9, $10)`,
+      [id, network.id, storeId, str(body?.registrarId, 100) || 'local', `local:${id}`, amount, basis.rrn, who.user.id, userName, basis.ref]
+    )
+    await client.query(
+      'INSERT INTO journal (network_id, store_id, user_id, user_name, kind, text, important) VALUES ($1, $2, $3, $4, $5, $6, true)',
+      [network.id, storeId, who.user.id, userName, 'sale', `Повернення на картку через термінал ${amount.toFixed(2).replace('.', ',')} ₴ (${basis.label})`]
+    )
+    await client.query('COMMIT')
+    return { id, rrn: basis.rrn, state: 'running' }
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {})
+    throw err
+  } finally {
+    client.release()
+  }
+}
+
+/**
+ * POST /api/terminal/local-refund/done { id, approved, card? } — підсумок з термінала. Не пройшло — сума знову доступна;
+ * невідомо (обрив посеред операції) — не повідомляємо: сума лишається зайнятою, щоб не повернути двічі.
+ */
+export async function localRefundDone(who, body) {
+  const row = (await pool.query("SELECT * FROM terminal_jobs WHERE id = $1 AND host_id = 'local'", [str(body?.id)])).rows[0]
+  if (!row || row.user_id !== who.user.id) throw new ApiError(404, 'Повернення не знайдено', { code: 'NOT_FOUND' })
+  const card = body?.approved && body?.card && typeof body.card === 'object' ? { rrn: str(body.card.rrn, 40), authCode: str(body.card.authCode, 40), pan: str(body.card.pan, 40) } : null
+  await pool.query("UPDATE terminal_jobs SET state = $2, result = $3, updated_at = now() WHERE id = $1 AND state = 'running'", [
+    row.id,
+    body?.approved ? 'approved' : 'failed',
+    body?.approved ? JSON.stringify({ card }) : null,
+  ])
+  return { ok: true }
+}
+
+/**
+ * POST /api/terminal/local-paid { id, networkId, storeId, amount, card } — оплата пройшла на терміналі цього комп’ютера:
+ * запис для повернення без чека (refundBasis purchaseRrn), як оплати з телефона. Повтор безпечний.
+ */
+export async function localPaid(who, body) {
+  const id = str(body?.id)
+  if (!ID_RE.test(id)) throw new ApiError(400, 'Неправильна операція')
+  const amount = Math.round(Number(body?.amount) * 100) / 100
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) throw new ApiError(400, 'Неправильна сума')
+  const rrn = str(body?.card?.rrn, 40)
+  if (!rrn) throw new ApiError(400, 'Немає RRN оплати')
+  const { network, storeId } = await saleNetwork(who, body, ['sell'])
+  const card = { rrn, authCode: str(body?.card?.authCode, 40), pan: str(body?.card?.pan, 40) }
+  await pool.query(
+    `INSERT INTO terminal_jobs (id, network_id, store_id, registrar_id, terminal_key, host_id, kind, amount, state, result, user_id, user_name)
+     VALUES ($1, $2, $3, 'local', $4, 'local', 'purchase', $5, 'approved', $6, $7, $8) ON CONFLICT (id) DO NOTHING`,
+    [id, network.id, storeId, `local:${id}`, amount, JSON.stringify({ card }), who.user.id, formatShortName(who.user.lastName ? who.user : toAccount(who.user))]
+  )
   return { ok: true }
 }

@@ -311,6 +311,11 @@ export async function kepDelete(who, body) {
   const userId = (await memberTarget(who, body))?.userId ?? who.user.id
   const row = await rowOf(userId, cleanTax(body?.taxId) || null)
   if (!row) return { ok: true }
+  // зміни, які підписує цей ключ, — спершу закрити (Z-звіт): без ключа їх не закрити, і каса стане (власник 2026-12-12).
+  // cash.js імпортує kep.js — тому тут динамічно
+  const { closeShiftsSignedBy } = await import('./cash.js')
+  const networks = (await pool.query("SELECT id FROM records WHERE collection = 'networks' AND NOT deleted AND (data->>'ownerId' = $1 OR data->'memberIds' ? $1)", [userId])).rows
+  for (const n of networks) await closeShiftsSignedBy(n.id, who.user, { userId, taxId: row.tax_id })
   await pool.query('DELETE FROM kep_orgs WHERE user_id = $1 AND tax_id = $2', [userId, row.tax_id])
   return { ok: true, taxId: row.tax_id }
 }

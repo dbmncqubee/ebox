@@ -45,8 +45,10 @@ import {
 import { ProductPhotos } from '@/components/products/product-photos-field'
 import {
   addProduct,
+  getProductById,
   MAX_PRODUCT_PHOTOS,
   ProductError,
+  stockAt,
   UNITS,
   updateProduct,
 } from '@/lib/products'
@@ -763,6 +765,9 @@ export function ProductDialog({
   // { open: key } — на перше поле розкритого розділу, { row: key } — на рядок згорнутого, { invalid: true } — на перше хибне поле
   const [expanded, setExpanded] = useState([])
   const focusRef = useRef(null)
+  // кількість у магазині на момент відкриття: «Зберегти» без зміни кількості залишок не чіпає — інакше продажі й приходи,
+  // що пройшли, поки вікно було відкрите, зникали з обліку (власник 2026-12-12: «да делай все»)
+  const openedStock = useRef(null)
   // Кожне відкриття — дані товару або порожня форма, головний вигляд
   const openedId = open ? (product?.id ?? 'new') : null
   useEffect(() => {
@@ -772,6 +777,7 @@ export function ProductDialog({
     // невідомий штрихкод з приходу ({ code }) — першим у «Штрихкодах»
     if (!blank.codes?.length && blank.code) blank.codes = [blank.code]
     reset(product ? productToForm(product, currencies, store.id) : blank)
+    openedStock.current = product ? stockAt(product, store.id) : null
     // лише в момент відкриття, щоб зміни інших товарів не скидали введене
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openedId, reset])
@@ -843,6 +849,18 @@ export function ProductDialog({
       if (shown) {
         // кількість — окремо: змінилася — проведена інвентаризація цього товару («Рух товару»)
         const { quantity: newQuantity, discountMode: _m, discountValue: _v, ...rest } = values
+        const next = Number(String(newQuantity ?? '').replace(',', '.')) || 0
+        const typed = canCorrect && openedStock.current != null && Math.abs(next - openedStock.current) > 0.0005
+        // кількість змінили, а залишок тим часом теж змінився (продали, провели прихід) — спершу показати, нічого не зберігаючи
+        const live = stockAt(getProductById(shown.id) ?? shown, store.id)
+        if (typed && Math.abs(live - openedStock.current) > 0.0005) {
+          const text = (n) => String(Math.round(n * 1000) / 1000).replace('.', ',')
+          const was = openedStock.current
+          openedStock.current = live
+          setExpanded((list) => (list.includes('stock') ? list : [...list, 'stock']))
+          setError('quantity', { type: 'server', message: `Залишок змінився: було ${text(was)}, зараз ${text(live)}. Перевірте кількість і збережіть ще раз.` }, { shouldFocus: true })
+          return
+        }
         const card = { ...rest, discount: formToRule(values) }
         // без правила «Бачити ціну закупівлі» поля немає — ціна закупівлі лишається як була
         if (!showPurchase) {
@@ -850,9 +868,8 @@ export function ProductDialog({
           card.purchaseCurrency = shown.purchaseCurrency
         }
         saved = await updateProduct(shown.id, store.id, card)
-        if (canCorrect) {
-          correctStock(network.id, store.id, shown.id, Number(String(newQuantity ?? '').replace(',', '.')) || 0)
-        }
+        // лише якщо кількість справді змінили — інакше залишок лишається тим, що є зараз
+        if (typed) correctStock(network.id, store.id, shown.id, next)
       } else {
         quantity = Number(String(values.quantity ?? '').replace(',', '.')) || 0
         const data = { ...values, discount: formToRule(values) }

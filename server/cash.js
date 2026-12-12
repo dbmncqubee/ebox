@@ -26,7 +26,7 @@ import { roundingOf } from '../src/lib/rounding-core.js'
 import { currentStock, receiptMoves, receiptPlaces, returnUnstocked, saleUnstocked } from './stock.js'
 import { readRecords, writeServer, writeServerRecords } from './sync.js'
 import { requireWorkplace } from './workplace.js'
-import { buildHead, checkDocument, isFiscalMode, modeOf, returnModeText, serviceCashDocument, serviceDocument, zReportDocument } from '../src/lib/fiscal/docs.js'
+import { buildHead, checkDocument, isFiscalMode, modeOf, returnModeOk, returnModeText, saleWithoutDps, serviceCashDocument, serviceDocument, zReportDocument } from '../src/lib/fiscal/docs.js'
 import { FiscalError } from '../src/lib/fiscal/errors.js'
 import { DOC } from '../src/lib/fiscal/xml.js'
 import { bonusFor, bonusProgramOf } from '../src/lib/bonus-core.js'
@@ -34,7 +34,7 @@ import { autoPart, groupsOf } from '../src/lib/discounts-core.js'
 import { normalizeRules, OWNER_CASHIER } from '../src/lib/rules.js'
 import { canBeSeller } from '../src/lib/sellers.js'
 import { orgOfItem, OWNER_FOP } from '../src/lib/fop-core.js'
-import { kasaMode, kasaOf, kasyOf } from '../src/lib/kasy-core.js'
+import { kasaMode, kasaOf, kasyOf, noDpsText } from '../src/lib/kasy-core.js'
 import { formatShortName } from '../src/lib/user-name.js'
 import { exciseOf, normalizeStamp, uktzedDigits } from '../src/lib/excise.js'
 
@@ -190,6 +190,14 @@ function ownCashier(network, kasa, user, keys) {
 
 /** Режим зміни для касира cashier (свій ключ людини — як касир каси). */
 const modeFor = (network, kasa, cashier) => (cashier.fiscal ? modeOf(kasaMode(network, { ...kasa, cashierId: cashier.cashierId })) : 'off')
+
+/** Чому каса не працює з ДПС → 'no-prro' | 'no-key' | 'no-cashier' | 'prro-off' | null (працює; текст — src/lib/kasy-core noDpsText). */
+function noDpsWhy(network, kasa, cashier) {
+  if (!kasa?.prroId) return 'no-prro'
+  if (cashier.keyMissing) return 'no-key'
+  if (!cashier.fiscal) return 'no-cashier'
+  return isFiscalMode(modeFor(network, kasa, cashier)) ? null : 'prro-off'
+}
 
 /** Людина може продавати на касі магазину: правило «Продавати». → { kasa, cashier } */
 async function requireSeller(network, user, storeId, kasaId) {
@@ -359,6 +367,9 @@ export async function openShift(who, body) {
   const registrarId = String(body?.registrarId ?? '')
   await requireWorkplace(who, network, storeId, registrarId)
   const { kasa, cashier } = await requireSeller(network, user, storeId, registrarId)
+  // вчорашня зміна ще відкрита, а їй уже пора (сервер не встиг) — спершу закрити її, тоді відкрити нову, а не «приєднатися»
+  const stale = await openShiftOf(registrarId, network.id)
+  if (stale && shiftDueAt(network, stale) <= Date.now()) await closeShiftNow(network, null, stale.storeId, registrarId, { auto: true, system: true })
   return inQueue(registrarId, async () => {
     // зміна каси вже відкрита (будь-ким, з будь-якого пристрою) — приєднатися
     const current = await openShiftOf(registrarId, network.id)
@@ -366,7 +377,10 @@ export async function openShift(who, body) {
     if (await kasaTakenElsewhere(registrarId, network.id)) {
       throw new ApiError(409, 'Каса з таким номером уже працює в іншому бізнесі.', { code: 'KASA_TAKEN' })
     }
-    // без касира, ПРРО чи ключа — зміна без ДПС (ctx немає): чеки нефіскальні; інакше — режим ПРРО
+    // без ДПС (немає ПРРО, касира чи ключа, ПРРО вимкнено) — зміни немає й продажу теж (власник 2026-12-12: «открытие смены и
+    // продажа не возможна! но можно подключить и в тестовом режиме пробывать»); раніше відкривалась тихо без ДПС
+    const why = noDpsWhy(network, kasa, cashier)
+    if (why) throw new ApiError(409, noDpsText(why, cashier.cashierName), { code: 'NO_DPS', why })
     const mode = modeFor(network, kasa, cashier)
     const prroId = cashier.fiscal ? kasa.prroId : null
     // той самий ПРРО на іншій касі вже у зміні (касу щойно перепризначили) — ДПС не відкриє другу зміну
@@ -422,7 +436,7 @@ export async function openShift(who, body) {
 }
 
 /** Перевірка чека від термінала: позиції, суми, оплата (сервер не довіряє арифметиці пристрою). */
-function checkReceipt(r, shift, network) {
+function checkReceipt(r, shift, network, fiscalize = true) {
   if (!r || typeof r !== 'object') throw new ApiError(400, 'Немає чека')
   if (r.type !== 'sale' && r.type !== 'return') throw new ApiError(400, 'Невідомий вид чека')
   if (!Array.isArray(r.lines) || !r.lines.length || r.lines.length > 500) throw new ApiError(400, 'Чек без позицій')
@@ -462,7 +476,7 @@ function checkReceipt(r, shift, network) {
   if (Math.abs(cash + card - total) > (cash > 0 ? 0.05 : 0.001)) throw new ApiError(400, 'Оплата не збігається з сумою чека')
   // суму чека не заокруглюємо (власник 2026-12-04; lib/rounding-core: cash — завжди false) — готівка до копійки
   if (cash > 0 && roundingOf(network).cash && Math.abs(roundCash(cash) - cash) > 0.001) throw new ApiError(400, 'Готівка — кратна 10 коп.')
-  if (r.type === 'return' && shift.fiscal && !r.refundOf?.fiscalNumber) throw new ApiError(409, 'Чек продажу не зареєстровано в ДПС — повернення через ДПС неможливе', { code: 'NO_FISCAL_ORIGINAL' })
+  if (r.type === 'return' && shift.fiscal && fiscalize && !r.refundOf?.fiscalNumber) throw new ApiError(409, 'Чек продажу не зареєстровано в ДПС — повернення через ДПС неможливе', { code: 'NO_FISCAL_ORIGINAL' })
 }
 
 /**
@@ -533,6 +547,28 @@ async function checkPartReturn(network, draft, original) {
  * Чек продажу мережі за id (відкриті й закриті зміни всіх магазинів) — для повернення з будь-якого магазину мережі. Лише зміни, які
  * вів сам сервер (runtime = server): «продаж», дописаний пристроєм у закриті зміни, не стає підставою для повернення грошей (аудит 2026-12-06).
  */
+/**
+ * Чек уже проведено (повтор після обриву зв’язку, власник 2026-12-12) → той самий чек, а не другий у ДПС:
+ *   за id — у відкритій зміні й у всіх змінах мережі (зміну могли закрити між спробами; пристрій тримає id, поки чек не пройде —
+ *   src/lib/pay-attempts.js); за RRN картки — продаж у відкритій зміні (одна оплата банку — один чек).
+ * Чек з тим самим id в іншому магазині — помилка (id чужого чека не підставиш).
+ */
+async function sameReceipt(networkId, storeId, shift, draft) {
+  const id = typeof draft?.id === 'string' && draft.id ? draft.id : null
+  const rrn = draft?.type === 'sale' && typeof draft?.card?.rrn === 'string' && draft.card.rrn.trim() ? draft.card.rrn.trim() : null
+  const here = (shift.receipts ?? []).find((x) => (id && x.id === id) || (rrn && x.type === 'sale' && x.card?.rrn === rrn))
+  if (here || !id) return here ?? null
+  const { rows } = await pool.query(
+    `SELECT data FROM records WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'runtime' = 'server'
+       AND data->>'networkId' = $1 AND data->'receipts' @> $2::jsonb LIMIT 1`,
+    [String(networkId), JSON.stringify([{ id }])]
+  )
+  const found = rows[0]?.data
+  if (!found) return null
+  if (found.storeId !== storeId) throw new ApiError(409, 'Чек з таким номером уже є — оновіть сторінку', { code: 'DUPLICATE' })
+  return found.receipts.find((x) => x.id === id) ?? null
+}
+
 async function findSale(networkId, receiptId) {
   if (typeof receiptId !== 'string' || !receiptId) return null
   const { rows } = await pool.query(
@@ -844,13 +880,16 @@ export async function addReceipt(who, body) {
   const seller = draft?.type === 'sale' ? await sellerOf(network, user, storeId, draft.sellerId) : user
   return inQueue(registrarId, async () => {
     const { cashier, shift } = await requireShiftSeller(network, user, storeId, registrarId)
-    const existing = shift.receipts.find((x) => x.id === draft?.id)
+    const existing = await sameReceipt(network.id, storeId, shift, draft)
     if (existing) {
       // повтор запиту (відповідь загубилась): залишки й бонуси вже пораховано — віддаємо, що є
       const stock = await currentStock(pool, network.id, receiptPlaces(existing, storeId))
       return seenBy(network, user, { receipt: existing, shift, records: [], stock })
     }
-    checkReceipt(draft, shift, network)
+    // стара зміна, відкрита без ДПС (до 2026-12-12), — нових продажів у ній немає: лише закрити (повернення її чеків — можна)
+    if (draft?.type === 'sale' && !shift.fiscal) throw new ApiError(409, 'Зміна відкрита без ДПС — закрийте її. Продавати можна лише через ДПС (робочий або тестовий режим).', { code: 'NO_DPS' })
+    // продаж без ДПС повертається без ДПС — фіскального номера в нього немає
+    checkReceipt(draft, shift, network, draft.type !== 'return' || !saleWithoutDps(original))
     // часткова сплата: що вже внесено й номер чека передоплати — за чеками на сервері (пристрою не віримо)
     const part = draft.type === 'sale' && draft.partPay ? await checkPart(network, draft, shift) : null
     if (draft.type === 'return' && original?.partPay) await checkPartReturn(network, draft, original)
@@ -865,11 +904,11 @@ export async function addReceipt(who, body) {
     if (draft.type === 'sale') await refuseSoldStamps(stampScope(shift.mode), draft.lines)
     const returned = draft.type === 'return' ? await checkReturn(network, draft, original) : null
     // повернення — на касі в тому самому режимі, що й продаж: фіскальний чек не повертають без ДПС і навпаки
-    if (draft.type === 'return' && modeOf(original.mode) !== modeOf(shift.mode)) throw new ApiError(409, returnModeText(original.mode), { code: 'MODE' })
+    if (draft.type === 'return' && !returnModeOk(original.mode, shift.mode)) throw new ApiError(409, returnModeText(original.mode), { code: 'MODE' })
     // фіскалізувати? Продаж — як вибрали в кошику (не фіскалізувати — лише власник і правило «Продавати без фіскалізації»);
     // повернення — як чек продажу (нефіскальний продаж повертається без ДПС)
     // доплата за замовленням — як чек передоплати (фіскальний ланцюжок не змішуємо з нефіскальним)
-    const fiscalize = draft.type === 'return' ? !original?.nofiscal : part?.prepay ? !part.prepay.nofiscal : body?.fiscalize !== false
+    const fiscalize = draft.type === 'return' ? !saleWithoutDps(original) : part?.prepay ? !part.prepay.nofiscal : body?.fiscalize !== false
     if (!fiscalize && draft.type === 'sale' && shift.fiscal && network.ownerId !== user.id && !hasRule(network, user.id, storeId, 'noFiscal')) {
       throw new ApiError(403, 'Немає правила «Продавати без фіскалізації»', { code: 'FORBIDDEN' })
     }
@@ -992,17 +1031,24 @@ export async function serviceCash(who, body) {
  */
 export async function closeShift({ user }, body) {
   const network = await loadNetwork(body?.networkId)
-  const storeId = String(body?.storeId ?? '')
-  const registrarId = String(body?.registrarId ?? '')
+  return closeShiftNow(network, user, String(body?.storeId ?? ''), String(body?.registrarId ?? ''), { auto: Boolean(body?.auto) })
+}
+
+/**
+ * Закрити зміну каси (Z-звіт і закриття в ДПС ключем касира зміни). user — хто закриває; system — закриває сам EBox (сервер:
+ * автозакриття, звільнення людини чи видалення ключа, власник 2026-12-12) — без перевірки правил, у чеках «EBox (автоматично)».
+ */
+async function closeShiftNow(network, user, storeId, registrarId, { auto = false, system = false } = {}) {
   return inQueue(registrarId, async () => {
     const shift = await openShiftOf(registrarId, network.id)
     if (!shift || shift.storeId !== storeId) return { shift: null, records: [] } // уже закрито
-    if (!isPerson(network, user.id)) throw new ApiError(403, 'Немає доступу до цієї мережі')
+    if (!system && !isPerson(network, user.id)) throw new ApiError(403, 'Немає доступу до цієї мережі')
     // зміна каси — спільна для всіх, хто продає в магазині: закриває будь-хто з них (або з правилом «Закривати чужу зміну»)
-    const own = hasRule(network, user.id, storeId, 'sell')
+    const own = system || hasRule(network, user.id, storeId, 'sell')
     if (!own && !hasRule(network, user.id, storeId, 'closeOthersShift')) {
       throw new ApiError(403, 'Немає правила «Закривати чужу зміну»', { code: 'FORBIDDEN' })
     }
+    const actorId = user?.id ?? network.ownerId
     // підписує касир зміни (його ключ), хоч би хто натиснув «Закрити»
     let fiscalClose = {}
     const ctx = shift.fiscal ? contextFor(network, storeId, shiftPrro(shift), shift.mode, await cashierForShift(network, shift)) : null
@@ -1017,7 +1063,7 @@ export async function closeShift({ user }, body) {
           if (error.dpsCode !== 8) throw error // 8 — Z-звіт уже зареєстровано (попередня спроба)
           fiscalClose = { zRegistered: true }
         }
-        await saveShift({ ...shift, fiscal: { ...shift.fiscal, ...fiscalClose } }, user.id)
+        await saveShift({ ...shift, fiscal: { ...shift.fiscal, ...fiscalClose } }, actorId)
       }
       try {
         const done = await fiscal(() => e.register(ctx, serviceDocument(ctx, DOC.CLOSE_SHIFT), { financial: false, kind: 'close' }))
@@ -1031,10 +1077,10 @@ export async function closeShift({ user }, body) {
       ...latest,
       ...(latest.fiscal ? { fiscal: { ...latest.fiscal, ...fiscalClose } } : {}),
       closedAt: new Date().toISOString(),
-      autoClosed: Boolean(body?.auto),
+      autoClosed: auto,
       // хто закрив — завжди (журнал «Чеки»); closedBy — старе поле «закрив не касир зміни»
-      closedByName: personName(user),
-      closedById: user.id,
+      closedByName: system && !user ? 'EBox (автоматично)' : personName(user),
+      closedById: actorId,
       ...(!own ? { closedBy: personName(user) } : {}),
     }
     const records = await writeServerRecords(
@@ -1042,15 +1088,114 @@ export async function closeShift({ user }, body) {
         { collection: 'shiftsHistory', id: closed.id, data: closed },
         { collection: 'shifts', id: registrarId, data: null },
       ],
-      user.id
+      actorId
     )
-    return seenBy(network, user, { shift: closed, records })
+    return user ? seenBy(network, user, { shift: closed, records }) : { shift: closed, records }
   })
 }
 
-/** Касир зміни (для підпису Z і закриття, навіть якщо закриває інша людина). */
-async function cashierForShift(network, shift) {
+/* ---------- автозакриття зміни на сервері (власник 2026-12-12: «да делай все») ---------- */
+
+// зміна ПРРО — не довша за 24 год (ДПС не приймає документи далі): закриваємо самі з запасом — через 23 год після відкриття
+const MAX_SHIFT_MS = 23 * 60 * 60 * 1000
+const KYIV = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+
+/** Різниця «київський годинник − UTC» у мить at, мс (літній / зимовий час). */
+function kyivOffset(at) {
+  const p = Object.fromEntries(KYIV.formatToParts(new Date(at)).map((x) => [x.type, x.value]))
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(at / 1000) * 1000
+}
+
+/**
+ * Коли сервер закриє зміну сам, мс: час автозакриття магазину (налаштування магазину → «Каса», за київським часом — найближчий
+ * після відкриття; як src/lib/prro.js autoCloseDeadline) або 23 год після відкриття — що раніше.
+ */
+export function shiftDueAt(network, shift) {
+  const opened = Date.parse(shift.openedAt)
+  if (!Number.isFinite(opened)) return Date.now()
+  const limit = opened + MAX_SHIFT_MS
+  const saved = network?.cashSettings?.autoCloseStores?.[shift.storeId] ?? network?.cashSettings?.autoClose
+  if (!saved?.enabled) return limit
+  const [hours, minutes] = (/^\d{2}:\d{2}$/.test(saved.time ?? '') ? saved.time : '23:00').split(':').map(Number)
+  const offset = kyivOffset(opened)
+  const wall = new Date(opened + offset) // київський годинник у полях UTC
+  let deadline = Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate(), hours, minutes) - offset
+  if (deadline <= opened) deadline += 24 * 60 * 60 * 1000
+  return Math.min(limit, deadline)
+}
+
+/**
+ * Закрити зміни, яким пора (shiftDueAt): Z-звіт і закриття в ДПС ключем касира зміни — на сервері, комп’ютер магазину не
+ * потрібен (раніше закривав лише браузер того, хто відкрив, і лише з увімкненим автозакриттям). → скільки закрито.
+ */
+export async function autoCloseShifts(now = Date.now()) {
+  const { rows } = await pool.query("SELECT data FROM records WHERE collection = 'shifts' AND NOT deleted AND data->>'runtime' = 'server'")
+  const networks = new Map()
+  let closed = 0
+  for (const { data: shift } of rows) {
+    if (!shift?.registrarId || !shift.networkId || shift.closedAt) continue
+    if (!networks.has(shift.networkId)) networks.set(shift.networkId, await loadNetwork(shift.networkId).catch(() => null))
+    const network = networks.get(shift.networkId)
+    if (!network || shiftDueAt(network, shift) > now) continue
+    try {
+      const done = await closeShiftNow(network, null, shift.storeId, shift.registrarId, { auto: true, system: true })
+      if (done.shift) closed++
+    } catch (error) {
+      console.error(`[автозакриття] каса ${shift.registrarId}: ${error?.message ?? error}`) // спробуємо з наступним колом
+    }
+  }
+  return closed
+}
+
+let autoCloseTimer = null
+/** Перевіряти раз на 2 хв (і за 20 с після старту сервера). SHIFT_AUTOCLOSE=0 — вимкнено (перевірки). */
+export function startShiftAutoClose() {
+  if (autoCloseTimer || process.env.SHIFT_AUTOCLOSE === '0') return
+  const run = () => autoCloseShifts().catch((error) => console.error('[автозакриття]', error?.message ?? error))
+  autoCloseTimer = setInterval(run, 2 * 60 * 1000)
+  autoCloseTimer.unref?.()
+  setTimeout(run, 20 * 1000).unref?.()
+}
+
+/** Відкриті зміни мережі на сервері (записи 'shifts'). */
+async function openShiftsOfNetwork(networkId) {
+  const { rows } = await pool.query("SELECT data FROM records WHERE collection = 'shifts' AND NOT deleted AND data->>'runtime' = 'server' AND data->>'networkId' = $1", [String(networkId)])
+  return rows.map((r) => r.data).filter((s) => s && s.registrarId && !s.closedAt)
+}
+
+/**
+ * Ключ людини (userId; taxId — лише цей ключ) зараз зникне — звільнили, вийшла сама чи ключ видаляють. Відкриті фіскальні
+ * зміни, які він підписує, спершу закриваємо (Z-звіт) — потім ключа вже не буде, і зміну не закрити нічим, каса стоїть
+ * (власник 2026-12-12: «да делай все»). ДПС не відповіла — помилка: людину не звільнено, ключ не видалено. → скільки закрито.
+ */
+export async function closeShiftsSignedBy(networkOrId, actor, { userId, taxId = null }) {
+  const network = typeof networkOrId === 'object' ? networkOrId : await loadNetwork(networkOrId)
+  const shifts = (await openShiftsOfNetwork(network.id)).filter((s) => s.fiscal)
+  if (!shifts.length) return 0
   const directory = await keyDirectory(network)
+  let closed = 0
+  for (const shift of shifts) {
+    let signerId = null
+    try {
+      signerId = (await cashierForShift(network, shift, directory)).signerId
+    } catch {
+      continue // ключа вже немає — тут нічого не вдієш
+    }
+    const info = directory[signerId]
+    if (!info || info.userId !== userId || (taxId && String(info.taxId) !== String(taxId))) continue
+    try {
+      await closeShiftNow(network, actor, shift.storeId, shift.registrarId, { system: true })
+    } catch (error) {
+      throw new ApiError(409, `Не вдалося закрити зміну на касі «${shift.kasaName ?? shift.registrarId}»: ${error?.message || 'помилка ДПС'}. Спробуйте ще раз.`, { code: 'SHIFT_CLOSE' })
+    }
+    closed++
+  }
+  return closed
+}
+
+/** Касир зміни (для підпису Z і закриття, навіть якщо закриває інша людина). */
+async function cashierForShift(network, shift, known = null) {
+  const directory = known ?? (await keyDirectory(network))
   let signerId = null
   if (shift.signerId && directory[shift.signerId]) signerId = shift.signerId
   else if (shift.cashierId === OWNER_CASHIER) signerId = ownerSigner(network, directory, storeOrg(network, shift.storeId))
@@ -1085,6 +1230,8 @@ export async function status({ user }, url) {
       registrarId: kasa.id,
       name: kasa.name,
       mode: modeFor(network, kasa, cashier),
+      // каса без ДПС — продавати не можна (зміна не відкриється): чому — для каси (src/lib/kasy-core noDpsText)
+      noDps: noDpsWhy(network, kasa, cashier),
       cashier: { cashierId: cashier.cashierId, name: cashier.fiscal ? cashier.name : null, fiscal: cashier.fiscal, ...(cashier.keyMissing ? { keyMissing: true, cashierName: cashier.cashierName } : {}) },
       shift: shift ? { id: shift.id, cashierId: shift.cashierId, cashierName: shift.cashierName, mine: canSell } : null,
       offline: prroId ? offlineInfo(await store.loadState(prroId)) : null,

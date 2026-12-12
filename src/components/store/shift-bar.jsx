@@ -23,6 +23,7 @@ import { sellersHere } from '@/lib/sellers'
 import { formatUah } from '@/lib/currencies'
 import { can, canNetwork } from '@/lib/networks'
 import { pointSettingsPath } from '@/lib/routes'
+import { noDpsParts } from '@/lib/kasy-core'
 import { receiptPlace, REGISTRAR_MODES, registrarsHere } from '@/lib/prro'
 import { deviceTerminalFor, getDeviceTerminalsSnapshot, subscribeDeviceTerminals } from '@/lib/device-terminals'
 import { cashInDrawer, closeShift, isShiftHere, openShift, serviceCash, shiftNumberOf, shiftTotals } from '@/lib/shifts'
@@ -130,6 +131,33 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
       <div role="group" aria-label="Зміна" className="flex h-10 items-center gap-2 sm:ml-auto">
         <AlertCircle className="size-4 shrink-0 text-destructive" aria-hidden="true" />
         <span className="text-sm font-medium text-destructive">Немає каси</span>
+      </div>
+    )
+  }
+
+  // ---- каса без ДПС (власник 2026-12-12: «открытие смены и продажа не возможна!»): зміна не відкриється — замість
+  // «Відкрити зміну» причина і, кому можна, кнопка в налаштування каси (не тупик) ----
+  const noDpsRegister = !shift && serverCash ? cash.registers?.find((r) => r.registrarId === registrar.id) : null
+  const dpsBlock = noDpsRegister?.noDps ? noDpsParts(noDpsRegister.noDps, noDpsRegister.cashier?.cashierName) : null
+  if (dpsBlock) {
+    if (layout === 'header') return afterTerminal || null
+    if (layout === 'status') return null
+    const canCash = canNetwork(network, 'cash')
+    if (layout === 'center') {
+      return (
+        <CenterState icon={AlertCircle} danger title={dpsBlock.title} text={canCash ? dpsBlock.hint : 'Продавати поки не можна — попросіть власника налаштувати касу'}>
+          {canCash && (
+            <Button asChild>
+              <Link to={pointSettingsPath(network.id, 'stores', store.id)}>Налаштувати касу</Link>
+            </Button>
+          )}
+        </CenterState>
+      )
+    }
+    return (
+      <div role="group" aria-label="Зміна" className="flex h-10 min-w-0 items-center gap-2 sm:ml-auto">
+        <AlertCircle className="size-4 shrink-0 text-destructive" aria-hidden="true" />
+        <span className="truncate text-sm font-medium text-destructive" title={dpsBlock.title}>{dpsBlock.title}</span>
       </div>
     )
   }
@@ -282,7 +310,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
   const fiscalStatus = serverCash ? (
     keyMissing && !(shift && shift.fiscal) ? (
       <p className={cn('text-sm text-gs-amber-fg', layout === 'center' && 'text-center')}>
-        Ключ КЕП касира {keyMissing} не завантажено в EBox — чеки не фіскальні
+        Ключ КЕП касира {keyMissing} не завантажено в EBox — нових чеків не буде, закрийте зміну
       </p>
     ) : serverOffline ? (
       <p className={cn('text-sm text-gs-amber-fg', layout === 'center' && 'text-center')}>

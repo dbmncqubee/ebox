@@ -21,9 +21,10 @@ import { smartMatch } from '@/lib/smart-search'
 import { formatUah } from '@/lib/currencies'
 import { UNITS } from '@/lib/products'
 import { registrarsHere } from '@/lib/prro'
-import { modeOf, returnModeText } from '@/lib/fiscal/docs'
+import { modeOf, returnModeOk, returnModeText } from '@/lib/fiscal/docs'
 import { deviceTerminalFor } from '@/lib/device-terminals'
 import { remoteTerminalFor } from '@/lib/terminal-remote'
+import { attemptFor, attemptKey, finishAttempt } from '@/lib/pay-attempts'
 import { PAID_MANUALLY, useTerminalPay } from '@/components/store/terminal-pay'
 import { myShiftOf, pickRegistrar, useCashStatus } from '@/lib/cash'
 import { networkLocationsBrief } from '@/lib/networks'
@@ -136,7 +137,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
   const total = sale ? refundAmount(sale.receipt, linesSum) : 0
   const split = sale && total > 0 ? refundSplit(network.id, sale.receipt, total) : { cash: 0, card: 0 }
   // чек продажу повертають на касі того самого режиму (вимкнена / тестова / робоча)
-  const modeProblem = sale && cashMode && modeOf(sale.receipt.mode) !== modeOf(cashMode) ? returnModeText(sale.receipt.mode) : ''
+  const modeProblem = sale && cashMode && !returnModeOk(sale.receipt.mode, cashMode) ? returnModeText(sale.receipt.mode) : ''
   // позицію вибрано — можна повертати, навіть товар за 0 ₴ (сума 0: видатковий чек без виплати)
   const blocked = !sale || (!myShift && !deviceRegistrar) || chosen.length === 0 || Boolean(modeProblem) || Boolean(partProblem) || busy
 
@@ -182,7 +183,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
       const terminal = deviceTerminalFor(network, registrarId) ?? remoteTerminalFor(network, store) // телефон — через комп’ютер каси в тій самій мережі
       let card = refunded && refunded.saleId === sale.id && Math.abs(refunded.amount - split.card) <= 0.001 ? refunded.info : null
       if (terminal && split.card > 0 && sale.receipt.card?.rrn && !card) {
-        const result = await terminalPay.run(terminal, 'refund', { amount: split.card, rrn: sale.receipt.card.rrn })
+        const result = await terminalPay.run(terminal, 'refund', { amount: split.card, rrn: sale.receipt.card.rrn, ref: { receiptId: sale.id, networkId: network.id, storeId: store.id } })
         if (!result) return
         // термінал не на зв’язку, касир повернув на ньому вручну — видатковий чек без даних картки
         if (result !== PAID_MANUALLY) {
@@ -190,7 +191,10 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
           setRefunded({ saleId: sale.id, amount: split.card, info: card })
         }
       }
+      // те саме повернення — той самий чек, поки він не пройде (lib/pay-attempts): повтор після обриву не проводить друге
+      const key = attemptKey({ r: sale.id, l: chosen.map((l) => [l.index, l.quantity]) })
       const receipt = await refundReceipt({
+        attempt: attemptFor(key),
         networkId: network.id,
         storeId: store.id,
         registrarId,
@@ -199,6 +203,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
         card,
       })
       setRefunded(null)
+      finishAttempt(key)
       onDone(receipt, registrarId)
     } catch (err) {
       setError(err?.message || 'Не вдалося провести повернення. Спробуйте ще раз.')

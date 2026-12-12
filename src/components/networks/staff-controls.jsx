@@ -15,6 +15,7 @@ import { answerAccessRequest, cancelInvite, createInvite, inviteUrl, resendInvit
 import { allowStaffNow, memberHasHours } from '@/lib/networks'
 import { rolesOf } from '@/lib/rules'
 import { formatShortName } from '@/lib/user-name'
+import { useShifts } from '@/hooks/use-shifts'
 import { cn } from '@/lib/utils'
 import { staffInviteSchema } from '@/lib/validation'
 import { AddonButton, AddonField, AddonInput } from '@/components/addon-field'
@@ -392,6 +393,9 @@ function LinkDialog({ network, link, onOpenChange, onCancelled }) {
  */
 export function StaffActions({ network, person, request = null }) {
   const [firing, setFiring] = useState(false)
+  // відкриті фіскальні зміни, які підписує ключ цієї людини (signerId 'userId|код') — сервер закриє їх перед звільненням
+  const shifts = useShifts()
+  const signedShifts = Object.values(shifts ?? {}).filter((s) => s?.networkId === network.id && s.fiscal && !s.closedAt && String(s.signerId ?? '').startsWith(`${person.id}|`))
   const [error, setError] = useState('')
   const name = formatShortName(person)
   const paused = Boolean(network.staffAccess?.[person.id]?.paused)
@@ -460,9 +464,14 @@ export function StaffActions({ network, person, request = null }) {
         onOpenChange={setFiring}
         title={`Звільнити ${name}?`}
         description={
-          person.staffOf === network.id
+          (person.staffOf === network.id
             ? `Акаунт ${name} буде видалено: увійти в EBox більше не вийде. Ім’я в чеках і журналі лишається. Повернути — новим посиланням.`
-            : `${name} більше не бачитиме цієї мережі. Ім’я в чеках і журналі лишається. Повернути — новим посиланням.`
+            : `${name} більше не бачитиме цієї мережі. Ім’я в чеках і журналі лишається. Повернути — новим посиланням.`) +
+          (signedShifts.length === 1
+            ? ` Відкриту зміну на касі «${signedShifts[0].kasaName ?? 'Каса'}» EBox спершу закриє з Z-звітом.`
+            : signedShifts.length > 1
+              ? ` Відкриті зміни на касах ${signedShifts.map((s) => `«${s.kasaName ?? 'Каса'}»`).join(', ')} EBox спершу закриє з Z-звітами.`
+              : '')
         }
         confirmLabel="Звільнити"
         onConfirm={() => setMemberStatus(network.id, person.id, 'fired')}

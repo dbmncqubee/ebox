@@ -24,9 +24,19 @@ export const modeOf = (mode) => (mode === 'production' || mode === 'off' ? mode 
 /** Чи надсилає ця каса документи в ДПС. */
 export const isFiscalMode = (mode) => mode === 'test' || (mode === 'production' && FISCAL_PRODUCTION)
 
+/** Продаж без ДПС (галочку «Фіскалізувати чек» знято або каса була без ДПС) — повертається теж без ДПС. */
+export const saleWithoutDps = (receipt) => Boolean(receipt?.nofiscal) || modeOf(receipt?.mode) === 'off'
+
+/**
+ * Чи можна повернути чек продажу на касі цього режиму: режим той самий; продаж каси без ДПС (до 2026-12-12 —
+ * такі каси більше не працюють) — на робочій касі, без ДПС. Тестовий з робочим не змішуємо.
+ */
+export const returnModeOk = (saleMode, cashMode) =>
+  modeOf(saleMode) === modeOf(cashMode) || (modeOf(saleMode) === 'off' && modeOf(cashMode) === 'production')
+
 /** Чому повернення не на цій касі: чек продажу повертають на касі того самого режиму. */
 export const returnModeText = (mode) =>
-  ({ production: 'Фіскальний чек повертається лише на робочій касі', off: 'Чек без ДПС повертається лише на вимкненій касі' })[modeOf(mode)] ??
+  ({ production: 'Фіскальний чек повертається лише на робочій касі', off: 'Чек без ДПС повертається лише на робочій касі' })[modeOf(mode)] ??
   'Тестовий чек повертається лише на тестовій касі'
 
 /** Справжній продаж (гроші бізнесу — у звітах і «Фінансах»): робоча й вимкнена каса; тестові чеки — лише навчання. */

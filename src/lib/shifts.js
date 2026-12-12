@@ -40,7 +40,7 @@ import {
   stornoUncertain,
 } from '@/lib/fiscal/engine'
 import { checkDocument, fiscalContext, serviceCashDocument, serviceDocument, zReportDocument } from '@/lib/fiscal/receipts'
-import { modeOf, returnModeText } from '@/lib/fiscal/docs'
+import { modeOf, returnModeOk, returnModeText, saleWithoutDps } from '@/lib/fiscal/docs'
 import { FiscalError } from '@/lib/fiscal/transport'
 import { DOC } from '@/lib/fiscal/xml'
 import { newPublicId } from '@/lib/ereceipt'
@@ -458,7 +458,7 @@ function sellerFields(sellerId) {
  *       (для next / final: ті самі позиції, ціни й знижки — склад після передоплати не змінюють) }.
  *     Чек: total — гроші цієї частини, partPay { kind, order (уся сума замовлення), paid, … }; товар списується лише остаточним чеком.
  */
-export async function payReceipt({ networkId, storeId, registrarId, method, cash = null, lines, customerId = null, bonusPay = 0, card = null, quote = null, fiscalize = true, sellerId = null, part = null }) {
+export async function payReceipt({ networkId, storeId, registrarId, method, cash = null, lines, customerId = null, bonusPay = 0, card = null, quote = null, fiscalize = true, sellerId = null, part = null, attempt = null }) {
   const user = requireSeller(networkId, storeId)
   const shifts = readJson(SHIFTS_KEY, {})
   const shift = shifts[registrarId]
@@ -572,9 +572,10 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
   if (ctx) await settleUncertain(ctx, registrarId)
   const number = nextReceiptNumber(registrarId)
   const receipt = {
-    id: newId(),
+    // attempt — той самий id, поки чек не пройде (lib/pay-attempts): повтор після обриву — той самий чек, не другий
+    id: attempt?.id ?? newId(),
     // електронний чек: секретний id для посилання / QR покупцю (lib/ereceipt)
-    publicId: newPublicId(),
+    publicId: attempt?.publicId ?? newPublicId(),
     type: 'sale',
     number,
     // фіскальний номер видає лише ДПС (каса в ДПС — нижче); без ДПС — не вигадуємо
@@ -874,7 +875,7 @@ export function refundSplit(networkId, original, amount) {
  *           lines: { lineIndex: number, quantity: number }[], reason?: string }} data
  *   card — дані повернення з банківського термінала (сума — частина «на картку»).
  */
-export async function refundReceipt({ networkId, storeId, registrarId, originalId, lines, reason = '', card = null }) {
+export async function refundReceipt({ networkId, storeId, registrarId, originalId, lines, reason = '', card = null, attempt = null }) {
   const user = requireSeller(networkId, storeId)
   if (!hasRule(networkId, storeId, 'refund')) throw new ShiftError('Немає правила «Оформлювати повернення»', { code: 'FORBIDDEN' })
   const shifts = readJson(SHIFTS_KEY, {})
@@ -893,7 +894,7 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
     throw new ShiftError('Чек продажу не знайдено в цій мережі', { code: 'NOT_FOUND' })
   }
   const original = found.receipt
-  if (modeOf(original.mode) !== modeOf(shift.mode)) throw new ShiftError(returnModeText(original.mode), { code: 'MODE' })
+  if (!returnModeOk(original.mode, shift.mode)) throw new ShiftError(returnModeText(original.mode), { code: 'MODE' })
   if (original.partPay?.kind === 'final') {
     throw new ShiftError('Це остаточний чек замовлення з передоплатою — його повернення поки недоступне', { code: 'PART_RETURN' })
   }
@@ -930,8 +931,10 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
   const total = refundAmount(original, linesSum)
   const split = refundSplit(networkId, original, total)
 
-  const ctx = !server && shift.fiscal ? await contextOf(shift) : null
-  if ((ctx || (server && shift.fiscal)) && !original.fiscalNumber) {
+  // продаж без ДПС (галочку знято, каса була без ДПС) — повернення теж без ДПС, у Z-звіт не входить
+  const viaDps = shift.fiscal && !saleWithoutDps(original)
+  const ctx = !server && viaDps ? await contextOf(shift) : null
+  if (viaDps && !original.fiscalNumber) {
     // видатковий чек у ДПС посилається на фіскальний номер чека продажу (ORDERRETNUM)
     throw new ShiftError('Чек продажу не зареєстровано в ДПС (немає фіскального номера) — повернення через ДПС неможливе', {
       code: 'NO_FISCAL_ORIGINAL',
@@ -940,8 +943,8 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
   checkCardInfo(card, split.card)
   if (ctx) await settleUncertain(ctx, registrarId)
   const receipt = {
-    id: newId(),
-    publicId: newPublicId(),
+    id: attempt?.id ?? newId(),
+    publicId: attempt?.publicId ?? newPublicId(),
     type: 'return',
     ...(card ? { card } : {}),
     number: nextReceiptNumber(registrarId),
@@ -995,6 +998,7 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
     const saved = await viaServer(() => cashApi('receipt', { networkId, storeId, registrarId, receipt }))
     return saved.stock ? saved.receipt : finalizeReceipt(registrarId, storeId, saved.receipt, { bonusDelta, writeShift: false })
   }
+  if (shift.fiscal && !viaDps) receipt.nofiscal = true
   if (ctx) {
     // видатковий чек — у ДПС (онлайн або офлайн); відмова ДПС — повернення немає (і бонуси не змінюються)
     const draft = { receipt: { ...receipt }, bonusDelta, shiftId: shift.id, storeId }

@@ -212,6 +212,13 @@ try {
   // чек без фіскалізації (галочка «Фіскалізувати чек» знята): власник — так, без ДПС; продавець без правила noFiscal — ні
   const nf = await api(owner.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(12, 2), id: 'nf-1' }, fiscalize: false })
   assert.ok(nf.receipt.nofiscal && !nf.receipt.fiscalNumber, 'чек без ДПС')
+  // повернення чека без ДПС — теж без ДПС (фіскального номера в продажу немає — раніше відмова NO_FISCAL_ORIGINAL)
+  const nfRet = await api(owner.token, 'POST', '/api/cash/receipt', {
+    ...base,
+    receipt: { id: 'nf-ret', type: 'return', method: 'cash', total: nf.receipt.lines[0].price, payments: { cash: nf.receipt.lines[0].price, card: 0 }, lines: [{ ...nf.receipt.lines[0], quantity: 1, lineIndex: 0 }], refundOf: { receiptId: nf.receipt.id, number: nf.receipt.number, fiscalNumber: null } },
+  })
+  assert.ok(nfRet.receipt.nofiscal && !nfRet.receipt.fiscalNumber, 'повернення без ДПС')
+  ok('повернення чека без фіскалізації — теж без ДПС, у Z-звіт не входить')
   await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(13, 3), id: 'nf-2' }, fiscalize: false }), (e) => e.code === 'FORBIDDEN')
   // каси, якої в магазині немає, — немає
   await assert.rejects(api(owner.token, 'POST', '/api/cash/open', { networkId, storeId: 's1', registrarId: 'local:s1' }), (e) => e.code === 'NO_REGISTRAR')
@@ -475,58 +482,42 @@ try {
   const otherShift = await api(seller.token, 'POST', '/api/cash/open', base)
   assert.equal(otherShift.shift.cashierName, 'Інший І. П.')
   ok('касира каси змінили — зміну відкрив продавець, від імені нового касира (його ключем)')
+  // відповідь на чек загубилась, а зміну тим часом закрили: повтор з тим самим id — той самий чек з історії, не новий у ДПС
+  const r0 = burst.find((b) => b.receipt.id === 'r-0').receipt
+  const late = await api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: receipt(10, 0) })
+  assert.equal(late.receipt.fiscalNumber, r0.fiscalNumber)
+  assert.ok(!(await api(seller.token, 'GET', '/api/sync?since=0')).records.find((r) => r.collection === 'shifts' && r.id === base.registrarId)?.data?.receipts?.some((x) => x.id === 'r-0'))
+  ok('повтор чека після закриття зміни — той самий чек з історії, другого в ДПС немає (власник 2026-12-12)')
   // той самий касир ДПС на двох касах — відмова сервера
   const two = await push(owner.token, put('networks', { ...network, cashRegisters: [kasa1('owner'), { id: 'k2', storeId: 's1', name: 'Каса 2', cashierId: 'owner', prroId: null }] }))
   assert.ok(two.rejected.length === 1 && /один касир лише на одній касі/.test(two.rejected[0].message), JSON.stringify(two.rejected))
   ok('той самий касир ДПС на двох касах — сервер не приймає')
 
-  /* ---------- вимкнена каса: продаж без ДПС ---------- */
+  /* ---------- каса без ДПС: ні зміни, ні продажу (власник 2026-12-12) ---------- */
   await api(other.token, 'POST', '/api/cash/close', base)
-  // каса без касира ДПС — продавати можна, але без ДПС
+  // каса без касира ДПС — зміна не відкривається
   await push(owner.token, put('networks', { ...network, cashRegisters: [kasa1(null)] }))
-  const plainShift = await api(seller.token, 'POST', '/api/cash/open', base)
-  assert.equal(plainShift.shift.mode, 'off')
-  assert.ok(!plainShift.shift.fiscal)
-  await api(seller.token, 'POST', '/api/cash/close', base)
-  ok('каса без касира ДПС: зміна без ДПС, чеки не фіскальні')
+  assert.equal((await api(seller.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s1`)).registers[0].noDps, 'no-cashier')
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/open', base), (e) => e.code === 'NO_DPS' && /касира ДПС/.test(e.message))
+  ok('каса без касира ДПС: зміна не відкривається (NO_DPS), каса знає чому')
   const offNetwork = { ...network, prro: { ...network.prro, units: network.prro.units.map((u) => ({ ...u, registrars: u.registrars.map((r) => ({ ...r, mode: 'off' })) })) } }
   await push(owner.token, put('networks', offNetwork), put('products', { id: 'p5', networkId, name: 'Товар 5', unit: 'pcs', salePrice: 15 }))
-  await dps('down') // ДПС лежить — вимкненій касі байдуже: вона туди не звертається
-  const offShift = await api(owner.token, 'POST', '/api/cash/open', base)
-  assert.equal(offShift.shift.mode, 'off')
-  assert.ok(!offShift.shift.fiscal, 'зміна вимкненої каси — без ДПС')
-  assert.equal(offShift.shift.number, plainShift.shift.number + 1) // зміни без ДПС — своя нумерація каси
-  const offSale = await api(owner.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(15, 5), id: 'off-1' } })
-  assert.equal(offSale.receipt.mode, 'off')
-  assert.ok(!offSale.receipt.fiscalNumber && !offSale.receipt.offline)
-  assert.equal(offSale.receipt.number, 1)
-  ok('вимкнена каса: зміна й чек без ДПС (навіть коли ДПС лежить), нумерація своя — з 1')
-  const testSale = burst.find((b) => b.receipt.id === 'r-5').receipt
-  await assert.rejects(
-    api(owner.token, 'POST', '/api/cash/receipt', { ...base, receipt: { id: 'off-r1', type: 'return', method: 'cash', total: testSale.total, payments: { cash: testSale.total, card: 0 }, lines: [{ ...testSale.lines[0], lineIndex: 0 }], refundOf: { receiptId: testSale.id, number: testSale.number, fiscalNumber: testSale.fiscalNumber } } }),
-    (e) => e.code === 'MODE'
-  )
-  const offBack = await api(owner.token, 'POST', '/api/cash/receipt', { ...base, receipt: { id: 'off-r2', type: 'return', method: 'cash', total: 15, payments: { cash: 15, card: 0 }, lines: [{ ...offSale.receipt.lines[0], lineIndex: 0 }], refundOf: { receiptId: 'off-1', number: 1 } } })
-  assert.ok(!offBack.receipt.fiscalNumber)
-  const offClosed = await api(owner.token, 'POST', '/api/cash/close', base)
-  assert.ok(offClosed.shift.closedAt && !offClosed.shift.fiscal)
-  await dps('online')
-  ok('вимкнена каса: тестовий чек тут не повертається, свій — так; зміна закрилась без Z у ДПС')
+  await assert.rejects(api(owner.token, 'POST', '/api/cash/open', base), (e) => e.code === 'NO_DPS' && /вимкнено/.test(e.message))
+  await assert.rejects(api(owner.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(15, 5), id: 'off-1' } }), (e) => e.code === 'NO_SHIFT' || e.code === 'NO_DPS' || e.status === 409)
+  ok('вимкнений ПРРО: ні зміни, ні чека')
   // продавець без свого ключа КЕП: продає від імені касира каси (тут — сама організація, ключ власника)
   const nk = await api(nokey.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s1`)
   assert.equal(nk.cashier?.hasKey, true)
   assert.equal(nk.registers[0].cashier.cashierId, 'owner')
   ok('продавець без свого ключа КЕП — від імені касира каси')
-  // касир ДПС каси, чийого ключа немає в EBox, — продаж без ДПС і підказка «ключ не завантажено»
+  // касир ДПС каси, чийого ключа немає в EBox, — зміна не відкривається, каса пише, чий ключ завантажити
   const noKeyNet = { ...network, prro: { ...network.prro, cashiers: [...network.prro.cashiers, { id: 'cashier-5556667778', name: 'Без Ключа', taxId: '5556667778' }] }, cashRegisters: [kasa1('cashier-5556667778')] }
   await push(owner.token, put('networks', noKeyNet))
   const km = await api(nokey.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s1`)
   assert.equal(km.registers[0].cashier.keyMissing, true)
-  assert.equal(km.registers[0].mode, 'off')
-  const kmShift = await api(nokey.token, 'POST', '/api/cash/open', base)
-  assert.ok(kmShift.shift.mode === 'off' && !kmShift.shift.fiscal)
-  await api(nokey.token, 'POST', '/api/cash/close', base)
-  ok('у касира каси немає ключа КЕП в EBox — продаж іде, але без ДПС (і про це видно)')
+  assert.equal(km.registers[0].noDps, 'no-key')
+  await assert.rejects(api(nokey.token, 'POST', '/api/cash/open', base), (e) => e.code === 'NO_DPS' && /ключа КЕП/.test(e.message))
+  ok('у касира каси немає ключа КЕП в EBox — зміна не відкривається, видно чому')
 
   // свій ключ касира (власник 2026-12-10): працівник завантажив свій ключ, власник вибрав «від свого ключа» — зміна від його імені
   const withAccess = (access) => ({ ...network, cashRegisters: [kasa1('owner')], prro: { ...network.prro, units: network.prro.units.map((u) => ({ ...u, registrars: u.registrars.map((r) => ({ ...r, ...(access ? { access } : {}) })) })) } })
@@ -552,6 +543,25 @@ try {
   await push(owner.token, put('networks', { ...withAccess({ 'cashier-2223334445': true }), ownKeySigners: [] }))
   assert.equal((await api(other.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s1`)).registers[0].cashier.cashierId, 'owner')
   ok('касира немає на ПРРО каси, ДПС ще не перевіряла чи власник не вибрав — від касира каси')
+
+  /* ---------- зміна закривається сама; ключ зникає — спершу Z (власник 2026-12-12) ---------- */
+  await push(owner.token, put('networks', { ...network, cashRegisters: [kasa1('cashier-2223334445')] }))
+  const oldShift = (await api(seller.token, 'POST', '/api/cash/open', base)).shift
+  assert.equal(oldShift.signerId, `${other.user.id}|2223334445`)
+  // зміна «відкрита вчора» (24 год тому) — сервер не встиг закрити: відкриття спершу закриває її з Z-звітом
+  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+  await db.query("UPDATE records SET data = jsonb_set(data, '{openedAt}', to_jsonb($1::text)) WHERE collection = 'shifts' AND id = $2", [yesterday, base.registrarId])
+  const fresh = (await api(seller.token, 'POST', '/api/cash/open', base)).shift
+  assert.notEqual(fresh.id, oldShift.id)
+  const hist = (await api(seller.token, 'GET', '/api/sync?since=0')).records.find((r) => r.collection === 'shiftsHistory' && r.id === oldShift.id)?.data
+  assert.ok(hist?.autoClosed && hist.fiscal?.zFiscalNumber, 'стару зміну закрито з Z-звітом')
+  ok('зміні понад 23 год — відкриття нової спершу закриває стару з Z-звітом (автоматично)')
+  // звільнили людину, чий ключ підписує відкриту зміну, — сервер спершу закрив зміну (Z), а тоді прибрав ключ
+  await api(owner.token, 'POST', '/api/members/status', { networkId, userId: other.user.id, status: 'fired' })
+  assert.equal((await api(seller.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s1`)).registers[0].shift, null)
+  const firedHist = (await api(seller.token, 'GET', '/api/sync?since=0')).records.find((r) => r.collection === 'shiftsHistory' && r.id === fresh.id)?.data
+  assert.ok(firedHist?.fiscal?.zFiscalNumber && firedHist.closedByName === 'EBox (автоматично)', JSON.stringify(firedHist?.fiscal))
+  ok('звільнення касира з відкритою зміною: сервер спершу закрив зміну з Z-звітом — каса не стала')
 
   console.log('ГОТОВО: каса на сервері — одна зміна з кількох пристроїв, онлайн і офлайн')
   await stop(0)

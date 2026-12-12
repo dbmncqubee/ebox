@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { BarChart3, Building2, FileSpreadsheet, Globe, Layers, Monitor, PackageMinus, Pin, ScanLine, Smartphone, Tag } from 'lucide-react'
+import { BarChart3, Building2, FileSpreadsheet, Globe, Layers, Monitor, PackageMinus, Pin, ScanLine, ShieldCheck, Smartphone, Tag } from 'lucide-react'
 
 /**
  * «Що нового» (власник 2026-12-12, варіант A «Сторінка»): ОДНА стрічка оновлень для сайту, телефона й програми для Windows.
@@ -18,6 +18,14 @@ export const WHERE = {
 }
 
 export const WHATS_NEW = [
+  {
+    id: '2026-12-12-safe-till',
+    date: '2026-12-12',
+    where: 'all',
+    icon: ShieldCheck,
+    title: 'Надійніша каса',
+    text: 'Повторне «Оплатити» після обриву зв’язку не створює другого чека. Каса без ДПС не продає — підключіть ПРРО, можна й у тестовому режимі. Зміну EBox закриває сам з Z-звітом: за часом магазину або через 23 години. Повернення на картку — лише за чеком і не більше сплаченого.',
+  },
   {
     id: '2026-12-12-pinned-header',
     date: '2026-12-12',
