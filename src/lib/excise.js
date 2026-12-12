@@ -99,7 +99,7 @@ export function vatByCode(raw) {
   if (exciseHeading(d)) return { vat: '20', fixed: true, hint: 'Алкоголь і тютюн — завжди 20 %, за кодом УКТЗЕД' }
   if (d.length >= 4 && VAT14.some((p) => d.startsWith(p))) return { vat: '14', fixed: true, hint: 'Зерно й олійне насіння — 14 %, за кодом УКТЗЕД' }
   if (d.length >= 4 && VAT7.some((p) => d.startsWith(p))) {
-    return { vat: '7', fixed: false, hint: 'Ліки — 7 %, за кодом УКТЗЕД, якщо препарат є в Державному реєстрі лікарських засобів; інакше — 20 %' }
+    return { vat: '7', fixed: false, hint: 'Ліки з Держреєстру — 7 %, інакше 20 %' }
   }
   return null
 }

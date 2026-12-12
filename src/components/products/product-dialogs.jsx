@@ -58,7 +58,7 @@ import { EMPTY_PRODUCT, formToRule, makeProductSchema, productToForm } from '@/l
 import { groupPath, groupsOf, groupTree, inheritedText } from '@/lib/discounts'
 import { can, ownStockSight } from '@/lib/networks'
 import { prroOf } from '@/lib/prro'
-import { VAT_ORDER, VAT_RATES, vatKey } from '@/lib/vat'
+import { DEFAULT_VAT, VAT_ORDER, VAT_RATES, vatKey } from '@/lib/vat'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { correctStock, recordOpeningStock } from '@/lib/stock-docs'
 import { Hint } from '@/components/ui/tooltip'
@@ -151,9 +151,15 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
   const codeFixed = Boolean(vatRule?.fixed)
   const ruleVat = useRef(codeVat)
   useEffect(() => {
-    const changed = ruleVat.current !== codeVat
+    const before = ruleVat.current
+    const changed = before !== codeVat
     ruleVat.current = codeVat
-    if (!codeVat || form.getValues('vat') === codeVat) return
+    // код прибрали чи змінили на звичайний — ставку, яку поставив попередній код, повертаємо на 20 % (вибрану вручну — не чіпаємо)
+    if (!codeVat) {
+      if (changed && before && form.getValues('vat') === before) form.setValue('vat', DEFAULT_VAT, { shouldDirty: true })
+      return
+    }
+    if (form.getValues('vat') === codeVat) return
     if (codeFixed || changed) form.setValue('vat', codeVat, { shouldDirty: true })
   }, [codeVat, codeFixed, form])
   const status = {
