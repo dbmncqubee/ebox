@@ -177,8 +177,8 @@ export function inviteLetter({ inviter, network, places, role, url, expiresAt })
  * чека … но без вложенного чека»): лист від EBox, у темі й тексті — магазин, ФОП, сума; сам чек — на сторінці за кнопкою
  * (там же «Перевірити в ДПС»). storeName — назва магазину; subject — ФОП / організація з ДПС; total — «245,00 ₴»; date — «12.12.2026 14:05».
  */
-export function receiptLetter({ storeName, subject, total, date, number, url }) {
-  const who = [storeName, subject].filter(Boolean).join(' · ')
+export function receiptLetter({ place, subject, total, date, number, url }) {
+  const who = [place, subject].filter(Boolean).join(' · ')
   return {
     subject: `${who ? `${who} · ` : ''}чек на ${total}`,
     ...letter({
