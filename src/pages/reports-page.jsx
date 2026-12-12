@@ -164,6 +164,47 @@ function Reports({ network, stores, at, picker }) {
   return (
     <StoreLayout
       overlay
+      // кнопки періоду прикріплені вгорі (власник 2026-12-12: «закрепи верхние кнопки»): на ПК — рядок над колонкою, що
+      // прокручується; на телефоні — скло вгорі прикріплює все над [data-glass-body]
+      header={
+        <>
+          <Popover open={wide && customOpen} onOpenChange={(v) => !v && setCustomOpen(false)}>
+          <div className="flex flex-wrap items-center gap-3">
+            {picker}
+            <PillRow label="Період" className={cn('max-lg:w-full max-lg:flex-1', STRETCH_ROW)}>
+              {REPORT_PERIODS.map((o) => {
+                const pill = (
+                  <Pill key={o.value} selected={period === o.value} onClick={() => choosePeriod(o.value)} className={STRETCH_PILL} data-custom-period={o.value === 'custom' || undefined}>
+                    {o.value === 'custom' && <CalendarDays aria-hidden="true" className="max-sm:hidden" />}
+                    {o.value === 'custom' && period === 'custom' ? r.range.label : o.label}
+                  </Pill>
+                )
+                return o.value === 'custom' && wide ? <PopoverAnchor key={o.value} asChild>{pill}</PopoverAnchor> : pill
+              })}
+            </PillRow>
+          </div>
+          {wide && (
+            <PopoverContent
+              className="w-[22.5rem] p-3"
+              // натиск на саму «Свій період» закриває список кнопкою, а не як «натиск поза»
+              onInteractOutside={(e) => e.target.closest?.('[data-custom-period]') && e.preventDefault()}
+            >
+              <PeriodForm
+                key={String(customOpen)}
+                wide
+                value={custom}
+                now={now}
+                onApply={(value) => {
+                  setCustom(value)
+                  setPeriod('custom')
+                  setCustomOpen(false)
+                }}
+              />
+            </PopoverContent>
+          )}
+          </Popover>
+        </>
+      }
       hasPanel={Boolean(selected)}
       panel={
         <SidePanel
@@ -186,41 +227,6 @@ function Reports({ network, stores, at, picker }) {
       }
     >
       <h1 className="sr-only">Звіти</h1>
-      <Popover open={wide && customOpen} onOpenChange={(v) => !v && setCustomOpen(false)}>
-      <div className="flex flex-wrap items-center gap-3">
-        {picker}
-        <PillRow label="Період" className={cn('max-lg:w-full max-lg:flex-1', STRETCH_ROW)}>
-          {REPORT_PERIODS.map((o) => {
-            const pill = (
-              <Pill key={o.value} selected={period === o.value} onClick={() => choosePeriod(o.value)} className={STRETCH_PILL} data-custom-period={o.value === 'custom' || undefined}>
-                {o.value === 'custom' && <CalendarDays aria-hidden="true" className="max-sm:hidden" />}
-                {o.value === 'custom' && period === 'custom' ? r.range.label : o.label}
-              </Pill>
-            )
-            return o.value === 'custom' && wide ? <PopoverAnchor key={o.value} asChild>{pill}</PopoverAnchor> : pill
-          })}
-        </PillRow>
-      </div>
-      {wide && (
-        <PopoverContent
-          className="w-[22.5rem] p-3"
-          // натиск на саму «Свій період» закриває список кнопкою, а не як «натиск поза»
-          onInteractOutside={(e) => e.target.closest?.('[data-custom-period]') && e.preventDefault()}
-        >
-          <PeriodForm
-            key={String(customOpen)}
-            wide
-            value={custom}
-            now={now}
-            onApply={(value) => {
-              setCustom(value)
-              setPeriod('custom')
-              setCustomOpen(false)
-            }}
-          />
-        </PopoverContent>
-      )}
-      </Popover>
       <CustomPeriodDialog
         open={!wide && customOpen}
         onOpenChange={setCustomOpen}
@@ -232,6 +238,7 @@ function Reports({ network, stores, at, picker }) {
           setCustomOpen(false)
         }}
       />
+      <div data-glass-body className="flex flex-1 flex-col gap-3">
       {r.empty ? (
         <EmptyState icon={BarChart3} title={period === 'today' ? 'Сьогодні продажів ще немає' : 'За цей період продажів немає'} />
       ) : (
@@ -330,6 +337,7 @@ function Reports({ network, stores, at, picker }) {
           </section>
         </>
       )}
+      </div>
     </StoreLayout>
   )
 }

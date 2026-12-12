@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { BarChart3, Building2, FileSpreadsheet, Globe, Layers, Monitor, PackageMinus, ScanLine, Smartphone, Tag } from 'lucide-react'
+import { BarChart3, Building2, FileSpreadsheet, Globe, Layers, Monitor, PackageMinus, Pin, ScanLine, Smartphone, Tag } from 'lucide-react'
 
 /**
  * «Що нового» (власник 2026-12-12, варіант A «Сторінка»): ОДНА стрічка оновлень для сайту, телефона й програми для Windows.
@@ -18,6 +18,14 @@ export const WHERE = {
 }
 
 export const WHATS_NEW = [
+  {
+    id: '2026-12-12-pinned-header',
+    date: '2026-12-12',
+    where: 'all',
+    icon: Pin,
+    title: 'Шапка сторінки на місці',
+    text: 'Шлях угорі («Мережі › … › Робочий час»), назва й кнопки сторінки та кнопки періоду у «Звітах» більше не прокручуються — гортається лише вміст під ними.',
+  },
   {
     id: '2026-12-12-networks',
     date: '2026-12-12',

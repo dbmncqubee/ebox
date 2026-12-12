@@ -2,6 +2,7 @@ import { createContext, useContext, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Breadcrumbs } from '@/components/breadcrumbs'
 import { EditTitleButton, TitleForm } from '@/components/networks/network-actions'
+import { cn } from '@/lib/utils'
 
 /*
  * Місце для кнопок у шапці (рішення власника 2026-11-29: головна дія — угорі праворуч): блок сторінки ставить свою кнопку туди
@@ -24,11 +25,14 @@ export function HeaderAction({ children }) {
  * (рішення власника 2026-11-26, варіант «В»). Пункти — у лівій панелі, окремих «Налаштувань» немає.
  * actions — головна дія сторінки (помаранчева «Додати …»): у самому верху, праворуч від назви, як «Додати товар» у «Товарах»
  * (рішення власника 2026-11-29). slotRef — місце для HeaderAction блоків сторінки.
+ * pin — шапка прикріплена вгорі: шлях, назва й кнопки не прокручуються (власник 2026-12-12: «все пути … закрепи чтобы нельзя
+ * было листать»); тло сторінки на відступ 12px над і під шапкою ховає рядки, що проходять під нею. Сторінки в StoreLayout
+ * (прокручується колонка, шапку прикріплює скло вгорі — glass-top) — pin={false}.
  */
-export function SettingsHeader({ title, text = '', crumbs = null, edit = null, actions = null, slotRef = null }) {
+export function SettingsHeader({ title, text = '', crumbs = null, edit = null, actions = null, slotRef = null, pin = true }) {
   const [editing, setEditing] = useState(false)
   return (
-    <header className="flex flex-col gap-1">
+    <header className={cn('flex flex-col gap-1', pin && 'sticky top-[env(safe-area-inset-top,0px)] z-20 -mx-3 -mt-3 -mb-3 bg-background p-3')}>
       {crumbs && <Breadcrumbs items={crumbs} className="mb-2" />}
       {editing && edit ? (
         <TitleForm edit={edit} onDone={() => setEditing(false)} />

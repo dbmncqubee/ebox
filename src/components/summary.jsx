@@ -216,8 +216,9 @@ function DialogSubpage({ block }) {
   }, [setCrumbs, crumbKey])
   return (
     <div className="flex min-w-0 flex-col gap-6">
+      {/* шлях і назва прикріплені вгорі вікна (власник 2026-12-12: «пути … закрепи»), тло вікна ховає рядки під ними */}
       {(phone || !dialog) && (
-        <div className="flex flex-col gap-1">
+        <div className={cn('sticky -top-3 z-10 -mx-3 -mt-3 -mb-3 flex flex-col gap-1 p-3 pointer-fine:-mr-0.5 pointer-fine:pr-0.5', dialog ? 'bg-popover' : 'bg-background')}>
           <Breadcrumbs items={crumbs} />
           <h2 className="text-lg leading-6 font-semibold">{block.title}</h2>
         </div>
