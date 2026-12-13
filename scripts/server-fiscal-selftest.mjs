@@ -180,6 +180,44 @@ stD = await afterD.getState(ctxD)
 assert.equal(stD.offline, null)
 ok('ДПС відмовила в пакеті: фоном більше не надсилаємо, текст для людини; наступна дія на касі — передано')
 
+// 9b) пакет із 103 не пройшов (аудит 2026-12-13) — нові чеки не дописуються ПІСЛЯ 103 у вже завершену сесію:
+//   точно не дійшов (502 до ДПС) — 103 прибираємо, чек іде в ту саму сесію, потім новий 103 і пакет, який ДПС приймає;
+//   міг дійти (обрив без відповіді) — чек не проводимо, доки ДПС не відповість; ДПС каже «103 немає» — пакет ще раз → онлайн
+const failingPackage = (error) => ({ ...transport, sendOfflinePackage: async () => { throw error } })
+const offlineSession = async (ctx) => {
+  const e = createFiscalEngine({ store: createMemoryStore() })
+  await e.register(ctx, serviceDocument(ctx, DOC.OPEN_SHIFT), { financial: false, kind: 'open' })
+  await control('down')
+  await e.register(ctx, checkDocument(ctx, receipt(30, 80)), { kind: 'check' })
+  await control('online')
+  return e
+}
+const ctxE = { registrarId: 'prro-4000000005', fiscal: '4000000005', head: headOf('4000000005', 5), transport }
+const engE = await offlineSession(ctxE)
+const lostE = { ...ctxE, transport: failingPackage(new FiscalError('Шлюз', { code: 'UNREACHABLE', status: 502, sent: false })) }
+assert.equal(await engE.syncOffline(lostE), 'offline')
+let stE = await engE.getState(ctxE)
+assert.ok(stE.offline.closed && stE.offline.n === 3 && !stE.offline.endMaybeSent, '103 створено, пакет точно не дійшов')
+const afterEnd = await engE.register(lostE, checkDocument(ctxE, receipt(31, 81)), { kind: 'check' })
+stE = await engE.getState(ctxE)
+assert.ok(afterEnd.offline && afterEnd.fiscalNumber.startsWith(`${stE.offline.sessionId}.3.`), 'чек — 3-м у сесії, на місці прибраного 103')
+assert.ok(!stE.offline.closed && stE.offline.n === 3)
+assert.equal(await engE.syncOffline(ctxE), 'online') // тестова ДПС перевіряє номери в сесії, ланцюжок гешів і контрольні числа
+assert.equal((await engE.getState(ctxE)).lastSync.docs, 4) // 102 + 2 чеки + 103
+ok('пакет із 103 точно не дійшов: 103 прибрано, наступний чек — у ту саму сесію, ДПС прийняла пакет')
+
+const ctxF = { registrarId: 'prro-4000000006', fiscal: '4000000006', head: headOf('4000000006', 6), transport }
+const engF = await offlineSession(ctxF)
+const hangF = { ...ctxF, transport: failingPackage(new FiscalError('Фіскальний сервер ДПС не відповідає', { code: 'UNREACHABLE', sent: true })) }
+assert.equal(await engF.syncOffline(hangF), 'offline')
+assert.ok((await engF.getState(ctxF)).offline.endMaybeSent, 'пакет із 103 міг дійти')
+await assert.rejects(engF.register(hangF, checkDocument(ctxF, receipt(32, 82)), { kind: 'check' }), (e) => e.code === 'OFFLINE_CLOSING')
+assert.equal((await engF.getState(ctxF)).offline.n, 3, 'у сесію після 103 нічого не дописано')
+assert.equal(await engF.syncOffline(ctxF), 'online')
+const backF = await engF.register(ctxF, checkDocument(ctxF, receipt(32, 82)), { kind: 'check' })
+assert.equal(backF.offline, false)
+ok('пакет із 103 без відповіді: чек не дописується в завершену сесію; ДПС відповіла — пакет ще раз, далі онлайн')
+
 // 10) що бачить тестова ДПС
 const state = await dpsState()
 const a = state[ctxA.fiscal] ?? state.registrars?.[ctxA.fiscal]

@@ -201,7 +201,8 @@ export function runRemote(terminal, target, kind, { amount, rrn, ref, onStage, r
   const work = async () => {
     onStage?.('connecting')
     if (!resumeId) {
-      if (kind === 'purchase') writeJson(PENDING_KEY, { id, networkId: terminal.networkId, storeId: terminal.storeId, amount, at: Date.now(), userId: getCurrentUser()?.id })
+      // nonce — мітка кошика (lib/carts), за який платять: обірвана оплата не «переїде» на кошик наступного покупця (аудит 2026-12-13)
+      if (kind === 'purchase') writeJson(PENDING_KEY, { id, networkId: terminal.networkId, storeId: terminal.storeId, amount, nonce: ref?.nonce ?? null, at: Date.now(), userId: getCurrentUser()?.id })
       // повернення — з посиланням на чек чи оплату (ref): RRN і межу суми сервер бере звідти (власник 2026-12-12)
       const body = { id, findId: target.findId, key: target.key, kind, amount, rrn, ...(kind === 'refund' && ref ? { receiptId: ref.receiptId, purchaseRrn: ref.purchaseRrn } : {}) }
       for (let attempt = 0; ; attempt++) {
@@ -252,7 +253,7 @@ export async function recoverPending({ networkId, storeId }) {
   try {
     const info = await waitJob(p.id)
     // поки чекали, чек уже провели (або гроші повернули) — нічого не нагадуємо
-    return pendingOf()?.id === p.id ? { amount: p.amount, info } : null
+    return pendingOf()?.id === p.id ? { amount: p.amount, info, nonce: p.nonce ?? null } : null
   } catch (err) {
     if (!err?.midway) clearPendingPayment()
     return null

@@ -2114,7 +2114,11 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
     onTerminal?.(panelBusy)
     return () => onTerminal?.(false)
   }, [panelBusy]) // onTerminal — setState батька, не змінюється
+  // { amount, info, nonce }: nonce — мітка кошика, за який платили (аудит 2026-12-13). Чек проводимо з карткою лише ЦЬОГО кошика
+  // (ownCard): кошик спорожнів і наповнився знову — це вже інший покупець, і чужа картка в його чек не йде (лишається кнопка
+  // «Повернути … на картку»)
   const [paidCard, setPaidCard] = useState(null)
+  const ownCard = paidCard && paidCard.nonce != null && paidCard.nonce === cartNonce ? paidCard : null
   // програма для Windows — термінал каси; телефон і браузер — термінал каси через комп’ютер у тій самій мережі
   // (lib/terminal-remote; термінала в локальній мережі немає — картка проходить без нього)
   const cashTerminal = saleRegistrarId ? (deviceTerminalFor(network, saleRegistrarId) ?? remoteTerminalFor(network, store)) : null
@@ -2182,8 +2186,8 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
   })
   useEffect(() => {
     const saved = lines.length ? cardFor(payKey) : null
-    if (saved) setPaidCard((current) => current ?? saved)
-  }, [payKey, lines.length])
+    if (saved) setPaidCard((current) => (current?.nonce === cartNonce ? current : { ...saved, nonce: cartNonce }))
+  }, [payKey, lines.length, cartNonce])
   // кошик очистили, не оплативши, — спробу забуваємо (схвалену картку без чека — ні: lib/pay-attempts dropAttempt)
   const lastPayKey = useRef(null)
   useEffect(() => {
@@ -2226,8 +2230,8 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
   // каса на сервері: без інтернету чек не провести (у ДПС пише лише сервер EBox — тому чеки з різних пристроїв не конфліктують)
   if (!problem && lines.length > 0 && (isServerShift(myShift) || autoRegistrar) && !online) problem = 'Немає інтернету — без зв’язку з EBox продавати не можна. Щойно зв’язок повернеться, продаж стане доступним.'
   const cardAmount = !needMethod ? 0 : method === 'card' ? toPay : method === 'mixed' ? cardPart : 0
-  if (!problem && paidCard && Math.abs(paidCard.amount - cardAmount) > 0.001)
-    problem = `Карткою вже сплачено ${formatUah(paidCard.amount)} — поверніть кошик і спосіб оплати як були, щоб провести чек, або поверніть гроші на картку.`
+  if (!problem && ownCard && Math.abs(ownCard.amount - cardAmount) > 0.001)
+    problem = `Карткою вже сплачено ${formatUah(ownCard.amount)} — поверніть кошик і спосіб оплати як були, щоб провести чек, або поверніть гроші на картку.`
   if (!problem && !ordered && cartCustomer.digits.length > 0 && !cartCustomer.full) problem = 'Введіть номер телефону покупця повністю'
   else if (!problem && !ordered && cartCustomer.isNew && canCreateCustomer && !customerDraft.firstName.trim()) problem = 'Введіть ім’я нового покупця'
 
@@ -2297,18 +2301,25 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
       }
     }
     // термінал (якщо в каси він є): чек проводимо лише зі схваленою оплатою
-    let card = paidCard && Math.abs(paidCard.amount - cardAmount) <= 0.001 ? paidCard.info : null
+    let card = ownCard && Math.abs(ownCard.amount - cardAmount) <= 0.001 ? ownCard.info : null
     let manually = false
     // телефон: минула оплата обірвалась — спершу дізнатися, чи вона пройшла (другого списання не буде)
     const unfinished = isRemote(cashTerminal) && cardAmount > 0 && !card ? pendingPayment({ networkId: network.id, storeId: store.id }) : null
     if (unfinished) {
-      const same = Math.abs(unfinished.amount - cardAmount) <= 0.001
+      // оплата іншого кошика: у цей чек не йде, лише кнопка «Повернути … на картку». Без мітки (почата до оновлення 2026-12-13) — як
+      // раніше, за сумою: інакше той самий покупець заплатив би вдруге
+      const foreign = unfinished.nonce != null && unfinished.nonce !== cartNonce
+      const same = !foreign && Math.abs(unfinished.amount - cardAmount) <= 0.001
       const result = await terminalPay.run(cashTerminal, 'purchase', { amount: unfinished.amount, resumeId: unfinished.id, ref: { networkId: network.id, storeId: store.id } })
       if (!result) {
         setPaying(false)
         return
       }
-      if (result === PAID_MANUALLY) {
+      if (foreign) {
+        // пройшла — пам’ятаємо для повернення; далі цей кошик оплачується як звичайно (новим списанням його суми)
+        if (result === PAID_MANUALLY || result === NOT_PAID) clearPendingPayment()
+        else setPaidCard({ amount: unfinished.amount, info: result, nonce: unfinished.nonce ?? null })
+      } else if (result === PAID_MANUALLY) {
         clearPendingPayment()
         if (!same) {
           setError(`Минула оплата карткою — ${formatUah(unfinished.amount)}, а зараз до сплати ${formatUah(cardAmount)}. Проведіть її окремим чеком.`)
@@ -2317,7 +2328,7 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
         }
         manually = true
       } else if (result !== NOT_PAID) {
-        setPaidCard({ amount: unfinished.amount, info: result })
+        setPaidCard({ amount: unfinished.amount, info: result, nonce: unfinished.nonce ?? cartNonce })
         rememberCard(key, { amount: unfinished.amount, info: result })
         if (!same) {
           setPaying(false)
@@ -2338,7 +2349,7 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
       }
     }
     if (terminal && cardAmount > 0 && !card && !manually) {
-      const result = await terminalPay.run(terminal, 'purchase', { amount: cardAmount, ref: { networkId: network.id, storeId: store.id } })
+      const result = await terminalPay.run(terminal, 'purchase', { amount: cardAmount, ref: { networkId: network.id, storeId: store.id, nonce: cartNonce } })
       if (!result) {
         setPaying(false)
         return
@@ -2346,7 +2357,7 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
       // термінал не на зв’язку (касир провів суму на ньому вручну) або його немає в мережі — чек без даних картки
       if (result !== PAID_MANUALLY) {
         card = result
-        setPaidCard({ amount: cardAmount, info: card })
+        setPaidCard({ amount: cardAmount, info: card, nonce: cartNonce })
         rememberCard(key, { amount: cardAmount, info: card })
       }
     }
@@ -2390,9 +2401,10 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
       setPartText('')
       setReceived('')
       setBonusText('')
-      setPaidCard(null)
+      // оплата іншого кошика без чека (якщо є) — лишається для «Повернути … на картку»
+      setPaidCard((current) => (current && current.nonce !== cartNonce ? current : null))
       finishAttempt(key)
-      clearPendingPayment()
+      if ((pendingPayment({ networkId: network.id, storeId: store.id })?.nonce ?? cartNonce) === cartNonce) clearPendingPayment()
       quote.current = null
       // номер, введений у кошику, — для е-чека SMS (навіть якщо покупця не створено)
       onPaid(receipt, saleRegistrarId, phoneDigits(customerDraft?.phone))
@@ -2550,7 +2562,7 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
   // ні способу оплати (власник 2026-12-05: «прямо в правой панели было ожидание терминала»; «не должно остаться элементов…»)
   if (terminalPay.active) return terminalPay.panel
   if (waiting) {
-    const cardFlow = Boolean(terminal) && cardAmount > 0 && !paidCard
+    const cardFlow = Boolean(terminal) && cardAmount > 0 && !ownCard
     // до термінала — сума на термінал; чек — уся сума
     const amount = !needMethod ? 0 : cardFlow && waiting !== 'receipt' ? cardAmount : method === 'cash' ? cashDue : toPay
     const view = {
@@ -2573,7 +2585,7 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
           <Hint label="Оплатити й відкласти">
             <Button type="button" disabled={blocked} onClick={pay} className="h-10 w-full text-base">
               {paying && <Loader2 className="animate-spin" aria-hidden="true" />}
-              {paying ? 'Проводимо…' : paidCard ? 'Провести чек' : part?.kind === 'prepay' ? `Прийняти передоплату${toPay > 0 ? ` ${formatUah(method === 'cash' ? cashDue : toPay)}` : ''} і відкласти` : `Оплатити ${formatUah(method === 'cash' ? cashDue : toPay)} і відкласти`}
+              {paying ? 'Проводимо…' : ownCard ? 'Провести чек' : part?.kind === 'prepay' ? `Прийняти передоплату${toPay > 0 ? ` ${formatUah(method === 'cash' ? cashDue : toPay)}` : ''} і відкласти` : `Оплатити ${formatUah(method === 'cash' ? cashDue : toPay)} і відкласти`}
             </Button>
           </Hint>
         </div>
@@ -2633,7 +2645,7 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
           <Hint label={partKind === 'next' ? 'Внести' : 'Доплатити й видати'}>
             <Button type="button" disabled={blocked} onClick={pay} className="h-10 w-full text-base">
               {paying && <Loader2 className="animate-spin" aria-hidden="true" />}
-              {paying ? 'Проводимо…' : paidCard ? 'Провести чек' : partKind === 'next' ? `Внести ${formatUah(method === 'cash' ? cashDue : toPay)}` : `Доплатити ${formatUah(method === 'cash' ? cashDue : toPay)} і видати`}
+              {paying ? 'Проводимо…' : ownCard ? 'Провести чек' : partKind === 'next' ? `Внести ${formatUah(method === 'cash' ? cashDue : toPay)}` : `Доплатити ${formatUah(method === 'cash' ? cashDue : toPay)} і видати`}
             </Button>
           </Hint>
         </div>
@@ -2693,7 +2705,7 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
         {savingRow}
         {/* «Відкласти» — поруч з «Провести оплату» (і в меню ⋯): назва, телефон клієнта, оплата — без оплати, передоплата чи повністю */}
         <div className="flex gap-3">
-          {onSave && !savingAs && !paidCard && (
+          {onSave && !savingAs && !ownCard && (
             <Button type="button" variant="outline" size="lg" disabled={!canChoose || paying} aria-haspopup="dialog" onClick={onSave}>
               <Archive aria-hidden="true" />
               {saveLabel}
@@ -2774,7 +2786,7 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
         <Hint label={needMethod ? 'Оплатити' : 'Провести'}>
           <Button type="button" disabled={blocked} onClick={pay} className="h-10 w-full text-base">
             {paying && <Loader2 className="animate-spin" aria-hidden="true" />}
-            {paying ? 'Проводимо…' : paidCard ? 'Провести чек' : part?.kind === 'prepay' ? `Прийняти передоплату ${formatUah(method === 'cash' ? cashDue : toPay)}` : needMethod ? `Оплатити${savingAs ? ' й відкласти' : ''} ${formatUah(method === 'cash' ? cashDue : toPay)}` : savingAs ? 'Провести й відкласти' : 'Провести'}
+            {paying ? 'Проводимо…' : ownCard ? 'Провести чек' : part?.kind === 'prepay' ? `Прийняти передоплату ${formatUah(method === 'cash' ? cashDue : toPay)}` : needMethod ? `Оплатити${savingAs ? ' й відкласти' : ''} ${formatUah(method === 'cash' ? cashDue : toPay)}` : savingAs ? 'Провести й відкласти' : 'Провести'}
           </Button>
         </Hint>
       </div>

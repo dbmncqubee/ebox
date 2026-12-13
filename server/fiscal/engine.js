@@ -53,6 +53,9 @@ const retryDelayMs = (attempt) => RETRY_MINUTES[Math.min(Math.max(attempt, 1), R
 // ДПС «зайнята» / перевантажена (429, 5xx) — це тимчасово: повторюємо самі, людину не кличемо
 const passing = (error) => error?.status === 429 || error?.status >= 500
 const needsPerson = (error, stage) => error?.code === 'LOST' || (error?.code === 'REJECTED' && stage === 'package' && !passing(error))
+// пакет точно не прийнято: ДПС відповіла відмовою (не 429 / 5xx), шлюз 502 до ДПС, або не вдалося підписати (нічого не надіслано)
+const surelyNotSent = (error) =>
+  (error?.code === 'REJECTED' && !passing(error)) || (error?.code === 'UNREACHABLE' && error.sent === false) || ['SIGN', 'NO_KEY', 'TSP'].includes(error?.code)
 
 export function createFiscalEngine({ store, onEvent = () => {}, resolveContext = null }) {
   const queues = new Map()
@@ -126,7 +129,8 @@ export function createFiscalEngine({ store, onEvent = () => {}, resolveContext =
 
   /* ---------- офлайн ---------- */
 
-  async function createOffline(ctx, prepare, { financial = true, kind = 'doc', onLocal = null } = {}) {
+  // extra — поля офлайн сесії, що записуються разом із документом (103: closed і end — одним записом, без «напів-закритої» сесії)
+  async function createOffline(ctx, prepare, { financial = true, kind = 'doc', onLocal = null, extra = null } = {}) {
     const st = await load(ctx)
     const o = st.offline
     const n = o.n + 1
@@ -155,9 +159,46 @@ export function createFiscalEngine({ store, onEvent = () => {}, resolveContext =
     await store.putDoc({ key: docKey(ctx.registrarId, o.sessionId, n), registrarId: ctx.registrarId, sessionId: o.sessionId, n, localNum, kind, bytes })
     const next = await load(ctx)
     next.nextLocal = localNum + 1
-    next.offline = { ...next.offline, n, lastHash: hash, ...(financial ? { lastFinancialAt: at.toISOString() } : {}) }
+    next.offline = { ...next.offline, n, lastHash: hash, ...(financial ? { lastFinancialAt: at.toISOString() } : {}), ...(extra ?? {}) }
     await save(ctx, next)
     return { fiscalNumber: taxNum, offline: true, controlNumber: control, mac: hash, localNum, at: at.toISOString() }
+  }
+
+  /**
+   * 103 «Завершення офлайн сесії» створено, а пакет із ним ДПС ще не прийняла — і треба провести ще документ (аудит 2026-12-13):
+   * документ ПІСЛЯ 103 ДПС у пакеті не прийме (чек у покупця є, а в ДПС його не буде). Тому:
+   *   - 103 точно не дійшов до ДПС — прибираємо його (номер, геш, локальний номер — як до нього), сесія знову відкрита;
+   *   - міг дійти (обрив без відповіді) — нічого не дописуємо: хай спершу ДПС відповість (фонова передача щохвилини);
+   *   - ДПС уже прийняла всі пакети, а сесію не завершили (перезапуск посередині) — завершуємо її й починаємо нову.
+   */
+  async function reopenOffline(ctx) {
+    const st = await load(ctx)
+    const o = st.offline
+    if (!o?.closed) return
+    if (o.sent >= o.n) {
+      await finishOffline(ctx)
+      return beginOffline(ctx, { reason: 'ДПС не відповідає' })
+    }
+    if (o.endMaybeSent || !o.end) {
+      throw new FiscalError('ДПС ще не підтвердила завершення офлайн сесії. Спробуйте провести документ за хвилину.', { code: 'OFFLINE_CLOSING' })
+    }
+    await store.deleteDocs([docKey(ctx.registrarId, o.sessionId, o.n)])
+    const next = await load(ctx)
+    next.nextLocal = o.end.localNum
+    next.offline = { ...next.offline, n: o.n - 1, lastHash: o.end.prevHash, closed: false, end: null, endMaybeSent: false }
+    await save(ctx, next)
+  }
+
+  /** Усі документи сесії (і 103) ДПС прийняла: каса знову онлайн. → скільки документів. */
+  async function finishOffline(ctx) {
+    const done = await load(ctx)
+    const o = done.offline
+    const keys = Array.from({ length: o.n }, (_, i) => docKey(ctx.registrarId, o.sessionId, i + 1))
+    done.lastSync = { at: new Date().toISOString(), docs: o.n, sessionId: o.sessionId, startedAt: o.startedAt, revoked: Boolean(o.revoked) }
+    done.offline = null
+    await save(ctx, done)
+    await store.deleteDocs(keys).catch(() => {})
+    return o.n
   }
 
   async function beginOffline(ctx, { uncertainLocal = null, reason = '' } = {}) {
@@ -215,6 +256,8 @@ export function createFiscalEngine({ store, onEvent = () => {}, resolveContext =
           await beginOffline(ctx, { uncertainLocal: error.uncertainLocal ?? null, reason: error.message })
         }
       }
+      // 103 уже створено, але не передано — у закриту сесію не дописуємо
+      await reopenOffline(ctx)
       return remember(ctx, kind, await createOffline(ctx, prepare, { financial, kind, onLocal }))
     })
   }
@@ -264,6 +307,7 @@ export function createFiscalEngine({ store, onEvent = () => {}, resolveContext =
     return queue(ctx.registrarId, async () => {
       if (!(await load(ctx)).offline) return 'idle'
       let stage = 'state' // 'package' — ДПС відповіла помилкою на сам пакет
+      let withEnd = false // пакет, що йде зараз, — з 103
       try {
         if (!(await ctx.transport.serverAlive())) return 'offline'
         await refreshState(ctx, { withSession: true })
@@ -282,20 +326,32 @@ export function createFiscalEngine({ store, onEvent = () => {}, resolveContext =
           await save(ctx, next)
         }
 
-        if (!(await load(ctx)).offline.closed) {
-          await createOffline(ctx, (doc) => ({ sum: null, build: (offline) => serviceDocXml(ctx.head, { docType: DOC.OFFLINE_END, ...doc, offline }) }), {
-            financial: false,
-            kind: 'end',
-          })
+        // 103 створено, а пакет із ним міг дійти до ДПС без відповіді — спершу питаємо ДПС за його локальним номером
+        o = (await load(ctx)).offline
+        if (o.closed && o.endMaybeSent && o.sent < o.n && o.end) {
+          const info = await ctx.transport.command({ Command: 'DocumentInfoByLocalNum', NumFiscal: Number(ctx.fiscal), NumLocal: o.end.localNum })
           const next = await load(ctx)
-          next.offline = { ...next.offline, closed: true }
+          next.offline = { ...next.offline, endMaybeSent: false, ...(info?.NumFiscal ? { sent: next.offline.n } : {}) }
           await save(ctx, next)
         }
 
         o = (await load(ctx)).offline
-        while (o.sent < o.n) {
+        while (!o.closed || o.sent < o.n) {
+          // 103 — лише коли решта документів сесії разом із ним іде цим же заходом (аудит 2026-12-13): раніше 103 створювався
+          // наперед, пакет не проходив — і наступні чеки дописувались у вже завершену сесію, якої ДПС не прийме
+          if (!o.closed && o.n - o.sent < PACKAGE_MAX_DOCS) {
+            const before = await load(ctx)
+            await createOffline(ctx, (doc) => ({ sum: null, build: (offline) => serviceDocXml(ctx.head, { docType: DOC.OFFLINE_END, ...doc, offline }) }), {
+              financial: false,
+              kind: 'end',
+              // як «відкрити» сесію назад, якщо пакет із 103 точно не дійшов (reopenOffline)
+              extra: { closed: true, end: { localNum: before.nextLocal, prevHash: before.offline.lastHash }, endMaybeSent: false },
+            })
+            o = (await load(ctx)).offline
+          }
           const docs = []
           let size = 0
+          let last = o.sent
           for (let n = o.sent + 1; n <= o.n && docs.length < PACKAGE_MAX_DOCS; n += 1) {
             const record = await store.getDoc(docKey(ctx.registrarId, o.sessionId, n))
             if (!record) throw new FiscalError(`Офлайн документ №${n} сесії ${o.sessionId} не знайдено`, { code: 'LOST' })
@@ -303,10 +359,13 @@ export function createFiscalEngine({ store, onEvent = () => {}, resolveContext =
             if (docs.length && size + length > PACKAGE_MAX_BASE64) break
             docs.push(record.bytes)
             size += length
+            last = n
           }
           stage = 'package'
+          withEnd = o.closed && last === o.n
           const answer = await ctx.transport.sendOfflinePackage(docs)
           stage = 'state'
+          withEnd = false
           const next = await load(ctx)
           next.offline = { ...next.offline, sent: o.sent + docs.length, error: null, errorAt: null, attempts: 0, retryAt: null, fatal: false }
           if (answer?.OfflineSessionId && answer?.OfflineSeed) {
@@ -317,16 +376,19 @@ export function createFiscalEngine({ store, onEvent = () => {}, resolveContext =
           o = next.offline
         }
 
-        const done = await load(ctx)
-        const keys = Array.from({ length: o.n }, (_, i) => docKey(ctx.registrarId, o.sessionId, i + 1))
-        done.lastSync = { at: new Date().toISOString(), docs: o.n, sessionId: o.sessionId, startedAt: o.startedAt, revoked: Boolean(o.revoked) }
-        done.offline = null
-        await save(ctx, done)
-        await store.deleteDocs(keys).catch(() => {})
+        const docs = await finishOffline(ctx)
         await refreshState(ctx).catch(() => {})
-        onEvent({ type: 'online', registrarId: ctx.registrarId, docs: o.n })
+        onEvent({ type: 'online', registrarId: ctx.registrarId, docs })
         return 'online'
       } catch (error) {
+        // пакет із 103 лишився без відповіді (обрив, 5xx) — ДПС могла його прийняти: у сесію більше не дописуємо (reopenOffline)
+        if (withEnd && !surelyNotSent(error)) {
+          const next = await load(ctx)
+          if (next.offline?.closed) {
+            next.offline = { ...next.offline, endMaybeSent: true }
+            await save(ctx, next)
+          }
+        }
         if (canGoOffline(error)) return 'offline'
         const next = await load(ctx)
         const fatal = needsPerson(error, stage)
