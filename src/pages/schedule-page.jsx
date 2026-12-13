@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Building2, ChevronLeft, ChevronRight, Plus, Store, Warehouse, X } from 'lucide-react'
+import { Building2, ChevronDown, ChevronLeft, ChevronRight, Plus, Store, Warehouse, X } from 'lucide-react'
 
 import { Breadcrumbs } from '@/components/breadcrumbs'
 import { ChoiceCards } from '@/components/choice-cards'
@@ -17,6 +17,7 @@ import { SummaryList, SummaryRow } from '@/components/summary'
 import { TimeField } from '@/components/time-field'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Hint } from '@/components/ui/tooltip'
 import { UserAvatar } from '@/components/user-avatar'
@@ -384,9 +385,14 @@ function MonthCell({ dayKey, day, places, selected, today, onPick }) {
   )
 }
 
-/** Перемикач місяця: ‹ Грудень 2026 › */
+/**
+ * Перемикач місяця: ‹ Грудень 2026 ▾ ›. Назва натискається — список місяців року, рік стрілками (власник 2026-12-13: «выбор месяца
+ * сделай как в календаре: при нажатии на месяц сразу показывается выбор месяца» — як у components/date-picker).
+ */
 function MonthSwitch({ month, onChange, className }) {
   const [y, m] = month
+  const [open, setOpen] = useState(false)
+  const [year, setYear] = useState(y)
   const go = (n) => {
     const t = new Date(Date.UTC(y, m - 1 + n, 1))
     onChange([t.getUTCFullYear(), t.getUTCMonth() + 1])
@@ -398,9 +404,60 @@ function MonthSwitch({ month, onChange, className }) {
           <ChevronLeft aria-hidden="true" />
         </Button>
       </Hint>
-      <span className="min-w-36 flex-1 text-center text-sm font-semibold tabular-nums lg:flex-none" aria-live="polite">
-        {MONTHS[m - 1]} {y}
-      </span>
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          if (next) setYear(y)
+          setOpen(next)
+        }}
+      >
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            aria-label={`${MONTHS[m - 1]} ${y} — обрати місяць`}
+            className="flex h-10 min-w-36 flex-1 items-center justify-center gap-1 rounded-md px-3 text-sm font-semibold tabular-nums outline-none transition-colors hover:bg-gs-a200 focus-visible:outline-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-a200 lg:flex-none"
+          >
+            {MONTHS[m - 1]} {y}
+            <ChevronDown className={cn('size-4 text-gs-900 transition-transform', open && 'rotate-180')} aria-hidden="true" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="center" className="flex w-[21rem] flex-col gap-3 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <Button type="button" variant="secondary" size="icon" aria-label="Попередній рік" onClick={() => setYear(year - 1)}>
+              <ChevronLeft aria-hidden="true" />
+            </Button>
+            <span className="text-base font-semibold tabular-nums" aria-live="polite">
+              {year}
+            </span>
+            <Button type="button" variant="secondary" size="icon" aria-label="Наступний рік" onClick={() => setYear(year + 1)}>
+              <ChevronRight aria-hidden="true" />
+            </Button>
+          </div>
+          <div className="grid grid-cols-3 gap-2" role="listbox" aria-label={`Місяці ${year}`}>
+            {MONTHS.map((name, i) => {
+              const current = year === y && i === m - 1
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  role="option"
+                  aria-selected={current}
+                  onClick={() => {
+                    onChange([year, i + 1])
+                    setOpen(false)
+                  }}
+                  className={cn(
+                    'flex h-10 w-full items-center justify-center rounded-md text-sm outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
+                    current ? 'accent-fill font-semibold' : 'text-gs-1000 hover:bg-gs-a200'
+                  )}
+                >
+                  {name}
+                </button>
+              )
+            })}
+          </div>
+        </PopoverContent>
+      </Popover>
       <Hint label="Наступний місяць">
         <Button type="button" variant="secondary" size="icon" aria-label="Наступний місяць" onClick={() => go(1)}>
           <ChevronRight aria-hidden="true" />
