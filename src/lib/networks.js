@@ -755,6 +755,20 @@ export function setMemberDays(networkId, userId, keys, day) {
 }
 
 /**
+ * Графік людини на багато дат одним записом (вікно «Змінити графік»: «Через день», «Змінами» 2/2 — робочі й вихідні впереміш):
+ * byKey — { '2026-12-18': { shifts } | { off } | null }, null — прибрати дату (як щотижня).
+ */
+export function setMemberDates(networkId, userId, byKey) {
+  const entries = Object.entries(byKey ?? {})
+  const oldest = addDays(todayIn('Europe/Kyiv'), -62)
+  return updateOwnNetwork(networkId, (network) => {
+    const dates = Object.fromEntries(Object.entries(network.staffAccess?.[userId]?.dates ?? {}).filter(([key]) => key >= oldest && !(key in byKey)))
+    for (const [key, day] of entries) if (day) dates[key] = cleanDay(day)
+    return patchStaffAccess(network, userId, { dates: Object.keys(dates).length ? dates : undefined })
+  })
+}
+
+/**
  * «Щотижня так само» (вікно дня людини): у цей день тижня — ці зміни в кожній своїй точці (одна зміна на точку), в інших своїх
  * точках — вихідний. Решта днів кожної точки — як діяли (свій графік людини чи графік точки; цілодобово — 00:00–00:00).
  * Запис на дату key прибирається — день іде за тижнем.
