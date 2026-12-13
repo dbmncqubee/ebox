@@ -156,3 +156,32 @@ export function validQuote(quote, what) {
   const given = Buffer.from(mark)
   return given.length === expected.length && timingSafeEqual(given, expected) && print === printOf(what)
 }
+
+/* ---------- дозвіл на повернення на картку (аудит 2026-12-13) ---------- */
+
+const PERMIT_MS = 30 * 60 * 1000
+
+/**
+ * Повернення на картку за чеком — лише після того, як сервер перевірив чек повернення (cash.js checkReturnDraft): той самий
+ * касир, мережа, чек продажу, id чека повернення й сума на картку. Термінал (server/terminals.js) без дозволу за чеком не
+ * повертає — гроші не підуть на картку без видаткового чека (Закон 265/95, ст. 3).
+ */
+export function makeRefundPermit({ userId, networkId, storeId, receiptId, returnId, card }) {
+  const body = `${Date.now() + PERMIT_MS}.${Buffer.from(JSON.stringify([userId, networkId, storeId, receiptId, returnId, round2(card)])).toString('base64url')}`
+  return `${body}.${sign(`permit:${body}`)}`
+}
+
+/** → { userId, networkId, storeId, receiptId, returnId, card } або null (підроблений, прострочений). */
+export function readRefundPermit(permit) {
+  const [until, data, mark] = String(permit ?? '').split('.')
+  if (!until || !data || !mark || Number(until) < Date.now()) return null
+  const expected = Buffer.from(sign(`permit:${until}.${data}`))
+  const given = Buffer.from(mark)
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null
+  try {
+    const [userId, networkId, storeId, receiptId, returnId, card] = JSON.parse(Buffer.from(data, 'base64url').toString('utf8'))
+    return { userId, networkId, storeId, receiptId, returnId, card: Number(card) }
+  } catch {
+    return null
+  }
+}

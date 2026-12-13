@@ -203,6 +203,8 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
       const terminal = deviceTerminalFor(network, registrarId) ?? remoteTerminalFor(network, store) // телефон — через комп’ютер каси в тій самій мережі
       const done = cardFor(key) // { amount, info | null } — термінал (чи касир на ньому вручну) уже повернув, чека ще немає
       let card = null
+      // перевірка чека повернення на сервері — до термінала; її дозвіл (permit) термінал вимагає: на картку лише з чеком повернення
+      let checked = null
       if (done) {
         if (Math.abs(done.amount - split.card) > 0.001) {
           setError(`На картку вже повернуто ${formatUah(done.amount)} — виберіть ті самі позиції (на картку ${formatUah(done.amount)}), щоб провести чек повернення.`)
@@ -216,9 +218,9 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
         // ПЕРЕД терміналом — ті самі перевірки сервера, що й у чека повернення (кількість, спосіб виплати, режим; аудит 2026-12-13):
         // не пройде — гроші на картку не повертаємо, касир бачить причину (а не «гроші повернуто, чека немає»); done — це
         // повернення вже проведено (відповідь загубилась) — на термінал удруге не йдемо, нижче сервер віддасть той самий чек
-        !(await refundReceipt({ attempt, networkId: network.id, storeId: store.id, registrarId, originalId: sale.id, lines: chosen.map((l) => ({ lineIndex: l.index, quantity: l.quantity })), checkOnly: true }))?.done
+        !(checked = await refundReceipt({ attempt, networkId: network.id, storeId: store.id, registrarId, originalId: sale.id, lines: chosen.map((l) => ({ lineIndex: l.index, quantity: l.quantity })), checkOnly: true }))?.done
       ) {
-        const result = await terminalPay.run(terminal, 'refund', { amount: split.card, rrn: sale.receipt.card.rrn, ref: { receiptId: sale.id, networkId: network.id, storeId: store.id } })
+        const result = await terminalPay.run(terminal, 'refund', { amount: split.card, rrn: sale.receipt.card.rrn, ref: { receiptId: sale.id, networkId: network.id, storeId: store.id, permit: checked?.permit } })
         if (!result) return
         // термінал не на зв’язку, касир повернув на ньому вручну — видатковий чек без даних картки (і вдруге теж не повертаємо)
         card = result === PAID_MANUALLY ? null : result

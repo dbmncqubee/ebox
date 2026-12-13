@@ -163,8 +163,8 @@ try {
   await seedMembers(db, networkId, network)
   const base = { networkId, storeId: 's1', registrarId: 'prro-4000000009' }
   // товари для чеків нижче: ціну сервер звіряє з карткою (server/pricing.js)
-  const cards = [...Array.from({ length: 10 }, (_, i) => [i, 10 + i]), [20, 33.3], [21, 5], [77, 50], [99, 50]]
-  await api(owner.token, 'POST', '/api/sync/push', { ops: cards.map(([i, salePrice]) => ({ opId: `op-card-${i}`, type: 'put', collection: 'products', id: `p${i}`, data: { id: `p${i}`, networkId, name: `Товар ${i}`, unit: 'pcs', salePrice } })) })
+  const cards = [...Array.from({ length: 10 }, (_, i) => [i, 10 + i]), [20, 33.3], [21, 5], [30, 20.1], [31, 40], [77, 50], [99, 50]]
+  await api(owner.token, 'POST', '/api/sync/push', { ops: cards.map(([i, salePrice]) => ({ opId: `op-card-${i}`, type: 'put', collection: 'products', id: `p${i}`, data: { id: `p${i}`, networkId, name: `Товар ${i}`, unit: i === 30 ? 'kg' : 'pcs', salePrice } })) })
   // і залишок: «Продавати товар, якого немає» в магазині вимкнено — без залишку сервер продаж не проведе (власник 2026-12-12)
   const stockOps = (ids, delta = 1000) => ids.map((id) => ({ opId: `op-stock-${id}-${delta}`, type: 'stock', v: 2, networkId, productId: id, locationId: 's1', delta }))
   await api(owner.token, 'POST', '/api/sync/push', { ops: stockOps(cards.map(([i]) => `p${i}`)) })
@@ -975,6 +975,37 @@ try {
   const lateSvc = await api(seller.token, 'POST', '/api/cash/service', { ...base, op: { id: 'svc-dup', type: 'in', amount: 30 } })
   assert.equal(lateSvc.op.fiscalNumber, svc1.op.fiscalNumber)
   ok('повтор службового внесення після закриття зміни — та сама операція з історії')
+  /* ---------- аудит 2026-12-13: закон про РРО ---------- */
+  // готівка — рівно за Положенням № 13: 0,5 кг × 20,10 = 10,05 → 10,10; 10,00 (старий допуск ± 5 коп.) — відмова
+  const cash1005 = (rid, cash) => ({ ...receipt(10.05, 30), id: rid, payments: { cash, card: 0, received: cash, change: 0 }, lines: [{ productId: 'p30', name: 'Товар 30', sku: 'S30', unit: 'kg', quantity: 0.5, price: 20.1 }] })
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: cash1005('rc-1', 10) }), (e) => e.status === 400)
+  assert.ok((await api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: cash1005('rc-2', 10.1) })).receipt.fiscalNumber)
+  ok('готівка 10,05 ₴: 10,00 — відмова, 10,10 — чек (заокруглення за Положенням № 13)')
+  // чек повернення посилається на чек продажу з сервера: вигаданий фіскальний номер від пристрою в ДПС не йде
+  const sold40 = (await api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(40, 31), id: 'rl-sale', method: 'card', payments: { cash: 0, card: 40 } } })).receipt
+  const back40 = (rid, refundOf) => ({ id: rid, type: 'return', method: 'card', total: 40, payments: { cash: 0, card: 40 }, lines: [{ ...sold40.lines[0], lineIndex: 0 }], refundOf })
+  const forged = { receiptId: sold40.id, number: 1, fiscalNumber: 'ЧУЖИЙ-999' }
+  // на картку — дозвіл терміналу лише після перевірки чека повернення (server/terminals.js без нього за чеком не повертає)
+  const permitted = await api(seller.token, 'POST', '/api/cash/check', { ...base, receipt: back40('rl-back', forged) })
+  assert.ok(typeof permitted.permit === 'string' && permitted.permit.split('.').length === 3, 'дозвіл на повернення на картку')
+  const backRl = (await api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: back40('rl-back', forged) })).receipt
+  assert.deepEqual([backRl.refundOf.fiscalNumber, backRl.refundOf.number], [sold40.fiscalNumber, sold40.number])
+  ok('повернення: номер і фіскальний номер чека продажу — з сервера (вигаданий від пристрою не йде в ДПС); на картку — дозвіл після перевірки')
+  // Z-звіт уже в ДПС, а закриття зміни не пройшло, — далі не продаємо; зміна триває 24 год — теж
+  const shiftRow = async (patch) => {
+    const data = (await db.query("SELECT data FROM records WHERE collection = 'shifts' AND id = $1", [base.registrarId])).rows[0].data
+    await db.query("UPDATE records SET data = $2 WHERE collection = 'shifts' AND id = $1", [base.registrarId, JSON.stringify(patch(data))])
+    return data
+  }
+  const live = await shiftRow((d) => ({ ...d, fiscal: { ...d.fiscal, zRegistered: true } }))
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(10, 1), id: 'rz-1' } }), (e) => e.code === 'SHIFT_CLOSING')
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/service', { ...base, op: { id: 'rz-svc', type: 'in', amount: 5 } }), (e) => e.code === 'SHIFT_CLOSING')
+  await shiftRow(() => ({ ...live, openedAt: new Date(Date.now() - 25 * 3600 * 1000).toISOString() }))
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(10, 1), id: 'rz-2' } }), (e) => e.code === 'SHIFT_TOO_LONG')
+  await shiftRow(() => live)
+  // повтор уже проведеного чека це не зупиняє
+  assert.equal((await api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: cash1005('rc-2', 10.1) })).receipt.id, 'rc-2')
+  ok('після Z-звіту і після 24 год зміни — ні чеків, ні службових (SHIFT_CLOSING / SHIFT_TOO_LONG)')
   // той самий касир ДПС на двох касах — відмова сервера
   const two = await push(owner.token, put('networks', { ...network, cashRegisters: [kasa1('owner'), { id: 'k2', storeId: 's1', name: 'Каса 2', cashierId: 'owner', prroId: null }] }))
   assert.ok(two.rejected.length === 1 && /один касир лише на одній касі/.test(two.rejected[0].message), JSON.stringify(two.rejected))

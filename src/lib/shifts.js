@@ -30,7 +30,7 @@ import { vatKey } from '@/lib/vat'
 import { vatByCode } from '@/lib/excise'
 import { prroOf } from '@/lib/prro'
 import { kasaOf } from '@/lib/kasy-core'
-import { roundingOf, roundOffOf } from '@/lib/rounding'
+import { linesGross, roundingOf, roundOffOf } from '@/lib/rounding'
 import { formatShortName } from '@/lib/user-name'
 import {
   askAboutUncertain,
@@ -215,7 +215,7 @@ export async function quoteSale({ networkId, storeId, registrarId, lines, custom
   const customer = customerId ? getCustomer(customerId) : null
   const { sum: manual, buyer, promo } = checkLineDiscounts(network, storeId, lines, customerDiscountOf(customer))
   const spent = round(Number(bonusPay) || 0)
-  const total = round(lines.reduce((acc, l) => acc + l.price * l.quantity, 0) - manual - spent)
+  const total = round(linesGross(lines) - manual - spent)
   const receipt = {
     type: 'sale',
     total,
@@ -477,7 +477,7 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
   if (lines.length === 0) throw new ShiftError('Кошик порожній', { code: 'EMPTY' })
 
   const round = (value) => Math.round(value * 100) / 100
-  let subtotal = round(lines.reduce((acc, l) => acc + l.price * l.quantity, 0))
+  let subtotal = linesGross(lines)
   const network = getNetworksSnapshot().find((n) => n.id === networkId)
 
   // покупець: його знижка (сама, понад правила магазину) і бонуси в оплату (знижка)
@@ -504,7 +504,7 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
       const stamps = from?.stamps?.length ? from.stamps : old
       return { ...l, ...(stamps?.length ? { stamps } : {}), ...(from?.stamps?.length && from.stampsAnyway?.length ? { stampsAnyway: from.stampsAnyway } : {}) }
     })
-    subtotal = round(lines.reduce((acc, l) => acc + l.price * l.quantity, 0))
+    subtotal = linesGross(lines)
   }
   const { sum: manual, buyer: buyerDiscount, promo: promoDiscount } = order
     ? { sum: round(order.manualDiscount ?? 0), buyer: round(order.customerDiscount ?? 0), promo: round(order.promoDiscount ?? 0) }
@@ -977,7 +977,7 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
   if (original.partPay && original.partPay.kind !== 'final' && (returnLines.length !== original.lines.length || returnLines.some((l) => l.quantity !== original.lines[l.lineIndex].quantity))) {
     throw new ShiftError('Передоплату повертають лише всю — скасуйте відкладений кошик', { code: 'PART_RETURN' })
   }
-  const grossSum = round(returnLines.reduce((acc, l) => acc + l.price * l.quantity, 0))
+  const grossSum = linesGross(returnLines)
   const manualBack = round(returnLines.reduce((acc, l) => acc + (l.discount ?? 0), 0))
   // сума позицій зі знижками на касі (те, що покупець за них заплатив до бонусів)
   const linesSum = round(grossSum - manualBack)

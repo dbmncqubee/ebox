@@ -396,7 +396,8 @@ try {
   r = await refund(k1, { amount: 50, rrn: '123' })
   check('повернення без чека чи оплати — відмова', r.status === 400 && r.json.code === 'NO_BASIS', r)
   r = await refund(k1, { amount: 50, receiptId: 'немає-такого' })
-  check('повернення за вигаданим чеком — відмова', r.status === 404, r)
+  // за чеком — лише з правилом «Оформлювати повернення» (як і сам чек повернення; аудит 2026-12-13), у продавця його немає
+  check('повернення за чеком без правила «Оформлювати повернення» — відмова', r.status === 403 && r.json.code === 'FORBIDDEN', r)
   r = await refund(k1, { amount: 300, purchaseRrn: '123' })
   check('повернути більше, ніж сплачено карткою, — відмова', r.status === 409 && r.json.code === 'TOO_MANY', r)
   const back1 = randomUUID()

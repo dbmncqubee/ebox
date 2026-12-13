@@ -218,6 +218,40 @@ const backF = await engF.register(ctxF, checkDocument(ctxF, receipt(32, 82)), { 
 assert.equal(backF.offline, false)
 ok('пакет із 103 без відповіді: чек не дописується в завершену сесію; ДПС відповіла — пакет ще раз, далі онлайн')
 
+// 9c) сервер ДПС зареєстрував чек і впав — 500 без «Код помилки» (аудит 2026-12-13): це не відмова, а «невідомо, чи дійшов» —
+//    чек іде офлайн, а після зв’язку 102 відкликає той онлайн документ (раніше — «відмова»: повтор давав другий чек у ДПС)
+const ctxG = { registrarId: 'prro-4000000007', fiscal: '4000000007', head: headOf('4000000007', 7), transport }
+const engG = createFiscalEngine({ store: createMemoryStore() })
+await engG.register(ctxG, serviceDocument(ctxG, DOC.OPEN_SHIFT), { financial: false, kind: 'open' })
+await control('crash')
+const crashed = await engG.register(ctxG, checkDocument(ctxG, receipt(44, 90)), { kind: 'check' })
+assert.equal(crashed.offline, true)
+await control('online')
+assert.equal(await engG.syncOffline(ctxG), 'online')
+assert.equal((await engG.getState(ctxG)).lastSync?.revoked, true)
+ok('ДПС відповіла 500 після реєстрації: чек пішов офлайн, той онлайн документ відкликано — другого чека в ДПС немає')
+
+// 9d) сервер перезапустився між записом офлайн документа й станом каси (аудит 2026-12-13): наступний документ не затирає
+//    записаний — стан дочитується зі сховища, ДПС приймає пакет з усіма чеками
+const ctxH = { registrarId: 'prro-4000000008', fiscal: '4000000008', head: headOf('4000000008', 8), transport }
+const storeH = createMemoryStore()
+const engH = createFiscalEngine({ store: storeH })
+await engH.register(ctxH, serviceDocument(ctxH, DOC.OPEN_SHIFT), { financial: false, kind: 'open' })
+await control('down')
+await engH.register(ctxH, checkDocument(ctxH, receipt(10, 91)), { kind: 'check' })
+const beforeH = structuredClone(await storeH.loadState(ctxH.registrarId))
+const written = await engH.register(ctxH, checkDocument(ctxH, receipt(11, 92)), { kind: 'check' })
+// «перезапуск»: документ у сховищі є, а стан — як до нього (saveState не встиг)
+await storeH.saveState(ctxH.registrarId, ctxH.fiscal, beforeH)
+const engH2 = createFiscalEngine({ store: storeH })
+const next = await engH2.register(ctxH, checkDocument(ctxH, receipt(12, 93)), { kind: 'check' })
+const sessionH = (await engH2.getState(ctxH)).offline.sessionId
+assert.ok(written.fiscalNumber.startsWith(`${sessionH}.3.`) && next.fiscalNumber.startsWith(`${sessionH}.4.`), `${written.fiscalNumber} → ${next.fiscalNumber}`)
+await control('online')
+assert.equal(await engH2.syncOffline(ctxH), 'online')
+assert.equal((await engH2.getState(ctxH)).lastSync.docs, 5) // 102 + 3 чеки + 103
+ok('перезапуск між документом і станом каси: наступний чек не затер записаний, ДПС прийняла всі')
+
 // 10) що бачить тестова ДПС
 const state = await dpsState()
 const a = state[ctxA.fiscal] ?? state.registrars?.[ctxA.fiscal]

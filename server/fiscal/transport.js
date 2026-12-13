@@ -70,6 +70,9 @@ export function createTransport({ sign, base = DPS_BASE }) {
     const bytes = new Uint8Array(await response.arrayBuffer())
     if (!response.ok) {
       const error = parseDpsError(new TextDecoder().decode(bytes))
+      // збій самого сервера ДПС (5xx без «Код помилки») — документ він міг уже зареєструвати й упасти після (аудит 2026-12-13): це не
+      // відмова, а «невідомо, чи дійшов», як обрив зв’язку — рушій перевірить за локальним номером, другого чека не буде
+      if (response.status >= 500 && error.code == null) throw new FiscalError(UNREACHABLE_TEXT, { code: 'UNREACHABLE', status: response.status, sent: true })
       throw new FiscalError(error.text || `ДПС відповіла помилкою ${response.status}`, { code: 'REJECTED', dpsCode: error.code, status: response.status })
     }
     const xml = extractXml(bytes, 'TICKET')

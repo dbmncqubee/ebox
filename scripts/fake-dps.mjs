@@ -6,7 +6,7 @@
 // локальну нумерацію (помилка 7), стан зміни (4, 5, 6, 8), офлайн пакети — номер у сесії,
 // контрольне число, PREVDOCHASH (з 3-го документа = SHA-256 попереднього), відсутність TESTING у
 // 102/103, REVOKELASTONLINEDOC; на пакет із 103 — нова офлайн сесія.
-// Керування: GET /__control?mode=online|down|lost — «down»: 503 на все; «lost»: документ
+// Керування: GET /__control?mode=online|down|lost|crash — «down»: 503 на все; «lost» (503) і «crash» (500): документ
 // реєструється, але відповідь не доходить (503) — для перевірки відкликання. GET /__state — стан.
 
 import { createHash } from 'node:crypto'
@@ -184,6 +184,8 @@ createServer(async (req, res) => {
       const r = registrar(fiscal)
       const result = apply(r, xml, { offline: false })
       if (mode === 'lost') return send(res, 503, 'Відповідь загублено', 'text/plain; charset=utf-8')
+      // «crash»: документ зареєстровано, а сервер ДПС упав — 500 без «Код помилки» (аудит 2026-12-13)
+      if (mode === 'crash') return send(res, 500, 'Internal Server Error', 'text/plain; charset=utf-8')
       const extra = docClass(xml) === 100 ? `<OFFLINESESSIONID>${r.session.id}</OFFLINESESSIONID><OFFLINESEED>${r.session.seed}</OFFLINESEED>` : ''
       return send(res, 200, ticket(xml, result, extra), 'application/octet-stream')
     }

@@ -201,6 +201,29 @@ export function createFiscalEngine({ store, onEvent = () => {}, resolveContext =
     return o.n
   }
 
+  /**
+   * Офлайн документ лягає в сховище (putDoc) ДО стану каси з n + 1 (saveState) — сервер міг перезапуститись між ними (викладка;
+   * аудит 2026-12-13). Тоді чек у покупця й в EBox є, а стан про нього «не знає»: наступний документ узяв би той самий номер і
+   * затер би його — у ДПС цього чека не було б. Тому перед новим документом і перед пакетом — дочитати записані документи в стан.
+   */
+  async function catchUpDocs(ctx) {
+    const st = await load(ctx)
+    let o = st.offline
+    if (!o) return
+    let found = false
+    for (;;) {
+      const doc = await store.getDoc(docKey(ctx.registrarId, o.sessionId, o.n + 1))
+      if (!doc) break
+      const end = doc.kind === 'end' ? { closed: true, end: { localNum: doc.localNum, prevHash: o.lastHash }, endMaybeSent: false } : {}
+      o = { ...o, n: o.n + 1, lastHash: await sha256Hex(doc.bytes), ...end }
+      st.nextLocal = Math.max(Number(st.nextLocal) || 0, Number(doc.localNum) + 1)
+      found = true
+    }
+    if (!found) return
+    st.offline = o
+    await save(ctx, st)
+  }
+
   async function beginOffline(ctx, { uncertainLocal = null, reason = '' } = {}) {
     const st = await load(ctx)
     if (st.offline) return
@@ -256,7 +279,9 @@ export function createFiscalEngine({ store, onEvent = () => {}, resolveContext =
           await beginOffline(ctx, { uncertainLocal: error.uncertainLocal ?? null, reason: error.message })
         }
       }
-      // 103 уже створено, але не передано — у закриту сесію не дописуємо
+      // документ, записаний перед перезапуском, — у стан (інакше новий його затре); 103 уже створено, але не передано — у
+      // закриту сесію не дописуємо
+      await catchUpDocs(ctx)
       await reopenOffline(ctx)
       return remember(ctx, kind, await createOffline(ctx, prepare, { financial, kind, onLocal }))
     })
@@ -306,6 +331,8 @@ export function createFiscalEngine({ store, onEvent = () => {}, resolveContext =
     known.set(ctx.registrarId, ctx)
     return queue(ctx.registrarId, async () => {
       if (!(await load(ctx)).offline) return 'idle'
+      // документ, записаний перед перезапуском, — теж у пакет (catchUpDocs)
+      await catchUpDocs(ctx)
       let stage = 'state' // 'package' — ДПС відповіла помилкою на сам пакет
       let withEnd = false // пакет, що йде зараз, — з 103
       try {

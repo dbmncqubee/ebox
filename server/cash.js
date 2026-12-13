@@ -21,8 +21,8 @@ import { materialFromStored, signData } from './fiscal/signer.js'
 import { createPgStore } from './fiscal/store.js'
 import { createTransport } from './fiscal/transport.js'
 import { kepStorageReady, loadKepForSigning } from './kep.js'
-import { checkPrices, costOf, lineRoundOff, listPriceOf, makeQuote, productsOf, ratesFor, validQuote } from './pricing.js'
-import { roundingOf } from '../src/lib/rounding-core.js'
+import { checkPrices, costOf, lineRoundOff, listPriceOf, makeQuote, makeRefundPermit, productsOf, ratesFor, validQuote } from './pricing.js'
+import { linesGross, roundingOf } from '../src/lib/rounding-core.js'
 import { currentStock, draftMoves, qtyProblem, receiptMoves, receiptPlaces, returnUnstocked, saleUnstocked } from './stock.js'
 import { qtyFits } from '../src/lib/units.js'
 import { readRecords, writeServer, writeServerRecords } from './sync.js'
@@ -490,6 +490,23 @@ async function requireShiftSeller(network, user, storeId, registrarId) {
   return { cashier, shift }
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Нові чеки й службові операції — лише в живій зміні (аудит 2026-12-13; Закон 265/95, ст. 3: Z-звіт — не пізніше 24 год):
+ * Z-звіт уже в ДПС (а закриття зміни ще не пройшло) — чек не увійшов би в жоден Z-звіт; зміна триває 24 год (автозакриття не
+ * спрацювало) — далі не продаємо, лише закрити. Повтор уже проведеного чека це не зупиняє (перевіряється після нього).
+ */
+function refuseFinishedShift(shift) {
+  if (shift?.fiscal?.zRegistered) {
+    throw new ApiError(409, 'Z-звіт цієї зміни вже в податковій — закрийте зміну й відкрийте нову, тоді продавайте далі.', { code: 'SHIFT_CLOSING' })
+  }
+  const opened = Date.parse(shift?.openedAt)
+  if (Number.isFinite(opened) && Date.now() - opened >= DAY_MS) {
+    throw new ApiError(409, 'Зміна триває вже 24 години — за законом її треба закрити (Z-звіт). Закрийте зміну й відкрийте нову.', { code: 'SHIFT_TOO_LONG' })
+  }
+}
+
 /**
  * POST /api/cash/open { networkId, storeId, registrarId, move? } → { shift, records }
  * Зміна мого касира вже відкрита — приєднатися (нічого в ДПС). move — перенести касу в ДПС на сервер EBox
@@ -611,7 +628,11 @@ function checkReceipt(r, shift, network, fiscalize = true) {
     // знижка позиції на касі — від 0 до суми позиції
     if (l.discount != null && !(Number(l.discount) >= 0 && Number(l.discount) <= round2(l.price * l.quantity) + 0.001)) throw new ApiError(400, 'Неправильна знижка позиції')
   }
-  const linesSum = round2(r.lines.reduce((acc, l) => acc + l.price * l.quantity, 0))
+  // сума позицій — кожна до копійки, як у ДПС (lib/rounding-core linesGross, аудит 2026-12-13); стара (від неокруглених добутків) —
+  // ще приймається: сторінка, відкрита до оновлення, і замовлення з передоплатою, прийнятою раніше
+  const linesSum = linesGross(r.lines)
+  const legacySum = round2(r.lines.reduce((acc, l) => acc + l.price * l.quantity, 0))
+  const sumIs = (value) => [linesSum, legacySum].some((sum) => Math.abs(round2(sum - discount) - round2(value)) <= 0.001)
   const total = round2(r.total)
   const discount = round2(r.discount ?? 0)
   const lineDiscounts = round2(r.lines.reduce((acc, l) => acc + (Number(l.discount) || 0), 0))
@@ -622,12 +643,12 @@ function checkReceipt(r, shift, network, fiscalize = true) {
   const part = r.type === 'sale' ? r.partPay : null
   if (part != null) {
     if (typeof part !== 'object' || !['prepay', 'next', 'final'].includes(part.kind)) throw new ApiError(400, 'Невідома часткова сплата')
-    if (Math.abs(round2(linesSum - discount) - round2(part.order)) > 0.001) throw new ApiError(400, 'Сума замовлення не збігається з позиціями')
+    if (!sumIs(part.order)) throw new ApiError(400, 'Сума замовлення не збігається з позиціями')
     if (!(total > 0) || total > round2(part.order) + 0.001) throw new ApiError(400, 'Неправильна сума часткової сплати')
     if (Number(r.bonus?.spent) > 0) throw new ApiError(400, 'Бонусами замовлення з передоплатою не оплачують', { code: 'BAD_BONUS' })
     if (r.vatPayer) throw new ApiError(400, 'Передоплата для платника ПДВ — поки недоступна')
-  } else if (r.type === 'sale' && Math.abs(round2(linesSum - discount) - total) > 0.001) throw new ApiError(400, 'Сума чека не збігається з позиціями')
-  if (r.type === 'return' && total > linesSum + 0.001) throw new ApiError(400, 'Повернення більше за суму позицій')
+  } else if (r.type === 'sale' && !sumIs(total)) throw new ApiError(400, 'Сума чека не збігається з позиціями')
+  if (r.type === 'return' && total > Math.max(linesSum, legacySum) + 0.001) throw new ApiError(400, 'Повернення більше за суму позицій')
   // знижка чека = знижки позицій + списані бонуси (інакше «знижка» без правила й без бонусів)
   if (r.type === 'sale') {
     const manual = round2(r.manualDiscount ?? 0)
@@ -638,10 +659,12 @@ function checkReceipt(r, shift, network, fiscalize = true) {
   const cash = round2(r.payments?.cash ?? 0)
   const card = round2(r.payments?.card ?? 0)
   if (cash < 0 || card < 0) throw new ApiError(400, 'Неправильна оплата')
-  // готівка заокруглюється до 10 коп. (± 5 коп.), картка — до копійки
-  if (Math.abs(cash + card - total) > (cash > 0 ? 0.05 : 0.001)) throw new ApiError(400, 'Оплата не збігається з сумою чека')
   // готівка — до 10 коп. (закон; власник 2026-12-12, варіант D; lib/rounding-core: cash — завжди true), картка — до копійки
   if (cash > 0 && roundingOf(network).cash && Math.abs(roundCash(cash) - cash) > 0.001) throw new ApiError(400, 'Готівка — кратна 10 коп.')
+  // і саме так, як велить Положення № 13 (аудит 2026-12-13): готівкова частина = (сума − картка), заокруглена до 10 коп. (1–4 коп.
+  // вниз, 5–9 — вгору); раніше допуск ± 5 коп. пропускав 10,00 замість 10,10 за 10,05. Без готівки — картка рівно на суму
+  const cashDue = cash > 0 ? (roundingOf(network).cash ? roundCash(round2(total - card)) : round2(total - card)) : 0
+  if (cash > 0 ? Math.abs(cash - cashDue) > 0.001 || card > total + 0.001 : Math.abs(card - total) > 0.001) throw new ApiError(400, 'Оплата не збігається з сумою чека')
   if (r.type === 'return' && shift.fiscal && fiscalize && !r.refundOf?.fiscalNumber) throw new ApiError(409, 'Чек продажу не зареєстровано в ДПС — повернення через ДПС неможливе', { code: 'NO_FISCAL_ORIGINAL' })
 }
 
@@ -793,6 +816,16 @@ async function sameReceipt(networkId, storeId, shift, draft) {
 async function findSale(networkId, receiptId) {
   const found = await receiptById(networkId, receiptId)
   return found && found.receipt.type !== 'return' ? found.receipt : null
+}
+
+/**
+ * Чек повернення посилається на чек продажу (ORDERRETNUM у ДПС — його фіскальний номер): номери — з чека на сервері, не з
+ * пристрою (аудит 2026-12-13): інакше в ДПС пішло б повернення за чужим чи вигаданим фіскальним номером.
+ */
+function refundOfServer(draft, original) {
+  if (draft?.type !== 'return' || !original) return
+  const given = draft.refundOf && typeof draft.refundOf === 'object' ? draft.refundOf : {}
+  draft.refundOf = { ...given, receiptId: String(original.id), number: original.number ?? null, fiscalNumber: original.fiscalNumber ?? null }
 }
 
 /**
@@ -1164,6 +1197,7 @@ async function checkReturnDraft(network, user, storeId, registrarId, draft) {
   if (!hasRule(network, user.id, storeId, 'refund')) throw new ApiError(403, 'Немає правила «Оформлювати повернення»', { code: 'FORBIDDEN' })
   if (Array.isArray(draft.lines)) draft.lines = draft.lines.map((l) => ({ ...l, lineIndex: lineIndexOf(l?.lineIndex) }))
   const original = await findSale(network.id, draft.refundOf?.receiptId)
+  refundOfServer(draft, original)
   setVatPayer(draft, Boolean(original?.vatPayer))
   return inQueue(registrarId, () => underLocks(lockKeys(network, storeId, draft), async () => {
     const { shift } = await requireShiftSeller(network, user, storeId, registrarId)
@@ -1172,12 +1206,16 @@ async function checkReturnDraft(network, user, storeId, registrarId, draft) {
       if (existing.type === 'return' && returnKey(existing) === returnKey(draft)) return { ok: true, done: true }
       throw new ApiError(409, 'Повернення за цим чеком уже проведено з іншими позиціями — оновіть сторінку й перевірте', { code: 'RETURN_DIFFERS' })
     }
+    refuseFinishedShift(shift)
     checkReceipt(draft, shift, network, !saleWithoutDps(original))
     const payer = original?.partPay ? await checkPartReturn(network, draft, original) : original
     refuseBadQty(draft, await productsOf(network.id, draft.lines), original)
     await checkReturn(network, draft, payer)
     if (!returnModeOk(original.mode, shift.mode)) throw new ApiError(409, returnModeText(original.mode), { code: 'MODE' })
-    return { ok: true }
+    // на картку — дозвіл терміналу (server/terminals.js): саме ця сума, саме за цим чеком повернення (аудит 2026-12-13)
+    const card = round2(paymentParts(draft).card)
+    const permit = card > 0 && typeof draft.id === 'string' && draft.id ? makeRefundPermit({ userId: user.id, networkId: network.id, storeId, receiptId: String(original.id), returnId: draft.id, card }) : undefined
+    return { ok: true, permit }
   }))
 }
 
@@ -1203,6 +1241,7 @@ export async function addReceipt(who, body) {
   if (draft?.type === 'return' && Array.isArray(draft.lines)) draft.lines = draft.lines.map((l) => ({ ...l, lineIndex: lineIndexOf(l?.lineIndex) }))
   // повернення: «Продавець» — той, хто продав (чек продажу може бути з іншого магазину мережі)
   const original = draft?.type === 'return' ? await findSale(network.id, draft.refundOf?.receiptId) : null
+  refundOfServer(draft, original)
   // платник ПДВ — за даними ДПС магазину (продаж) чи як у чеку продажу (повернення), а не прапорець від пристрою
   setVatPayer(draft, draft?.type === 'return' ? Boolean(original?.vatPayer) : vatPayerOf(network, storeId))
   // продавець продажу — хто вибраний на касі (стіл продавця, src/lib/sellers.js); права й касир — того, хто ввійшов
@@ -1236,6 +1275,7 @@ export async function addReceipt(who, body) {
       const stock = await currentStock(pool, network.id, receiptPlaces(existing, storeId))
       return seenBy(network, user, { receipt: existing, shift, records: [], stock })
     }
+    refuseFinishedShift(shift)
     // інші чернетки каси (ДПС прийняла, запис упав) — дописати до нового чека: номери, залишки й Z-звіт без пропусків
     if (shiftCtx) {
       await settlePending(network, registrarId, shiftCtx)
@@ -1452,6 +1492,7 @@ export async function serviceCash(who, body) {
     const opId = typeof draft.id === 'string' && /^[\w-]{1,64}$/.test(draft.id) ? draft.id : null
     const existing = opId ? await sameServiceOp(network.id, storeId, shift, opId) : null
     if (existing) return seenBy(network, user, { op: existing, shift, records: [] })
+    refuseFinishedShift(shift)
     const shiftCtx = shift.fiscal ? contextFor(network, storeId, shiftPrro(shift), shift.mode, cashier) : null
     // та сама операція вже «відправлялась» (ДПС прийняла, запис упав) — дописати, а не слати в ДПС другу
     const own = opId ? await pendingOf('service', opId) : null

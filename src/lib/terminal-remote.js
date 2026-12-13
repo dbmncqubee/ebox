@@ -204,7 +204,7 @@ export function runRemote(terminal, target, kind, { amount, rrn, ref, onStage, r
       // nonce — мітка кошика (lib/carts), за який платять: обірвана оплата не «переїде» на кошик наступного покупця (аудит 2026-12-13)
       if (kind === 'purchase') writeJson(PENDING_KEY, { id, networkId: terminal.networkId, storeId: terminal.storeId, amount, nonce: ref?.nonce ?? null, at: Date.now(), userId: getCurrentUser()?.id })
       // повернення — з посиланням на чек чи оплату (ref): RRN і межу суми сервер бере звідти (власник 2026-12-12)
-      const body = { id, findId: target.findId, key: target.key, kind, amount, rrn, ...(kind === 'refund' && ref ? { receiptId: ref.receiptId, purchaseRrn: ref.purchaseRrn } : {}) }
+      const body = { id, findId: target.findId, key: target.key, kind, amount, rrn, ...(kind === 'refund' && ref ? { receiptId: ref.receiptId, purchaseRrn: ref.purchaseRrn, permit: ref.permit } : {}) }
       for (let attempt = 0; ; attempt++) {
         try {
           await call('/api/terminal/pay', body)
@@ -263,10 +263,10 @@ export async function recoverPending({ networkId, storeId }) {
 /**
  * Повернення на термінал цього комп’ютера (програма для Windows): спершу дозвіл сервера — RRN і межа суми за чеком
  * (server/terminals.js localRefund; без дозволу гроші не повертаємо), потім підсумок термінала.
- * ref: { networkId, storeId, receiptId | purchaseRrn }.
+ * ref: { networkId, storeId, receiptId + permit (дозвіл сервера після перевірки чека повернення) | purchaseRrn }.
  */
 export function allowLocalRefund(id, amount, ref) {
-  return call('/api/terminal/local-refund', { id, amount, networkId: ref?.networkId, storeId: ref?.storeId, receiptId: ref?.receiptId, purchaseRrn: ref?.purchaseRrn })
+  return call('/api/terminal/local-refund', { id, amount, networkId: ref?.networkId, storeId: ref?.storeId, receiptId: ref?.receiptId, purchaseRrn: ref?.purchaseRrn, permit: ref?.permit })
 }
 
 /** Підсумок повернення з термінала цього комп’ютера (повтор безпечний; помилку зв’язку пропускаємо — сума лишиться зайнятою). */

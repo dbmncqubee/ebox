@@ -96,7 +96,7 @@ import { NOT_PAID, PAID_MANUALLY, useTerminalPay } from '@/components/store/term
 import { networkPath, productsPath, salePath } from '@/lib/routes'
 import { usesWorkplace, useWorkplace } from '@/lib/workplace'
 import { isShiftHere, networkEvents, openShift, payReceipt, quoteSale, returnsByReceipt, roundCash } from '@/lib/shifts'
-import { roundingOf, roundOffOf, roundPrice } from '@/lib/rounding'
+import { linesGross, roundingOf, roundOffOf, roundPrice } from '@/lib/rounding'
 import { autoOpenRegistrar, isServerShift, myShiftOf, pickRegistrar, useCashStatus, useServerOnline } from '@/lib/cash'
 import { noDpsParts } from '@/lib/kasy-core'
 import { getPublicProfile } from '@/lib/auth'
@@ -355,7 +355,8 @@ function StoreSale({ networkId, itemId }) {
     const roundOff = l.priceManual ? 0 : roundOffOf({ gross: l.gross, quantity: l.quantity, discount: before, rounding })
     return { ...l, discount: Math.round((before + roundOff) * 100) / 100, roundOff, own: alloc.lines[i].own }
   })
-  const total = Math.round(lines.reduce((acc, l) => acc + (l.price ?? 0) * l.quantity, 0) * 100) / 100
+  // сума позицій — кожна до копійки, як у чеку й у ДПС (lib/rounding-core linesGross)
+  const total = linesGross(lines)
   // знижка покупця й акції — окремо (у кошику — окремими рядками)
   const promoTotal = Math.round(rawLines.reduce((acc, l) => acc + l.promo, 0) * 100) / 100
   const buyerTotal = Math.round(rawLines.reduce((acc, l) => acc + l.buyer - l.promo, 0) * 100) / 100

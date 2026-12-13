@@ -21,6 +21,7 @@ import { clientIp } from './login-guard.js'
 import { hostsOf, sendToHost } from './sync.js'
 import { pairedKasy } from './terminal-phones.js'
 import { findReceipts } from './receipts.js'
+import { readRefundPermit } from './pricing.js'
 import { allKasy } from '../src/lib/kasy-core.js'
 import { normalizeRules } from '../src/lib/rules.js'
 import { formatShortName } from '../src/lib/user-name.js'
@@ -49,6 +50,8 @@ CREATE INDEX IF NOT EXISTS terminal_jobs_active ON terminal_jobs(terminal_key) W
 ALTER TABLE terminal_jobs ADD COLUMN IF NOT EXISTS host_user_id text;
 -- повернення на картку — до чого (власник 2026-12-12): 'receipt:<id чека продажу>' чи 'rrn:<RRN оплати без чека>'
 ALTER TABLE terminal_jobs ADD COLUMN IF NOT EXISTS refund_of text;
+-- повернення за чеком — id чека повернення з дозволу сервера (аудит 2026-12-13): одне повернення на картку на один чек повернення
+ALTER TABLE terminal_jobs ADD COLUMN IF NOT EXISTS return_id text;
 `
 
 const QUEUE_SEC = 10 // комп’ютер має взяти завдання за стільки
@@ -68,7 +71,7 @@ const round2 = (n) => Math.round(n * 100) / 100
  * продавати). RRN — з чека / оплати (не з телефона), сума — не більша за сплачене карткою мінус уже повернуте.
  * → { rrn, ref } або ApiError.
  */
-async function refundBasis(network, body, amount, db = pool) {
+async function refundBasis(network, user, body, amount, db = pool) {
   const receiptId = str(body?.receiptId, 100)
   const purchaseRrn = str(body?.purchaseRrn, 40)
   // скільки вже повертали на картку цим шляхом (і ще повертають)
@@ -84,7 +87,15 @@ async function refundBasis(network, body, amount, db = pool) {
     const ref = `receipt:${receiptId}`
     const max = round2((Number(sale.payments?.card) || 0) - Math.max(byReceipts, await jobsBack(ref)))
     if (amount > max + 0.001) throw tooMuch(max)
-    return { rrn: String(sale.card.rrn), ref, label: `за чеком №${sale.number ?? '—'}` }
+    // лише з видатковим чеком (Закон 265/95, ст. 3; аудит 2026-12-13): сервер щойно перевірив чек повернення (cash.js
+    // checkReturnDraft) і дав дозвіл на саме цю суму — без нього гроші на картку не йдуть, а один чек повернення — одне повернення
+    const permit = readRefundPermit(body?.permit)
+    if (!permit || permit.userId !== user.id || permit.networkId !== network.id || permit.receiptId !== receiptId || Math.abs(permit.card - amount) > 0.001) {
+      throw new ApiError(409, 'На картку повертаємо лише разом із чеком повернення. Оновіть сторінку й оформіть повернення ще раз.', { code: 'NO_RETURN' })
+    }
+    const used = (await db.query("SELECT 1 FROM terminal_jobs WHERE network_id = $1 AND kind = 'refund' AND return_id = $2 AND state IN ('queued', 'running', 'approved') LIMIT 1", [network.id, permit.returnId])).rows.length
+    if (used) throw new ApiError(409, 'За цим поверненням на картку вже повертали — проведіть чек повернення, удруге на картку не повертаємо', { code: 'REFUND_DONE' })
+    return { rrn: String(sale.card.rrn), ref, returnId: permit.returnId, label: `за чеком №${sale.number ?? '—'}` }
   }
   if (purchaseRrn) {
     const paid = (
@@ -110,6 +121,12 @@ function rulesIn(network, userId) {
   const rules = normalizeRules(network.memberPermissions?.[userId], network)
   return { owner: false, store: (storeId, rule) => Boolean(rules.locations[storeId]?.[rule]) }
 }
+
+/**
+ * Які правила потрібні (аудит 2026-12-13): оплата — «Продавати»; повернення за чеком — «Оформлювати повернення» (як і сам чек
+ * повернення); скасувати оплату карткою без чека (касир передумав продавати) — «Продавати» чи «Оформлювати повернення».
+ */
+const refundRules = (kind, body) => (kind !== 'refund' ? ['sell'] : str(body?.receiptId, 100) ? ['refund'] : ['refund', 'sell'])
 
 /** Мережа, у якій людина може продавати (повертати) в цьому магазині. */
 async function saleNetwork({ user }, body, rules = ['sell', 'refund']) {
@@ -247,15 +264,21 @@ export async function pay(who, body) {
   }
   const entry = findOf(who, body?.findId)
   // права — за свіжими даними мережі
-  await saleNetwork(who, { networkId: entry.network.id, storeId: entry.storeId }, [kind === 'refund' ? 'refund' : 'sell'].concat(kind === 'refund' ? ['sell'] : []))
+  await saleNetwork(who, { networkId: entry.network.id, storeId: entry.storeId }, refundRules(kind, body))
   const target = terminalsOf(entry).find((t) => t.key === str(body?.key, 300))
   if (!target) throw new ApiError(404, 'Термінал більше не на зв’язку', { code: 'NO_TERMINAL' })
   // повернення — лише за чеком чи оплатою, RRN і межа суми — звідти (не з телефона)
-  const basis = kind === 'refund' ? await refundBasis(entry.network, body, amount) : null
+  const first = kind === 'refund' ? await refundBasis(entry.network, who.user, body, amount) : null
   const client = await pool.connect()
   let row
+  let basis = null
   try {
     await client.query('BEGIN')
+    // два повернення за тим самим чеком (оплатою) одночасно — по черзі: друге бачить, що перше вже забрало (аудит 2026-12-13)
+    if (first) {
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`refund:${entry.network.id}:${first.ref}`])
+      basis = await refundBasis(entry.network, who.user, body, amount, client)
+    }
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`terminal:${target.key}`])
     const busy = await client.query(
       `SELECT 1 FROM terminal_jobs WHERE terminal_key = $1 AND ((state = 'queued' AND created_at > now() - make_interval(secs => $2)) OR (state = 'running' AND updated_at > now() - make_interval(secs => $3))) LIMIT 1`,
@@ -264,9 +287,9 @@ export async function pay(who, body) {
     if (busy.rows.length) throw new ApiError(409, 'Термінал зайнятий іншою оплатою. Завершіть її й повторіть.', { code: 'BUSY' })
     row = (
       await client.query(
-        `INSERT INTO terminal_jobs (id, network_id, store_id, registrar_id, terminal_key, host_id, kind, amount, rrn, user_id, user_name, host_user_id, refund_of)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *`,
-        [id, entry.network.id, entry.storeId, target.registrarId, target.key, target.hostId, kind, amount, basis?.rrn ?? null, who.user.id, formatShortName(who.user.lastName ? who.user : toAccount(who.user)), target.hostUserId ?? null, basis?.ref ?? null]
+        `INSERT INTO terminal_jobs (id, network_id, store_id, registrar_id, terminal_key, host_id, kind, amount, rrn, user_id, user_name, host_user_id, refund_of, return_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING *`,
+        [id, entry.network.id, entry.storeId, target.registrarId, target.key, target.hostId, kind, amount, basis?.rrn ?? null, who.user.id, formatShortName(who.user.lastName ? who.user : toAccount(who.user)), target.hostUserId ?? null, basis?.ref ?? null, basis?.returnId ?? null]
       )
     ).rows[0]
     // повернення на картку — у «Журнал дій» (важливе): хто, скільки, за чим
@@ -377,19 +400,19 @@ export async function localRefund(who, body) {
     if (again.user_id !== who.user.id || again.host_id !== 'local') throw new ApiError(403, 'Немає доступу', { code: 'FORBIDDEN' })
     return { id, rrn: again.rrn, state: again.state }
   }
-  const { network, storeId } = await saleNetwork(who, body, ['refund', 'sell'])
-  const first = await refundBasis(network, body, amount)
+  const { network, storeId } = await saleNetwork(who, body, refundRules('refund', body))
+  const first = await refundBasis(network, who.user, body, amount)
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
     // два повернення за тим самим чеком одночасно — по черзі: друге бачить, що перше вже забрало
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`refund:${network.id}:${first.ref}`])
-    const basis = await refundBasis(network, body, amount, client)
+    const basis = await refundBasis(network, who.user, body, amount, client)
     const userName = formatShortName(who.user.lastName ? who.user : toAccount(who.user))
     await client.query(
-      `INSERT INTO terminal_jobs (id, network_id, store_id, registrar_id, terminal_key, host_id, kind, amount, rrn, state, user_id, user_name, refund_of)
-       VALUES ($1, $2, $3, $4, $5, 'local', 'refund', $6, $7, 'running', $8, $9, $10)`,
-      [id, network.id, storeId, str(body?.registrarId, 100) || 'local', `local:${id}`, amount, basis.rrn, who.user.id, userName, basis.ref]
+      `INSERT INTO terminal_jobs (id, network_id, store_id, registrar_id, terminal_key, host_id, kind, amount, rrn, state, user_id, user_name, refund_of, return_id)
+       VALUES ($1, $2, $3, $4, $5, 'local', 'refund', $6, $7, 'running', $8, $9, $10, $11)`,
+      [id, network.id, storeId, str(body?.registrarId, 100) || 'local', `local:${id}`, amount, basis.rrn, who.user.id, userName, basis.ref, basis.returnId ?? null]
     )
     await client.query(
       'INSERT INTO journal (network_id, store_id, user_id, user_name, kind, text, important) VALUES ($1, $2, $3, $4, $5, $6, true)',
