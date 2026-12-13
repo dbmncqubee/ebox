@@ -43,6 +43,9 @@ CREATE TABLE IF NOT EXISTS trusted_devices (
   last_at     timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, secret_hash)
 );
+-- відбиток секрету пристрою сеансу (server/auth.js, аудит 2026-12-13): вийшли з сеансу з іншого пристрою — пристрій уже не
+-- відомий; «запам’ятати пристрій» — лише старим сеансам без нього (NULL). Сеанси, як і раніше, не закінчуються
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS device_hash text;
 
 -- стара модель працівників (акаунти створював власник): kind/employer_id/status/invite_* читає лише перехід
 -- server/members.js migrateLegacyStaff; ID-код «XXXX-XXXX-XXXX» більше не потрібен — у нових порожній
@@ -307,6 +310,17 @@ CREATE TABLE IF NOT EXISTS journal (
   important  boolean NOT NULL DEFAULT false
 );
 CREATE INDEX IF NOT EXISTS journal_network ON journal(network_id, id DESC);
+-- що потрібно, щоб бачити запис (server/journal.js need; аудит 2026-12-13): '' — за видом і точкою. Старі записи (NULL) — один раз
+-- за видом і текстом, обережно: сума документа обліку — ціни закупівлі, облік без точки — постачальники
+ALTER TABLE journal ADD COLUMN IF NOT EXISTS need text;
+UPDATE journal SET need = CASE
+    WHEN kind = 'money' THEN 'supplierMoney'
+    WHEN kind IN ('prices', 'products') AND (text LIKE 'Ціна закупівлі%' OR text LIKE 'Змінив ціну закупівлі%') THEN 'purchase'
+    WHEN kind = 'stock' AND store_id IS NULL THEN 'suppliers'
+    WHEN kind = 'stock' AND text LIKE '%₴%' THEN 'purchase'
+    WHEN kind = 'sale' AND (text LIKE 'Закрив зміну%' OR text LIKE 'Зміну закрито автоматично%') THEN 'revenue'
+    ELSE '' END
+  WHERE need IS NULL;
 
 -- звіти про помилки з пристроїв (server/client-errors.js): зберігаються 30 днів
 CREATE TABLE IF NOT EXISTS client_errors (

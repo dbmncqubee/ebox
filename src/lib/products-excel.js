@@ -3,7 +3,7 @@
  *
  * Вивантаження (.xlsx), аркуш «Товари», стовпці:
  *   ID · Артикул · Штрихкод (старі файли — «Код товару») · Назва · Одиниця · Ціна закупівлі · Валюта закупівлі ·
- *   Ціна продажу · Валюта продажу · Кількість (тут) · Мінімальний залишок (тут) · Характеристики (якщо є хоч в одного товару:
+ *   Ціна продажу · Валюта продажу · Кількість (тут) · Мінімальний залишок (тут) · Код УКТЗЕД · Характеристики (якщо є хоч в одного товару:
  *   «Назва: значення; Розділ / Назва: значення» за абеткою — вкладка «Характеристики» вікна товару)
  * Без правила «Бачити ціну закупівлі» — без двох стовпців закупівлі. Валюта — код (UAH, USD…),
  * одиниця — коротко (шт, кг…). Є фото хоч в одного товару — архів .zip: таблиця + папка «Фото»
@@ -11,7 +11,10 @@
  *
  * Завантаження (.xlsx, .xls, .csv, .zip; можна вибрати таблицю разом із фото): перший аркуш, перший рядок —
  * назви стовпців (порядок і регістр не важливі; зайві стовпці пропускаються; ID можна не заповнювати).
- * Товар знаходимо за ID → артикулом → кодом; немає — новий. Немає стовпця — це поле не змінюємо.
+ * Товар знаходимо за ID → штрихкодом (і додатковим) → артикулом; немає — новий. Немає стовпця — це поле не змінюємо;
+ * порожня клітинка в товару, що вже є, — теж не змінюємо (ціна не стає 0, штрихкод і артикул не стираються); у нового — порожньо.
+ * Кілька штрихкодів в одній клітинці («4820…17, 4820…24») — перший головний, решта — додаткові (до наявних, без повторів).
+ * Код УКТЗЕД — 4–10 цифр; ставку ПДВ, яку визначає код (алкоголь, тютюн, зерно), бере з коду, а не зі стовпця «ПДВ».
  * Фото товару (рішення власника 2026-11-18 — одразу з фото, а не вручную під кожен товар):
  *   стовпець «Фото» — назви файлів (з .zip або вибраних разом із таблицею) чи посилання http(s), через «;»;
  *   без стовпця — файли, названі артикулом або кодом («4820…17.jpg», «4820…17-2.jpg», «4820…17 (2).jpg»).
@@ -23,6 +26,7 @@ import { BASE_CURRENCY, catalogCurrency } from '@/lib/currencies'
 import { canNetwork, ownStockSight } from '@/lib/networks'
 import { stockAt, minStockAt, UNITS } from '@/lib/products'
 import { parseVat, vatKey } from '@/lib/vat'
+import { uktzedDigits, vatByCode } from '@/lib/excise'
 import { qtyError } from '@/lib/units'
 import { ensureGroupPath, groupPath, groupsOf } from '@/lib/discounts'
 import { MAX_PRODUCT_PHOTOS, MAX_SPECS, normalizeSpecs, sortSpecs } from '@/lib/products'
@@ -200,7 +204,8 @@ const HINTS = {
   saleCurrency: 'UAH, USD, EUR… Порожньо — гривня',
   quantity: 'Скільки є зараз у цьому магазині чи складі. Можна порожньо',
   minStock: 'Менше цього — товар закінчується. Можна порожньо',
-  vat: '20, 7, 14, 0 або «Без ПДВ»',
+  vat: '20, 7, 14, 0 або «Без ПДВ». Алкоголю, тютюну й зерну ставку дає код УКТЗЕД',
+  uktzed: 'З накладної постачальника, 10 цифр. Для алкоголю, пива й тютюну — обов’язково. Можна порожньо',
   photos: 'Шлях до фото в архіві .zip — «фото/4820000000017.jpg» — або посилання https://…; кілька — через «;», головне перше. Порожньо — шукаємо в архіві фото, назване штрихкодом чи артикулом',
   specs: `«Назва: значення», кілька — через «;»: «Бренд: Bosch; Вага: 1,2 кг». Розділ — перед назвою через « / »: «Розміри / Ширина: 42 мм». До ${MAX_SPECS}. Порожньо — без характеристик`,
 }
@@ -277,6 +282,22 @@ const numberText = (raw) => {
   if (raw === null || raw === undefined) return ''
   if (typeof raw === 'number') return String(raw)
   return String(raw).trim().replace(/\s/g, '').replace(/[₴$€]|грн\.?/gi, '')
+}
+/**
+ * Клітинка «Штрихкод» → штрихкоди, без повторів: через «,», «;» чи з нового рядка; через пробіл — лише якщо всі вони штрихкоди
+ * («4820…17 4820…24»), а не код з пробілом («AB 12»).
+ */
+function splitCodes(raw) {
+  const text = String(raw ?? '').trim()
+  let parts = text.split(/[,;\r\n]+/).map((c) => c.trim()).filter(Boolean)
+  // «AB,12» — один код постачальника, а не два: ділимо лише тоді, коли кожна частина — штрихкод
+  if (parts.length > 1 && !parts.every(isBarcode)) parts = [text]
+  if (parts.length === 1) {
+    const words = text.split(/\s+/)
+    if (words.length > 1 && words.every(isBarcode)) parts = words
+  }
+  const seen = new Set()
+  return parts.filter((c) => !seen.has(c.toLocaleLowerCase('uk')) && seen.add(c.toLocaleLowerCase('uk')))
 }
 const isNumber = (text) => text === '' || /^\d+([.,]\d+)?$/.test(text)
 const same = (text, value) => Math.abs(Number(String(text).replace(',', '.')) - (Number(value) || 0)) < 0.0005
@@ -482,6 +503,13 @@ async function parseProductsFile(file, { network, products, showPurchase, storeI
     if (s) bySku.set(s, bySku.has(s) ? null : p)
     if (c && !byCode.has(c)) byCode.set(c, p)
   }
+  // додаткові штрихкоди (altCodes) — теж знаходять товар (головний штрихкод іншого товару — важливіший)
+  for (const p of inNetwork) {
+    for (const alt of p.altCodes ?? []) {
+      const c = lower(alt)
+      if (c && !byCode.has(c)) byCode.set(c, p)
+    }
+  }
   // група з файлу: чи створиться нова — один раз на шлях
   const groupCreates = new Map()
   const items = []
@@ -525,11 +553,11 @@ async function parseProductsFile(file, { network, products, showPurchase, storeI
     const problems = []
     const id = String(get('id') ?? '').trim() || null
     const sku = String(get('sku') ?? '').trim()
-    // кілька штрихкодів в одній клітинці (Checkbox, 1С: «4820…17, 4820…24») — перший
-    const codeCell = String(get('code') ?? '').trim()
-    const codeParts = codeCell.split(/[,;\s]+/).filter(Boolean)
-    const code = codeParts.length > 1 && codeParts.every(isBarcode) ? codeParts[0] : codeCell
-    // ID → штрихкод (унікальний) → артикул, лише якщо він в одного товару
+    // кілька штрихкодів в одній клітинці (Checkbox, 1С: «4820…17, 4820…24») — перший головний, решта — додаткові (altCodes)
+    const codeParts = splitCodes(get('code'))
+    const code = codeParts[0] ?? ''
+    // ID → штрихкод (перший у клітинці; збіг і з додатковим штрихкодом товару) → артикул, лише якщо він в одного товару.
+    // Решта штрихкодів клітинки товар не шукають: чужий — помилка рядка (lib/products importProducts), а не інший товар
     const exact = (id && byId.get(id)) || (code && byCode.get(lower(code))) || (sku && bySku.get(lower(sku))) || null
     // навхрест: код постачальника в одному файлі — «Артикул», а в EBox він записаний у «Штрихкод» (чи навпаки).
     // Такий товар теж той самий — не дублюємо; його артикул і штрихкод лишаються як були
@@ -541,10 +569,11 @@ async function parseProductsFile(file, { network, products, showPurchase, storeI
     const nameCell = has('name') ? String(get('name') ?? '').trim() : ''
     const name = nameCell || (current?.name ?? '')
     if (!name) problems.push('немає назви')
-    const codeKey = code && `code:${lower(code)}`
+    const codeKeys = codeParts.map((c) => `code:${lower(c)}`)
+    const takenKey = codeKeys.find((k) => seen.has(k))
     // артикул у кількох рядках — можна (кілька товарів); штрихкод — ні; той самий наявний товар двічі — ні
     const sameKey = current && `id:${current.id}`
-    if (codeKey && seen.has(codeKey)) problems.push(`такий самий штрихкод, як у рядку ${seen.get(codeKey)}`)
+    if (takenKey) problems.push(`такий самий штрихкод, як у рядку ${seen.get(takenKey)}`)
     else if (sameKey && seen.has(sameKey)) problems.push(`той самий товар, що й у рядку ${seen.get(sameKey)}`)
 
     let unit = current?.unit ?? 'pcs'
@@ -558,9 +587,12 @@ async function parseProductsFile(file, { network, products, showPurchase, storeI
       if (['true', 'так', 'да', 'yes', '1', '+', 'ваговий', 'весовой'].includes(raw)) unit = 'kg'
     }
 
+    // порожня клітинка в товару, що вже є, — поле як було (а не 0 чи «без групи»); у нового — порожньо, як і раніше
+    const keep = (text) => text === '' && Boolean(current)
     const money = (key) => {
       if (!has(key)) return undefined
       const text = numberText(get(key))
+      if (keep(text)) return undefined
       if (!isNumber(text)) problems.push(`«${COLUMNS.find((c) => c.key === key).header}»: не число («${get(key)}»)`)
       return text
     }
@@ -588,7 +620,8 @@ async function parseProductsFile(file, { network, products, showPurchase, storeI
     // точність одиниці (lib/units): «1,5» штуки — помилка рядка (а не тихо 2), кг — до 3 знаків
     // (той самий залишок, що вже є, — старий «2,5 шт» — не помилка: його й не змінять)
     else if (quantity && qtyError(quantity, unit) && !(current && storeId && same(quantity, stockAt(current, storeId)))) problems.push(`«Кількість»: ${unitProblem(quantity, unit)}`)
-    const minStock = has('minStock') ? numberText(get('minStock')) : undefined
+    const minText = has('minStock') ? numberText(get('minStock')) : undefined
+    const minStock = minText !== undefined && keep(minText) ? undefined : minText
     if (minStock !== undefined && !isNumber(minStock)) problems.push(`«Мінімальний залишок»: не число («${get('minStock')}»)`)
     else if (minStock && qtyError(minStock, unit) && !(current && storeId && same(minStock, minStockAt(current, storeId)))) problems.push(`«Мінімальний залишок»: ${unitProblem(minStock, unit)}`)
     let vat
@@ -596,17 +629,31 @@ async function parseProductsFile(file, { network, products, showPurchase, storeI
       vat = parseVat(get('vat'))
       if (!vat) problems.push(`«Ставка ПДВ»: невідома ставка «${get('vat')}» (можна: 20, 7, 14, 0, Без ПДВ)`)
     }
+    // код УКТЗЕД: 4–10 цифр (пробіли, крапки, дефіси з накладної — геть); порожньо — як був
+    let uktzed
+    if (has('uktzed')) {
+      const raw = get('uktzed')
+      let digits = String(raw ?? '').trim().replace(/[\s.\-]/g, '')
+      // Excel зберіг код числом — нуль на початку загубився (0401… → 401…): коди мають парну кількість цифр
+      if (typeof raw === 'number' && digits.length % 2 === 1) digits = `0${digits}`
+      if (digits && /^\d{4,10}$/.test(digits)) uktzed = uktzedDigits(digits)
+      else if (digits) problems.push(`«Код УКТЗЕД»: потрібно 4–10 цифр («${raw}»)`)
+    }
+    // ставку ПДВ, яку визначає закон за кодом (алкоголь і тютюн — 20 %, зерно — 14 %), — з коду, а не зі стовпця «ПДВ»
+    const vatRule = has('vat') ? vatByCode(uktzed ?? current?.uktzed) : null
+    if (vatRule?.fixed) vat = vatRule.vat
 
-    // група: порожня клітинка — без групи; немає стовпця — як була
-    const groupText = has('group') ? String(get('group') ?? '').trim() : undefined
+    // група: порожня клітинка — без групи (у товару, що вже є, — як була); немає стовпця — як була
+    const groupCell = has('group') ? String(get('group') ?? '').trim() : undefined
+    const groupText = groupCell !== undefined && keep(groupCell) ? undefined : groupCell
     if (groupText && !mayAddGroups && !groupCreates.has(groupText)) groupCreates.set(groupText, ensureGroupPath(groups, groupText).created > 0)
     if (groupText && !mayAddGroups && groupCreates.get(groupText)) {
       problems.push(`групи «${groupText}» немає, а створювати групи ви не можете`)
     }
 
-    // характеристики: є стовпець — замінюють старі (порожня клітинка — без характеристик); немає — як були
+    // характеристики: є стовпець — замінюють старі (порожня клітинка в товару, що вже є, — як були); немає — як були
     let specs
-    if (has('specs')) {
+    if (has('specs') && !keep(String(get('specs') ?? '').trim())) {
       const parsed = parseSpecsCell(get('specs'))
       if (parsed.bad.length) {
         warnings.push(`Рядок ${row}: у «Характеристиках» немає «Назва: значення» — пропущено ${parsed.bad.slice(0, 3).map((b) => `«${b}»`).join(', ')}${parsed.bad.length > 3 ? '…' : ''}`)
@@ -621,7 +668,9 @@ async function parseProductsFile(file, { network, products, showPurchase, storeI
       return
     }
     if (sameKey) seen.set(sameKey, row)
-    if (codeKey) seen.set(codeKey, row)
+    for (const k of codeKeys) seen.set(k, row)
+    // штрихкоди з файлу: «навхрест» (код постачальника в артикулі) — лишаються як були; порожньо в товару, що вже є, — теж
+    const fileCodes = has('code') && !crossMatch ? codeParts : []
 
     // фото: стовпець «Фото» (файли / посилання); порожньо чи немає стовпця — файли, названі артикулом або кодом
     const photoCell = header.includes('photos') ? String(get('photos') ?? '').trim() : ''
@@ -644,14 +693,17 @@ async function parseProductsFile(file, { network, products, showPurchase, storeI
         : null,
       card: {
         name,
-        sku: has('sku') && !crossMatch ? sku : (current?.sku ?? ''),
-        code: has('code') && !crossMatch ? code : (current?.code ?? ''),
+        sku: has('sku') && !crossMatch && sku ? sku : (current?.sku ?? ''),
+        code: fileCodes[0] ?? current?.code ?? '',
+        // решта штрихкодів клітинки — додаткові (lib/products importProducts: до наявних, без повторів)
+        ...(fileCodes.length > 1 ? { addCodes: fileCodes.slice(1) } : {}),
         unit,
         purchasePrice: purchasePrice ?? (current ? undefined : ''),
         purchaseCurrency,
         salePrice: salePrice ?? (current ? String(current.salePrice ?? '') : ''),
         saleCurrency,
         ...(vat ? { vat } : {}),
+        ...(uktzed !== undefined ? { uktzed } : {}),
         ...(groupText !== undefined ? { groupPath: groupText } : {}),
         ...(specs !== undefined ? { specs } : {}),
       },

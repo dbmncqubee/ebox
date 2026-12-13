@@ -37,7 +37,8 @@ import { canBeSeller } from '../src/lib/sellers.js'
 import { orgOfItem, OWNER_FOP } from '../src/lib/fop-core.js'
 import { kasaMode, kasaOf, kasyOf, noDpsText } from '../src/lib/kasy-core.js'
 import { formatShortName } from '../src/lib/user-name.js'
-import { exciseOf, exciseProblem, normalizeStamp, uktzedDigits } from '../src/lib/excise.js'
+import { exciseOf, exciseProblem, normalizeStamp, uktzedDigits, vatByCode } from '../src/lib/excise.js'
+import { vatKey } from '../src/lib/vat.js'
 import { paymentParts, refundSplitOf } from '../src/lib/refund-core.js'
 import { UNITS } from '../src/lib/units.js'
 import { underLocks } from './locks.js'
@@ -746,6 +747,27 @@ const returnKey = (r) =>
       .sort((x, y) => x[0] - y[0] || x[1] - y[1])
   )
 
+/**
+ * Повтор продажу — справді той самий чек? Той самий id (чи RRN) мусить мати ту саму суму, ту саму оплату (готівка / картка) і ту
+ * саму картку (RRN). Інакше — текст відмови: пристрій не отримає чужий чек за «успіх» (без чека в ДПС і без списання товару).
+ * → '' — той самий.
+ */
+function saleDiffers(existing, draft) {
+  if (existing.type !== 'sale') return 'Чек з таким номером уже є — оновіть сторінку'
+  const was = paymentParts(existing)
+  const now = paymentParts(draft)
+  const rrnWas = String(existing.card?.rrn ?? '').trim()
+  const rrnNow = String(draft.card?.rrn ?? '').trim()
+  const same =
+    Math.abs(round2(existing.total) - round2(draft.total)) <= 0.001 &&
+    Math.abs(round2(was.cash) - round2(now.cash)) <= 0.001 &&
+    Math.abs(round2(was.card) - round2(now.card)) <= 0.001 &&
+    rrnWas === rrnNow
+  if (same) return ''
+  const how = [was.card > 0 ? `карткою ${uah(was.card)}${rrnWas ? ` (RRN ${rrnWas})` : ''}` : '', was.cash > 0 ? `готівкою ${uah(was.cash)}` : ''].filter(Boolean).join(' і ') || 'без грошей'
+  return `Чек за цим кошиком уже проведено раніше (№${existing.number ?? '—'}, ${uah(existing.total)}, ${how}), а зараз сума чи оплата інші. Якщо покупець уже розрахувався — очистіть кошик; якщо це нова покупка — очистіть кошик і додайте товари знову.`
+}
+
 async function sameReceipt(networkId, storeId, shift, draft) {
   const id = typeof draft?.id === 'string' && draft.id ? draft.id : null
   const rrn = draft?.type === 'sale' && typeof draft?.card?.rrn === 'string' && draft.card.rrn.trim() ? draft.card.rrn.trim() : null
@@ -890,13 +912,16 @@ function autoLimit(network, storeId, customer, lines, products, at) {
  * Списати не більше, ніж є, — завжди, і зі згодою перед терміналом теж: чек проводиться під замком покупця (underLocks), customer —
  * свіжий, і двоє касирів не спишуть ті самі бонуси двічі (згода лише обіцяє ціни, а бонуси за цей час міг списати інший чек).
  */
-function bonusOf(network, draft, original, customer) {
+// Тестова каса (mode 'test') бонусів покупця не міняє (аудит 2026-12-13): рядки бонусів у чеку є, а delta — 0 (ні нарахування, ні
+// списання; повернення тестового чека — теж).
+function bonusOf(network, draft, original, customer, mode = null) {
+  const test = modeOf(mode) === 'test'
   if (draft.type === 'return') {
     if (!original?.customer?.id) return { customer: null, bonus: null, delta: 0 }
     const { share } = returnShare(draft, original)
     const withdrawn = round2((Number(original.bonus?.accrued) || 0) * share)
     const restored = round2((Number(original.bonus?.spent) || 0) * share)
-    return { customer: original.customer, bonus: { withdrawn, restored }, delta: round2(restored - withdrawn) }
+    return { customer: original.customer, bonus: { withdrawn, restored }, delta: test ? 0 : round2(restored - withdrawn) }
   }
   if (!draft.customer?.id) return { customer: null, bonus: null, delta: 0 }
   const spent = round2(draft.bonus?.spent ?? 0)
@@ -905,7 +930,7 @@ function bonusOf(network, draft, original, customer) {
   const who = customer
     ? { id: draft.customer.id, name: [customer.firstName, customer.lastName].filter(Boolean).join(' ') || String(draft.customer.name ?? ''), phone: customer.phone }
     : { id: String(draft.customer.id), name: String(draft.customer.name ?? '').slice(0, 120), phone: String(draft.customer.phone ?? '').slice(0, 20) }
-  return { customer: who, bonus: { accrued, spent }, delta: round2(accrued - spent) }
+  return { customer: who, bonus: { accrued, spent }, delta: test ? 0 : round2(accrued - spent) }
 }
 
 /**
@@ -1036,22 +1061,64 @@ function exciseFields(line, product) {
   }
 }
 // stampsAnyway / stampsRepeat («Продати все одно», до 2026-12-12) — від старого пристрою не приймаємо
-const saleLine = ({ cost: claimed, instanceId: _i, serials: _s, unstocked: _u, priceManual, listPrice: claimedList, uktzed: _k, excise: _e, stamps: _m, stampsAnyway: _a, stampsRepeat: _r, ...line }, cost, list = null, product = null, raw = line) => ({
+// ставка ПДВ (vat) — лише в чеку платника ПДВ і лише за даними сервера (lineVat), не з пристрою
+const saleLine = ({ cost: claimed, instanceId: _i, serials: _s, unstocked: _u, priceManual, listPrice: claimedList, uktzed: _k, excise: _e, stamps: _m, stampsAnyway: _a, stampsRepeat: _r, vat: claimedVat, ...line }, cost, list = null, product = null, raw = line, vatPayer = false) => ({
   ...line,
   ...(cost != null ? { cost } : Number(claimed) > 0 ? { cost: round2(claimed) } : {}),
   ...(priceManual === true ? { priceManual: true, ...(list != null ? { listPrice: list } : Number(claimedList) > 0 ? { listPrice: round2(claimedList) } : {}) } : {}),
   ...exciseFields(raw, product),
+  ...(vatPayer ? { vat: lineVat(claimedVat, product) } : {}),
 })
 
-// повернення — акциз, код і марки як у чеку продажу (марки — перших одиниць, скільки повертають)
-const returnLine = ({ cost: _c, instanceId: _i, serials: _s, unstocked: _u, uktzed: _k, excise: _e, stamps: _m, stampsAnyway: _a, stampsRepeat: _r, ...line }, sold) => ({
-  ...line,
-  productId: sold.productId ?? line.productId,
-  ...(sold.cost != null ? { cost: sold.cost } : {}),
-  ...(sold.uktzed ? { uktzed: sold.uktzed } : {}),
-  ...(sold.excise ? { excise: sold.excise } : {}),
-  ...(sold.stamps?.length ? { stamps: sold.stamps.slice(0, Math.ceil(Number(line.quantity) || 0)) } : {}),
-})
+/**
+ * Платник ПДВ — господарська одиниця магазину з ІПН (дані ДПС: network.prro.units[].ipn; так само чек рахує й друкує
+ * src/lib/prro.js receiptPlace), а не прапорець від пристрою (аудит 2026-12-13).
+ */
+const vatPayerOf = (network, storeId) => Boolean(prroOf(network)?.units?.find((u) => u.storeId === storeId)?.ipn)
+/** Прапорець платника ПДВ у чернетці — лише з сервера: true або немає (як і в чеках, проведених на пристрої). */
+function setVatPayer(draft, vatPayer) {
+  if (!draft || typeof draft !== 'object') return
+  if (vatPayer) draft.vatPayer = true
+  else delete draft.vatPayer
+}
+
+/**
+ * Ставка ПДВ рядка продажу: ставку визначає закон за кодом УКТЗЕД (алкоголь і тютюн — 20 %, зерно й олійне насіння — 14 %;
+ * src/lib/excise.js vatByCode fixed) — лише вона, що б не прислав пристрій і що б не лежало в картці; інакше — ставка з картки
+ * товару на сервері (ліки 7 % — як вибрали в картці); позиція не з каталогу — як прислав пристрій (не задано — 20 %).
+ */
+function lineVat(claimed, product) {
+  const byCode = product ? vatByCode(product.uktzed) : null
+  if (byCode?.fixed) return byCode.vat
+  return vatKey(product ? product.vat : claimed)
+}
+
+/**
+ * Повернення — акциз, код, ставка ПДВ і марки як у чеку продажу. Марки — наступних одиниць після вже повернених (already — скільки
+ * цієї позиції повернули раніше; аудит 2026-12-13: друге часткове повернення слало марку пляшки, яку вже повернули першим).
+ */
+const returnLine = ({ cost: _c, instanceId: _i, serials: _s, unstocked: _u, uktzed: _k, excise: _e, stamps: _m, stampsAnyway: _a, stampsRepeat: _r, vat: _v, ...line }, sold, already = 0) => {
+  const from = Math.max(0, Math.round(Number(already) || 0))
+  return {
+    ...line,
+    productId: sold.productId ?? line.productId,
+    ...(sold.cost != null ? { cost: sold.cost } : {}),
+    ...(sold.vat != null ? { vat: sold.vat } : {}),
+    ...(sold.uktzed ? { uktzed: sold.uktzed } : {}),
+    ...(sold.excise ? { excise: sold.excise } : {}),
+    ...(sold.stamps?.length ? { stamps: sold.stamps.slice(from, from + Math.ceil(Number(line.quantity) || 0)) } : {}),
+  }
+}
+/** Рядки чека повернення: марки кожного — після вже повернених раніше (back — returnedOf) і попередніх рядків цього ж чека. */
+function returnLines(draft, original, back) {
+  const taken = new Map() // позиція → скільки одиниць уже «забрали» марок
+  return draft.lines.map((l) => {
+    const index = l.lineIndex
+    const already = taken.has(index) ? taken.get(index) : (back?.get(index) ?? 0)
+    taken.set(index, round3(already + (Number(l.quantity) || 0)))
+    return returnLine(l, original.lines[index], already)
+  })
+}
 
 /** Продаж не власника: правила «Знижка» й «Списувати бонуси», ціни й межі знижок — за картками товарів; ціна вручну — лише з правилом. */
 function checkSale(network, user, storeId, draft, customer, products, rates) {
@@ -1072,7 +1139,9 @@ export async function checkReceiptDraft(who, body) {
   const draft = body?.receipt
   await requireWorkplace(who, network, storeId, String(body?.registrarId ?? ''))
   await requireSeller(network, user, storeId, String(body?.registrarId ?? ''))
-  if (draft?.type !== 'sale') throw new ApiError(400, 'Перевіряється лише продаж')
+  if (draft?.type === 'return') return checkReturnDraft(network, user, storeId, String(body?.registrarId ?? ''), draft)
+  if (draft?.type !== 'sale') throw new ApiError(400, 'Перевіряється лише продаж чи повернення')
+  setVatPayer(draft, vatPayerOf(network, storeId))
   checkReceipt(draft, {}, network)
   const customer = await findCustomer(pool, network.id, draft.customer?.id)
   const products = await productsOf(network.id, draft.lines)
@@ -1083,6 +1152,33 @@ export async function checkReceiptDraft(who, body) {
   // залишку немає — ще до термінала (остаточно, під замком магазину, перевіряє сам чек)
   await refuseShortStock(network, storeId, draft, products)
   return { quote: makeQuote({ userId: user.id, networkId: network.id, storeId, draft }) }
+}
+
+/**
+ * POST /api/cash/check з чеком повернення → { ok: true } (аудит 2026-12-13): ПЕРЕД поверненням на картку через термінал — ті самі
+ * перевірки, що й сам чек повернення (кількість — TOO_MANY, спосіб виплати — REFUND_WAY, режим каси, передоплата, ДПС), під тими
+ * самими замками (черга каси й чек продажу). Інакше термінал повертав гроші, а чек потім відмовляв — гроші повернуто, чека немає.
+ * Той самий id уже проведено з тими самими позиціями (відповідь загубилась) — { ok: true, done: true }.
+ */
+async function checkReturnDraft(network, user, storeId, registrarId, draft) {
+  if (!hasRule(network, user.id, storeId, 'refund')) throw new ApiError(403, 'Немає правила «Оформлювати повернення»', { code: 'FORBIDDEN' })
+  if (Array.isArray(draft.lines)) draft.lines = draft.lines.map((l) => ({ ...l, lineIndex: lineIndexOf(l?.lineIndex) }))
+  const original = await findSale(network.id, draft.refundOf?.receiptId)
+  setVatPayer(draft, Boolean(original?.vatPayer))
+  return inQueue(registrarId, () => underLocks(lockKeys(network, storeId, draft), async () => {
+    const { shift } = await requireShiftSeller(network, user, storeId, registrarId)
+    const existing = await sameReceipt(network.id, storeId, shift, draft)
+    if (existing) {
+      if (existing.type === 'return' && returnKey(existing) === returnKey(draft)) return { ok: true, done: true }
+      throw new ApiError(409, 'Повернення за цим чеком уже проведено з іншими позиціями — оновіть сторінку й перевірте', { code: 'RETURN_DIFFERS' })
+    }
+    checkReceipt(draft, shift, network, !saleWithoutDps(original))
+    const payer = original?.partPay ? await checkPartReturn(network, draft, original) : original
+    refuseBadQty(draft, await productsOf(network.id, draft.lines), original)
+    await checkReturn(network, draft, payer)
+    if (!returnModeOk(original.mode, shift.mode)) throw new ApiError(409, returnModeText(original.mode), { code: 'MODE' })
+    return { ok: true }
+  }))
 }
 
 /**
@@ -1107,6 +1203,8 @@ export async function addReceipt(who, body) {
   if (draft?.type === 'return' && Array.isArray(draft.lines)) draft.lines = draft.lines.map((l) => ({ ...l, lineIndex: lineIndexOf(l?.lineIndex) }))
   // повернення: «Продавець» — той, хто продав (чек продажу може бути з іншого магазину мережі)
   const original = draft?.type === 'return' ? await findSale(network.id, draft.refundOf?.receiptId) : null
+  // платник ПДВ — за даними ДПС магазину (продаж) чи як у чеку продажу (повернення), а не прапорець від пристрою
+  setVatPayer(draft, draft?.type === 'return' ? Boolean(original?.vatPayer) : vatPayerOf(network, storeId))
   // продавець продажу — хто вибраний на касі (стіл продавця, src/lib/sellers.js); права й касир — того, хто ввійшов
   const seller = draft?.type === 'sale' ? await sellerOf(network, user, storeId, draft.sellerId) : user
   // черга каси, а всередині — замки між касами (залишок магазину, чек продажу, покупець): перевірка й запис — одне ціле
@@ -1131,6 +1229,9 @@ export async function addReceipt(who, body) {
       if (existing.type === 'return' && draft?.type === 'return' && returnKey(existing) !== returnKey(draft)) {
         throw new ApiError(409, 'Повернення за цим чеком уже проведено з іншими позиціями — оновіть сторінку й перевірте', { code: 'RETURN_DIFFERS' })
       }
+      // той самий id продажу, але інша сума чи оплата (аудит 2026-12-13): це не повтор того самого чека — старий за «успіх» не віддаємо
+      const differs = draft?.type === 'sale' ? saleDiffers(existing, draft) : ''
+      if (differs) throw new ApiError(409, differs, { code: 'SALE_DIFFERS' })
       // повтор запиту (відповідь загубилась): залишки й бонуси вже пораховано — віддаємо, що є
       const stock = await currentStock(pool, network.id, receiptPlaces(existing, storeId))
       return seenBy(network, user, { receipt: existing, shift, records: [], stock })
@@ -1170,7 +1271,7 @@ export async function addReceipt(who, body) {
     // фіскалізувати? Продаж і передоплата — завжди (зміна без ДПС продавати не дає, вище); повернення — як чек продажу: старий
     // продаж без ДПС (каса була без ДПС чи nofiscal до 2026-12-12) повертається без ДПС
     const fiscalize = draft.type === 'return' ? !saleWithoutDps(original) : true
-    const money = bonusOf(network, draft, payer, customer)
+    const money = bonusOf(network, draft, payer, customer, shift.mode)
     const { nextReceipt } = await counters(network.id, registrarId, shift.mode)
     const receipt = {
       ...draft,
@@ -1189,7 +1290,7 @@ export async function addReceipt(who, body) {
       customer: money.customer ?? undefined,
       bonus: money.bonus ? { ...money.bonus, balance: round2(customer?.bonus ?? 0) } : undefined,
       // товар повернення — той, що в чеку продажу; собівартість — з картки товару (повернення — як у продажу)
-      lines: draft.lines.map((l) => (draft.type === 'return' ? returnLine(l, original.lines[l.lineIndex]) : saleLine(l, costOf(network, products.get(String(l.productId ?? '')), rates), l.priceManual === true ? listPriceOf(network, products.get(String(l.productId ?? '')), rates) : null, partProduct(products.get(String(l.productId ?? '')), stampsLater), l))),
+      lines: draft.type === 'return' ? returnLines(draft, original, returned) : draft.lines.map((l) => (saleLine(l, costOf(network, products.get(String(l.productId ?? '')), rates), l.priceManual === true ? listPriceOf(network, products.get(String(l.productId ?? '')), rates) : null, partProduct(products.get(String(l.productId ?? '')), stampsLater), l, draft.vatPayer === true))),
       createdAt: new Date().toISOString(),
       // частка замовлення — лише з сервера: продаж — checkPart, повернення — як у чеку продажу
       partPay: part ? part.partPay : draft.type === 'return' && original?.partPay ? { ...original.partPay } : undefined,
@@ -1237,9 +1338,11 @@ async function writeReceipt(network, userId, storeId, shift, receipt, { delta = 
       if (pendingId) await dropPending('receipt', pendingId, client)
       if (receipt.bonus) {
         const fresh = await findCustomer(client, network.id, receipt.customer.id)
-        const balance = Math.max(0, round2((Number(fresh?.bonus) || 0) + delta))
+        // тестовий чек бонусів не міняє (і чернетка, дописана після обриву, — теж; bonusOf уже дав 0, тут — ще раз)
+        const change = modeOf(receipt.mode) === 'test' ? 0 : delta
+        const balance = Math.max(0, round2((Number(fresh?.bonus) || 0) + change))
         receipt.bonus.balance = balance
-        if (fresh && delta !== 0) entries.push({ collection: 'customers', id: receipt.customer.id, data: { ...fresh, bonus: balance } })
+        if (fresh && change !== 0) entries.push({ collection: 'customers', id: receipt.customer.id, data: { ...fresh, bonus: balance } })
       }
       // «Продавати товар, якого немає» (store.sellAtZero, власник 2026-12-05): понад залишок — без руху (server/stock.js)
       if (receipt.type === 'sale' && sellsAtZero(network, storeId) && receiptMoves(receipt, storeId).length) {

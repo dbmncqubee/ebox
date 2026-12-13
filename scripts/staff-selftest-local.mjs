@@ -312,6 +312,42 @@ try {
     users.length === 1 && users[0].kind === 'owner' && users[0].staff_of === net.id && after.staffAccess?.['legacy-p']?.paused === true && after.memberIds.includes('legacy-p') && !after.memberIds.includes('legacy-i'),
     JSON.stringify({ users, members: after.memberIds })
   )
+
+  // аудит 2026-12-13: двоє приймають запрошення одночасно — обидва в мережі (мережу читаємо й пишемо під замком)
+  const race = async (email) =>
+    (await api('/api/members/invite', { token: owner.token, body: { networkId: net.id, lastName: 'Гонка', firstName: 'Тест', email, storeIds: ['st-a'], preset: 'seller' } })).json
+  const inv1 = await race('race1@staff.test')
+  const inv2 = await race('race2@staff.test')
+  const [j1, j2] = await Promise.all([inv1, inv2].map((i) => api('/api/members/join', { body: { token: i?.token, password: 'Race12345' } })))
+  const raced = await netOf()
+  check(
+    'двоє прийняли запрошення одночасно — обидва в мережі',
+    Boolean(j1.json?.user?.id && j2.json?.user?.id) && raced.memberIds.includes(j1.json.user.id) && raced.memberIds.includes(j2.json.user.id),
+    JSON.stringify({ members: raced.memberIds, j1: j1.json?.error, j2: j2.json?.error })
+  )
+
+  // аудит 2026-12-13: мережу видалено — її працівників теж (раніше акаунти лишались без мережі, а пошта — «зайнятою»)
+  const net2 = { id: 'net-gone', ownerId: owner.user.id, name: 'Друга', named: true, memberIds: [], stores: [{ id: 'g-a', name: 'Г', address: '' }], warehouses: [] }
+  await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net2.id, data: net2 })] } })
+  const inv3 = (await api('/api/members/invite', { token: owner.token, body: { networkId: net2.id, lastName: 'Тимчасовий', firstName: 'Б', email: 'gone@staff.test', storeIds: ['g-a'], preset: 'seller' } })).json
+  const gone = (await api('/api/members/join', { body: { token: inv3?.token, password: 'Gone12345' } })).json
+  check('(працівник другої мережі увійшов)', Boolean(gone?.token), JSON.stringify(gone))
+  const delNet = await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'delete', collection: 'networks', id: net2.id })] } })
+  const goneRows = (await db.query('SELECT 1 FROM users WHERE id = $1', [gone?.user?.id ?? ''])).rows
+  check(
+    'мережу видалено — акаунт її працівника теж (сеанс не діє)',
+    delNet.json?.applied?.length === 1 && goneRows.length === 0 && (await api('/api/me', { token: gone?.token })).status === 401,
+    JSON.stringify(delNet.json)
+  )
+  // запобіжник: акаунт працівника мережі, якої вже немає (видалили до виправлення), пошту не тримає
+  await db.query("INSERT INTO users (id, email, password_hash, profile, staff_of, email_verified_at) VALUES ('orphan-1', 'orphan@staff.test', 'x', '{}', 'net-never', now())")
+  const inv4 = await api('/api/members/invite', { token: owner.token, body: { networkId: net.id, lastName: 'Сирота', firstName: 'В', email: 'orphan@staff.test', storeIds: ['st-a'], preset: 'seller' } })
+  const orphanJoin = (await api('/api/members/join', { body: { token: inv4.json?.token, password: 'Orphan123' } })).json
+  check(
+    'пошта працівника видаленої мережі — знову вільна',
+    inv4.status === 200 && Boolean(orphanJoin?.user?.id) && orphanJoin.user.id !== 'orphan-1' && (await netOf()).memberIds.includes(orphanJoin.user.id),
+    JSON.stringify([inv4.json, orphanJoin])
+  )
 } finally {
   server?.kill()
   await dbServer.stop()

@@ -31,7 +31,7 @@ import { isMyShift, isServerShift, pickRegistrar, useCashStatus, useServerOnline
 import { isFiscalMode } from '@/lib/fiscal/receipts'
 import { modeOf } from '@/lib/fiscal/docs'
 import { formatShortName } from '@/lib/user-name'
-import { cn } from '@/lib/utils'
+import { cn, newId } from '@/lib/utils'
 import { Hint } from '@/components/ui/tooltip'
 
 const timeFormat = new Intl.DateTimeFormat('uk', { timeStyle: 'short' })
@@ -557,6 +557,14 @@ function ServiceCashDialog({ type, onOpenChange, shift, onDone, network, store, 
     setValue('')
     setError('')
   }
+  // мітка цього відкриття вікна (lib/pay-attempts): «ще раз» у тому ж вікні — та сама операція (відповідь загубилась), а відкрили
+  // вікно знову — нова, навіть на ту саму суму (раніше та сама сума за 15 хв отримувала id минулої операції)
+  const [session, setSession] = useState(() => (type ? newId() : null))
+  const [wasOpen, setWasOpen] = useState(Boolean(type))
+  if (Boolean(type) !== wasOpen) {
+    setWasOpen(Boolean(type))
+    if (type) setSession(newId())
+  }
   const isIn = shownType === 'in'
   const inDrawer = shift ? cashInDrawer(shift) : 0
   const id = 'service-cash-amount'
@@ -569,7 +577,7 @@ function ServiceCashDialog({ type, onOpenChange, shift, onDone, network, store, 
       const text = String(value).replace(/\s/g, '')
       if (!/^\d{1,9}([.,]\d{1,2})?$/.test(text)) throw new Error('Введіть суму, наприклад: 500 або 250,50')
       const amount = Number(text.replace(',', '.'))
-      const op = await serviceCash({ networkId: network.id, storeId: store.id, registrarId: registrar.id, type: shownType, amount })
+      const op = await serviceCash({ networkId: network.id, storeId: store.id, registrarId: registrar.id, type: shownType, amount, session })
       onDone(op)
     } catch (err) {
       setError(err?.message || 'Не вдалося провести операцію. Спробуйте ще раз.')

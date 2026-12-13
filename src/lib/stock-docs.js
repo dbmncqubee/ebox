@@ -40,7 +40,10 @@
  *
  * Зберігається: ebox.mock.stockDocs = [{ id, networkId, storeId, type, seq, number, status,
  *   createdAt, updatedAt, postedAt, authorName, supplier, invoice, reason, mode,
- *   lines: [{ productId, name, sku, code, unit, quantity, price, currency, expected?, countedAt?, before? }] }]
+ *   lines: [{ productId, name, sku, code, unit, quantity, price, currency, expected?, countedAt?, before?, editedAt? }],
+ *   removedLines?: { productId: коли прибрали } }]
+ * Чернетку можуть правити двоє одночасно (інвентаризація з двох телефонів): рядок, який додали чи змінили, — editedAt, прибраний —
+ * у removedLines; сервер (server/sync.js mergeFields) зводить рядки обох, а не бере рядки останнього, хто зберіг.
  */
 import { getCurrentUser, subscribe as subscribeAuth } from '@/lib/auth'
 import { hasRule, networkLocationsBrief } from '@/lib/networks'
@@ -373,8 +376,32 @@ export function updateDraft(id, patch) {
   }
   const next = { ...doc, ...allowed, ...extra, updatedAt: new Date().toISOString() }
   if (doc.type === 'inventory' && Array.isArray(allowed.lines)) next.lines = countedLines(doc, allowed.lines, next.updatedAt)
+  if (DRAFTS.has(doc.status) && Array.isArray(allowed.lines)) Object.assign(next, stampedLines(doc, next.lines, next.updatedAt))
   writeAll(all.map((d) => (d.id === id ? next : d)))
   return next
+}
+
+const DRAFTS = new Set(['draft', 'request-draft'])
+// скільки прибраних рядків пам’ятаємо (найсвіжіші)
+const MAX_REMOVED = 500
+const withoutStamp = ({ editedAt: _e, ...line }) => JSON.stringify(line)
+
+/**
+ * Чернетку правлять двоє (server/sync.js зводить рядки): новий чи змінений рядок — editedAt (коли), прибраний — removedLines
+ * (товар → коли), щоб сервер знав, що його прибрали, а не що його тут ще не бачили. Рядок, який повернули, — з removedLines геть.
+ */
+function stampedLines(doc, lines, now) {
+  const was = new Map((doc.lines ?? []).map((l) => [l.productId, l]))
+  const stamped = lines.map((l) => {
+    const before = was.get(l.productId)
+    return before && withoutStamp(before) === withoutStamp(l) ? l : { ...l, editedAt: now }
+  })
+  const kept = new Set(lines.map((l) => l.productId))
+  const removed = { ...(doc.removedLines ?? {}) }
+  for (const l of doc.lines ?? []) if (!kept.has(l.productId)) removed[l.productId] = now
+  for (const id of kept) delete removed[id]
+  const list = Object.entries(removed).sort((a, b) => String(b[1]).localeCompare(String(a[1]))).slice(0, MAX_REMOVED)
+  return { lines: stamped, ...(list.length || doc.removedLines ? { removedLines: Object.fromEntries(list) } : {}) }
 }
 
 /**

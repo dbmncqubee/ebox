@@ -14,7 +14,8 @@ import { randomUUID } from 'node:crypto'
 
 import { ApiError, toAccount } from './auth.js'
 import { loadNetwork, pool } from './db.js'
-import { announceScopes, writeServerRecords } from './sync.js'
+import { updateNetwork } from './members.js'
+import { announceScopes } from './sync.js'
 import { normalizeRules, presetRules, rolesOf } from '../src/lib/rules.js'
 import { formatShortName } from '../src/lib/user-name.js'
 import { clockIn } from '../src/lib/work-hours.js'
@@ -106,7 +107,8 @@ async function ownShift(networkId, userId) {
 }
 
 const note = (network, storeId, user, text, important = false) =>
-  pool.query("INSERT INTO journal (network_id, store_id, at, user_id, user_name, kind, text, important) VALUES ($1, $2, now(), $3, $4, 'sale', $5, $6)", [
+  // need '' — бачать ті, хто бачить касу цього магазину (server/journal.js sightSql)
+  pool.query("INSERT INTO journal (network_id, store_id, at, user_id, user_name, kind, text, important, need) VALUES ($1, $2, now(), $3, $4, 'sale', $5, $6, '')", [
     network.id,
     storeId,
     user.id,
@@ -267,16 +269,19 @@ export async function answer({ user }, body) {
     if (row.day_text !== today()) throw new ApiError(409, 'Запит був на інший день', { code: 'OLD' })
     const network = await loadNetwork(row.network_id)
     if (network.ownerId !== user.id || !(network.memberIds ?? []).includes(row.user_id) || !storeOf(network, row.store_id)) throw new ApiError(409, 'Доступу вже не надати: працівника чи магазину немає', { code: 'GONE' })
-    const rules = normalizeRules(network.memberPermissions?.[row.user_id], network)
-    if (!rules.locations[row.store_id]?.sell) {
+    // свіжий запис мережі під замком (server/members.js updateNetwork): чужі зміни за цей час не затираються
+    await updateNetwork(network.id, user.id, (fresh) => {
+      if (!(fresh.memberIds ?? []).includes(row.user_id) || !storeOf(fresh, row.store_id)) return null
+      const rules = normalizeRules(fresh.memberPermissions?.[row.user_id], fresh)
+      if (rules.locations[row.store_id]?.sell) return null
       // у магазині вже були інші правила (комірник без «Продавати») — на сьогодні до них додаються правила продавця, а після
       // кінця дня вони повертаються самі (keep, lib/rules normalizeRules); раніше вони стирались назавжди
       const had = rules.locations[row.store_id]
-      const temp = temporaryRules(network, row.user_id)
+      const temp = temporaryRules(fresh, row.user_id)
       const place = had && Object.values(had).some(Boolean) ? { ...had, ...temp, keep: had } : temp
       const next = { ...rules, locations: { ...rules.locations, [row.store_id]: place } }
-      await writeServerRecords([{ collection: 'networks', id: network.id, data: { ...network, memberPermissions: { ...(network.memberPermissions ?? {}), [row.user_id]: next } } }], user.id)
-    }
+      return { ...fresh, memberPermissions: { ...(fresh.memberPermissions ?? {}), [row.user_id]: next } }
+    })
   }
   await pool.query('UPDATE workplace_notices SET status = $2, answered_at = now() WHERE id = $1', [row.id, row.kind === 'outside' ? 'seen' : allow ? 'approved' : 'declined'])
   // працівнику (відповідь) і іншим пристроям власника (сповіщення зникає) — одразу

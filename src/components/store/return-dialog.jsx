@@ -54,8 +54,12 @@ import { qtyFormat as amount } from '@/lib/format'
  * терміналом (вікно useTerminalPay), видатковий чек — з даними повернення. Термінал повернув, а чек не провівся —
  * повернення пам’ятається на пристрої (lib/pay-attempts rememberCard, а не в пам’яті вікна: власник 2026-12-12 «возврат на карту
  * может зависнуть»): повтор — і після закриття вікна чи перезапуску програми — вдруге на термінал не йде, а проводить чек з уже
- * отриманими даними картки; позначка зникає, щойно чек пройшов.
+ * отриманими даними картки; позначка зникає, щойно чек пройшов. Перед терміналом — перевірка сервера (lib/shifts refundReceipt
+ * checkOnly): чек, який не пройде, не починаємо поверненням грошей.
  */
+/** Відмови за даними повернення: повтор того самого дасть ту саму відмову («натисніть ще раз» тут — неправда). */
+const FINAL_REFUSALS = new Set(['TOO_MANY', 'REFUND_WAY', 'MODE', 'NO_FISCAL_ORIGINAL', 'PART_RETURN', 'RETURN_DIFFERS', 'FORBIDDEN', 'NOT_FOUND', 'BAD_LINE', 'BAD_QTY', 'EMPTY', 'CARD_MISMATCH', 'DUPLICATE'])
+
 export function ReturnDialog({ network, store, events, initialSaleId, open, onOpenChange, onDone }) {
   const shifts = useShifts()
   const { currentUser } = useAuth()
@@ -205,7 +209,15 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
           return
         }
         card = done.info
-      } else if (terminal && split.card > 0 && sale.receipt.card?.rrn) {
+      } else if (
+        terminal &&
+        split.card > 0 &&
+        sale.receipt.card?.rrn &&
+        // ПЕРЕД терміналом — ті самі перевірки сервера, що й у чека повернення (кількість, спосіб виплати, режим; аудит 2026-12-13):
+        // не пройде — гроші на картку не повертаємо, касир бачить причину (а не «гроші повернуто, чека немає»); done — це
+        // повернення вже проведено (відповідь загубилась) — на термінал удруге не йдемо, нижче сервер віддасть той самий чек
+        !(await refundReceipt({ attempt, networkId: network.id, storeId: store.id, registrarId, originalId: sale.id, lines: chosen.map((l) => ({ lineIndex: l.index, quantity: l.quantity })), checkOnly: true }))?.done
+      ) {
         const result = await terminalPay.run(terminal, 'refund', { amount: split.card, rrn: sale.receipt.card.rrn, ref: { receiptId: sale.id, networkId: network.id, storeId: store.id } })
         if (!result) return
         // термінал не на зв’язку, касир повернув на ньому вручну — видатковий чек без даних картки (і вдруге теж не повертаємо)
@@ -225,8 +237,17 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
       finishAttempt(key)
       onDone(receipt, registrarId)
     } catch (err) {
-      const reason = err?.message || 'Не вдалося провести повернення. Спробуйте ще раз.'
-      setError(refundedCard ? `На картку вже повернуто, але чек повернення не проведено: ${reason} Натисніть «Повернути» ще раз — на термінал удруге не підемо.` : reason)
+      // текст сервера — без крапки в кінці; далі ще речення — ставимо її
+      const reason = (err?.message || 'Не вдалося провести повернення. Спробуйте ще раз.').replace(/([^.!?])$/, '$1.')
+      // відмова за даними (кількість, спосіб виплати, режим…) повториться так само — не обіцяємо, що «ще раз» допоможе
+      const final = FINAL_REFUSALS.has(err?.code)
+      setError(
+        !refundedCard
+          ? reason
+          : final
+            ? `На картку вже повернуто, а чек повернення провести не можна: ${reason} Не повертайте гроші на картку вдруге — покажіть це власнику мережі.`
+            : `На картку вже повернуто, але чек повернення не проведено: ${reason} Натисніть «Повернути» ще раз — на термінал удруге не підемо.`
+      )
     } finally {
       setBusy(false)
     }

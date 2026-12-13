@@ -5,7 +5,7 @@
  * Підбір пароля (5 помилок → пауза навіть із правильним паролем), токен у адресі не приймається, одноразовий квиток
  * для «живого» каналу, звіти про помилки (з входом і без, CSP), заголовки безпеки й стиснення файлів збірки.
  */
-import { randomBytes, scryptSync } from 'node:crypto'
+import { createHash, randomBytes, scryptSync } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
@@ -85,9 +85,18 @@ try {
   const ownWrong = []
   for (let i = 0; i < 6; i += 1) ownWrong.push((await api('/api/auth/login', { body: { email, password: 'wrong-password', device: ownDevice } })).status)
   check('і зі свого пристрою — 5 помилок, далі пауза', ownWrong.slice(0, 5).every((x) => x === 401) && ownWrong[5] === 429, ownWrong.join(','))
-  // уже увійшов до «відомих пристроїв» — запам’ятати за сеансом
+  // аудит 2026-12-13: сеанс прив’язаний до пристрою входу — інший пристрій ним «відомим» не стає
   const laterDevice = { deviceId: 'tablet', secret: 'tablet-device-secret-0123456789abcdefgh' }
-  check('пристрій із сеансом запам’ятовується', (await api('/api/auth/device', { token, body: { device: laterDevice } })).status === 200)
+  const laterHash = createHash('sha256').update(`device:${laterDevice.secret}`).digest('hex')
+  const trustedCount = async (hash) => Number((await db.query('SELECT count(*)::int AS n FROM trusted_devices WHERE secret_hash = $1', [hash])).rows[0].n)
+  check('сеанс з пристроєм не запам’ятовує інший пристрій', (await api('/api/auth/device', { token, body: { device: laterDevice } })).status === 200 && (await trustedCount(laterHash)) === 0)
+  // уже увійшов до «відомих пристроїв» (старий сеанс без відбитка пристрою) — запам’ятати за сеансом, один раз
+  await db.query('UPDATE sessions SET device_hash = NULL WHERE token_hash = $1', [createHash('sha256').update(token).digest('hex')])
+  check('старий сеанс: пристрій запам’ятовується', (await api('/api/auth/device', { token, body: { device: laterDevice } })).status === 200 && (await trustedCount(laterHash)) === 1)
+  const thirdDevice = { deviceId: 'phone3', secret: 'third-device-secret-0123456789abcdefghi' }
+  const thirdHash = createHash('sha256').update(`device:${thirdDevice.secret}`).digest('hex')
+  await api('/api/auth/device', { token, body: { device: thirdDevice } })
+  check('…але лише один раз (сеанс тепер прив’язаний)', (await trustedCount(thirdHash)) === 0)
   const tabletLogin = await api('/api/auth/login', { body: { email, password: 'Passw0rd!', device: laterDevice } })
   check('і з нього вхід не заблоковано', tabletLogin.status === 200, `HTTP ${tabletLogin.status}`)
   check('запам’ятати пристрій без входу — 401', (await api('/api/auth/device', { body: { device: laterDevice } })).status === 401)
@@ -99,6 +108,16 @@ try {
   check('зміна пароля з нового пристрою — 403', (await api('/api/auth/password', { token, body: { ticket: 'x', code: '123456', newPassword: 'Whatever-123', device: laterDevice } })).status === 403)
   check('код для зміни пароля з нового пристрою — 403', (await api('/api/auth/password/start', { token, body: { device: laterDevice } })).status === 403)
   check('вийти з інших з нового пристрою — 403', (await api('/api/auth/sessions/revoke', { token, body: { all: true, device: laterDevice } })).status === 403)
+  // аудит 2026-12-13: вийшли з пристрою з іншого (відомого 7 днів) — той пристрій стає невідомим (знову код з пошти)
+  await db.query("UPDATE trusted_devices SET created_at = now() - interval '8 days'")
+  const ownToken = ownLogin.json.token
+  const ownHash = createHash('sha256').update(`device:${ownDevice.secret}`).digest('hex')
+  check('сеанс відомого пристрою з чужим секретом — 403', (await api('/api/auth/sessions/revoke', { token: ownToken, body: { all: true, device: laterDevice } })).status === 403)
+  const revoked = await api('/api/auth/sessions/revoke', { token: ownToken, body: { sessionId: tabletLogin.json.sessionId, device: ownDevice } })
+  check('вийти з пристрою — так', revoked.status === 200, `HTTP ${revoked.status}`)
+  check('той пристрій більше не відомий', (await trustedCount(laterHash)) === 0)
+  check('свій лишився відомим', (await trustedCount(ownHash)) === 1)
+  check('вийшли з пристрою — його сеанс не діє', (await api('/api/me', { token: tabletLogin.json.token })).status === 401)
 
   // --- токен лише в заголовку; квиток для «живого» каналу ---
   check('токен у адресі не приймається', (await eventsStatus(`token=${encodeURIComponent(token)}`)) === 401)

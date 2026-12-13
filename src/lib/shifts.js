@@ -27,6 +27,7 @@ import { changeBonus, customerDiscountOf, customerName, getCustomer } from '@/li
 import { canSellAt, getNetworksSnapshot, hasRule, subscribe as subscribeNetworks } from '@/lib/networks'
 import { applyReturn, applySale, getProductById } from '@/lib/products'
 import { vatKey } from '@/lib/vat'
+import { vatByCode } from '@/lib/excise'
 import { prroOf } from '@/lib/prro'
 import { kasaOf } from '@/lib/kasy-core'
 import { roundingOf, roundOffOf } from '@/lib/rounding'
@@ -575,7 +576,13 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
   const vatPayer = Boolean(prroOf(network)?.units.find((u) => u.storeId === storeId)?.ipn)
   if (vatPayer && partPay) throw new ShiftError('Передоплата для платника ПДВ — поки недоступна', { code: 'BAD_PART' })
   if (vatPayer) {
-    lines = lines.map((line) => ({ ...line, vat: vatKey(line.vat ?? getProductById(line.productId)?.vat) }))
+    // ставку, яку визначає закон за кодом УКТЗЕД (алкоголь і тютюн — 20 %, зерно — 14 %; lib/excise vatByCode fixed), — завжди її,
+    // навіть якщо товар не перезберігали після зміни коду (сервер робить так само, server/cash.js lineVat); ліки 7 % — як у картці
+    lines = lines.map((line) => {
+      const product = getProductById(line.productId)
+      const byCode = vatByCode(product?.uktzed ?? line.uktzed)
+      return { ...line, vat: byCode?.fixed ? byCode.vat : vatKey(line.vat ?? product?.vat) }
+    })
   }
 
   const server = isServerShift(shift)
@@ -614,7 +621,8 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
     if (buyerDiscount > 0) receipt.customerDiscount = buyerDiscount
     if (promoDiscount > 0) receipt.promoDiscount = promoDiscount
   }
-  const bonusDelta = customer ? round(accrued - spent) : 0
+  // тестова каса бонусів покупця не міняє (рядки бонусів у чеку є; як і сервер, server/cash.js bonusOf; аудит 2026-12-13)
+  const bonusDelta = customer && !testReceipt({ mode: shift.mode }) ? round(accrued - spent) : 0
   if (customer) {
     receipt.customer = { id: customer.id, name: customerName(customer), phone: customer.phone }
     receipt.bonus = { accrued, spent, balance: customer.bonus ?? 0 }
@@ -773,7 +781,7 @@ async function settleUncertain(ctx, registrarId, { stopAfterAdopt = true } = {})
  * Видати можна не більше, ніж готівки в касі. Каса в ДПС — службовий чек (0/2, 0/4) онлайн або офлайн.
  * → запис операції в зміні: { id, type, amount, at, cashierName, mode, fiscalNumber, offline, controlNumber, localNumber, number }
  */
-export async function serviceCash({ networkId, storeId, registrarId, type, amount }) {
+export async function serviceCash({ networkId, storeId, registrarId, type, amount, session = null }) {
   const user = requireSeller(networkId, storeId)
   const shift = readJson(SHIFTS_KEY, {})[registrarId]
   if (!shift || shift.storeId !== storeId) throw new ShiftError('Спершу відкрийте зміну', { code: 'NO_SHIFT' })
@@ -785,8 +793,9 @@ export async function serviceCash({ networkId, storeId, registrarId, type, amoun
   const sum = Math.round((Number(amount) || 0) * 100) / 100
   if (!(sum > 0)) throw new ShiftError('Введіть суму більше нуля', { code: 'BAD_AMOUNT' })
   // серверна зміна: та сама операція — той самий id, поки вона не пройде (як чек, lib/pay-attempts; власник 2026-12-12: «исправь
-  // служебные внесения и выдача»): відповідь загубилась — «ще раз» шле той самий id, і сервер віддає вже проведену, а не другу
-  const key = isServerShift(shift) ? attemptKey({ service: shift.id, registrarId, type, amount: sum }) : null
+  // служебные внесения и выдача»): відповідь загубилась — «ще раз» шле той самий id, і сервер віддає вже проведену, а не другу.
+  // session — мітка відкритого вікна (новий раз відкрили — нова операція, навіть на ту саму суму; аудит 2026-12-13)
+  const key = isServerShift(shift) ? attemptKey({ service: shift.id, session, registrarId, type, amount: sum }) : null
   const id = key ? attemptFor(key).id : null
   const done = id ? (shift.service ?? []).find((s) => s.id === id) : null
   if (done) {
@@ -922,7 +931,7 @@ export function refundSplit(networkId, original, amount) {
  *           lines: { lineIndex: number, quantity: number }[], reason?: string }} data
  *   card — дані повернення з банківського термінала (сума — частина «на картку»).
  */
-export async function refundReceipt({ networkId, storeId, registrarId, originalId, lines, reason = '', card = null, attempt = null }) {
+export async function refundReceipt({ networkId, storeId, registrarId, originalId, lines, reason = '', card = null, attempt = null, checkOnly = false }) {
   const user = requireSeller(networkId, storeId)
   if (!hasRule(networkId, storeId, 'refund')) throw new ShiftError('Немає правила «Оформлювати повернення»', { code: 'FORBIDDEN' })
   const shifts = readJson(SHIFTS_KEY, {})
@@ -987,13 +996,13 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
     })
   }
   checkCardInfo(card, split.card)
-  if (ctx) await settleUncertain(ctx, registrarId)
+  if (ctx && !checkOnly) await settleUncertain(ctx, registrarId)
   const receipt = {
     id: attempt?.id ?? newId(),
     publicId: attempt?.publicId ?? newPublicId(),
     type: 'return',
     ...(card ? { card } : {}),
-    number: nextReceiptNumber(registrarId),
+    number: checkOnly ? null : nextReceiptNumber(registrarId),
     // ставки ПДВ — як у чеку продажу (рядки скопійовано з нього)
     ...(original.vatPayer ? { vatPayer: true } : {}),
     // фіскальний номер видає лише ДПС (каса в ДПС — нижче); без ДПС — не вигадуємо
@@ -1030,7 +1039,8 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
     const share = subtotal > 0 ? linesSum / subtotal : 0
     const withdrawn = round((payer.bonus?.accrued ?? 0) * share)
     const restored = round((original.bonus?.spent ?? 0) * share)
-    bonusDelta = round(restored - withdrawn)
+    // тестова каса бонусів не міняє (повернення тестового чека — теж)
+    bonusDelta = testReceipt({ mode: shift.mode }) ? 0 : round(restored - withdrawn)
     receipt.customer = original.customer
     receipt.bonus = { withdrawn, restored, balance: getCustomer(original.customer.id)?.bonus ?? 0 }
   }
@@ -1039,6 +1049,13 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
     receipt.subtotal = grossSum
     receipt.discount = round(grossSum - total)
     if (manualBack > 0) receipt.manualDiscount = manualBack
+  }
+  if (checkOnly) {
+    // перевірка ПЕРЕД терміналом (повернення на картку; аудит 2026-12-13): серверна каса — ті самі перевірки сервера під тими самими
+    // замками (кількість, спосіб виплати, режим), що й сам чек; каса на пристрої — досить перевірок вище. Нічого не проводимо.
+    // → { ok, done? } (done — це повернення вже проведено: відповідь загубилась; на термінал удруге не йдемо)
+    if (server) return viaServer(() => cashApi('check', { networkId, storeId, registrarId, receipt })).catch(refreshOnRefusal)
+    return { ok: true }
   }
   if (server) {
     const saved = await viaServer(() => cashApi('receipt', { networkId, storeId, registrarId, receipt }))

@@ -262,10 +262,23 @@ function enqueue(userId, ops) {
   scheduleSync(400)
 }
 
+/** Профілі, що увійшли на цьому пристрої (є токен): лише їхні дії в черзі колись підуть на сервер. */
+const signedInIds = () => new Set(getAuthSnapshot().accounts.filter((a) => getAccountToken(a.id)).map((a) => a.id))
+
+/**
+ * Черга без дій профілів, які вже вийшли (чи яких прибрало 401 — dropAccount): їх не відправити ніколи, тож вони не повинні
+ * тримати записи від змін сервера для інших профілів (аудит 2026-12-13). З черги їх прибирає forgetGoneAccounts.
+ */
+function liveOutbox() {
+  const box = readOutbox()
+  const signed = signedInIds()
+  return box.every((o) => signed.has(o.userId)) ? box : box.filter((o) => signed.has(o.userId))
+}
+
 /** Записи з неперевіреними змінами (їх не перезаписуємо даними сервера). */
 function pendingRecords() {
   const set = new Set()
-  for (const o of readOutbox()) if (o.type === 'put' || o.type === 'delete') set.add(`${o.collection}|${o.id}`)
+  for (const o of liveOutbox()) if (o.type === 'put' || o.type === 'delete') set.add(`${o.collection}|${o.id}`)
   return set
 }
 
@@ -275,7 +288,7 @@ function pendingRecords() {
  */
 function pendingFields() {
   const map = new Map()
-  for (const o of readOutbox()) {
+  for (const o of liveOutbox()) {
     if (o.type !== 'put' && o.type !== 'delete') continue
     const key = `${o.collection}|${o.id}`
     if (map.has(key) && map.get(key) === null) continue
@@ -298,7 +311,7 @@ function withPendingFields(serverData, local, fields) {
 /** Ще не відправлені рухи залишку: { "товар|точка": сума }. */
 function pendingStock() {
   const sums = {}
-  for (const o of readOutbox()) {
+  for (const o of liveOutbox()) {
     // done — документ уже на сервері: його рух прийде із залишком
     if (o.type !== 'stock' || o.done) continue
     const key = `${o.productId}|${o.locationId}`
@@ -936,6 +949,21 @@ export function applyServerRecords(records, stock = []) {
   applyRemote({ records: records ?? [], stock: stock ?? [] })
 }
 
+/** Скільки дій профілю ще не на сервері (рухи залишку за чеком чи документом не рахуємо — на сервер іде сам документ). */
+export function unsentCount(userId) {
+  return readOutbox().filter((o) => o.userId === userId && !isLocalMove(o)).length
+}
+
+/**
+ * Перед виходом із профілю (аудит 2026-12-13): спробувати надіслати його чергу — не довше timeout; → скільки дій лишилось
+ * не надісланими (0 — можна виходити без питань). Вийде з ними — вони пропадуть (forgetGoneAccounts).
+ */
+export async function flushBeforeLogout(userId, timeout = 6000) {
+  if (!userId || !unsentCount(userId)) return 0
+  await Promise.race([syncNow().catch(() => {}), sleep(timeout)])
+  return unsentCount(userId)
+}
+
 /** Записи, що ще в черзі (новий покупець чи товар перед чеком), — на сервер зараз; немає зв’язку — чекають далі. keys — [[колекція, id]]. */
 export async function flushRecords(keys) {
   const pending = pendingRecords()
@@ -988,6 +1016,15 @@ function forgetGoneAccounts() {
     for (const id of now) if (rawGet(accessKey(id))) writeJson(accessKey(id), {})
   }
   if (gone.length || now.some((id) => !readJson(ACCOUNTS_SEEN_KEY, []).includes(id))) writeJson(ACCOUNTS_SEEN_KEY, now)
+  // дії профілів, яких на пристрої вже немає, у черзі лишаються (вийшов сам через 401 — увійде знову, і вони підуть);
+  // записів інших профілів вони не тримають — liveOutbox їх не рахує. Прибирає їх лише явний вихід (dropOutboxOf)
+}
+
+/** Людина погодилась вийти без незбережених змін («вони пропадуть») — її дії з черги геть. */
+export function dropOutboxOf(userId) {
+  if (!userId) return
+  const box = readOutbox()
+  if (box.some((o) => o.userId === userId && !o.sending)) writeOutbox(box.filter((o) => o.userId !== userId || o.sending))
 }
 
 async function pullFor(userId, token) {

@@ -14,7 +14,8 @@ import {
 import { UserAvatar } from '@/components/user-avatar'
 import { useAuth } from '@/hooks/use-auth'
 import { cn } from '@/lib/utils'
-import { logout, switchAccount } from '@/lib/auth'
+import { switchAccount } from '@/lib/auth'
+import { useSafeLogout } from '@/components/app/safe-logout'
 import { formatShortName } from '@/lib/user-name'
 import { PinSwitchDialog } from '@/components/pin-switch-dialog'
 import { hasPin } from '@/lib/pin'
@@ -42,6 +43,11 @@ export function ProfileMenu({ compact = false, onNavigate }) {
   // запити працівників «дозвольте працювати» до кожного профілю власника (на спільному комп’ютері — і коли активний інший профіль)
   const requestCounts = useAccessRequestCounts()
   const totalRequests = accounts.reduce((sum, a) => sum + (requestCounts[a.id] ?? 0), 0)
+  // лишився інший профіль — працюємо в ньому; ні — головна: на сайті привітання, у програмі «Вхід» (RequireAuth)
+  const { requestLogout, dialog: logoutDialog } = useSafeLogout(() => {
+    onNavigate?.()
+    navigate('/', { replace: true })
+  })
 
   if (!currentUser) return null
 
@@ -63,11 +69,10 @@ export function ProfileMenu({ compact = false, onNavigate }) {
     navigate('/login?add=1')
   }
 
-  const onLogout = async () => {
-    closeMobilePanel()
-    const next = await logout()
-    // лишився інший профіль — працюємо в ньому; ні — головна: на сайті привітання, у програмі «Вхід» (RequireAuth)
-    navigate('/', { replace: true })
+  // спершу пробуємо надіслати незбережене; не вийшло — питаємо (components/app/safe-logout.jsx). Панель на телефоні закриваємо
+  // вже після виходу: вікно питання живе в цьому меню й зникло б разом із панеллю
+  const onLogout = () => {
+    requestLogout(currentUser.id)
   }
 
   return (
@@ -147,6 +152,7 @@ export function ProfileMenu({ compact = false, onNavigate }) {
           preselect={pinFor}
           onSwitched={closeMobilePanel}
         />
+        {logoutDialog}
       </>
   )
 }

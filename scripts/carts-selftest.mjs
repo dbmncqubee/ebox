@@ -126,4 +126,48 @@ check('повернення на картку: термінал повернув
   assert.equal(attempts.cardFor(key), null)
 })
 
+check('новий кошик з тим самим вмістом — новий чек; повтор того самого кошика — той самий (аудит 2026-12-13)', () => {
+  const T = 'shop-nonce'
+  const keyOf = (nonce) => attempts.attemptKey({ k: nonce, n: 'net', s: T, l: [['coffee', 1, 50, 0, 0]], c: '', b: 0, p: null })
+  carts.setCartLines(T, [{ productId: 'coffee', quantity: 1 }])
+  const first = carts.getCartSnapshot(T).nonce
+  assert.ok(first, 'мітка з першим товаром')
+  carts.setCartCustomer(T, { phone: '+380111111111', firstName: '', lastName: '' })
+  assert.equal(carts.getCartSnapshot(T).nonce, first, 'зміна кошика мітку не міняє')
+  const sold = attempts.attemptFor(keyOf(first)).id
+  assert.equal(attempts.attemptFor(keyOf(first)).id, sold, 'відповідь загубилась — «ще раз» з тим самим id')
+  // через 20 хв — той самий кошик (повтор після довгого обриву), той самий id
+  const all = JSON.parse(localStorage.getItem('ebox.payAttempts'))
+  all[keyOf(first)].at -= 20 * 60 * 1000
+  localStorage.setItem('ebox.payAttempts', JSON.stringify(all))
+  assert.equal(attempts.attemptFor(keyOf(first)).id, sold)
+  attempts.rememberCard(keyOf(first), { amount: 50, info: { rrn: 'R9' } })
+  // касир очистив кошик (чек «загубився»), наступний покупець — та сама «1 кава»
+  carts.clearCart(T)
+  assert.equal(carts.getCartSnapshot(T).nonce ?? null, null, 'порожній кошик — без мітки')
+  carts.setCartLines(T, [{ productId: 'coffee', quantity: 1 }])
+  const second = carts.getCartSnapshot(T).nonce
+  assert.ok(second && second !== first, 'новий кошик — нова мітка')
+  assert.notEqual(attempts.attemptFor(keyOf(second)).id, sold, 'новий кошик не отримує id минулого чека')
+  assert.equal(attempts.cardFor(keyOf(second)), null, 'схвалена картка минулого кошика не «оплачує» новий')
+  // dropAttempt: без картки — забуто; зі схваленою карткою — лишається
+  attempts.dropAttempt(keyOf(second))
+  assert.equal(JSON.parse(localStorage.getItem('ebox.payAttempts'))[keyOf(second)], undefined)
+  attempts.dropAttempt(keyOf(first))
+  assert.deepEqual(attempts.cardFor(keyOf(first)), { amount: 50, info: { rrn: 'R9' } })
+  // кошик зі старої версії (без мітки) — мітка стала, поки кошик не змінять
+  const raw = JSON.parse(localStorage.getItem('ebox.mock.carts'))
+  const own = Object.keys(raw).find((k) => k.endsWith(`:${T}`))
+  delete raw[own].nonce
+  localStorage.setItem('ebox.mock.carts', JSON.stringify(raw))
+  const legacy = carts.getCartSnapshot(T).nonce
+  assert.ok(legacy && legacy === carts.getCartSnapshot(T).nonce)
+})
+
+check('службова операція: нове вікно — нова операція навіть на ту саму суму', () => {
+  const a = attempts.attemptKey({ service: 'shift-2', session: 's1', registrarId: 'k1', type: 'out', amount: 100 })
+  const b = attempts.attemptKey({ service: 'shift-2', session: 's2', registrarId: 'k1', type: 'out', amount: 100 })
+  assert.notEqual(attempts.attemptFor(a).id, attempts.attemptFor(b).id)
+})
+
 console.log(`Столи й продавець: ${passed} перевірок — усе гаразд`)

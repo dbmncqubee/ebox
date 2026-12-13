@@ -14,14 +14,20 @@
  * не йде (власник 2026-12-12: «возврат на карту может зависнуть исправь»). І для службового внесення / видачі (lib/shifts serviceCash).
  *
  * На пристрої (localStorage 'ebox.payAttempts'): { [ключ кошика]: { id, publicId, at, card?: { amount, info, at } } }.
- * id живе 15 хв (повтор після обриву — це хвилини; пізніше той самий кошик — уже нова покупка), схвалена картка — добу; поки
- * картка пам’ятається, id той самий (гроші вже пройшли — чек за ними той самий). info: null — касир провів суму на терміналі вручну.
+ *
+ * НОВИЙ кошик — НОВИЙ чек, навіть з тим самим вмістом (аудит 2026-12-13): раніше ключ був лише вмістом кошика, і «1 кава» наступного
+ * покупця за 15 хв отримувала id минулого чека, що дійшов до сервера без відповіді, — сервер віддавав старий чек як «успіх» (ні
+ * чека в ДПС, ні списання), а схвалена картка за добу дозволяла не списати гроші з наступного покупця. Тепер у ключі — мітка
+ * самого кошика (lib/carts nonce: з’являється з першим товаром, зникає, коли кошик оплатили чи очистили), у службових операціях —
+ * мітка відкритого вікна. Тож той самий id — лише повтор того самого кошика, і живе він, поки живе кошик (до доби).
+ * info: null — касир провів суму на терміналі вручну.
  */
 import { newPublicId } from '@/lib/ereceipt'
 import { newId } from '@/lib/utils'
 
 const KEY = 'ebox.payAttempts'
-const ID_TTL = 15 * 60 * 1000
+// у ключі — мітка кошика (вікна), тож довгий строк не зводить різні покупки в один чек: повтор після довгого обриву — той самий чек
+const ID_TTL = 24 * 60 * 60 * 1000
 const CARD_TTL = 24 * 60 * 60 * 1000
 
 function readAll() {
@@ -34,7 +40,7 @@ function readAll() {
 
 function writeAll(all) {
   const now = Date.now()
-  // старе прибираємо: без картки — після 15 хв, з карткою — після доби
+  // старе прибираємо: після доби
   const fresh = Object.fromEntries(
     Object.entries(all).filter(([, a]) => a && (now - (a.at ?? 0) < ID_TTL || (a.card && now - (a.card.at ?? 0) < CARD_TTL)))
   )
@@ -46,14 +52,15 @@ function writeAll(all) {
 }
 
 /**
- * Ключ кошика: що саме продаємо (мережа, магазин, каса, позиції з цінами й знижками, покупець, часткова сплата).
- * Спосіб оплати — НЕ в ключі: відповідь загубилась, касир перемкнув «Карткою» на «Готівкою» — це той самий чек.
+ * Ключ кошика: ЯКИЙ кошик (мітка кошика / вікна) і що саме продаємо (мережа, магазин, позиції з цінами й знижками, покупець,
+ * часткова сплата). Спосіб оплати — НЕ в ключі; сервер звіряє суму й оплату з уже проведеним чеком (server/cash.js sameReceipt):
+ * інші — відмова, а не чужий чек за «успіх».
  */
 export function attemptKey(parts) {
   return JSON.stringify(parts)
 }
 
-/** id і publicId для чека з цим ключем: той самий, якщо минула спроба була недавно; інакше — нові. */
+/** id і publicId для чека з цим ключем: той самий, поки спроба жива (повтор того самого кошика); інакше — нові. */
 export function attemptFor(key) {
   const all = readAll()
   const now = Date.now()
@@ -78,6 +85,24 @@ export function cardFor(key) {
   return card && Date.now() - (card.at ?? 0) < CARD_TTL ? { amount: card.amount, info: card.info } : null
 }
 
+/**
+ * Схвалена банком оплата без чека для кошика з цією міткою (lib/carts nonce) — будь-яким складом кошика → { amount } | null.
+ * Такий кошик не очищаємо: інакше той самий набір наступного разу буде новим кошиком і картку спишуть удруге.
+ */
+export function cardOfCart(nonce) {
+  if (!nonce) return null
+  const now = Date.now()
+  for (const [key, saved] of Object.entries(readAll())) {
+    if (!saved?.card || now - (saved.card.at ?? 0) >= CARD_TTL) continue
+    try {
+      if (JSON.parse(key)?.k === nonce) return { amount: saved.card.amount }
+    } catch {
+      // ключ старого вигляду — не цей кошик
+    }
+  }
+  return null
+}
+
 /** Гроші повернули на картку (чек не проводимо) — картку забуваємо, id лишається. */
 export function forgetCard(key) {
   const all = readAll()
@@ -90,6 +115,18 @@ export function forgetCard(key) {
 export function finishAttempt(key) {
   const all = readAll()
   if (!(key in all)) return
+  delete all[key]
+  writeAll(all)
+}
+
+/**
+ * Кошик очистили, не оплативши: спробу забуваємо. Схвалену банком картку без чека мовчки НЕ забуваємо (гроші вже списано): така
+ * спроба лишається до кінця строку — у ключі мітка того кошика, тож інший кошик її однаково не підхопить.
+ */
+export function dropAttempt(key) {
+  const all = readAll()
+  const saved = all[key]
+  if (!saved || (saved.card && Date.now() - (saved.card.at ?? 0) < CARD_TTL)) return
   delete all[key]
   writeAll(all)
 }

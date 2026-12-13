@@ -90,7 +90,7 @@ import { getProductById, UNITS } from '@/lib/products'
 import { fitQty, floorQty, measuredUnit, qtyWithUnit } from '@/lib/units'
 import { receiptPlace, registrarsHere } from '@/lib/prro'
 import { deviceTerminalFor } from '@/lib/device-terminals'
-import { attemptFor, attemptKey, cardFor, finishAttempt, forgetCard, rememberCard } from '@/lib/pay-attempts'
+import { attemptFor, attemptKey, cardFor, cardOfCart, dropAttempt, finishAttempt, forgetCard, rememberCard } from '@/lib/pay-attempts'
 import { clearPendingPayment, isRemote, pendingPayment, recoverPending, remoteTerminalFor } from '@/lib/terminal-remote'
 import { NOT_PAID, PAID_MANUALLY, useTerminalPay } from '@/components/store/terminal-pay'
 import { networkPath, productsPath, salePath } from '@/lib/routes'
@@ -186,6 +186,8 @@ function StoreSale({ networkId, itemId }) {
   const [receiptOpen, setReceiptOpen] = useState(false)
   const [lastPrinting, setLastPrinting] = useState(false)
   const [clearing, setClearing] = useState(false)
+  // схвалена банком картка без чека для цього кошика (lib/pay-attempts) — перевіряємо, коли питаємо «Очистити кошик?»
+  const heldCard = clearing ? cardOfCart(cartState.nonce) : null
   // відкладені кошики (власник 2026-12-03, варіант «К»): вікно «Відкласти кошик», панель «Відкладені кошики» (null | 'list' | id) на
   // місці кошика, і «оплатити й відкласти» — після чека кошик цього столу відкладається оплаченим ({ desk, name, phone, pickup })
   const allSaved = useAllSavedCarts()
@@ -741,7 +743,14 @@ function StoreSale({ networkId, itemId }) {
         </div>
       )}
       {linkedPart ? (
-        <OrderLines lines={linkedSaved.order.lines} />
+        <OrderLines
+          lines={linkedSaved.order.lines}
+          // «Доплатити» (товар видають) — марки акцизу тут же, як у кошику; «Внести частину» — без марок
+          cartLines={cartState.saved?.next ? null : lines}
+          stampFor={stampFor}
+          onStamp={addStamp}
+          onStampRemove={removeStamp}
+        />
       ) : (
       <CartLines
         lines={lines}
@@ -768,6 +777,8 @@ function StoreSale({ networkId, itemId }) {
       network={network}
       store={store}
       lines={lines}
+      // мітка цього кошика (lib/carts): новий кошик з тим самим вмістом — новий чек, а не id минулого (lib/pay-attempts)
+      cartNonce={cartState.nonce ?? null}
       total={total}
       discount={discountTotal}
       buyerDiscount={buyerTotal}
@@ -798,12 +809,19 @@ function StoreSale({ networkId, itemId }) {
             showNotice({ title: 'Неповний код УКТЗЕД', text: `${noCode} Або приберіть товар з кошика.`, tone: 'error' })
             return
           }
-          // кожна одиниця з маркою акцизу — з відсканованою маркою (номер іде в чек ДПС)
-          const unstamped = lines.find((l) => stampsMissing(l.product, l) > 0)
+          // кожна одиниця з маркою акцизу — з відсканованою маркою (номер іде в чек ДПС). Лише в чеку, яким товар видають:
+          // передоплата й «Внести частину» марок не беруть (сервер їх однаково відкидає; аудит 2026-12-13 — раніше кнопки мовчали)
+          const stampsNow = !(savingHere?.mode === 'part' || (linkedPart && cartState.saved?.next))
+          const unstamped = stampsNow ? lines.find((l) => stampsMissing(l.product, l) > 0) : null
           if (unstamped) {
             const left = stampsMissing(unstamped.product, unstamped)
-            // не сповіщенням, а червоним під полем марки в кошику (власник 2026-12-10)
-            setStampFor({ id: unstamped.productId, n: Date.now(), note: `Без марки оплата не пройде — бракує ${plural(left, ['марки', 'марок', 'марок'])}` })
+            const note = `Без марки оплата не пройде — бракує ${plural(left, ['марки', 'марок', 'марок'])}`
+            // не сповіщенням, а червоним під полем марки в кошику (власник 2026-12-10); у замовленні — під позицією замовлення
+            setStampFor({ id: unstamped.productId, n: Date.now(), note })
+            // позиції немає серед показаних у замовленні (склад розійшовся) — поля марки не видно: тоді сповіщенням, щоб не мовчати
+            if (linkedPart && !linkedSaved.order.lines.some((l) => l.productId === unstamped.productId)) {
+              showNotice({ title: 'Бракує марки акцизу', text: `«${unstamped.product.name}»: ${note.charAt(0).toLowerCase()}${note.slice(1)}.`, tone: 'error' })
+            }
             return
           }
           const blocked = lines.map((l) => ({ l, check: licenseCheck(store, productById.get(l.productId), sellFiscal) })).find((x) => !x.check.ok)
@@ -1203,12 +1221,21 @@ function StoreSale({ networkId, itemId }) {
     >
       {productsArea}
       <ConfirmDialog
-        open={clearing}
+        open={clearing && !heldCard}
         onOpenChange={setClearing}
         title="Очистити кошик?"
         description={`Товарів: ${amount.format(count)} · разом ${formatUah(Math.round((total - discountTotal) * 100) / 100)}`}
         confirmLabel="Очистити"
         onConfirm={() => clearCart(store.id)}
+      />
+      {/* банк схвалив оплату, а чека немає — кошик не очищаємо (інакше той самий набір — новий кошик, і картку спишуть удруге) */}
+      <ConfirmDialog
+        open={clearing && Boolean(heldCard)}
+        onOpenChange={setClearing}
+        title={`Карткою вже сплачено ${formatUah(heldCard?.amount ?? 0)}`}
+        description="Чек ще не проведено. Перейдіть до оплати й натисніть «Провести чек» або «Повернути на картку» — тоді кошик можна очистити."
+        confirmLabel="До оплати"
+        onConfirm={() => setPayDesk(desks.active)}
       />
       <DiscountDialog
         open={Boolean(discountFor) && (discountFor === 'receipt' || Boolean(discountLine))}
@@ -1685,23 +1712,34 @@ function LastSaleFooter({ sale, printing, onPrint }) {
  * Рядки кошика — картки (заокруглення 14px, через 8px): назва, артикул і ціна → «прибрати»;
  * нижче кількість (− N +) і сума.
  */
-/** Склад замовлення з передоплатою (позиції чека передоплати): назва, кількість × ціна, знижка, сума — без змін (власник 2026-12-04). */
-function OrderLines({ lines }) {
+/**
+ * Склад замовлення з передоплатою (позиції чека передоплати): назва, кількість × ціна, знижка, сума — без змін (власник 2026-12-04).
+ * cartLines — рядки кошика столу (при «Доплатити»): позиції з маркою акцизу — під рядком те саме поле марки, що й у кошику
+ * (StampField; аудит 2026-12-13: раніше «Доплатити» мовчки не йшла далі — поля марки тут не було, і підказці не було де з’явитись).
+ */
+function OrderLines({ lines, cartLines = null, stampFor = null, onStamp, onStampRemove }) {
   return (
     <ul className="flex flex-col gap-3" aria-label="Товари замовлення">
       {lines.map((l, i) => {
         const gross = Math.round(l.price * l.quantity * 100) / 100
         const off = Number(l.discount) || 0
+        // рядок кошика цієї позиції (як у lib/shifts payReceipt: за номером, інакше — за товаром)
+        const cart = cartLines ? (cartLines[i]?.productId === l.productId ? cartLines[i] : cartLines.find((x) => x.productId === l.productId)) : null
         return (
-          <li key={i} className="flex items-start justify-between gap-3 text-sm">
-            <span className="min-w-0">
-              <span className="block break-words font-medium">{l.name}</span>
-              <span className="block text-xs text-muted-foreground tabular-nums">
-                {formatUah(l.price)} × {qtyWithUnit(l.quantity, l.unit)}
-                {off > 0 && <span className="text-gs-green-fg"> · знижка −{formatUah(off)}</span>}
+          <li key={i} className="flex flex-col gap-2">
+            <div className="flex items-start justify-between gap-3 text-sm">
+              <span className="min-w-0">
+                <span className="block break-words font-medium">{l.name}</span>
+                <span className="block text-xs text-muted-foreground tabular-nums">
+                  {formatUah(l.price)} × {qtyWithUnit(l.quantity, l.unit)}
+                  {off > 0 && <span className="text-gs-green-fg"> · знижка −{formatUah(off)}</span>}
+                </span>
               </span>
-            </span>
-            <span className="shrink-0 font-semibold tabular-nums">{formatUah(Math.round((gross - off) * 100) / 100)}</span>
+              <span className="shrink-0 font-semibold tabular-nums">{formatUah(Math.round((gross - off) * 100) / 100)}</span>
+            </div>
+            {cart && onStamp && exciseOf(cart.product)?.stamps && (
+              <StampField line={cart} focus={stampFor?.id === cart.productId ? stampFor.n : 0} note={stampFor?.id === cart.productId ? stampFor.note : ''} onStamp={(code) => onStamp(cart.key, code)} onRemove={(code) => onStampRemove(cart.key, code)} />
+            )}
           </li>
         )
       })}
@@ -2019,7 +2057,7 @@ const PAY_METHODS = [
  * після схвалення банку, з даними оплати. Термінал схвалив, а чек не провівся — оплата пам’ятається (paidCard):
  * повторне «Провести чек» карткою вдруге не списує; можна й «Повернути гроші на картку».
  */
-function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount = 0, promoDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, sellerId = null, costOf: costUah = () => null, savingAs = null, onCancelSaving, presetMethod = null, onSave, saveLabel = 'Відкласти', part = null, onChangePart, step = 'cart', onStep, onBeforePay = null, onTerminal }) {
+function CartFooter({ network, store, lines, cartNonce = null, total, discount = 0, buyerDiscount = 0, promoDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, sellerId = null, costOf: costUah = () => null, savingAs = null, onCancelSaving, presetMethod = null, onSave, saveLabel = 'Відкласти', part = null, onChangePart, step = 'cart', onStep, onBeforePay = null, onTerminal }) {
   const cartCustomer = useCartCustomer(network, customerDraft)
   // часткова сплата (власник 2026-12-04): prepay — передоплата з вікна «Відкласти кошик» (сума там); final / next — стіл кошика з
   // передоплатою: склад і знижки — з чека передоплати, до сплати — залишок (або частина, «Внести ще…»); фіскалізація — як у передоплати
@@ -2131,8 +2169,10 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   // скільки бонусів нарахуємо (бонусна програма) — від суми, сплаченої грошима
   const program = bonusProgramOf(network)
   // той самий кошик — той самий чек, поки він не пройде (lib/pay-attempts): повтор після обриву не проводить другий чек;
-  // ключ — що продаємо (без способу оплати); тут же — схвалена банком картка без чека (не губиться при зміні столу)
+  // ключ — який кошик (його мітка, lib/carts) і що продаємо (без способу оплати); тут же — схвалена банком картка без чека (не
+  // губиться при зміні столу). Мітка — щоб наступний покупець з тим самим кошиком («1 кава») не отримав id минулого чека
   const payKey = attemptKey({
+    k: cartNonce,
     n: network.id,
     s: store.id,
     l: lines.map((l) => [l.product.id, l.quantity, l.price, l.discount ?? 0, l.priceManual ? 1 : 0]),
@@ -2143,6 +2183,15 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   useEffect(() => {
     const saved = lines.length ? cardFor(payKey) : null
     if (saved) setPaidCard((current) => current ?? saved)
+  }, [payKey, lines.length])
+  // кошик очистили, не оплативши, — спробу забуваємо (схвалену картку без чека — ні: lib/pay-attempts dropAttempt)
+  const lastPayKey = useRef(null)
+  useEffect(() => {
+    if (lines.length) lastPayKey.current = payKey
+    else if (lastPayKey.current) {
+      dropAttempt(lastPayKey.current)
+      lastPayKey.current = null
+    }
   }, [payKey, lines.length])
   const willGet =
     (ordered ? Boolean(ordered.order.customerId) : cartCustomer.customer || (cartCustomer.isNew && canCreateCustomer)) && program.enabled ? bonusFor(program, toPay) : 0

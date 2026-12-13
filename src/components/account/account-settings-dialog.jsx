@@ -21,7 +21,7 @@ import { useMyCashierKey } from '@/lib/cashier-keys'
 import { useSettingsDots } from '@/hooks/use-notifications'
 import { useAuth } from '@/hooks/use-auth'
 import { AccountSettingsContext } from '@/lib/account-settings-context'
-import { logout } from '@/lib/auth'
+import { useSafeLogout } from '@/components/app/safe-logout'
 import { formatShortName } from '@/lib/user-name'
 
 /**
@@ -50,6 +50,12 @@ export function AccountSettingsProvider({ children }) {
   }, [])
   const { currentUser } = useAuth()
   const navigate = useNavigate()
+  // вихід: спершу надіслати незбережене, не вийшло — питаємо (components/app/safe-logout.jsx); лишився інший профіль — працюємо
+  // в ньому; ні — головна: на сайті привітання, у програмі «Вхід» (RequireAuth)
+  const { requestLogout, dialog: logoutDialog } = useSafeLogout(() => {
+    setOpen(false)
+    navigate('/', { replace: true })
+  })
   // ключ касира (працівник): вкладка — поки власник просить ключ або ключ уже є; запит чекає — червона крапка
   const cashierKey = useMyCashierKey()
   const keyAsked = cashierKey.requests.length
@@ -80,12 +86,7 @@ export function AccountSettingsProvider({ children }) {
                 confirmLabel="Вийти"
                 busyLabel="Виходимо…"
                 errorMessage="Не вдалося вийти. Спробуйте ще раз."
-                onDelete={async () => {
-                  const next = await logout()
-                  setOpen(false)
-                  // лишився інший профіль — працюємо в ньому; ні — головна: на сайті привітання, у програмі «Вхід» (RequireAuth)
-                  navigate('/', { replace: true })
-                }}
+                onDelete={() => requestLogout(user.id)}
               />
             }
             tabs={withDots([
@@ -177,6 +178,7 @@ export function AccountSettingsProvider({ children }) {
           />
         )}
       </SettingsDialog>
+      {logoutDialog}
     </AccountSettingsContext.Provider>
   )
 }

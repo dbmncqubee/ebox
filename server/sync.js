@@ -336,7 +336,7 @@ async function pushOps({ user, restricted = {} }, ops) {
         const stored = (await client.query('SELECT data, deleted FROM records WHERE collection = $1 AND id = $2', [String(op.collection ?? ''), String(op.id ?? '')])).rows[0]
         const was = stored && !stored.deleted ? stored.data : null
         if (op.type === 'delete') checks = [was]
-        else if (was && op.data && typeof op.data === 'object') checks = [was, mergeFields(was, op.data, op.fields)]
+        else if (was && op.data && typeof op.data === 'object') checks = [was, mergeFields(was, op.data, op.fields, String(op.collection ?? ''))]
       }
       let limited = null
       for (const data of checks) {
@@ -501,6 +501,21 @@ function upsertRecord(client, { collection, id, scopes, data, seq, userId }) {
   )
 }
 
+/**
+ * Акаунти працівників видаленої мережі — геть (аудит 2026-12-13), як «Звільнити» (server/members.js deleteStaffAccount), але в
+ * транзакції видалення: кошики, запити, робочі місця, невикористані запрошення мережі, а тоді акаунт — входи, відомі пристрої й
+ * ключ КЕП ідуть каскадом. Ім’я лишається в чеках і журналі (там записане текстом).
+ */
+async function dropNetworkStaff(client, networkId) {
+  await client.query('DELETE FROM invites WHERE network_id = $1 AND used_at IS NULL', [networkId])
+  const ids = (await client.query('SELECT id FROM users WHERE staff_of = $1', [networkId])).rows.map((r) => r.id)
+  if (!ids.length) return
+  await client.query("DELETE FROM records WHERE collection = 'carts' AND split_part(id, ':', 1) = ANY($1::text[])", [ids])
+  await client.query('DELETE FROM staff_requests WHERE staff_id = ANY($1::text[])', [ids])
+  await client.query('DELETE FROM workplaces WHERE user_id = ANY($1::text[])', [ids])
+  await client.query('DELETE FROM users WHERE id = ANY($1::text[])', [ids])
+}
+
 /** Позначити запис видаленим. */
 function markDeleted(client, { collection, id, seq, userId }) {
   return client.query('UPDATE records SET deleted = true, seq = $3, updated_at = now(), updated_by = $4 WHERE collection = $1 AND id = $2', [
@@ -547,6 +562,8 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
     }
     await markDeleted(client, { collection, id, seq: await nextSeq(client), userId: user.id })
     rows.set(rowKey, { ...existing, deleted: true })
+    // мережу видалено — її працівники (users.staff_of) теж: інакше акаунти лишались назавжди без мережі, а пошта — «зайнятою»
+    if (collection === 'networks' && !existing.deleted) await dropNetworkStaff(client, id)
     // фото видаленого товару, яких немає в інших товарах, — стерти з сервера (server/photos.js)
     if (collection === 'products' && !existing.deleted) await dropUnused(client, droppedPhotos(existing.data, null))
     if (!existing.deleted) await journal?.add(client, { collection, networkId: networkIdOf(collection, id, existing.data), old: existing.data, now: null })
@@ -559,8 +576,8 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
   const old = existing && !existing.deleted ? existing.data : null
   // пристрій прислав, які поля змінив, — лише вони беруться з нього, решта лишається як у базі (дві людини правлять різні
   // поля того самого запису одночасно — не затирають одна одну); запису ще немає — береться цілком
-  // id у даних — лише id запису (усі перевірки нижче — вже з правильним)
-  let data = withOwnId(collection, id, old ? mergeFields(old, op.data, op.fields) : op.data)
+  // id у даних — лише id запису (усі перевірки нижче — вже з правильним); чернетка документа обліку — рядки обох (draftLines)
+  let data = withOwnId(collection, id, old ? mergeFields(old, op.data, op.fields, collection) : op.data)
   const scopes = scopesFor(collection, id, data)
 
   if (collection === 'networks') {
@@ -639,8 +656,16 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
 const MAX_FIELDS = 64
 const FIELD_RE = /^[A-Za-z_$][\w$]{0,63}$/
 const BAD_FIELDS = new Set(['__proto__', 'constructor', 'prototype'])
-/** Запис бази + змінені поля з пристрою (поля, якого немає в даних пристрою, — прибрати). fields неправильні — запис цілком, як раніше. */
-function mergeFields(old, data, fields) {
+/**
+ * Запис бази + змінені поля з пристрою (поля, якого немає в даних пристрою, — прибрати). fields неправильні — запис цілком, як раніше.
+ * Чернетка документа обліку (stockDocs) — ще й рядки обох: draftLines.
+ */
+export function mergeFields(old, data, fields, collection = null) {
+  const merged = changedOnly(old, data, fields)
+  return collection === 'stockDocs' ? draftLines(old, data, merged) : merged
+}
+
+function changedOnly(old, data, fields) {
   if (!Array.isArray(fields) || !fields.length || fields.length > MAX_FIELDS) return data
   if (!fields.every((k) => typeof k === 'string' && FIELD_RE.test(k) && !BAD_FIELDS.has(k))) return data
   const merged = { ...old }
@@ -649,6 +674,70 @@ function mergeFields(old, data, fields) {
     else delete merged[k]
   }
   return merged
+}
+
+const DRAFT_STATUSES = new Set(['draft', 'request-draft'])
+const MAX_REMOVED_LINES = 500
+const lineKey = (line) => (line && typeof line === 'object' && line.productId != null && line.productId !== '' ? String(line.productId) : null)
+const timeOf = (value) => {
+  const t = typeof value === 'string' ? Date.parse(value) : NaN
+  return Number.isFinite(t) ? t : null
+}
+/** removedLines з пристрою → { товар: коли } (лише правильні, найсвіжіші MAX_REMOVED_LINES). */
+function removedOf(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const list = Object.entries(value).filter(([id, at]) => id.length <= 64 && !BAD_FIELDS.has(id) && timeOf(at) !== null)
+  return Object.fromEntries(list.sort((a, b) => timeOf(b[1]) - timeOf(a[1])).slice(0, MAX_REMOVED_LINES))
+}
+
+/**
+ * Чернетку документа обліку правлять двоє одночасно (інвентаризація з двох телефонів): рядки — не «хто останній зберіг», а обох
+ * (власник: рядки другої людини зникали). Рядок — за товаром (productId):
+ *   є лише в одного — лишається (крім прибраного: removedLines — товар → коли прибрали; рядок, змінений пізніше, — повертається);
+ *   є в обох — з пристрою, крім випадку, коли на сервері рядок змінено пізніше (editedAt — src/lib/stock-docs.js stampedLines):
+ *   застарілий рядок з телефона, який ще не отримав чужу правку, її не затирає.
+ * Рядок без editedAt (старі версії програми) — як раніше: з пристрою; прибраний — прибраний.
+ * Лише коли документ і був, і лишається чернеткою: проведення, надсилання — рядки як у того, хто проводить (що бачив, те й провів);
+ * проведений документ не змінюється взагалі (server/access.js sealStockDoc).
+ */
+function draftLines(old, data, merged) {
+  if (!old || !merged || typeof merged !== 'object' || merged.type !== old.type) return merged
+  if (!DRAFT_STATUSES.has(old.status) || !DRAFT_STATUSES.has(merged.status)) return merged
+  if (!Array.isArray(old.lines) || !Array.isArray(merged.lines)) return merged
+  const removed = new Map(Object.entries(removedOf(old.removedLines)))
+  for (const [id, at] of Object.entries(removedOf(data?.removedLines))) if (!removed.has(id) || timeOf(at) > timeOf(removed.get(id))) removed.set(id, at)
+  const alive = (line) => {
+    const at = removed.get(lineKey(line))
+    if (at === undefined) return true
+    const edited = timeOf(line.editedAt)
+    return edited !== null && edited > timeOf(at)
+  }
+  const oldByKey = new Map(old.lines.map((l) => [lineKey(l), l]).filter(([k]) => k))
+  const lines = []
+  const seen = new Set()
+  for (const line of merged.lines) {
+    const k = lineKey(line)
+    if (k && seen.has(k)) continue
+    if (k) seen.add(k)
+    const was = k ? oldByKey.get(k) : null
+    const serverNewer = was && timeOf(was.editedAt) !== null && (timeOf(line?.editedAt) ?? -Infinity) < timeOf(was.editedAt)
+    const pick = serverNewer ? was : line
+    if (!k || alive(pick)) lines.push(pick)
+  }
+  // рядок лише в сервера повертаємо, тільки якщо його поставив новий пристрій (editedAt): старий пристрій, прибравши рядок,
+  // не пише removedLines — без мітки рядок вважаємо прибраним, як і раніше
+  for (const line of old.lines) {
+    const k = lineKey(line)
+    if (k && !seen.has(k) && timeOf(line.editedAt) !== null && alive(line)) {
+      seen.add(k)
+      lines.push(line)
+    }
+  }
+  const list = [...removed].sort((a, b) => timeOf(b[1]) - timeOf(a[1])).slice(0, MAX_REMOVED_LINES)
+  const next = { ...merged, lines }
+  if (list.length) next.removedLines = Object.fromEntries(list)
+  else delete next.removedLines
+  return next
 }
 
 /** Мережа запису (для журналу дій); кошики — особисті, у журнал не йдуть. */

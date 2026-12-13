@@ -39,8 +39,13 @@ assert.equal(exciseOf({ uktzed: '2208601100', exciseStamps: false }).stamps, tru
 // перемикача немає (власник 2026-12-13): стара позначка exciseKind не діє — лише код
 assert.deepEqual([exciseKindOf({ uktzed: '2402200000' }), exciseKindOf({ uktzed: '2203000100' }), exciseKindOf({ exciseKind: 'alcohol' }), exciseKindOf({})], ['tobacco', 'alcohol', null, null])
 assert.deepEqual(
-  [exciseProblem({ name: 'Горілка', exciseKind: 'alcohol' }), exciseProblem({ name: 'Горілка', uktzed: '2208' }), exciseProblem({ name: 'Горілка', uktzed: '2208601100' }), exciseProblem({ name: 'Хліб' })],
-  [null, '«Горілка»: впишіть повний код УКТЗЕД у картці товару — 10 цифр', null, null]
+  [exciseProblem({ name: 'Горілка', uktzed: '2208' }), exciseProblem({ name: 'Горілка', uktzed: '2208601100' }), exciseProblem({ name: 'Хліб' })],
+  ['«Горілка»: впишіть повний код УКТЗЕД у картці товару — 10 цифр', null, null]
+)
+// стара позначка «Підакцизний» без коду — не продати, поки код не впишуть; з кодом звичайного товару — продається
+assert.deepEqual(
+  [exciseProblem({ name: 'Горілка', exciseKind: 'alcohol' }), exciseProblem({ name: 'Горілка', exciseKind: 'alcohol', uktzed: '2208601100' }), exciseProblem({ name: 'Квас', exciseKind: 'alcohol', uktzed: '2202991900' })],
+  ['«Горілка»: впишіть код УКТЗЕД у картці товару — без нього не зрозуміло, чи потрібні акциз і марки', null, null]
 )
 // ставка ПДВ за кодом: алкоголь і тютюн — 20 % (без вибору), зерно — 14 % (без вибору), ліки — 7 % (можна змінити), решта — нічого
 assert.deepEqual(
@@ -211,6 +216,10 @@ try {
   const again = await api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: receipt(10, 0) })
   assert.equal(again.receipt.number, burst.find((b) => b.receipt.id === 'r-0').receipt.number)
   ok('повтор запиту з тим самим чеком — не дублюється')
+  // той самий id, але інша оплата чи сума (новий кошик з id минулого чека; аудит 2026-12-13) — відмова, а не чужий чек за «успіх»
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(10, 0), method: 'card', payments: { cash: 0, card: 10 } } }), (e) => e.status === 409 && e.code === 'SALE_DIFFERS')
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: receipt(12, 0) }), (e) => e.status === 409 && e.code === 'SALE_DIFFERS')
+  ok('той самий id продажу з іншою сумою чи оплатою — відмова SALE_DIFFERS (старий чек за «успіх» не віддаємо)')
 
   // неправильна арифметика — відмова
   await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(50, 99), total: 40, payments: { cash: 40, card: 0 } } }), (e) => e.status === 400)
@@ -456,6 +465,25 @@ try {
   const cider = await sell(exSale('cid-1', 'pcid'))
   assert.deepEqual([beer.receipt.lines[0].stamps, beer.receipt.lines[0].excise, cider.receipt.lines[0].stamps, cider.receipt.lines[0].excise], [undefined, 5, undefined, 5])
   ok('марки: горілка — на кожну одиницю (не вимкнути), двічі в чеку — ні; проданих марок EBox не веде (таблиці немає, /api/cash/stamp — 404); пиво й сидр — без марок')
+  // повернення двох пляшок по одній (аудит 2026-12-13): друге — з маркою ДРУГОЇ пляшки, а не першої ще раз; перевірка перед
+  // терміналом (/api/cash/check з чеком повернення) — ті самі відмови, що й сам чек
+  const vBack = (rid, payments = { cash: 259.9, card: 0 }) => ({
+    id: rid, type: 'return', method: payments.card > 0 ? 'card' : 'cash', total: 259.9, payments,
+    lines: [{ ...v2.receipt.lines[0], quantity: 1, lineIndex: 0 }], refundOf: { receiptId: v2.receipt.id, number: v2.receipt.number, fiscalNumber: v2.receipt.fiscalNumber },
+  })
+  const checkBack = (draft) => api(seller.token, 'POST', '/api/cash/check', { ...base, receipt: draft })
+  assert.deepEqual(await checkBack(vBack('vb-1')), { ok: true })
+  await assert.rejects(checkBack(vBack('vb-1', { cash: 0, card: 259.9 })), (e) => e.code === 'REFUND_WAY')
+  const vb1 = (await sell(vBack('vb-1'))).receipt
+  assert.equal((await checkBack(vBack('vb-1'))).done, true, 'той самий id уже проведено — перевірка каже done (на термінал удруге не йти)')
+  const vb2 = (await sell(vBack('vb-2'))).receipt
+  assert.deepEqual([vb1.lines[0].stamps, vb2.lines[0].stamps], [[STAMP], [STAMP2]])
+  await assert.rejects(checkBack(vBack('vb-3')), (e) => e.code === 'TOO_MANY')
+  ok('повернення по одній пляшці: марки — наступних одиниць (не та сама двічі); перевірка повернення перед терміналом: REFUND_WAY / TOO_MANY / done')
+  // ПДВ (аудит 2026-12-13): платника ПДВ визначає сервер за ІПН одиниці з ДПС, не пристрій — тут ІПН немає, тож ні прапорця, ні ставки
+  const noVat = (await sell({ ...exSale('v-3', 'pv', 1, { stamps: [STAMP], vat: '7' }), vatPayer: true })).receipt
+  assert.deepEqual([noVat.vatPayer, noVat.lines[0].vat], [undefined, undefined])
+  ok('платник ПДВ — за даними ДПС: прапорець і ставку від пристрою сервер не бере')
 
   /* ---------- залишки й бонуси рахує сервер ---------- */
   let n = 0
@@ -844,6 +872,39 @@ try {
   assert.equal(await qtyOf('pf'), pfBefore)
   await assert.rejects(at2(owner, base2, pick('t-2', 'pl', 'Останній', 1, 30, { cash: 30, card: 0 })), (e) => e.code === 'NO_STOCK')
   ok('тестова каса: продаж і повернення залишку не міняють; більше, ніж є, — і тут відмова NO_STOCK')
+  // тестова каса не міняє бонусів покупця (аудит 2026-12-13): ні нарахування, ні списання, ні при поверненні; рядки бонусів у чеку є
+  const bonusBefore = (await customerNow('c-race')).bonus
+  const tBonus = (await at2(owner, base2, pick('t-b1', 'pf', 'Фісташки', 1, 30, { cash: 30, card: 0 }, { customer: who2 }))).receipt
+  assert.deepEqual([tBonus.bonus.accrued, tBonus.bonus.balance], [3, bonusBefore])
+  const tSpend = (await at2(owner, base2, { ...pick('t-b2', 'pf', 'Фісташки', 1, 30, { cash: 27, card: 0 }), total: 27, subtotal: 30, discount: 3, customer: who2, bonus: { accrued: 0, spent: 3 } })).receipt
+  assert.equal(tSpend.bonus.spent, 3)
+  await at2(owner, base2, backOf('t-b1r', tBonus, 30, { cash: 30, card: 0 }))
+  assert.equal((await customerNow('c-race')).bonus, bonusBefore)
+  ok('тестова каса: бонуси покупця не змінюються (нарахування, списання, повернення)')
+  // платник ПДВ (ІПН одиниці з ДПС): ставка за кодом УКТЗЕД, коли її визначає закон (горілка 20 %, зерно 14 %), — що б не прислав
+  // пристрій і що б не лежало в картці; ліки (7 %, не за законом) — як у картці товару на сервері
+  const netV = await netOf(owner.token)
+  await push(
+    owner.token,
+    put('networks', { ...netV, prro: { ...netV.prro, units: netV.prro.units.map((u) => (u.storeId === 's1' ? { ...u, ipn: '301234567890' } : u)) } }),
+    put('products', { id: 'pmed', networkId, name: 'Ліки', unit: 'pcs', salePrice: 50, uktzed: '3004900000', vat: '7' }),
+    put('products', { id: 'pgr', networkId, name: 'Пшениця', unit: 'pcs', salePrice: 40, uktzed: '1001990000', vat: '20' }),
+    ...stockOps(['pmed', 'pgr'])
+  )
+  const STAMP_V = 'AATE508932 0000412170'
+  const vatSale = (await at2(owner, base2, {
+    id: 't-vat', type: 'sale', method: 'cash', total: 349.9, payments: { cash: 349.9, card: 0 },
+    lines: [
+      { productId: 'pv', name: 'Горілка', unit: 'pcs', quantity: 1, price: 259.9, vat: '7', stamps: [STAMP_V] },
+      { productId: 'pmed', name: 'Ліки', unit: 'pcs', quantity: 1, price: 50, vat: '20' },
+      { productId: 'pgr', name: 'Пшениця', unit: 'pcs', quantity: 1, price: 40, vat: '20' },
+    ],
+  })).receipt
+  assert.deepEqual([vatSale.vatPayer, ...vatSale.lines.map((l) => l.vat)], [true, '20', '7', '14'])
+  const vatBack = (await at2(owner, base2, backOf('t-vat-r', vatSale, 40, { cash: 40, card: 0 }, [{ ...vatSale.lines[2], vat: '0', lineIndex: 2 }]))).receipt
+  assert.deepEqual([vatBack.vatPayer, vatBack.lines[0].vat], [true, '14'])
+  await push(owner.token, put('networks', { ...netV }))
+  ok('платник ПДВ — за ІПН одиниці з ДПС; ставка за кодом УКТЗЕД (20 % / 14 %) — сервером, ліки — як у картці; повернення — ставки чека продажу')
 
   await api(owner.token, 'POST', '/api/cash/close', base2)
   await push(owner.token, put('networks', { ...(await netOf(owner.token)), cashRegisters: [k1] }))

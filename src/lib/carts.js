@@ -18,9 +18,12 @@
  * lines — [{ productId, quantity, discount?, manualPrice?, stamps? }] (stamps — відскановані марки акцизу, по одній на одиницю; manualPrice — ціна, введена в кошику вручну, ₴: правило «Змінювати ціну
  * товару в кошику»; на таку позицію не діє жодна знижка), customer — { phone, firstName, lastName } (покупець у кошику);
  * discount — знижка на весь чек { type: 'percent' | 'amount', value } (у позиції — своя, у тому ж вигляді; lib/discounts).
+ * nonce — мітка ЦЬОГО кошика (аудит 2026-12-13): з’являється з першим товаром, зникає, коли кошик порожніє (оплатили, очистили).
+ * Вона в ключі спроби оплати (lib/pay-attempts): повтор того самого кошика — той самий чек, а новий кошик з тим самим вмістом — новий.
  * Інші вкладки / вікна бачать зміни одразу (подія storage), як і справжній сервер із підпискою.
  */
 import { getCurrentUser } from '@/lib/auth'
+import { newId } from '@/lib/utils'
 
 const KEY = 'ebox.mock.carts'
 const DESK_KEY = 'ebox.cartDesk'
@@ -256,7 +259,9 @@ export function getCartSnapshot(storeId, desk) {
   const hit = cache.get(key)
   if (hit && hit.raw === raw) return hit.value
   const saved = readAll()[key]
-  const value = saved ? { lines: saved.lines ?? [], customer: { ...EMPTY_CUSTOMER, ...saved.customer }, discount: saved.discount ?? null, saved: saved.saved ?? null } : EMPTY
+  // nonce: кошик зі старої версії (без мітки) — мітка з часу його останньої зміни (стала, поки кошик не змінять)
+  const nonce = saved?.lines?.length ? (saved.nonce ?? `u:${saved.updatedAt ?? ''}`) : null
+  const value = saved ? { lines: saved.lines ?? [], customer: { ...EMPTY_CUSTOMER, ...saved.customer }, discount: saved.discount ?? null, saved: saved.saved ?? null, nonce } : EMPTY
   cache.set(key, { raw, value })
   return value
 }
@@ -271,7 +276,9 @@ function update(storeId, change, desk = getActiveDesk(storeId)) {
   if (next.lines.length === 0) {
     next.discount = null
     next.saved = null
-  }
+    // кошик спорожнів (оплатили, очистили, прибрали все) — наступний товар починає новий кошик: нова мітка, новий чек
+    next.nonce = null
+  } else if (!next.nonce) next.nonce = newId()
   if (next.lines.length === 0 && !next.customer.phone) delete all[key]
   else all[key] = next
   writeAll(all)

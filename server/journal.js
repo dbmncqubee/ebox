@@ -18,6 +18,7 @@
  * Таблиця journal (server/db.js). Бачить власник мережі й учасник із правилом мережі «Журнал дій».
  */
 import { ApiError, toAccount } from './auth.js'
+import { accessOf } from './access.js'
 import { pool } from './db.js'
 import { normalizeRules } from '../src/lib/rules.js'
 import { formatShortName } from '../src/lib/user-name.js'
@@ -65,7 +66,18 @@ const NETWORK_FIELDS = {
 
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
-/* ---------- що сталося: запис «до» і «після» → [{ kind, text, storeId?, important?, at? }] ---------- */
+/*
+ * need — що потрібно людині, щоб бачити запис (ті самі правила, що в server/access.js; аудит 2026-12-13: журнал віддавав
+ * працівнику з правилом «Журнал дій» усе — ціни закупівлі, гроші постачальникам, виручку чужих магазинів):
+ *   'purchase'      — ціна закупівлі або сума документа за цінами закупівлі (access.purchase);
+ *   'suppliers'     — постачальники (access.suppliers);
+ *   'supplierMoney' — оплати й борги постачальникам (правило мережі «Постачальники», як колекція supplierMoney);
+ *   'revenue'       — виручка закритої зміни (бачить закриті зміни точки або сам у ній працював);
+ *   ''              — решта (видно за видом запису й точкою — sightSql нижче).
+ * Старі записи без need — server/db.js розставляє за видом і текстом (обережно: коли не ясно — приховати).
+ */
+
+/* ---------- що сталося: запис «до» і «після» → [{ kind, text, storeId?, important?, at?, need? }] ---------- */
 
 function productEvents(old, now) {
   if (!old && now) return [{ kind: 'products', text: `Додав товар ${quote(now.name)}`, group: 'add' }]
@@ -80,6 +92,7 @@ function productEvents(old, now) {
       kind: 'prices',
       text: `Ціна закупівлі ${name}: ${price(old.purchasePrice, old.purchaseCurrency)} → ${price(now.purchasePrice, now.purchaseCurrency)}`,
       group: 'purchase',
+      need: 'purchase',
     })
   }
   if ((old.name ?? '') !== (now.name ?? '')) out.push({ kind: 'products', text: `Перейменував товар ${quote(old.name)} → ${name}`, group: 'edit' })
@@ -97,7 +110,9 @@ const linesWord = (n) => (n % 10 === 1 && n % 100 !== 11 ? 'позиція' : [2
 function stockDocEvents(old, now) {
   if (!now) {
     if (old && ['draft', 'request-draft'].includes(old.status)) {
-      return [{ kind: 'stock', text: `Видалив чернетку «${old.number ?? DOC_LABEL[old.type] ?? 'документ'}»`, storeId: old.storeId }]
+      // переміщення — точка, де складали чернетку (storeId у ньому немає)
+      const where = old.storeId ?? (old.status === 'request-draft' ? old.toId : old.fromId)
+      return [{ kind: 'stock', text: `Видалив чернетку «${old.number ?? DOC_LABEL[old.type] ?? 'документ'}»`, storeId: where }]
     }
     return []
   }
@@ -110,7 +125,7 @@ function stockDocEvents(old, now) {
     // замовлення постачальнику: надіслане, отримане, скасоване (чернетка — ні)
     const who = now.supplier ? ` у «${now.supplier}»` : ''
     const total = `${count} на ${money(docTotal(lines))}`
-    if (now.status === 'ordered') return [{ kind: 'stock', text: `Замовив товар${number}${who}: ${total}`, storeId: now.storeId }]
+    if (now.status === 'ordered') return [{ kind: 'stock', text: `Замовив товар${number}${who}: ${total}`, storeId: now.storeId, need: 'purchase' }]
     if (now.status === 'done') return [{ kind: 'stock', text: `Замовлення${number}${who} ${now.closedAt && !now.allReceived ? 'закрито' : 'отримано'}`, storeId: now.storeId }]
     if (now.status === 'cancelled') return [{ kind: 'stock', text: `Скасував замовлення${number}${who}`, storeId: now.storeId }]
     return []
@@ -119,7 +134,7 @@ function stockDocEvents(old, now) {
     if (now.type === 'receipt') {
       const supplier = now.supplier ? ` від «${now.supplier}»` : ''
       const debt = now.payment && now.payment.mode !== 'paid' ? (now.payment.mode === 'part' ? `, оплачено ${money(now.payment.amount)}, решта — у борг` : ', у борг') : ''
-      return [{ kind: 'stock', text: `Провів прихід${number}${supplier}: ${count} на ${money(docTotal(lines))}${debt}`, storeId: now.storeId, at }]
+      return [{ kind: 'stock', text: `Провів прихід${number}${supplier}: ${count} на ${money(docTotal(lines))}${debt}`, storeId: now.storeId, at, need: 'purchase' }]
     }
     if (now.type === 'reprice') {
       return [{ kind: 'stock', text: `Провів переоцінку${number}: ${count}`, storeId: now.storeId, at }]
@@ -127,11 +142,11 @@ function stockDocEvents(old, now) {
     if (now.type === 'supplierReturn') {
       const who = now.supplier ? ` «${now.supplier}»` : ''
       const how = now.refund === 'debt' ? ', борг зменшено' : ', гроші повернули'
-      return [{ kind: 'stock', text: `Повернув постачальнику${who}${number}: ${count} на ${money(docTotal(lines))}${how}`, storeId: now.storeId, at }]
+      return [{ kind: 'stock', text: `Повернув постачальнику${who}${number}: ${count} на ${money(docTotal(lines))}${how}`, storeId: now.storeId, at, need: 'purchase' }]
     }
     if (now.type === 'writeoff') {
       const reason = now.reason ? ` (${now.reason})` : ''
-      return [{ kind: 'stock', text: `Списав${number}: ${count} на ${money(docTotal(lines))}${reason}`, storeId: now.storeId, at, important: true }]
+      return [{ kind: 'stock', text: `Списав${number}: ${count} на ${money(docTotal(lines))}${reason}`, storeId: now.storeId, at, important: true, need: 'purchase' }]
     }
     if (now.type === 'inventory') {
       let short = 0
@@ -152,6 +167,7 @@ function stockDocEvents(old, now) {
           storeId: now.storeId,
           at,
           important: short > 0,
+          ...(shortSum ? { need: 'purchase' } : {}),
         },
       ]
     }
@@ -229,7 +245,7 @@ function closedShiftEvents(old, now) {
   const net = now.summary ? Number(now.summary.net) || 0 : (now.receipts ?? []).reduce((acc, r) => acc + sign(r) * (Number(r.total) || 0), 0)
   const count = now.summary ? Number(now.summary.sales) || 0 : (now.receipts ?? []).filter((r) => r.type === 'sale').length
   const how = now.autoClosed ? 'Зміну закрито автоматично' : 'Закрив зміну'
-  return [{ kind: 'sale', text: `${how}: виручка ${money(net)}, чеків ${count} (касир ${now.cashierName ?? '—'})`, storeId: now.storeId, at: now.closedAt, important: true }]
+  return [{ kind: 'sale', text: `${how}: виручка ${money(net)}, чеків ${count} (касир ${now.cashierName ?? '—'})`, storeId: now.storeId, at: now.closedAt, important: true, need: 'revenue' }]
 }
 
 /** Відкладені кошики (замовлення / бронь, власник 2026-12-03) — у «Каса». */
@@ -271,19 +287,19 @@ function customerEvents(old, now) {
 }
 
 function supplierEvents(old, now) {
-  if (!old && now) return [{ kind: 'stock', text: `Додав постачальника ${quote(now.name)}` }]
-  if (old && !now) return [{ kind: 'stock', text: `Видалив постачальника ${quote(old.name)}`, important: true }]
+  if (!old && now) return [{ kind: 'stock', text: `Додав постачальника ${quote(now.name)}`, need: 'suppliers' }]
+  if (old && !now) return [{ kind: 'stock', text: `Видалив постачальника ${quote(old.name)}`, important: true, need: 'suppliers' }]
   const changed = ['name', 'phone', 'contact', 'taxId', 'note'].some((k) => (old[k] ?? '') !== (now[k] ?? ''))
-  return changed ? [{ kind: 'stock', text: `Змінив постачальника ${quote(now.name)}` }] : []
+  return changed ? [{ kind: 'stock', text: `Змінив постачальника ${quote(now.name)}`, need: 'suppliers' }] : []
 }
 
 /** Гроші постачальнику: оплата / борг без приходу. */
 function supplierMoneyEvents(old, now) {
   const what = (m) => `${price(m.amount, m.currency)}${m.note ? ` (${m.note})` : ''}`
   if (!old && now) {
-    return [{ kind: 'money', text: now.kind === 'pay' ? `Оплатив постачальнику ${quote(now.supplierName)}: ${what(now)}` : `Додав борг постачальнику ${quote(now.supplierName)}: ${what(now)}`, important: true }]
+    return [{ kind: 'money', text: now.kind === 'pay' ? `Оплатив постачальнику ${quote(now.supplierName)}: ${what(now)}` : `Додав борг постачальнику ${quote(now.supplierName)}: ${what(now)}`, important: true, need: 'supplierMoney' }]
   }
-  if (old && !now) return [{ kind: 'money', text: `Видалив ${old.kind === 'pay' ? 'оплату постачальнику' : 'борг постачальнику'} ${quote(old.supplierName)}: ${what(old)}`, important: true }]
+  if (old && !now) return [{ kind: 'money', text: `Видалив ${old.kind === 'pay' ? 'оплату постачальнику' : 'борг постачальнику'} ${quote(old.supplierName)}: ${what(old)}`, important: true, need: 'supplierMoney' }]
   return []
 }
 
@@ -410,9 +426,9 @@ export function createJournal(userId) {
       for (const e of out) {
         const at = e.at && !Number.isNaN(Date.parse(e.at)) && Date.parse(e.at) <= Date.now() + 60_000 ? new Date(e.at) : new Date()
         await client.query(
-          `INSERT INTO journal (network_id, store_id, at, user_id, user_name, kind, text, important)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-          [e.networkId, e.storeId ?? null, at, userId ?? null, who, e.kind, e.text.slice(0, 500), Boolean(e.important)]
+          `INSERT INTO journal (network_id, store_id, at, user_id, user_name, kind, text, important, need)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          [e.networkId, e.storeId ?? null, at, userId ?? null, who, e.kind, e.text.slice(0, 500), Boolean(e.important), e.need ?? '']
         )
       }
       items.length = 0
@@ -423,7 +439,7 @@ export function createJournal(userId) {
 /* ---------- читання ---------- */
 
 /** Мережі, журнал яких людина бачить: власник або правило мережі «Журнал дій». → Map(id → мережа) */
-async function journalNetworks(userId) {
+export async function journalNetworks(userId) {
   const { rows } = await pool.query(
     `SELECT id, data FROM records WHERE collection = 'networks' AND NOT deleted
        AND (data->>'ownerId' = $1 OR (data->'memberIds') ? $1)`,
@@ -435,6 +451,42 @@ async function journalNetworks(userId) {
     if (n.ownerId === userId || normalizeRules(n.memberPermissions?.[userId], n).network.journal) out.set(r.id, n)
   }
   return out
+}
+
+/**
+ * Умова SQL: які записи журналу мереж nets (Map id → мережа) видно людині userId — ті самі правила, що server/access.js
+ * (accessOf): ціни закупівлі — лише з доступом до них, гроші постачальникам — з правилом «Постачальники», записи точок —
+ * лише своїх точок (облік — де бачить документи, каса — де бачить зміни, виручка закритої зміни — де бачить закриті зміни
+ * або сам у ній працював), товари / покупці — з правилами, де вони потрібні. Власнику — уся мережа. params доповнюється.
+ */
+export function sightSql(nets, userId, params) {
+  const p = (v) => {
+    params.push(v)
+    return `$${params.length}`
+  }
+  const parts = []
+  for (const [id, n] of nets) {
+    const a = accessOf({ ...n, id }, userId)
+    const net = `network_id = ${p(id)}`
+    if (a.owner) {
+      parts.push(`(${net})`)
+      continue
+    }
+    const needs = ['', 'revenue']
+    if (a.purchase) needs.push('purchase')
+    if (a.suppliers) needs.push('suppliers')
+    if (a.net('suppliers')) needs.push('supplierMoney')
+    const kinds = [`kind = 'settings'`, `kind = 'money'`]
+    if (a.products) kinds.push(`kind IN ('products', 'prices')`)
+    if (a.customers) kinds.push(`kind = 'customers'`)
+    kinds.push(`(kind = 'stock' AND (store_id = ANY(${p([...a.docsAt])}::text[]) OR (store_id IS NULL AND need = 'suppliers')))`)
+    kinds.push(
+      `(kind = 'sale' AND CASE WHEN need = 'revenue' THEN store_id = ANY(${p([...a.shiftsAllAt])}::text[]) OR user_id = ${p(userId)}` +
+        ` ELSE store_id = ANY(${p([...a.shiftsAt])}::text[]) END)`
+    )
+    parts.push(`(${net} AND COALESCE(need, '') = ANY(${p(needs)}::text[]) AND (${kinds.join(' OR ')}))`)
+  }
+  return parts.length ? `(${parts.join(' OR ')})` : 'FALSE'
 }
 
 /**
@@ -450,6 +502,8 @@ export async function listJournal({ user }, url) {
   if (!wanted.length) return { entries: [], more: false }
   const params = [wanted]
   let sql = 'SELECT id, network_id, store_id, at, user_id, user_name, kind, text, important FROM journal WHERE network_id = ANY($1)'
+  // лише те, що людині дозволено бачити (аудит 2026-12-13)
+  sql += ` AND ${sightSql(new Map(wanted.map((id) => [id, nets.get(id)])), user.id, params)}`
   const add = (cond, value) => {
     params.push(value)
     sql += ` AND ${cond.replace('?', `$${params.length}`)}`
@@ -484,22 +538,26 @@ export async function listJournal({ user }, url) {
  * у мережах, журнал яких людина бачить; last — найновіший id (позначити прочитаним).
  */
 export async function unreadJournal({ user }, url) {
-  const nets = [...(await journalNetworks(user.id)).keys()]
+  const map = await journalNetworks(user.id)
+  const nets = [...map.keys()]
   if (!nets.length) return { count: 0, last: 0, allowed: false }
   const after = Math.max(0, Number(url.searchParams.get('after')) || 0)
+  // лише видимі людині записи (sightSql — так само, як у listJournal), інакше лічильник кликав би на приховане
+  const params = [nets, after, user.id]
+  const sight = sightSql(map, user.id, params)
   // лічимо лише нове (id > after — за індексом journal_network), а не весь журнал мережі; найновіший id — окремо (з індексу)
   const { rows } = await pool.query(
-    `SELECT (SELECT count(*) FROM journal WHERE network_id = ANY($1) AND id > $2 AND important AND user_id IS DISTINCT FROM $3)::int AS count,
+    `SELECT (SELECT count(*) FROM journal WHERE network_id = ANY($1) AND id > $2 AND important AND user_id IS DISTINCT FROM $3 AND ${sight})::int AS count,
             (SELECT COALESCE(max(id), 0) FROM journal WHERE network_id = ANY($1))::bigint AS last`,
-    [nets, after, user.id]
+    params
   )
   // найновіший важливий (не свій) — для спливного повідомлення «Нове в журналі»
   let latest = null
   if (rows[0].count > 0) {
     const top = await pool.query(
-      `SELECT text, user_name FROM journal WHERE network_id = ANY($1) AND important AND id > $2 AND user_id IS DISTINCT FROM $3
+      `SELECT text, user_name FROM journal WHERE network_id = ANY($1) AND important AND id > $2 AND user_id IS DISTINCT FROM $3 AND ${sight}
        ORDER BY id DESC LIMIT 1`,
-      [nets, after, user.id]
+      params
     )
     if (top.rows[0]) latest = { text: top.rows[0].text, userName: top.rows[0].user_name }
   }

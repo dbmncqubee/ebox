@@ -149,9 +149,20 @@ async function rememberDevice(client, userId, device) {
 const trustDaysEnv = Number(process.env.DEVICE_TRUST_DAYS)
 export const DEVICE_TRUST_DAYS = process.env.DEVICE_TRUST_DAYS && Number.isFinite(trustDaysEnv) ? trustDaysEnv : 7
 
-/** Скільки днів ще чекати цьому пристрою (0 — можна). Невідомий пристрій — усі 7. */
-export async function deviceDaysLeft(userId, device) {
-  const hash = deviceSecretHash(device)
+/**
+ * Відбиток пристрою, з якого діє людина (аудит 2026-12-13): сеанс прив’язаний до пристрою входу (sessions.device_hash) — пристрій
+ * має надіслати той самий секрет, інакше він невідомий (''): сеанс не може назватися іншим, уже відомим пристроєм. Старий сеанс
+ * без відбитка — те, що надіслав пристрій.
+ */
+function actingDevice(user, device) {
+  const given = deviceSecretHash(device)
+  const bound = user?.session_device_hash
+  if (!bound) return given
+  return given === bound ? bound : ''
+}
+
+/** Скільки днів ще чекати цьому пристрою (0 — можна). Невідомий пристрій — усі 7. hash — уже готовий відбиток (замість device). */
+export async function deviceDaysLeft(userId, device, hash = deviceSecretHash(device)) {
   const row = hash
     ? (
         await pool.query(
@@ -168,7 +179,7 @@ export async function deviceDaysLeft(userId, device) {
 
 /** Пристрій ще не відомий 7 днів → 403 DEVICE_TOO_NEW (скільки днів — у тексті). */
 export async function requireSeasonedDevice(user, device) {
-  const daysLeft = await deviceDaysLeft(user.id, device)
+  const daysLeft = await deviceDaysLeft(user.id, null, actingDevice(user, device))
   if (daysLeft > 0) {
     throw new ApiError(
       403,
@@ -178,21 +189,36 @@ export async function requireSeasonedDevice(user, device) {
   }
 }
 
-/** POST /api/auth/device — пристрій, на якому вже увійшли (сеанс дійсний), запам’ятати як відомий. → { ok, daysLeft }. */
+/**
+ * POST /api/auth/device → { ok, daysLeft } — скільки днів цьому пристрою ще чекати (вкладка «Безпека»).
+ * Запам’ятати пристрій як відомий — ЛИШЕ для старого сеансу без відбитка пристрою (увійшли до появи «відомих пристроїв» чи до
+ * 2026-12-13): один раз, і сеанс відтепер прив’язаний до цього пристрою. Аудит 2026-12-13: раніше будь-який сеанс (і забутий на
+ * чужому комп’ютері) робив свій пристрій відомим і запускав відлік 7 днів; уже відомому — не продовжуємо й не скидаємо.
+ */
 export async function trustDevice(who, body) {
-  await rememberDevice(pool, who.user.id, body?.device)
-  return { ok: true, daysLeft: await deviceDaysLeft(who.user.id, body?.device) }
+  const bound = who.deviceHash ?? who.user?.session_device_hash ?? null
+  if (!bound) {
+    const hash = deviceSecretHash(body?.device)
+    if (hash) {
+      await pool.query('INSERT INTO trusted_devices (user_id, secret_hash) VALUES ($1, $2) ON CONFLICT (user_id, secret_hash) DO NOTHING', [who.user.id, hash])
+      await pool.query('UPDATE sessions SET device_hash = $2 WHERE id = $1 AND device_hash IS NULL', [who.sessionId, hash])
+    }
+    return { ok: true, daysLeft: await deviceDaysLeft(who.user.id, body?.device) }
+  }
+  return { ok: true, daysLeft: await deviceDaysLeft(who.user.id, null, actingDevice({ session_device_hash: bound }, body?.device)) }
 }
 
 export async function createSession(client, userId, device) {
   await rememberDevice(client, userId, device)
   const token = randomBytes(32).toString('base64url')
   const id = randomUUID()
-  await client.query('INSERT INTO sessions (id, user_id, token_hash, device) VALUES ($1, $2, $3, $4)', [
+  // device_hash — відбиток секрету пристрою (аудит 2026-12-13): вийшли з цього сеансу з іншого пристрою — пристрій стає невідомим
+  await client.query('INSERT INTO sessions (id, user_id, token_hash, device, device_hash) VALUES ($1, $2, $3, $4, $5)', [
     id,
     userId,
     sha256(token),
     JSON.stringify({ deviceId: clean(device?.deviceId, 64), deviceName: clean(device?.deviceName, 80), deviceType: clean(device?.deviceType, 20) }),
+    deviceSecretHash(device) || null,
   ])
   return { token, sessionId: id }
 }
@@ -344,16 +370,17 @@ export async function authenticate(req) {
   if (!tokenHash && !byTicket) throw new ApiError(401, 'Увійдіть в акаунт', { code: 'UNAUTHORIZED' })
   // сеанс і людина — одним запитом; «остання активність» пишемо не частіше ніж раз на хвилину (менше записів у базу)
   const { rows } = await pool.query(
-    `WITH s AS (SELECT id, user_id, last_active_at FROM sessions WHERE ${tokenHash ? 'token_hash = $1' : 'id = $1 AND user_id = $2'}),
+    `WITH s AS (SELECT id, user_id, last_active_at, device_hash FROM sessions WHERE ${tokenHash ? 'token_hash = $1' : 'id = $1 AND user_id = $2'}),
           touch AS (UPDATE sessions SET last_active_at = now()
                     WHERE id = (SELECT id FROM s) AND (SELECT last_active_at FROM s) < now() - interval '1 minute')
-     SELECT s.id AS session_id, u.* FROM s LEFT JOIN users u ON u.id = s.user_id`,
+     SELECT s.id AS session_id, s.device_hash AS session_device_hash, u.* FROM s LEFT JOIN users u ON u.id = s.user_id`,
     tokenHash ? [tokenHash] : [byTicket.sessionId, byTicket.userId]
   )
   if (!rows[0]) throw new ApiError(401, 'Сеанс завершено — увійдіть знову', { code: 'SESSION_ENDED' })
   const { session_id: sessionId, ...user } = rows[0]
   if (!user.id) throw new ApiError(401, 'Акаунт не знайдено', { code: 'UNAUTHORIZED' })
-  return { user, sessionId }
+  // user.session_device_hash — пристрій сеансу (null — старий сеанс): з ним перевіряють «відомий 7 днів» (requireSeasonedDevice)
+  return { user, sessionId, deviceHash: user.session_device_hash ?? null }
 }
 
 export async function logout({ sessionId }) {
@@ -396,7 +423,7 @@ export async function updateProfile({ user }, body) {
 export async function setNewPassword({ user, sessionId }, newPassword, device) {
   await pool.query('UPDATE users SET password_hash = $2 WHERE id = $1', [user.id, await hashPassword(newPassword)])
   const signedOut = (await pool.query('DELETE FROM sessions WHERE user_id = $1 AND id <> $2', [user.id, sessionId])).rowCount
-  await pool.query('DELETE FROM trusted_devices WHERE user_id = $1 AND secret_hash <> $2', [user.id, deviceSecretHash(device)])
+  await pool.query('DELETE FROM trusted_devices WHERE user_id = $1 AND secret_hash <> $2', [user.id, actingDevice(user, device)])
   return { ok: true, signedOut }
 }
 
@@ -414,14 +441,23 @@ export async function listSessions({ user, sessionId }) {
   }
 }
 
-/** Вийти з пристрою чи з усіх інших — без пароля, але лише з пристрою, відомого 7 днів (власник 2026-12-09). */
+/**
+ * Вийти з пристрою чи з усіх інших — без пароля, але лише з пристрою, відомого 7 днів (власник 2026-12-09). Пристрій, з якого
+ * вийшли, стає невідомим (аудит 2026-12-13): увійти там знову — лише з кодом з пошти, а не самим паролем. «З усіх інших» — усі
+ * інші пристрої невідомі, як після зміни пароля. Старий сеанс без відбитка пристрою (до 2026-12-13) — лише виходить.
+ */
 export async function revokeSession({ user, sessionId }, body) {
   await requireSeasonedDevice(user, body?.device)
+  const mine = actingDevice(user, body?.device)
   if (body.all) {
     await pool.query('DELETE FROM sessions WHERE user_id = $1 AND id <> $2', [user.id, sessionId])
+    await pool.query('DELETE FROM trusted_devices WHERE user_id = $1 AND secret_hash <> $2', [user.id, mine])
   } else {
     if (body.sessionId === sessionId) throw new ApiError(400, 'Щоб вийти з цього пристрою, скористайтеся «Вийти з профілю»', { code: 'CURRENT_SESSION' })
-    await pool.query('DELETE FROM sessions WHERE user_id = $1 AND id = $2', [user.id, body.sessionId])
+    const gone = (await pool.query('DELETE FROM sessions WHERE user_id = $1 AND id = $2 RETURNING device_hash', [user.id, String(body.sessionId ?? '')])).rows[0]
+    if (gone?.device_hash && gone.device_hash !== mine) {
+      await pool.query('DELETE FROM trusted_devices WHERE user_id = $1 AND secret_hash = $2', [user.id, gone.device_hash])
+    }
   }
   return { ok: true }
 }

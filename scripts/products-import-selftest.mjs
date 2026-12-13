@@ -37,10 +37,12 @@ registerHooks({
     return next(specifier, context)
   },
 })
+// сховище в пам’яті: importProducts пише товари сюди
+const memory = new Map()
 globalThis.localStorage ??= {
-  getItem: () => null,
-  setItem() {},
-  removeItem() {},
+  getItem: (key) => memory.get(key) ?? null,
+  setItem: (key, value) => memory.set(key, String(value)),
+  removeItem: (key) => memory.delete(key),
 }
 globalThis.window ??= { addEventListener() {}, removeEventListener() {} }
 
@@ -121,6 +123,7 @@ await ok('Checkbox xlsx: «Ім’я товару*», «Код*» → артик
     'Код*': 'sku',
     'Група товарів': 'group',
     Штрихкод: 'code',
+    'УКТ ЗЕД': 'uktzed',
     'Ціна (в гривнях)*': 'salePrice',
     'Ваговий товар': 'weighed',
     Залишок: 'quantity',
@@ -132,7 +135,7 @@ await ok('Checkbox xlsx: «Ім’я товару*», «Код*» → артик
     ['101', '4820000000017', 'Кава лате 300 мл', '65', 'pcs', 'Кава', '10']
   )
   assert.equal(b.salePrice, '42,50')
-  assert.deepEqual([c.unit, parsed.items[2].quantity], ['kg', '12,5'])
+  assert.deepEqual([c.unit, parsed.items[2].quantity, c.uktzed, a.uktzed], ['kg', '12,5', '1701991000', undefined])
 })
 
 await ok('Checkbox CSV (як у вивантаженні): малими літерами, «код» — номер Checkbox (uuid) не потрібен', async () => {
@@ -527,6 +530,141 @@ await ok('одиниці (власник 2026-12-12): «1,5» штук — по�
   assert.deepEqual(parsed.errors.map((e) => e.row), [2, 4])
   assert.match(parsed.errors[0].message, /«Кількість»: штуки — лише цілі числа \(«1,5»\)/)
   assert.match(parsed.errors[1].message, /не більше 3 знаків після коми \(грами\)/)
+})
+
+// ---------- товар, що вже є: порожня клітинка — як було; додаткові штрихкоди; УКТЗЕД ----------
+const { importProducts, getProductsSnapshot } = await import('@/lib/products')
+const { exportProductsXlsx } = await import('@/lib/products-excel')
+const { exciseProblem } = await import('@/lib/excise')
+const milk = {
+  id: 'p-milk',
+  networkId: 'n1',
+  name: 'Молоко',
+  sku: 'MLK',
+  code: '4820000000017',
+  altCodes: ['4820024700016'],
+  unit: 'pcs',
+  purchasePrice: 30,
+  purchaseCurrency: 'UAH',
+  salePrice: 46,
+  saleCurrency: 'UAH',
+  vat: '20',
+  groupId: '',
+  photos: [],
+  specs: [{ name: 'Жирність', value: '2,5 %' }],
+  stock: { s1: 5 },
+  minStock: { s1: 2 },
+}
+const vodka = { ...milk, id: 'p-vodka', name: 'Горілка', sku: 'VDK', code: '4820000000024', altCodes: [], exciseKind: 'alcohol', specs: [], minStock: {} }
+const seed = () => localStorage.setItem('ebox.mock.products', JSON.stringify([milk, vodka]))
+const withProducts = { network, products: [milk, vodka], showPurchase: true, storeId: 's1' }
+const parseWith = (rows) => parseProductsFiles([xlsxFile(rows, 'update.xlsx')], withProducts)
+const saved = (id) => getProductsSnapshot().find((p) => p.id === id)
+
+await ok('«Замінити» товар, що вже є: порожні ціни, штрихкод, артикул, мінімум, група, характеристики — як були', async () => {
+  seed()
+  const rows = [
+    ['ID', 'Артикул', 'Штрихкод', 'Назва', 'Ціна закупівлі', 'Ціна продажу', 'Мінімальний залишок', 'Група', 'Характеристики', 'Код УКТЗЕД'],
+    ['p-milk', '', '', 'Молоко 2,5%', '', '', '', '', '', ''],
+    ['', 'NEW-1', '', 'Новий товар', '', '', '', '', '', ''],
+  ]
+  const parsed = await parseWith(rows)
+  assert.equal(parsed.errors.length, 0, JSON.stringify(parsed.errors))
+  const [old, fresh] = parsed.items
+  assert.equal(old.id, 'p-milk')
+  assert.deepEqual([old.card.sku, old.card.code, old.card.salePrice, old.card.purchasePrice, old.minStock, old.card.groupPath, old.card.specs, old.card.uktzed], ['MLK', '4820000000017', '46', undefined, undefined, undefined, undefined, undefined])
+  // новий товар — порожньо, як і раніше
+  assert.deepEqual([fresh.card.code, fresh.card.salePrice, fresh.card.purchasePrice], ['', '', ''])
+  const result = await importProducts('n1', 's1', parsed.items)
+  assert.equal(result.errors.length, 0, JSON.stringify(result.errors))
+  const p = saved('p-milk')
+  assert.deepEqual(
+    [p.name, p.sku, p.code, p.altCodes, p.salePrice, p.purchasePrice, p.minStock, p.specs],
+    ['Молоко 2,5%', 'MLK', '4820000000017', ['4820024700016'], 46, 30, { s1: 2 }, milk.specs]
+  )
+  // і без розбору файлу: порожня ціна в товару, що вже є, — не 0
+  await importProducts('n1', 's1', [{ row: 9, id: 'p-milk', card: { name: 'Молоко', sku: 'MLK', code: '4820000000017', unit: 'pcs', salePrice: '', saleCurrency: 'UAH' } }])
+  assert.equal(saved('p-milk').salePrice, 46)
+})
+
+await ok('додатковий штрихкод: знаходить той самий товар; кілька в клітинці — перший головний, решта — додаткові', async () => {
+  seed()
+  // рядок з додатковим штрихкодом молока — той самий товар, головний штрихкод не міняється
+  const byAlt = await parseWith([
+    ['Штрихкод', 'Назва', 'Ціна продажу'],
+    ['4820024700016', 'Молоко', 48],
+  ])
+  assert.equal(byAlt.items[0].id, 'p-milk')
+  let result = await importProducts('n1', 's1', byAlt.items.map(({ existing: _e, ...i }) => i))
+  assert.deepEqual([result.added.length, result.updated.length], [0, 1])
+  assert.deepEqual([saved('p-milk').code, saved('p-milk').altCodes, saved('p-milk').salePrice], ['4820000000017', ['4820024700016'], 48])
+  // без ID і без розбору: importProducts теж знаходить товар за додатковим штрихкодом (а не створює другий)
+  result = await importProducts('n1', 's1', [{ row: 2, card: { name: 'Молоко', sku: '', code: '4820024700016', unit: 'pcs', salePrice: '49', saleCurrency: 'UAH' } }])
+  assert.deepEqual([result.added.length, result.updated.length, getProductsSnapshot().length], [0, 1, 2])
+  // кілька штрихкодів: «головний, додатковий, додатковий» — до наявних, без повторів
+  const many = await parseWith([
+    ['Штрихкод', 'Назва', 'Ціна продажу'],
+    ['4820000000017, 96385074; 4820024700016', 'Молоко', 50],
+  ])
+  assert.deepEqual([many.items[0].id, many.items[0].card.code, many.items[0].card.addCodes], ['p-milk', '4820000000017', ['96385074', '4820024700016']])
+  await importProducts('n1', 's1', many.items)
+  assert.deepEqual([saved('p-milk').code, saved('p-milk').altCodes], ['4820000000017', ['4820024700016', '96385074']])
+  // додатковий штрихкод іншого товару — помилка рядка, а не другий товар з тим самим штрихкодом
+  result = await importProducts('n1', 's1', [{ row: 3, card: { name: 'Хліб', sku: 'BR', code: '2000000000015', addCodes: ['96385074'], unit: 'pcs', salePrice: '20', saleCurrency: 'UAH' } }])
+  assert.equal(result.added.length, 0)
+  assert.match(result.errors[0].message, /96385074 уже є в товарі «Молоко»/)
+})
+
+await ok('«Код УКТЗЕД»: вивантаження → завантаження; ставку ПДВ дає код; неправильний — помилка рядка', async () => {
+  seed()
+  // вивантаження: стовпець «Код УКТЗЕД» з кодом товару (рядком — нуль на початку не губиться)
+  const exported = { ...milk, uktzed: '0401201100' }
+  const { saved: file } = await import('./products-import-xlsx-stub.mjs')
+  await exportProductsXlsx({ network, store: { id: 's1', name: 'Магазин' }, products: [exported], showPurchase: true, vatPayer: true })
+  const col = file.table.rows[0].indexOf('Код УКТЗЕД')
+  assert.ok(col >= 0)
+  assert.equal(file.table.rows[1][col], '0401201100')
+  // і назад: та сама таблиця завантажується з тим самим кодом
+  const back = await parseWith(file.table.rows)
+  assert.equal(back.errors.length, 0, JSON.stringify(back.errors))
+  assert.deepEqual([back.items[0].id, back.items[0].card.uktzed], ['p-milk', '0401201100'])
+  const parsed = await parseWith([
+    ['ID', 'Назва', 'Ціна продажу', 'Ставка ПДВ', 'УКТЗЕД'],
+    ['p-vodka', 'Горілка', 200, 7, '2208 60 11 00'],
+    ['', 'Зерно', 10, 0, 1001990000],
+    ['', 'Молоко нове', 40, 20, 401201100],
+    ['', 'Щось', 10, 20, '22-AB'],
+    ['', 'Пиво', 50, 20, '2203'],
+  ])
+  assert.deepEqual(parsed.errors.map((e) => [e.row, /«Код УКТЗЕД»: потрібно 4–10 цифр/.test(e.message)]), [[5, true]])
+  assert.deepEqual(
+    parsed.items.map((i) => [i.card.name, i.card.uktzed, i.card.vat]),
+    [
+      ['Горілка', '2208601100', '20'], // «ПДВ 7» на горілці — 20 %, за кодом
+      ['Зерно', '1001990000', '14'],
+      ['Молоко нове', '0401201100', '20'], // Excel зберіг код числом — нуль на початку повернули
+      ['Пиво', '2203', '20'],
+    ]
+  )
+  // стара позначка «Підакцизний» без коду — не продати; код з файлу її прибирає
+  assert.match(exciseProblem(saved('p-vodka')), /впишіть код УКТЗЕД/)
+  const result = await importProducts('n1', 's1', parsed.items)
+  assert.equal(result.errors.length, 0, JSON.stringify(result.errors))
+  const v = saved('p-vodka')
+  assert.deepEqual([v.uktzed, v.vat, v.exciseKind, exciseProblem(v)], ['2208601100', '20', undefined, null])
+  // неповний код підакцизного (з Excel) — зберігся, але каса просить повний
+  assert.match(exciseProblem(getProductsSnapshot().find((p) => p.name === 'Пиво')), /повний код УКТЗЕД/)
+})
+
+await ok('вікно товару: збереження без коду лишає стару позначку «Підакцизний» (каса не продає), з кодом — прибирає', async () => {
+  seed()
+  const { updateProduct } = await import('@/lib/products')
+  const form = { name: 'Горілка', sku: 'VDK', codes: ['4820000000024'], unit: 'pcs', purchasePrice: '30', salePrice: '200', saleCurrency: 'UAH', purchaseCurrency: 'UAH', vat: '20', photos: [] }
+  await updateProduct('p-vodka', 's1', { ...form, uktzed: '' })
+  assert.equal(saved('p-vodka').exciseKind, 'alcohol')
+  assert.match(exciseProblem(saved('p-vodka')), /впишіть код УКТЗЕД/)
+  await updateProduct('p-vodka', 's1', { ...form, uktzed: '2208 60 11 00' })
+  assert.deepEqual([saved('p-vodka').exciseKind, saved('p-vodka').uktzed, exciseProblem(saved('p-vodka'))], [undefined, '2208601100', null])
 })
 
 console.log(`\nЗавантаження товарів з інших програм: ${checks} перевірок — усе гаразд`)

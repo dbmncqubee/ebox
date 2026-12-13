@@ -309,14 +309,17 @@ function cleanCard(networkId, data) {
 }
 
 /**
- * Податки й акциз товару з вікна: УКТЗЕД — 10 цифр або ''. Підакцизність і марки — лише за кодом: старі exciseKind і
- * exciseStamps прибираємо (власник 2026-12-12, 2026-12-13).
+ * Податки й акциз товару: УКТЗЕД — цифри коду або '' (вікно дає лише повний код, 10 цифр; Excel — і неповний, 4–9 цифр: тоді
+ * підакцизне на касі просить повний код). Підакцизність і марки — лише за кодом (власник 2026-12-12, 2026-12-13): exciseStamps
+ * прибираємо; стару позначку exciseKind — лише коли код є. Без коду вона лишається, і каса не продає товар, поки код не впишуть
+ * (lib/excise exciseProblem): без коду не зрозуміло, чи потрібні акциз і марки.
  */
 function exciseCard(data) {
-  const uktzed = isUktzed(data.uktzed) ? uktzedDigits(data.uktzed) : ''
+  const digits = uktzedDigits(data.uktzed)
+  const uktzed = isUktzed(digits) || /^\d{4,9}$/.test(digits) ? digits : ''
   return {
     uktzed,
-    exciseKind: undefined,
+    ...(uktzed ? { exciseKind: undefined } : {}),
     exciseStamps: undefined,
   }
 }
@@ -395,10 +398,10 @@ export async function updateProduct(productId, storeId, data) {
 
 /**
  * Імпорт товарів з Excel (lib/products-excel.js) — одним записом. items:
- *   [{ row, id?, card: { name, sku, code, unit, purchasePrice?, purchaseCurrency?, salePrice, saleCurrency }, minStock? }]
- * Існуючий товар — за ID, інакше за артикулом, інакше за кодом (правило «Змінювати товари»);
- * немає — новий (правило «Додавати товари»). Порожня ціна закупівлі (немає стовпця / немає правила
- * «Бачити ціну закупівлі») — лишається як була. Фото — лише якщо у файлі є фото товару (card.photos, уже «ph:…»). Кількість — окремо (stock-docs).
+ *   [{ row, id?, card: { name, sku, code, addCodes?, unit, purchasePrice?, purchaseCurrency?, salePrice, saleCurrency, uktzed? }, minStock? }]
+ * Існуючий товар — за ID, інакше за штрихкодом (головним чи додатковим), інакше за артикулом (правило «Змінювати товари»);
+ * немає — новий (правило «Додавати товари»). Порожня ціна (немає стовпця, порожня клітинка, немає правила
+ * «Бачити ціну закупівлі») — у товару, що вже є, лишається як була. addCodes — до додаткових штрихкодів. Фото — лише якщо у файлі є фото товару (card.photos, уже «ph:…»). Кількість — окремо (stock-docs).
  * → { added: [товар], updated: [товар], errors: [{ row, message }] }
  */
 export async function importProducts(networkId, storeId, items) {
@@ -416,13 +419,13 @@ export async function importProducts(networkId, storeId, items) {
   const byId = new Map()
   // артикул може повторюватись (рішення власника 2026-11-29): за артикулом знаходимо товар, лише коли він в одного товару
   const bySku = new Map() // артикул → [товари]
+  // штрихкод → товар: і головний, і додаткові (altCodes) — рядок з додатковим штрихкодом знаходить той самий товар, а не новий
   const byCode = new Map()
   const index = (p) => {
     byId.set(p.id, p)
     const sku = lower(p.sku)
-    const code = lower(p.code)
     if (sku) bySku.set(sku, [...(bySku.get(sku) ?? []), p])
-    if (code && !byCode.has(code)) byCode.set(code, p)
+    for (const code of lowerCodesOf(p)) if (!byCode.has(code)) byCode.set(code, p)
   }
   const unindex = (p) => {
     const sku = lower(p.sku)
@@ -431,7 +434,7 @@ export async function importProducts(networkId, storeId, items) {
       if (left.length) bySku.set(sku, left)
       else bySku.delete(sku)
     }
-    if (byCode.get(lower(p.code)) === p) byCode.delete(lower(p.code))
+    for (const code of lowerCodesOf(p)) if (byCode.get(code) === p) byCode.delete(code)
   }
   const onlyBySku = (sku) => {
     const list = sku ? bySku.get(lower(sku)) : null
@@ -441,26 +444,40 @@ export async function importProducts(networkId, storeId, items) {
     at.set(p.id, i)
     if (p.networkId === networkId) index(p)
   })
-  // те саме, що assertUnique, але за покажчиками
+  // те саме, що assertUnique (жоден штрихкод — головний чи додатковий — не в іншого товару), але за покажчиками
   const assertFree = (card, exceptId) => {
-    const taken = (map, value) => {
-      const hit = value && map.get(lower(value))
-      return Boolean(hit && hit.id !== exceptId)
+    for (const code of [card.code, ...(card.altCodes ?? [])]) {
+      const hit = code && byCode.get(lower(code))
+      if (hit && hit.id !== exceptId) {
+        throw new ProductError(code === card.code ? 'Товар з таким штрихкодом уже є' : `Штрихкод ${code} уже є в товарі «${hit.name}»`, { code: 'CODE_TAKEN', field: 'code' })
+      }
     }
-    if (taken(byCode, card.code)) throw new ProductError('Товар з таким штрихкодом уже є', { code: 'CODE_TAKEN', field: 'code' })
   }
+  // порожня ціна в товару, що вже є, — як була (а не 0)
+  const kept = (value, was) => (value === undefined || value === null || value === '' ? String(was ?? '') : value)
   for (const item of items) {
     try {
+      const { addCodes = [], ...fromFile } = item.card
       const current =
         (item.id && byId.get(item.id)) ||
-        (item.card.code && byCode.get(lower(item.card.code))) ||
-        onlyBySku(item.card.sku) ||
+        (fromFile.code && byCode.get(lower(fromFile.code))) ||
+        onlyBySku(fromFile.sku) ||
         null
       if (current && !canEditHere) throw new ProductError('Немає правила «Змінювати товари»', { code: 'FORBIDDEN' })
       if (!current && !canAddHere) throw new ProductError('Немає правила «Додавати товари»', { code: 'FORBIDDEN' })
+      // штрихкоди: порожньо в товару, що вже є, — як були; штрихкод з файлу — один із додаткових цього товару — головний не
+      // міняється; решта штрихкодів клітинки — до додаткових (без повторів)
+      const own = current ? lowerCodesOf(current) : []
+      const fileCode = String(fromFile.code ?? '').trim()
+      const main = current && (!fileCode || (own.includes(lower(fileCode)) && lower(fileCode) !== lower(current.code))) ? (current.code ?? '') : fileCode
+      const extra = [fileCode, ...addCodes].filter((c) => c && lower(c) !== lower(main))
+      const codes = extra.length ? { codes: [main, ...(current?.altCodes ?? []), ...extra] } : {}
       const data = {
-        ...item.card,
-        purchasePrice: item.card.purchasePrice ?? (current ? String(current.purchasePrice ?? '') : ''),
+        ...fromFile,
+        code: main,
+        ...codes,
+        salePrice: current ? kept(fromFile.salePrice, current.salePrice) : fromFile.salePrice,
+        purchasePrice: current ? kept(fromFile.purchasePrice, current.purchasePrice) : (fromFile.purchasePrice ?? ''),
         purchaseCurrency: item.card.purchaseCurrency ?? current?.purchaseCurrency,
         // немає стовпця «ПДВ» — ставка лишається як була
         vat: item.card.vat ?? current?.vat,

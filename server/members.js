@@ -25,7 +25,7 @@ import { loadNetwork, pool } from './db.js'
 import { overLimit } from './login-guard.js'
 import { appUrl, inviteLetter } from './mail-templates.js'
 import { enqueueMail, mailMode } from './outbox.js'
-import { announceScopes, writeServerRecords } from './sync.js'
+import { announceScopes, writeServer, writeServerRecords } from './sync.js'
 import { closeShiftsSignedBy } from './cash.js'
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex')
@@ -48,7 +48,24 @@ const mailText = (text, max = 60) =>
 const normalizeEmail = (email) => String(email ?? '').trim().toLowerCase()
 const clean = (text, max = 100) => String(text ?? '').trim().slice(0, max)
 
-const save = (network, userId) => writeServerRecords([{ collection: 'networks', id: network.id, data: network }], userId)
+/**
+ * Змінити запис мережі БЕЗ втрачених змін (аудит 2026-12-13): прочитати свіжий запис уже під замком бази 4242 (той самий, що
+ * в push і writeServer), застосувати change(fresh) → новий запис (null / undefined — нічого не міняти) і записати в тій самій
+ * транзакції. Раніше мережу читали ДО замка й записували цілком: двоє приймали запрошення одночасно — один зникав з memberIds.
+ * Повільне (закрити зміну в ДПС) — ДО цього виклику, не всередині (замок тримає всі записи сервера). → новий запис або null.
+ */
+export async function updateNetwork(networkId, userId, change) {
+  let next = null
+  await writeServer([], userId, {
+    within: async (client) => {
+      const row = (await client.query("SELECT data FROM records WHERE collection = 'networks' AND id = $1 AND NOT deleted", [String(networkId ?? '')])).rows[0]
+      if (!row) throw new ApiError(404, 'Мережу не знайдено', { code: 'NOT_FOUND' })
+      next = (await change({ ...row.data, id: String(networkId) })) ?? null
+      return next ? { entries: [{ collection: 'networks', id: String(networkId), data: next }] } : {}
+    },
+  })
+  return next
+}
 const memberIdsOf = (network) => network.memberIds ?? []
 const isTrusted = (network, userId) => Boolean(normalizeRules(network.memberPermissions?.[userId], network).network.members)
 
@@ -112,8 +129,11 @@ const WITH_MAIL = `SELECT i.*, m.id AS mail_id, m.sent_at AS mail_sent_at, m.fai
   FROM invites i
   LEFT JOIN LATERAL (SELECT id, sent_at, failed_at, error FROM mail_outbox WHERE ref = 'invite:' || i.id ORDER BY id DESC LIMIT 1) m ON true`
 
-// пошта зайнята — лише підтвердженим акаунтом (недороблена реєстрація без коду пошту не тримає)
-const emailTaken = async (db, email) => (await db.query('SELECT 1 FROM users WHERE email = $1 AND email_verified_at IS NOT NULL', [email])).rowCount > 0
+// акаунт працівника, чиєї мережі вже немає (видалили до 2026-12-13, коли працівники ще лишались): пошту не тримає (аудит 2026-12-13)
+const ORPHAN_STAFF = `staff_of IS NOT NULL AND NOT EXISTS (SELECT 1 FROM records r WHERE r.collection = 'networks' AND r.id = users.staff_of AND NOT r.deleted)`
+// пошта зайнята — лише підтвердженим акаунтом (недороблена реєстрація без коду пошту не тримає) і не працівником видаленої мережі
+const emailTaken = async (db, email) =>
+  (await db.query(`SELECT 1 FROM users WHERE email = $1 AND email_verified_at IS NOT NULL AND NOT (${ORPHAN_STAFF})`, [email])).rowCount > 0
 
 /**
  * POST /api/members/invite { networkId, lastName, firstName, middleName, email, storeIds, preset } → { invite, mail } (+ token, лише
@@ -286,6 +306,14 @@ export async function acceptInvite(body) {
     }
     // недороблена реєстрація з цією поштою (код так і не ввели) — прибрати: посилання з листа доводить, чия це пошта
     await client.query('DELETE FROM users WHERE email = $1 AND email_verified_at IS NULL', [row.email])
+    // і акаунт працівника видаленої мережі з цією поштою (emailTaken його не рахує) — разом із його кошиками й запитами
+    const orphans = (await client.query(`SELECT id FROM users WHERE email = $1 AND ${ORPHAN_STAFF}`, [row.email])).rows.map((r) => r.id)
+    if (orphans.length) {
+      await client.query("DELETE FROM records WHERE collection = 'carts' AND split_part(id, ':', 1) = ANY($1::text[])", [orphans])
+      await client.query('DELETE FROM staff_requests WHERE staff_id = ANY($1::text[])', [orphans])
+      await client.query('DELETE FROM workplaces WHERE user_id = ANY($1::text[])', [orphans])
+      await client.query('DELETE FROM users WHERE id = ANY($1::text[])', [orphans])
+    }
     const id = randomUUID()
     const profile = { lastName: row.last_name, firstName: row.first_name, middleName: row.middle_name ?? '', avatarUrl: '' }
     account = (
@@ -308,15 +336,12 @@ export async function acceptInvite(body) {
     client.release()
   }
   try {
-    const network = await loadNetwork(row.network_id)
-    await save(
-      {
-        ...network,
-        memberIds: [...memberIdsOf(network), account.id],
-        memberPermissions: { ...(network.memberPermissions ?? {}), [account.id]: rulesFromInvite(network, row) },
-      },
-      row.created_by
-    )
+    // свіжа мережа під замком: двоє приймають запрошення одночасно — обидва в memberIds
+    await updateNetwork(row.network_id, row.created_by, (network) => ({
+      ...network,
+      memberIds: [...new Set([...memberIdsOf(network), account.id])],
+      memberPermissions: { ...(network.memberPermissions ?? {}), [account.id]: rulesFromInvite(network, row) },
+    }))
   } catch (err) {
     // мережі вже немає чи не вдалося записати — акаунта без мережі не лишаємо, посилання знову дійсне
     await pool.query('DELETE FROM users WHERE id = $1', [account.id]).catch(() => {})
@@ -336,11 +361,14 @@ export async function acceptInvite(body) {
  */
 async function removeMember(network, userId, actorId) {
   // відкриті зміни, які підписує ключ цієї людини, — спершу закрити (потім ключа не буде, і каса стане; власник 2026-12-12)
+  // (Z-звіт у ДПС — секунди: ДО замка; запис мережі — потім, зі свіжого читання, щоб не затерти чужі зміни за цей час)
   await closeShiftsSignedBy(network, null, { userId })
-  const { [userId]: _p, ...memberPermissions } = network.memberPermissions ?? {}
-  const { [userId]: _a, ...staffAccess } = network.staffAccess ?? {}
-  const ownKeySigners = (network.ownKeySigners ?? []).filter((id) => id !== userId)
-  await save({ ...network, memberIds: memberIdsOf(network).filter((id) => id !== userId), memberPermissions, staffAccess, ownKeySigners }, actorId)
+  await updateNetwork(network.id, actorId, (fresh) => {
+    const { [userId]: _p, ...memberPermissions } = fresh.memberPermissions ?? {}
+    const { [userId]: _a, ...staffAccess } = fresh.staffAccess ?? {}
+    const ownKeySigners = (fresh.ownKeySigners ?? []).filter((id) => id !== userId)
+    return { ...fresh, memberIds: memberIdsOf(fresh).filter((id) => id !== userId), memberPermissions, staffAccess, ownKeySigners }
+  })
   await pool.query('DELETE FROM staff_requests WHERE staff_id = $1 AND network_id = $2', [userId, network.id])
   await pool.query('DELETE FROM cashier_key_requests WHERE user_id = $1 AND network_id = $2', [userId, network.id])
   forgetRestrictions(userId)
@@ -370,9 +398,12 @@ export async function setMemberStatus({ user }, body) {
     return { ok: true }
   }
   if (status !== 'active' && status !== 'paused') throw new ApiError(400, 'Невідомий стан', { code: 'BAD_STATUS' })
-  const access = network.staffAccess ?? {}
-  const { paused: _p, ...rest } = access[userId] ?? {}
-  await save({ ...network, staffAccess: { ...access, [userId]: status === 'paused' ? { ...rest, paused: true } : rest } }, user.id)
+  await updateNetwork(network.id, user.id, (fresh) => {
+    if (!memberIdsOf(fresh).includes(userId)) return null // тим часом прибрали з мережі
+    const access = fresh.staffAccess ?? {}
+    const { paused: _p, ...rest } = access[userId] ?? {}
+    return { ...fresh, staffAccess: { ...access, [userId]: status === 'paused' ? { ...rest, paused: true } : rest } }
+  })
   forgetRestrictions(userId)
   return { ok: true }
 }
@@ -530,12 +561,15 @@ export async function answerAccessRequest({ user }, body) {
   if (!row) throw new ApiError(404, 'Запит уже розглянуто', { code: 'NOT_FOUND' })
   const allow = body?.allow === true
   if (allow && memberIdsOf(network).includes(userId)) {
-    const access = network.staffAccess ?? {}
-    const mine = access[userId] ?? {}
     // неробочий час — до кінця сьогоднішнього дня за Києвом (як «Дозволити працювати сьогодні»); призупинено — відновити
     const until = new Date(Date.now() + (24 * 60 - clockIn(TZ).minutes) * 60000 - 60000).toISOString()
-    const { paused: _p, ...rest } = mine
-    await save({ ...network, staffAccess: { ...access, [userId]: row.kind === 'paused' ? rest : { ...mine, allowUntil: until } } }, user.id)
+    await updateNetwork(network.id, user.id, (fresh) => {
+      if (!memberIdsOf(fresh).includes(userId)) return null
+      const access = fresh.staffAccess ?? {}
+      const mine = access[userId] ?? {}
+      const { paused: _p, ...rest } = mine
+      return { ...fresh, staffAccess: { ...access, [userId]: row.kind === 'paused' ? rest : { ...mine, allowUntil: until } } }
+    })
   }
   forgetRestrictions(userId)
   const { rows } = await pool.query('UPDATE staff_requests SET status = $3, answered_at = now() WHERE staff_id = $1 AND network_id = $2 RETURNING *', [userId, network.id, allow ? 'approved' : 'declined'])

@@ -160,15 +160,51 @@ await sync.push(asOwner, {
 all = await texts('kind=settings')
 check('додав учасника', all.includes('Додав учасника Продавець І.'), all)
 check('змінив правила', all.includes('Змінив правила: Продавець І.'), all)
+// ціна закупівлі змінилась — запис «Ціна закупівлі …» (бачать лише ті, кому видно ціну закупівлі)
+await sync.push(asOwner, { ops: [put('products', 'm2', { name: 'Товар 2', salePrice: 1, purchasePrice: 0.5 })] })
 const seen = await list(asMember)
-check('з правилом «Бачити журнал дій» — бачить', seen.length > 5)
+check('з правилом «Бачити журнал дій» — бачить', seen.length >= 2)
 check('хто зробив — ім’я', seen.every((e) => e.userName === 'Власник О.'), seen[0])
+// аудит 2026-12-13: лише журнал (без правил точок) — лише налаштування мережі; ціни закупівлі, гроші, виручка — ні
+check('лише «Журнал дій» — лише налаштування', seen.every((e) => e.kind === 'settings'), seen.map((e) => e.text))
 
-// непрочитані важливі (не свої)
-const u = await journal.unreadJournal(asMember, new URL('http://x/api/journal/unread?after=0'))
+// непрочитані важливі (не свої) — лише видимі
+let u = await journal.unreadJournal(asMember, new URL('http://x/api/journal/unread?after=0'))
 const own = await journal.unreadJournal(asOwner, new URL('http://x/api/journal/unread?after=0'))
-check('учаснику — нові важливі власника', u.count >= 6 && u.last > 0, u)
+check('учаснику — нові важливі власника (лише видимі)', u.count === seen.filter((e) => e.important).length && u.count >= 2 && u.last > 0, u)
 check('власнику свої — не нові', own.count === 0, own)
+check('власник бачить ціну закупівлі', (await texts()).some((x) => x.startsWith('Ціна закупівлі «Товар 2»')))
+
+// продавець магазину s1 (без цін закупівлі й постачальників): каса й товари — так, ціна закупівлі, гроші, суми обліку, виручка — ні
+const memberNet = (perm) => ({ ...net, memberIds: [member.id], memberPermissions: { [member.id]: { v: 2, network: { journal: true, ...perm.network }, locations: perm.locations } } })
+await sync.push(asOwner, { ops: [{ opId: id(), type: 'put', collection: 'networks', id: nid, data: memberNet({ locations: { s1: { sell: true } } }) }] })
+let mine = (await list(asMember)).map((e) => e.text)
+check('продавець: бачить чек зі знижкою', mine.includes('Чек № 1 на 90,00 ₴ зі знижкою 10,00 ₴ (10%)'), mine)
+check('продавець: бачить ціну продажу', mine.some((x) => x.startsWith('Ціна «Хліб»')), mine)
+check('продавець: НЕ бачить ціну закупівлі', !mine.some((x) => x.includes('закупівлі')), mine)
+check('продавець: НЕ бачить оплат постачальнику', !mine.some((x) => x.includes('постачальник')), mine)
+check('продавець: НЕ бачить виручки закритої зміни', !mine.some((x) => x.includes('виручка')), mine)
+check('продавець: НЕ бачить сум обліку', !mine.some((x) => x.startsWith('Списав') || x.startsWith('Провів прихід')), mine)
+u = await journal.unreadJournal(asMember, new URL('http://x/api/journal/unread?after=0'))
+const visibleImportant = (await list(asMember)).filter((e) => e.important).length
+check('лічильник = видимі важливі', u.count === visibleImportant, { u, visibleImportant })
+
+// інший магазин — нічого з s1
+await sync.push(asOwner, {
+  ops: [{ opId: id(), type: 'put', collection: 'networks', id: nid, data: { ...memberNet({ locations: { s2: { sell: true } } }), stores: [...net.stores, { id: 's2', name: 'Магазин 2' }] } }],
+})
+mine = await list(asMember)
+check('чужий магазин: записів каси s1 не видно', !mine.some((e) => e.storeId === 's1'), mine.map((e) => e.text))
+
+// з цінами закупівлі, звітами й постачальниками — видно все
+await sync.push(asOwner, {
+  ops: [{ opId: id(), type: 'put', collection: 'networks', id: nid, data: memberNet({ network: { suppliers: true }, locations: { s1: { sell: true, purchasePrice: true, reportsAll: true, receipt: true, writeoff: true } } }) }],
+})
+mine = (await list(asMember)).map((e) => e.text)
+check('з правилами: ціна закупівлі', mine.some((x) => x.startsWith('Ціна закупівлі «Товар 2»')), mine)
+check('з правилами: оплата постачальнику', mine.some((x) => x.startsWith('Оплатив постачальнику')), mine)
+check('з правилами: виручка', mine.some((x) => x.includes('виручка')), mine)
+check('з правилами: списання', mine.some((x) => x.startsWith('Списав СП-1')), mine)
 
 await pool.end()
 await server.stop()
