@@ -47,7 +47,8 @@ const DAY_LONG = ['Понеділок', 'Вівторок', 'Середа', 'Ч�
 // «Щоп’ятниці так само»
 const EVERY = ['Щопонеділка', 'Щовівторка', 'Щосереди', 'Щочетверга', 'Щоп’ятниці', 'Щосуботи', 'Щонеділі']
 const OFF_LABEL = { off: 'Вихідний', vacation: 'Відпустка', sick: 'Лікарняний' }
-const OFF_TONE = { vacation: 'bg-gs-amber/15 text-gs-amber-fg', sick: 'bg-gs-red-fg/12 text-gs-red-fg' }
+// мітка в клітинці місяця: вихідний — сіра (власник 2026-12-14: «почему нету надписи выходной в календаре»)
+const OFF_TONE = { off: 'bg-gs-a200 text-gs-900', vacation: 'bg-gs-amber/15 text-gs-amber-fg', sick: 'bg-gs-red-fg/12 text-gs-red-fg' }
 const OFF_TEXT = { vacation: 'text-gs-amber-fg', sick: 'text-gs-red-fg', off: 'text-muted-foreground' }
 // кольори точок: синя, зелена, сіра — по черзі (жовта й червона — відпустка й лікарняний)
 const TONES = [
