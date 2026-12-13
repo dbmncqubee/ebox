@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { BarChart3, Banknote, Coins, Building2, FileSpreadsheet, Globe, Layers, Mail, Monitor, PackageMinus, Pin, RefreshCw, Scale, ScanLine, ShieldCheck, Smartphone, Tag } from 'lucide-react'
+import { BarChart3, Banknote, Coins, Building2, FileSpreadsheet, Globe, Layers, Mail, Monitor, PackageMinus, Pin, ReceiptText, RefreshCw, Scale, ScanLine, ShieldCheck, Smartphone, Tag } from 'lucide-react'
 
 /**
  * «Що нового» (власник 2026-12-12, варіант A «Сторінка»): ОДНА стрічка оновлень для сайту, телефона й програми для Windows.
@@ -18,6 +18,14 @@ export const WHERE = {
 }
 
 export const WHATS_NEW = [
+  {
+    id: '2026-12-13-excise-by-code',
+    date: '2026-12-13',
+    where: 'all',
+    icon: ReceiptText,
+    title: 'Акциз і ПДВ — самі за кодом УКТЗЕД',
+    text: 'У картці товару більше немає перемикача «Підакцизний»: впишіть код УКТЗЕД з накладної, і EBox сам визначить акциз 5 %, чи сканувати марку на касі та ставку ПДВ. Алкоголь і тютюн — 20 %, зерно й олійне насіння — 14 %, ліки — 7 % (можна змінити).',
+  },
   {
     id: '2026-12-12-ereceipt-mail',
     date: '2026-12-12',
