@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { BarChart3, Banknote, Coins, Building2, FileSpreadsheet, Globe, Layers, Mail, Monitor, PackageMinus, Pin, ReceiptText, RefreshCw, Scale, ScanLine, ShieldCheck, Smartphone, Tag } from 'lucide-react'
+import { BarChart3, Banknote, CalendarDays, Coins, Building2, FileSpreadsheet, Globe, Layers, Mail, Monitor, PackageMinus, Pin, ReceiptText, RefreshCw, Scale, ScanLine, ShieldCheck, Smartphone, Tag } from 'lucide-react'
 
 /**
  * «Що нового» (власник 2026-12-12, варіант A «Сторінка»): ОДНА стрічка оновлень для сайту, телефона й програми для Windows.
@@ -18,6 +18,14 @@ export const WHERE = {
 }
 
 export const WHATS_NEW = [
+  {
+    id: '2026-12-13-schedule',
+    date: '2026-12-13',
+    where: 'all',
+    icon: CalendarDays,
+    title: 'Графік працівників',
+    text: 'Новий розділ «Графік». Працівник бачить свій місяць: у які дні працює, у якому магазині й до котрої, вихідні й відпустку, а сьогоднішній день — угорі. Власник ставить людині вихідний, відпустку, лікарняний чи день у двох магазинах (зранку в одному, після обіду в іншому). Години роботи мережі й магазинів тепер теж тут. Поза графіком програма працівника — лише для перегляду.',
+  },
   {
     id: '2026-12-13-safer-cash',
     date: '2026-12-13',

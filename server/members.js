@@ -19,7 +19,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 
 import { grantedRules, normalizeRules, rolesOf, workplaceRules } from '../src/lib/rules.js'
-import { clockIn, isOpenAny, nextOpening, staffSchedules } from '../src/lib/work-hours.js'
+import { clockIn, hasDatesAround, isOpenAny, isOpenOn, nextOpening, nextShiftStart, staffSchedules } from '../src/lib/work-hours.js'
 import { ApiError, createSession, hashPassword, toAccount, validatePassword } from './auth.js'
 import { loadNetwork, pool } from './db.js'
 import { overLimit } from './login-guard.js'
@@ -440,6 +440,13 @@ function hoursState(network, userId, now = clockIn(TZ)) {
   const allowUntil = network.staffAccess?.[userId]?.allowUntil
   if (allowUntil && new Date(allowUntil) > new Date()) return { all: false, closed: [] }
   const places = placesOf(network, userId)
+  // графік за датами (вихідний, відпустка, день у двох точках — staffAccess[id].dates, власник 2026-12-13): є записи на
+  // вчора, сьогодні чи завтра — перевіряємо по днях; інакше — як раніше, за тижнем
+  if (now.date && hasDatesAround(network, userId, now.date)) {
+    const list = places.length ? places : [...(network.stores ?? []), ...(network.warehouses ?? [])].map((p) => p.id)
+    const closed = list.filter((id) => !isOpenOn(network, userId, places, id, now))
+    return places.length ? { all: closed.length === places.length, closed } : { all: list.length > 0 && closed.length === list.length, closed: [] }
+  }
   if (!places.length) return { all: !isOpenAny(staffSchedules(network, userId, []), now.weekday, now.minutes), closed: [] }
   const closed = places.filter((id) => !isOpenAny(staffSchedules(network, userId, [id]), now.weekday, now.minutes))
   return { all: closed.length === places.length, closed }
@@ -487,7 +494,9 @@ export async function restrictionsOf(user) {
     }
     const hours = hoursState(data, user.id, clock)
     if (hours.all) {
-      const next = nextOpening(schedulesOf(data, user.id).filter(Boolean), clock.weekday, clock.minutes)
+      const next = data.staffAccess?.[user.id]?.dates
+        ? nextShiftStart(data, user.id, placesOf(data, user.id), clock)
+        : nextOpening(schedulesOf(data, user.id).filter(Boolean), clock.weekday, clock.minutes)
       result[id] = { code: 'OUT_OF_HOURS', message: next ? `Зараз неробочий час. Робота — ${next}.` : 'Зараз неробочий час.' }
       continue
     }

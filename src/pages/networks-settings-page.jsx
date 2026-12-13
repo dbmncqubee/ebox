@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { Building2, Clock, Plus, Tags } from 'lucide-react'
+import { Building2, Plus, Tags } from 'lucide-react'
 
 import { DeleteNetwork, networkEdit } from '@/components/networks/network-actions'
 import { CreateNetworkDialog } from '@/components/networks/network-select'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { SettingsHeader } from '@/components/networks/settings-header'
-import { NetworkHoursSection } from '@/components/networks/work-hours-section'
 import { NotFound } from '@/components/not-found'
 import { SummaryList, SummaryRow, SummarySwitchRow } from '@/components/summary'
 import { Button } from '@/components/ui/button'
@@ -16,8 +15,7 @@ import { sharesProductNames } from '@/lib/barcode-names'
 import { isStaffAccount } from '@/lib/members'
 import { setShareProductNames } from '@/lib/networks'
 import { plural, STORE_FORMS, WAREHOUSE_FORMS } from '@/lib/plural'
-import { networkPath, networkSettingsPath, networksListPath } from '@/lib/routes'
-import { daysOf, hoursSummary } from '@/lib/work-hours'
+import { networkPath, networkSettingsPath, networksListPath, schedulePath } from '@/lib/routes'
 
 /*
  * «Мережі» (власник 2026-12-12, варіант A: «вместо назвы товаров сделай сети … их настройку перенеси в них и удаление»; пункт —
@@ -92,16 +90,9 @@ export function NetworkPage() {
   if (!target.access?.isOwner) return <Navigate to={networksListPath(network.id)} replace />
   const list = { label: ROOT, to: networksListPath(network.id) }
   const page = networkSettingsPath(network.id, target.id)
-  if (part === 'hours') {
-    return (
-      <div className={PAGE}>
-        <SettingsHeader title="Робочий час мережі" crumbs={[list, { label: target.name, to: page }, { label: 'Робочий час мережі' }]} />
-        <Blocks blocks={[{ title: 'Робочий час мережі', untitled: true, content: <NetworkHoursSection network={target} /> }]} />
-      </div>
-    )
-  }
+  // «Робочий час мережі» — у «Графік → Магазини й склади» (власник 2026-12-13: «удали и перенеси сюда»)
+  if (part === 'hours') return <Navigate to={schedulePath(target.id, 'places', 'network')} replace />
   if (part) return <Navigate to={page} replace />
-  const days = daysOf(target.hours)
   return (
     <div className={PAGE}>
       <SettingsHeader key={`head:${target.id}`} title={target.name} text={countsOf(target)} edit={networkEdit(target)} crumbs={[list, { label: target.name }]} />
@@ -113,7 +104,6 @@ export function NetworkPage() {
             untitled: true,
             content: (
               <SummaryList label="Налаштування мережі">
-                <SummaryRow key="hours" icon={Clock} title="Робочий час мережі" status={days ? hoursSummary(days) : 'Цілодобово'} to={networkSettingsPath(network.id, target.id, 'hours')} />
                 {/* підказки назв за штрихкодом між мережами (власник 2026-12-09: «делиться можно выключить и включить») */}
                 <SummarySwitchRow
                   key="share"

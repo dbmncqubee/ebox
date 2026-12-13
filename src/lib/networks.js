@@ -34,7 +34,7 @@ import { grantedRules, allRulesFor, normalizeRules, onlyHaveHere, viewOnlyRules 
 import { storeSellerIds } from '@/lib/sellers'
 import { moveStock } from '@/lib/stock-move'
 import { plural, PRODUCT_FORMS } from '@/lib/plural'
-import { daysOf, staffSchedules } from '@/lib/work-hours'
+import { addDays, cleanDay, daysOf, staffSchedules, todayIn } from '@/lib/work-hours'
 import { newId } from '@/lib/utils'
 
 const NETWORKS_KEY = 'ebox.mock.networks'
@@ -737,6 +737,49 @@ export function setMemberHours(networkId, userId, byPlace) {
   const entries = Object.entries(byPlace ?? {}).filter(([, days]) => days)
   const hoursAt = entries.length ? Object.fromEntries(entries.map(([id, days]) => [id, { days: daysOf({ days }) }])) : undefined
   return updateOwnNetwork(networkId, (network) => patchStaffAccess(network, userId, { hoursAt, hours: undefined }))
+}
+
+/**
+ * Графік людини за датами (власник 2026-12-13; src/lib/work-hours.js staffDayOf): keys — дати «2026-12-18» (відпустка — кілька
+ * днів), day — { off: 'off' | 'vacation' | 'sick' } | { shifts: [{ at, from, to }] } | null (прибрати — як щотижня).
+ * Старі дати (понад 62 дні тому) прибираються, щоб запис мережі не ріс.
+ */
+export function setMemberDays(networkId, userId, keys, day) {
+  const clean = day ? cleanDay(day) : null
+  const oldest = addDays(todayIn('Europe/Kyiv'), -62)
+  return updateOwnNetwork(networkId, (network) => {
+    const dates = Object.fromEntries(Object.entries(network.staffAccess?.[userId]?.dates ?? {}).filter(([key]) => key >= oldest && !keys.includes(key)))
+    if (clean) for (const key of keys) dates[key] = clean
+    return patchStaffAccess(network, userId, { dates: Object.keys(dates).length ? dates : undefined })
+  })
+}
+
+/**
+ * «Щотижня так само» (вікно дня людини): у цей день тижня — ці зміни в кожній своїй точці (одна зміна на точку), в інших своїх
+ * точках — вихідний. Решта днів кожної точки — як діяли (свій графік людини чи графік точки; цілодобово — 00:00–00:00).
+ * Запис на дату key прибирається — день іде за тижнем.
+ */
+export function setMemberWeekday(networkId, userId, weekday, shifts, placeIds, key) {
+  return updateOwnNetwork(networkId, (network) => {
+    const at = { ...(network.staffAccess?.[userId]?.hoursAt ?? {}) }
+    const places = [...(network.stores ?? []), ...(network.warehouses ?? [])].filter((p) => placeIds.includes(p.id) || shifts.some((s) => s.at === p.id))
+    for (const p of places) {
+      const [schedule] = staffSchedules(network, userId, [p.id])
+      const days = daysOf(schedule) ?? Array.from({ length: 7 }, () => ({ from: '00:00', to: '00:00' }))
+      const shift = shifts.find((s) => s.at === p.id)
+      days[weekday] = shift ? { from: shift.from, to: shift.to } : null
+      at[p.id] = { days }
+    }
+    const { [key]: _drop, ...dates } = network.staffAccess?.[userId]?.dates ?? {}
+    return patchStaffAccess(network, userId, { hoursAt: Object.keys(at).length ? at : undefined, hours: undefined, dates: Object.keys(dates).length ? dates : undefined })
+  })
+}
+
+/** Точки людини, як їх показати в графіку: де вона працює, а без точок — усі точки мережі. */
+export function schedulePlacesOf(network, userId) {
+  const mine = workPlacesOf(network, userId)
+  const all = [...(network?.stores ?? []), ...(network?.warehouses ?? [])]
+  return mine.length ? all.filter((p) => mine.includes(p.id)) : all
 }
 
 /**

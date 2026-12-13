@@ -12,6 +12,9 @@ export const customersPath = (networkId) => `/networks/${networkId}/customers`
 /** «Постачальники» мережі чи окремої точки: картки, борги, оплати. */
 export const suppliersPath = (networkId) => `/networks/${networkId}/suppliers`
 /** «Звіти» мережі чи окремого магазину: виручка, прибуток, товари-лідери. */
+/** «Графік» (власник 2026-12-13): свій графік; власнику — …/people/:userId, …/places[/network | /:kind/:itemId]. */
+export const schedulePath = (networkId, ...rest) => [`/networks/${networkId}/schedule`, ...rest.filter(Boolean)].join('/')
+
 export const reportsPath = (networkId) => `/networks/${networkId}/reports`
 /** «Каса» мережі: робоче місце людини (або вибір — «Де ви сьогодні працюєте?»). */
 export const networkSalePath = (networkId) => `/networks/${networkId}/sale`

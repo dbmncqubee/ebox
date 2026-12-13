@@ -2,7 +2,7 @@
 //   node scripts/work-hours-selftest.mjs
 import assert from 'node:assert/strict'
 
-import { isOpenAny, pointHoursOf, staffSchedules } from '../src/lib/work-hours.js'
+import { addDays, clockIn, hasDatesAround, isOpenAny, isOpenOn, nextShiftStart, pointHoursOf, staffDayOf, staffSchedules, weekdayOfKey } from '../src/lib/work-hours.js'
 
 const week = (from, to) => ({ days: Array.from({ length: 7 }, () => ({ from, to })) })
 const network = {
@@ -42,3 +42,47 @@ assert.ok(at(staffSchedules({ ...network, staffAccess: { u: { hours: 'any' } } }
 // без графіків узагалі — без обмежень (як було)
 assert.ok(at(staffSchedules({ stores: [{ id: 'a' }], warehouses: [] }, 'u', ['a']), '03:00'))
 console.log('✓ робочий час: мережа → точка (свій / цілодобово), працівник (свій у точці → графік точки)')
+
+// графік за датами (власник 2026-12-13): вихідний, відпустка, день у двох магазинах; без запису — звичайний тиждень
+assert.equal(weekdayOfKey('2026-12-13'), 6, '13 грудня 2026 — неділя')
+assert.equal(weekdayOfKey('2026-12-14'), 0)
+assert.equal(addDays('2026-12-31', 1), '2027-01-01')
+assert.equal(addDays('2026-03-01', -1), '2026-02-28')
+assert.match(clockIn('Europe/Kyiv').date, /^\d{4}-\d{2}-\d{2}$/)
+const SUN = '2026-12-13'
+const dated = {
+  ...network,
+  staffAccess: {
+    u: {
+      dates: {
+        [SUN]: { shifts: [{ at: 'b', from: '12:30', to: '20:00' }, { at: 'a', from: '08:00', to: '12:00' }] },
+        '2026-12-14': { off: 'vacation' },
+        '2026-12-15': { off: 'nonsense' },
+      },
+    },
+  },
+}
+const now = (date, hhmm) => ({ date, minutes: Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3)) })
+const sun = staffDayOf(dated, 'u', ['a', 'b'], SUN)
+assert.equal(sun.kind, 'work')
+assert.deepEqual(sun.shifts.map((s) => s.at), ['a', 'b'], 'зміни — за часом')
+assert.ok(isOpenOn(dated, 'u', ['a', 'b'], 'a', now(SUN, '10:00')), 'зранку — у А')
+assert.ok(!isOpenOn(dated, 'u', ['a', 'b'], 'b', now(SUN, '10:00')), 'зранку в Б — ні')
+assert.ok(isOpenOn(dated, 'u', ['a', 'b'], 'b', now(SUN, '15:00')) && !isOpenOn(dated, 'u', ['a', 'b'], 'a', now(SUN, '15:00')), 'після обіду — у Б')
+assert.equal(staffDayOf(dated, 'u', ['a'], '2026-12-14').kind, 'vacation')
+assert.ok(!isOpenOn(dated, 'u', ['a'], 'a', now('2026-12-14', '12:00')), 'у відпустці — ні')
+assert.ok(!isOpenOn(dated, 'u', ['c'], 'c', now('2026-12-14', '03:00')), 'відпустка — і в цілодобовому')
+// зіпсований запис — як звичайний тиждень
+assert.equal(staffDayOf(dated, 'u', ['a'], '2026-12-15').dated, false)
+assert.ok(isOpenOn(dated, 'u', ['a'], 'a', now('2026-12-15', '12:00')))
+// без записів — так само, як за тижнем
+const plain = staffDayOf(network, 'u', ['a', 'c'], '2026-12-16')
+assert.deepEqual(plain.shifts.map((s) => [s.at, s.from, s.to, Boolean(s.allDay)]), [['c', '00:00', '00:00', true], ['a', '09:00', '18:00', false]])
+assert.ok(isOpenOn(network, 'u', ['c'], 'c', now('2026-12-16', '03:00')))
+assert.ok(!hasDatesAround(network, 'u', SUN) && hasDatesAround(dated, 'u', '2026-12-12'))
+// нічна зміна вчора — до ранку
+const night = { ...network, staffAccess: { u: { dates: { [SUN]: { shifts: [{ at: 'a', from: '22:00', to: '06:00' }] } } } } }
+assert.ok(isOpenOn(night, 'u', ['a'], 'a', now('2026-12-14', '05:00')))
+assert.equal(nextShiftStart(dated, 'u', ['a', 'b'], now(SUN, '13:00')), 'у вівторок з 09:00', 'пн — відпустка')
+assert.equal(nextShiftStart(dated, 'u', ['a'], now('2026-12-14', '12:00')), 'завтра з 09:00')
+console.log('✓ графік за датами: вихідний, відпустка, два магазини за день, нічна зміна')

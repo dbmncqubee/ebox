@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
-  Boxes, Check, ClipboardList, Clock, Contact, CopyPlus, Eye, History, KeyRound, Loader2, MapPin, Network, Package, Receipt, Settings, Settings2, ShoppingCart, Store, Truck, UserCog, UserMinus, Users, Warehouse,
+  Boxes, CalendarDays, Check, ClipboardList, Clock, Contact, CopyPlus, Eye, History, KeyRound, Loader2, MapPin, Network, Package, Receipt, Settings, Settings2, ShoppingCart, Store, Truck, UserCog, UserMinus, Users, Warehouse,
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -20,19 +21,18 @@ import { Switch } from '@/components/ui/switch'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
 import { ChoiceCards } from '@/components/choice-cards'
-import { FormBox, NoteRow, SettingRow } from '@/components/list-box'
+import { NoteRow } from '@/components/list-box'
 import { SettingsDialog, SettingsLayout } from '@/components/settings-dialog'
 import { PAGE } from '@/components/networks/settings-blocks'
 import { MenuPreview } from '@/components/networks/menu-preview'
 import { CashierKeyTab, useCashierKeys } from '@/components/networks/cashier-key-tab'
 import { RolesDialog } from '@/components/networks/roles-dialog'
-import { DEFAULT_TIME, ScheduleEditor } from '@/components/networks/work-hours-section'
 import { useAuth } from '@/hooks/use-auth'
 import { setMemberStatus } from '@/lib/members'
-import { getNetworkPeople, memberHoursAt, normalizePermissions, setMemberHours, soloOf, updateMemberPermissions } from '@/lib/networks'
+import { getNetworkPeople, normalizePermissions, soloOf, updateMemberPermissions } from '@/lib/networks'
 import { grantedRules, matchingPreset, NETWORK_SECTIONS, presetRules, presetsFor, RULE_SHORT, ruleKeysFor, sectionRules, sectionsFor, workplaceOf } from '@/lib/rules'
+import { schedulePath } from '@/lib/routes'
 import { formatShortName } from '@/lib/user-name'
-import { hoursSummary, pointHoursOf, presetDays } from '@/lib/work-hours'
 import { cn } from '@/lib/utils'
 
 /** Що видно про залишки інших точок (stockOthers, stockOthersMode) — картками (власник 2026-12-10). */
@@ -104,18 +104,13 @@ function MemberEditor({ network, member, staffMember, placeId, onClose }) {
     })
   // робочий час людини змінює лише власник (сервер інших не приймає — server/access.js mergeNetwork)
   const withHours = staffMember && Boolean(network.access?.isOwner)
-  const [hoursInitial] = useState(() => (withHours ? memberHoursAt(network, member.id) : null))
-  const [hours, setHours] = useState(hoursInitial)
-  // старе «Без обмежень» (до 2026-12-04) — збереження прибере його
-  const legacyAny = withHours && network.staffAccess?.[member.id]?.hours === 'any'
   // «Ключ касира» — лише власник і лише працівник (не власник мережі)
   const withKey = withHours && member.id !== network.ownerId
   const [cashierKeys, reloadKeys] = useCashierKeys(network.id, withKey)
-  const hoursDirty = withHours && (legacyAny || JSON.stringify(hours) !== JSON.stringify(hoursInitial))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const rulesDirty = !sameRules(draft, initial)
-  const dirty = rulesDirty || hoursDirty
+  const dirty = rulesDirty
   const { members } = getNetworkPeople(network)
   const others = members.filter((m) => m.id !== member.id)
   const solo = soloOf(network)
@@ -142,7 +137,6 @@ function MemberEditor({ network, member, staffMember, placeId, onClose }) {
     setError('')
     try {
       if (rulesDirty) await updateMemberPermissions(network.id, member.id, draft)
-      if (hoursDirty) await setMemberHours(network.id, member.id, hours)
       onClose()
     } catch (err) {
       setError(err?.message || 'Не вдалося зберегти. Спробуйте ще раз.')
@@ -221,9 +215,23 @@ function MemberEditor({ network, member, staffMember, placeId, onClose }) {
           />
 
           {/* «Залишок у цьому магазині» прибрано (власник 2026-12-10): у своїй точці завжди кількість */}
-          {withHours && rules && hours && (
-            <div className="border-t border-gs-line pt-3">
-              <PlaceHours network={network} name={name} place={current} hours={hours} legacyAny={legacyAny} onChange={setHours} />
+          {/* робочий час — у «Графік» (власник 2026-12-13: «настройку времени работы пользователей удали и перенеси сюда») */}
+          {withHours && rules && (
+            <div className="flex justify-end border-t border-gs-line pt-3">
+              {/* незбережені права не губимо: спершу «Зберегти» */}
+              {dirty ? (
+                <Button type="button" variant="secondary" disabled title="Спершу збережіть зміни">
+                  <CalendarDays aria-hidden="true" />
+                  Графік роботи
+                </Button>
+              ) : (
+                <Button asChild variant="secondary">
+                  <Link to={schedulePath(network.id, 'people', member.id)} onClick={onClose}>
+                    <CalendarDays aria-hidden="true" />
+                    Графік роботи
+                  </Link>
+                </Button>
+              )}
             </div>
           )}
         </div>
@@ -368,44 +376,6 @@ function MemberEditor({ network, member, staffMember, placeId, onClose }) {
 function keepSees(next, rules) {
   if (!next || next.stockOthers || !rules?.stockOthers || !Array.isArray(rules.stockOthersIds)) return next
   return { ...next, stockOthers: true, stockOthersIds: rules.stockOthersIds }
-}
-
-/**
- * Робочий час у цій точці (рішення власника 2026-12-04: «завжди як у магазину, якщо вручну не вказано; час людини налаштовується на
- * кожному магазині окремо»): «Як у магазину» (його графік коротко) / «Свій графік» → дні й час нижче. hours — { [точка]: days } лише свої.
- * Поза графіком (± 30 хв) працівник не працює (пристрій блокується, профіль не відкривається). Зберігається кнопкою «Зберегти».
- */
-function PlaceHours({ network, name, place, hours, legacyAny, onChange }) {
-  const { item, kind } = place
-  const point = pointHoursOf(network, item).days
-  const own = hours[item.id]
-  const as = kind === 'stores' ? 'Як у магазину' : 'Як у складу'
-  const set = (days) => {
-    const next = { ...hours }
-    if (days) next[item.id] = days
-    else delete next[item.id]
-    onChange(next)
-  }
-  return (
-    <FormBox>
-      <SettingRow
-        label="Робочий час"
-        hint={legacyAny ? `Зараз ${name} може працювати будь-коли (старе налаштування). Збережіть — і діятиме графік.` : undefined}
-        control={
-          <ChoiceCards
-            label={`Робочий час: ${name}, ${item.name}`}
-            options={[
-              { value: 'point', label: as, description: point ? hoursSummary(point) : 'Цілодобово' },
-              { value: 'own', label: 'Свій графік', description: 'Поза графіком (із запасом 30 хв) програма блокується' },
-            ]}
-            value={own ? 'own' : 'point'}
-            onChange={(v) => set(v === 'own' ? (point ?? presetDays('weekdays', DEFAULT_TIME)) : null)}
-          />
-        }
-      />
-      {own && <ScheduleEditor id={`member-hours-${item.id}`} label={`${name}, ${item.name}`} days={own} onChange={set} />}
-    </FormBox>
-  )
 }
 
 const ROLES_ITEM = '__roles'

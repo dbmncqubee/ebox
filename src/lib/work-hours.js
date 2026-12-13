@@ -158,5 +158,127 @@ export function clockIn(timeZone, date = new Date()) {
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(date)
   const get = (type) => parts.find((p) => p.type === type)?.value
   const weekday = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(get('weekday'))
-  return { weekday, minutes: Number(get('hour')) * 60 + Number(get('minute')) }
+  // date — «2026-12-13» у тому самому поясі (графік за датами: staffDayOf, isOpenOn)
+  return { weekday, minutes: Number(get('hour')) * 60 + Number(get('minute')), date: todayIn(timeZone, date) }
+}
+
+/*
+ * Графік за датами (власник 2026-12-13: «видеть свой график: выходные, в каком магазине, до скольки … день на два магазини»):
+ * network.staffAccess[id].dates = { 'YYYY-MM-DD': день } — день людини, що діє замість звичайного тижня:
+ *   { off: 'off' | 'vacation' | 'sick' } — не працює (вихідний, відпустка, лікарняний);
+ *   { shifts: [{ at: точка, from: '08:00', to: '12:00' }, …] } — працює, можна в кількох точках по черзі.
+ * Немає запису — як щотижня: у кожній своїй точці свій графік (hoursAt) або графік точки. Лише власник (lib/networks).
+ */
+
+export const DAY_OFF = ['off', 'vacation', 'sick']
+
+const pad = (n) => String(n).padStart(2, '0')
+/** «2026-12-13» ↔ дата (UTC, без часових поясів). */
+export const keyOf = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`
+const utcOf = (key) => {
+  const [y, m, d] = String(key).split('-').map(Number)
+  return Date.UTC(y, m - 1, d)
+}
+export const addDays = (key, n) => {
+  const t = new Date(utcOf(key) + n * 86400000)
+  return keyOf(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate())
+}
+/** День тижня дати: 0 = понеділок. */
+export const weekdayOfKey = (key) => (new Date(utcOf(key)).getUTCDay() + 6) % 7
+export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+
+/** Запис дня з даних → чистий: { off } | { shifts } | null (немає чи зіпсований). */
+export function cleanDay(day) {
+  if (!day || typeof day !== 'object') return null
+  if (DAY_OFF.includes(day.off)) return { off: day.off }
+  if (!Array.isArray(day.shifts)) return null
+  const shifts = day.shifts.filter((s) => s && typeof s.at === 'string' && toMinutes(s.from) != null && toMinutes(s.to) != null).map((s) => ({ at: s.at, from: s.from, to: s.to }))
+  return shifts.length ? { shifts } : { off: 'off' }
+}
+
+const allPlaces = (network) => [...(network?.stores ?? []), ...(network?.warehouses ?? [])]
+
+/**
+ * День людини на дату: { kind: 'work' | 'off' | 'vacation' | 'sick', shifts: [{ at, from, to, allDay? }], dated } —
+ * dated: так задано саме на цю дату (інакше — звичайний тиждень). placeIds — точки людини (порожньо — усі точки мережі).
+ * Точка без обмежень (цілодобово) — зміна allDay 00:00–00:00.
+ */
+export function staffDayOf(network, userId, placeIds, key) {
+  const access = network?.staffAccess?.[userId]
+  const dated = cleanDay(access?.dates?.[key])
+  if (dated?.off) return { kind: dated.off, shifts: [], dated: true }
+  if (dated?.shifts) return { kind: 'work', shifts: [...dated.shifts].sort((a, b) => toMinutes(a.from) - toMinutes(b.from)), dated: true }
+  const weekday = weekdayOfKey(key)
+  const places = placeIds.length ? allPlaces(network).filter((p) => placeIds.includes(p.id)) : allPlaces(network)
+  const shifts = []
+  for (const p of places) {
+    const [schedule] = staffSchedules(network, userId, [p.id])
+    const days = daysOf(schedule)
+    if (!days) shifts.push({ at: p.id, from: '00:00', to: '00:00', allDay: true })
+    else if (days[weekday]) shifts.push({ at: p.id, from: days[weekday].from, to: days[weekday].to })
+  }
+  shifts.sort((a, b) => toMinutes(a.from) - toMinutes(b.from))
+  return { kind: shifts.length ? 'work' : 'off', shifts, dated: false }
+}
+
+/** Тривалість зміни в хвилинах (нічна — через північ; цілодобово — 0, у підсумки не йде). */
+export function shiftMinutes(s) {
+  if (s.allDay) return 0
+  const from = toMinutes(s.from)
+  let to = toMinutes(s.to)
+  if (to <= from) to += 1440
+  return to - from
+}
+
+/** Чи є на ці дати записи — тоді сервер перевіряє за датами (інакше — як раніше, за тижнем). */
+export const hasDatesAround = (network, userId, key) => {
+  const dates = network?.staffAccess?.[userId]?.dates
+  return Boolean(dates && [-1, 0, 1].some((n) => dates[addDays(key, n)]))
+}
+
+/**
+ * Чи можна зараз працювати в точці за графіком із датами: сьогоднішні зміни в цій точці, нічна вчорашня й ранній запас завтрашньої.
+ * now — clockIn (date, minutes).
+ */
+export function isOpenOn(network, userId, placeIds, placeId, now, grace = GRACE_MIN) {
+  for (const [offset, at] of [
+    [0, now.minutes],
+    [-1, now.minutes + 1440],
+    [1, now.minutes - 1440],
+  ]) {
+    const day = staffDayOf(network, userId, placeIds, addDays(now.date, offset))
+    for (const s of day.shifts) {
+      if (s.at !== placeId) continue
+      if (s.allDay) {
+        if (offset === 0) return true
+        continue
+      }
+      const [start, end] = windowOf(s, grace)
+      if (at >= start && at <= end) return true
+    }
+  }
+  return false
+}
+
+/** Найближчий початок зміни за датами (на 14 днів уперед): «з 09:00» / «завтра з 09:00» / «у понеділок з 09:00» або null. */
+export function nextShiftStart(network, userId, placeIds, now) {
+  for (let offset = 0; offset < 14; offset += 1) {
+    const key = addDays(now.date, offset)
+    const day = staffDayOf(network, userId, placeIds, key)
+    const next = day.shifts.filter((s) => !s.allDay && (offset > 0 || toMinutes(s.from) > now.minutes))[0]
+    if (!next) continue
+    if (offset === 0) return `з ${next.from}`
+    if (offset === 1) return `завтра з ${next.from}`
+    if (offset < 7) return `${DAY_AT[weekdayOfKey(key)]} з ${next.from}`
+    const [, m, d] = key.split('-').map(Number)
+    return `${d}.${pad(m)} з ${next.from}`
+  }
+  return null
+}
+
+/** Сьогодні в часовому поясі: «2026-12-13». */
+export function todayIn(timeZone, date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date)
+  const get = (type) => parts.find((p) => p.type === type)?.value
+  return `${get('year')}-${get('month')}-${get('day')}`
 }

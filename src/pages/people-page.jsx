@@ -22,13 +22,13 @@ import { useArrowSelect } from '@/hooks/use-arrow-select'
 import { useAuth } from '@/hooks/use-auth'
 import { useNetwork } from '@/hooks/use-networks'
 import { canSeePeople } from '@/lib/menu'
-import { canNetwork, getNetworkPeople, isTrusted, memberHoursAt, normalizePermissions, placeName, soloOf, workPlacesOf } from '@/lib/networks'
+import { canNetwork, getNetworkPeople, isTrusted, normalizePermissions, placeName, soloOf, workPlacesOf } from '@/lib/networks'
 import { networkPath } from '@/lib/routes'
 import { smartMatch } from '@/lib/smart-search'
 import { listInvites, useAccessRequests } from '@/lib/members'
 import { rolesOf, workplaceOf, workplaceRules } from '@/lib/rules'
 import { formatShortName } from '@/lib/user-name'
-import { hoursSummary, pointHoursOf } from '@/lib/work-hours'
+import { clockIn, staffDayOf } from '@/lib/work-hours'
 import { cn } from '@/lib/utils'
 
 const untilFormat = new Intl.DateTimeFormat('uk', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
@@ -209,7 +209,7 @@ export function PeoplePage() {
                 {!selected.owner && selected.seen.length > 0 && <Info label={selected.invite ? 'Бачитиме залишки' : 'Бачить залишки'} value={selected.seen.join(', ')} />}
                 {selected.invite && <Info label="Роль" value={selected.sections[0]} />}
                 {selected.invite && <Info label="Посилання діє до" value={dayFormat.format(new Date(selected.invite.expiresAt))} />}
-                {hours && <Info label="Робочий час" value={hours} />}
+                {hours && <Info label="Графік" value={hours} />}
               </ListBox>
               {fixed && <p className="text-sm text-muted-foreground">{fixed}</p>}
               {selected.invite && (
@@ -316,21 +316,12 @@ function Info({ label, value }) {
 }
 
 /**
- * Робочий час людини коротко (рішення власника 2026-12-04): за графіком свого магазину, а де задано свій — «Назва: дні й час».
- * Одна точка без свого — графік цієї точки.
+ * Графік людини на сьогодні коротко (власник 2026-12-13, «Графік»): «Сьогодні 08:00–12:00 Магазин на Соборній, 12:30–20:00 …» /
+ * «Сьогодні вихідний» / «Сьогодні відпустка». Змінює власник у «Графік».
  */
 function memberHoursText(network, userId) {
-  if (network.staffAccess?.[userId]?.hours === 'any') return 'Будь-коли'
+  const day = staffDayOf(network, userId, workPlacesOf(network, userId), clockIn('Europe/Kyiv').date)
   const all = [...(network.stores ?? []), ...(network.warehouses ?? [])]
-  const ids = workPlacesOf(network, userId)
-  const places = ids.length ? all.filter((p) => ids.includes(p.id)) : all
-  const own = memberHoursAt(network, userId)
-  const mine = places.filter((p) => own[p.id])
-  if (mine.length) return mine.map((p) => `${p.name}: ${hoursSummary(own[p.id])}`).join('; ')
-  if (places.length === 1) {
-    const { days } = pointHoursOf(network, places[0])
-    const at = (network.stores ?? []).includes(places[0]) ? 'Як у магазину' : 'Як у складу'
-    return `${at}: ${days ? hoursSummary(days) : 'цілодобово'}`
-  }
-  return 'Як у своїх магазинів і складів'
+  if (day.kind !== 'work') return `Сьогодні ${{ off: 'вихідний', vacation: 'відпустка', sick: 'лікарняний' }[day.kind]}`
+  return `Сьогодні ${day.shifts.map((x) => `${x.allDay ? 'цілодобово' : `${x.from}–${x.to}`} ${all.find((p) => p.id === x.at)?.name ?? ''}`.trim()).join(', ')}`
 }

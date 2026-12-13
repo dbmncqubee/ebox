@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { Building2, Clock, CreditCard, Ellipsis, PackageOpen, Store, Trash2, Warehouse, Wine } from 'lucide-react'
+import { Building2, CreditCard, Ellipsis, PackageOpen, Store, Trash2, Warehouse, Wine } from 'lucide-react'
 
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { SummaryList, SummaryRow, SummarySwitchRow } from '@/components/summary'
@@ -12,14 +12,12 @@ import { pointEdit } from '@/components/networks/network-actions'
 import { CreateNetworkDialog } from '@/components/networks/network-select'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { HeaderSlotProvider, SettingsHeader } from '@/components/networks/settings-header'
-import { PointHoursSection } from '@/components/networks/work-hours-section'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { kasaPrro, kasyOf } from '@/lib/kasy-core'
 import { archiveLocation, can, canCreateIn, canNetwork, deleteLocation, linkedLocations, locationTotal, sellsAtZero, setSellAtZero } from '@/lib/networks'
 import { prroOf } from '@/lib/prro'
-import { locationPath, pointPartPath, pointSettingsPath, pointsPath } from '@/lib/routes'
-import { hoursSummary, pointHoursOf } from '@/lib/work-hours'
+import { locationPath, pointPartPath, pointSettingsPath, pointsPath, schedulePath } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
 /*
@@ -50,13 +48,6 @@ export function kasaStatus(network, store) {
   return { text: words, short: words }
 }
 
-function hoursStatus(network, item) {
-  const h = pointHoursOf(network, item)
-  if (h.kind === 'any') return 'Цілодобово'
-  if (h.kind === 'own') return `Свій графік · ${hoursSummary(h.days)}`
-  return `Як у мережі · ${h.days ? hoursSummary(h.days) : 'цілодобово'}`
-}
-
 /** Що людині можна на сторінці точки (ті самі права, що й раніше — розділ без права не показується). */
 function rightsOf(network, kind, item) {
   const isStore = kind === 'stores'
@@ -68,7 +59,6 @@ function rightsOf(network, kind, item) {
     sale: isStore && owner,
     // ліцензії на підакцизні — у кожного магазину свої (бачать усі з доступом до сторінки, змінює власник)
     excise: isStore,
-    hours: owner,
     supply: can(network, item.id, 'editLocation') && (network[other].length > 0 || canCreateIn(network, other)),
     move: owner && locationTotal(network) > 1,
     remove: can(network, item.id, 'deleteLocation'),
@@ -107,7 +97,7 @@ function partsOf(network, kind, item) {
       },
     },
     // «Працівники» тут немає (власник 2026-12-10: «из магазинов удали працивныкив полностью, настройка только на странице участников»)
-    r.hours && { key: 'hours', title: 'Робочий час', icon: Clock, blocks: () => [{ title: 'Робочий час', content: <PointHoursSection network={network} kind={kind} item={item} /> }] },
+    // «Робочий час» — у «Графік → Магазини й склади» (власник 2026-12-13: «время работы точек … удали и перенеси сюда»)
     r.supply && {
       key: 'supply',
       title: supplyTitle,
@@ -124,7 +114,6 @@ function useStatuses(network, kind, item) {
   const links = linkedLocations(network, kind, item.id)
   return {
     cash: { text: [kasa?.text, !prroOf(network) && 'податкову не підключено'].filter(Boolean).join(' · '), tone: kasa?.tone },
-    hours: { text: hoursStatus(network, item) },
     excise: { text: isStore ? licensesStatus(item) : '' },
     supply: { text: links.length ? links.map((l) => l.name).join(', ') : 'Не вибрано' },
   }
@@ -251,6 +240,8 @@ function PointPart({ network, kind, item, part, rootLabel }) {
  */
 export function PointView({ network, kind, item, partKey, subKey, rootLabel }) {
   if (!partKey) return <PointSummary network={network} kind={kind} item={item} rootLabel={rootLabel} />
+  // стара адреса «Робочий час» — тепер у «Графік»
+  if (partKey === 'hours' && network.access?.isOwner) return <Navigate to={schedulePath(network.id, 'places', kind, item.id)} replace />
   const part = partsOf(network, kind, item).find((p) => p.key === partKey)
   if (!part) return <Navigate to={pointSettingsPath(network.id, kind, item.id)} replace />
   if (subKey) {

@@ -37,6 +37,7 @@ const PAGE_LOADERS = {
   JoinPage: () => import('@/pages/join-page'),
   CashierKeyPage: () => import('@/pages/cashier-key-page'),
   ReportsPage: () => import('@/pages/reports-page'),
+  SchedulePage: () => import('@/pages/schedule-page'),
   WhatsNewPage: () => import('@/pages/whats-new-page'),
   ReceiptPublicPage: () => import('@/pages/receipt-public-page'),
   RegisterPage: () => import('@/pages/register-page'),
@@ -101,6 +102,7 @@ const StockDocPage = page('StockDocPage')
 const JoinPage = page('JoinPage')
 const CashierKeyPage = page('CashierKeyPage')
 const ReportsPage = page('ReportsPage')
+const SchedulePage = page('SchedulePage')
 const WhatsNewPage = page('WhatsNewPage')
 const ReceiptPublicPage = page('ReceiptPublicPage')
 const RegisterPage = page('RegisterPage')
@@ -126,6 +128,7 @@ const START_PAGES = [
   [/\/stock$/, 'StockPage'],
   [/\/customers$/, 'CustomersPage'],
   [/\/suppliers$/, 'SuppliersPage'],
+  [/\/schedule(\/|$)/, 'SchedulePage'],
   [/\/settings\/points$/, 'PointsPage'],
   [/\/settings\/networks$/, 'NetworksListPage'],
   [/\/settings\/networks\/[^/]+(\/[^/]+)?$/, 'NetworkPage'],
@@ -210,6 +213,11 @@ export default function App() {
           <Route path="/networks/:networkId/suppliers" element={<SuppliersPage />} />
           {/* «Звіти» — підсумки продажу мережі чи магазину (власник 2026-12-12, варіант A; правило «Бачити виручку») */}
           <Route path="/networks/:networkId/reports" element={<ReportsPage />} />
+          {/* «Графік» (власник 2026-12-13): свій графік; власнику — працівники й години роботи точок */}
+          <Route path="/networks/:networkId/schedule" element={<SchedulePage />} />
+          <Route path="/networks/:networkId/schedule/:section" element={<SchedulePage />} />
+          <Route path="/networks/:networkId/schedule/:section/:a" element={<SchedulePage />} />
+          <Route path="/networks/:networkId/schedule/:section/:a/:b" element={<SchedulePage />} />
           {/* «Товари» мережі — товар один на мережу; залишок у вибраній точці (рішення власника 2026-11-20) */}
           <Route path="/networks/:networkId/products" element={<NetworkProductsPage />} />
           {/* Редактирование сети теперь в окнах; старый адрес ведёт на страницу сети */}
