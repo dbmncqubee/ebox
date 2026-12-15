@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { BarChart3, Banknote, CalendarDays, Coins, Building2, FileSpreadsheet, Globe, Layers, Mail, Monitor, PackageMinus, Pin, ReceiptText, RefreshCw, ScanLine, ShieldCheck, Smartphone, Tag } from 'lucide-react'
+import { BarChart3, Banknote, CalendarDays, Coins, Building2, FileSpreadsheet, Globe, Layers, Mail, Monitor, PackageMinus, Pin, ReceiptText, RefreshCw, ScanLine, ShieldCheck, Smartphone, Store, Tag } from 'lucide-react'
 
 /**
  * «Що нового» (власник 2026-12-12, варіант A «Сторінка»): ОДНА стрічка оновлень для сайту, телефона й програми для Windows.
@@ -18,6 +18,14 @@ export const WHERE = {
 }
 
 export const WHATS_NEW = [
+  {
+    id: '2026-12-15-workplace-cards',
+    date: '2026-12-15',
+    where: 'all',
+    icon: Store,
+    title: 'Вибір магазину — картками',
+    text: '«Де ви сьогодні працюєте?» і «Моє робоче місце» на телефоні тепер виглядають так само, як вибір термінала: кожен магазин — окрема картка, вибраний видно одразу.',
+  },
   {
     id: '2026-12-14-schedule-period',
     date: '2026-12-14',

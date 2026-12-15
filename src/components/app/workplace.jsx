@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Check, Loader2, Lock, Store } from 'lucide-react'
+import { Loader2, Lock } from 'lucide-react'
 
+import { ChoiceCards } from '@/components/choice-cards'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/hooks/use-auth'
 import { salePath } from '@/lib/routes'
@@ -12,24 +13,37 @@ import { cn } from '@/lib/utils'
 const dayFormat = new Intl.DateTimeFormat('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' })
 const timeFormat = new Intl.DateTimeFormat('uk', { timeStyle: 'short' })
 
-/** Рядок магазину у виборі місця: значок → назва й підпис → галочка / замок. */
-const ROW =
-  'flex min-h-14 w-full items-center gap-3 rounded-md px-3.5 py-2 text-left text-sm outline-none hover:bg-gs-100 transition-[box-shadow,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:cursor-default [&_svg]:size-4.5 [&_svg]:shrink-0'
-const ROW_ON = 'shadow-[0_0_0_2px_var(--gs-gray-1000)]'
-
+/**
+ * Магазин у меню телефона — картка, як вибір термінала (ChoiceCards; власник 2026-12-15: «сделай выбор магазина в котором
+ * работаем как выбор терминала в стиле»): кружок ліворуч, вибрана — акцентна рамка й легке тло; відкрита зміна — замок праворуч.
+ * Не ChoiceCards: тут натиснути можна й вибраний (відкриває касу), а вибір діє одразу.
+ */
 function StoreChoice({ store, selected, note, locked, onClick }) {
   return (
-    <button type="button" role="radio" aria-checked={selected} disabled={locked} onClick={onClick} className={cn(ROW, selected ? ROW_ON : !locked && 'hover:bg-gs-a100')}>
-      <Store aria-hidden="true" className="text-muted-foreground" />
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      disabled={locked}
+      onClick={onClick}
+      className={cn(
+        'flex min-h-10 w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:cursor-default',
+        selected ? 'border-gs-accent bg-gs-a100' : 'border-gs-line',
+        !selected && !locked && 'hover:bg-gs-100'
+      )}
+    >
+      <span aria-hidden="true" className={cn('grid size-4 shrink-0 place-items-center rounded-full border', selected ? 'border-gs-accent bg-gs-accent' : 'border-gs-900', locked && 'opacity-50')}>
+        {selected && <span className="size-1.5 rounded-full bg-white" />}
+      </span>
       <span className={cn('flex min-w-0 flex-1 flex-col gap-1', locked && 'text-muted-foreground')}>
-        <span className="truncate font-medium">{store.name}</span>
+        <span className="truncate text-sm font-medium">{store.name}</span>
         {note ? (
           <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">{note}</span>
         ) : (
           store.address && <span className="truncate text-xs text-muted-foreground">{store.address}</span>
         )}
       </span>
-      {locked ? <Lock aria-label="Змінити не можна" className="text-muted-foreground" /> : selected && <Check aria-hidden="true" />}
+      {locked && <Lock aria-label="Змінити не можна" className="size-4 shrink-0 text-muted-foreground" />}
     </button>
   )
 }
@@ -77,11 +91,17 @@ export function WorkplacePicker({ network }) {
           {dayFormat.format(new Date())}
         </p>
       </div>
-      <div role="radiogroup" aria-label="Магазин" className="flex flex-col gap-3">
-        {stores.map((s) => (
-          <StoreChoice key={s.id} store={s} selected={s.id === chosen?.id} onClick={() => setPicked(s.id)} />
-        ))}
-      </div>
+      <ChoiceCards
+        label="Магазин"
+        options={stores.map((s) => ({
+          value: s.id,
+          label: <span className="block truncate">{s.name}</span>,
+          description: s.address && <span className="block truncate">{s.address}</span>,
+        }))}
+        value={chosen?.id ?? null}
+        onChange={setPicked}
+        disabled={busy}
+      />
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -107,7 +127,7 @@ export const LOCK_TEXT = {
   shift: () => 'Спершу закрийте зміну — тоді можна змінити магазин',
 }
 
-/** «Моє робоче місце» в шторці телефона: магазини рядками; відкрита зміна — решта з замком. */
+/** «Моє робоче місце» в шторці телефона: магазини картками; відкрита зміна — решта з замком. */
 export function WorkplaceList({ network, onNavigate }) {
   const workplace = useWorkplace(network)
   const navigate = useNavigate()
