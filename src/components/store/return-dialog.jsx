@@ -15,7 +15,6 @@ import { dateFormat, lineSum, timeFormat } from '@/components/store/receipt-deta
 import { ShiftBar } from '@/components/store/shift-bar'
 import { SearchField } from '@/components/store/store-header'
 import { QuantityStepper } from '@/components/quantity-stepper'
-import { useAuth } from '@/hooks/use-auth'
 import { useShifts } from '@/hooks/use-shifts'
 import { smartMatch } from '@/lib/smart-search'
 import { formatUah, parseDecimal } from '@/lib/currencies'
@@ -29,7 +28,7 @@ import { attemptFor, attemptKey, cardFor, finishAttempt, rememberCard } from '@/
 import { PAID_MANUALLY, useTerminalPay } from '@/components/store/terminal-pay'
 import { myShiftOf, pickRegistrar, useCashStatus } from '@/lib/cash'
 import { networkLocationsBrief } from '@/lib/networks'
-import { cashRoundingOn, findSaleElsewhere, isShiftHere, openShift, refundAmount, refundBaseOf, roundCash, leftToReturn, refundReceipt, refundSplit, returnsByReceipt, returnState, storeEvents } from '@/lib/shifts'
+import { cashRoundingOn, findSaleElsewhere, openShift, refundAmount, refundBaseOf, roundCash, leftToReturn, refundReceipt, refundSplit, returnsByReceipt, returnState, storeEvents } from '@/lib/shifts'
 import { cn, round2 } from '@/lib/utils'
 import { EmptyState } from '@/components/empty-state'
 import { ListBox } from '@/components/list-box'
@@ -62,7 +61,6 @@ const FINAL_REFUSALS = new Set(['TOO_MANY', 'REFUND_WAY', 'MODE', 'NO_FISCAL_ORI
 
 export function ReturnDialog({ network, store, events, initialSaleId, open, onOpenChange, onDone }) {
   const shifts = useShifts()
-  const { currentUser } = useAuth()
   const [saleId, setSaleId] = useState(initialSaleId ?? null)
   const [query, setQuery] = useState('')
   const [quantities, setQuantities] = useState({}) // { [lineIndex]: кількість }
@@ -119,11 +117,11 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
 
   const cash = useCashStatus(network.id, store.id, shifts)
   const registrars = registrarsHere(network, store.id, cash)
-  const myShift = myShiftOf(registrars, shifts, cash, { userId: currentUser?.id, legacyHere: isShiftHere })
+  const myShift = myShiftOf(registrars, shifts, cash)
   // немає моєї зміни — каса для мене: зміну на ній відкриємо самі під час повернення
   const deviceRegistrar = myShift
     ? null
-    : pickRegistrar(registrars, shifts, { userId: currentUser?.id, legacyHere: isShiftHere })
+    : pickRegistrar(registrars, shifts)
   const cashMode = myShift?.mode ?? deviceRegistrar?.mode
 
   const sale = sales.find((e) => e.id === saleId)

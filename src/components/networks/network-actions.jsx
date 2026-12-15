@@ -137,8 +137,6 @@ function DangerZone({ title, text, children }) {
   )
 }
 
-const KEEP = 'В архів — можна повернути з усіма чеками й залишками. Назавжди — не можна.'
-
 /** «Видалити мережу» (власник) — уся мережа разом із точками; закрити один магазин чи склад (в архів) — на його сторінці. */
 export function DeleteNetwork({ network }) {
   const navigate = useNavigate()

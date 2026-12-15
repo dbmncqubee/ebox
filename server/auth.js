@@ -387,18 +387,6 @@ export async function logout({ sessionId }) {
   await pool.query('DELETE FROM sessions WHERE id = $1', [sessionId])
 }
 
-/** Пароль людини (дії з її ключем КЕП, зміна пошти й пароля) — з лічильником спроб на акаунт. */
-export async function confirmPassword(user, password, field = 'password') {
-  // з відкритого сеансу теж не можна підбирати пароль (зміна пошти / пароля) — лічильник за акаунтом
-  const key = `user:${user.id}`
-  assertAllowed(key, null)
-  if (!(await checkPassword(password ?? '', user.password_hash))) {
-    recordFailure(key, null)
-    throw new ApiError(400, 'Неправильний пароль', { code: 'WRONG_PASSWORD', field })
-  }
-  recordSuccess(key)
-}
-
 export async function updateProfile({ user }, body) {
   const profile = { ...(user.profile ?? {}) }
   if (body.lastName !== undefined) profile.lastName = clean(body.lastName)

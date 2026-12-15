@@ -1,4 +1,4 @@
-/** Відповіді ДПС (Objects, Operators) → дані EBox. Спільне для сторінки (lib/dps) і сервера (server/fops). */
+/** Відповіді ДПС (Objects, Operators) → дані EBox. Бере сервер (server/fops.js). */
 
 export const dpsPick = (object, ...keys) => {
   for (const key of keys) if (object?.[key] != null) return object[key]

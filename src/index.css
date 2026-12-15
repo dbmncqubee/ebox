@@ -644,13 +644,9 @@
 :root {
   /* картка (колишня «скляна»): той самий колір, що й раніше на тлі сторінки, але суцільний; світлий відблиск згори, тонка рамка */
   --glass-bg: color-mix(in srgb, #ffffff 62%, var(--background));
-  --glass-hi: color-mix(in srgb, #ffffff 85%, transparent);
-  --glass-line: var(--gs-line);
 }
 :root[data-theme="dark"] {
   --glass-bg: color-mix(in srgb, #ffffff 5%, var(--background));
-  --glass-hi: #ffffff14;
-  --glass-line: var(--gs-line);
 }
 /* картка «головні числа, кроки, «Порожньо»» — суцільна, без розмиття */
 .glass-card {

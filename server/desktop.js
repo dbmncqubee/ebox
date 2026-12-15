@@ -10,7 +10,6 @@
  *   POST /desktop/upload/finish          — { file }: перевірка кількості шматків і sha512 → стає останнім випуском,
  *                                          старі випуски стираються, програми дізнаються про версію одразу (/desktop/events)
  * Завантаження — лише з ключем DESKTOP_UPLOAD_TOKEN (змінна Railway; локально — .claude/desktop-upload-token).
- * Поки в базі випуску немає — як раніше, з папки updates/ (server.js).
  * Віддаємо з тимчасової копії на диску сервера (os.tmpdir): з бази читаємо раз на файл.
  */
 import { createHash, timingSafeEqual } from 'node:crypto'
@@ -34,7 +33,7 @@ export function onDesktopRelease(fn) {
   changeListeners.add(fn)
 }
 
-/** Останній випуск з бази (або null — тоді server.js бере updates/latest.json). */
+/** Останній випуск з бази (або null — випуску ще немає). */
 export function desktopLatest() {
   return latest
 }

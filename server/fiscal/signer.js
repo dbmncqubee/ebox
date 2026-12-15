@@ -1,11 +1,10 @@
 /**
- * Підпис КЕП на сервері EBox (каса на сервері, NETWORKS-PLAN.md, етап 0).
+ * Підпис КЕП на сервері EBox (каса на сервері).
  * Уся криптографія — в окремому потоці (signer-worker.js) з офіційною бібліотекою ІІТ; тут — асинхронна
  * обгортка: операції йдуть по черзі (бібліотека тримає один ключ за раз), сервер при цьому не блокується.
  *
  *   signData(material, bytes, { timestamp, issuer }) → Uint8Array (CAdES, дані всередині; timestamp → CAdES-T)
  *   inspectKey(material) → { owner, taxId, issuer }
- *   verifySigned(bytes) → { signer, timeStamp, time, data }
  *   materialFromStored({ data, password, certData, encCertData }) — запис kep_orgs (data-URL) → { key, password, certificates }
  */
 import path from 'node:path'
@@ -96,9 +95,6 @@ export function materialFromStored(stored) {
   }
 }
 
-/** Завантажити бібліотеку заздалегідь (~1 с), щоб перший чек не чекав. */
-export const warmupSigner = () => call({ op: 'warmup' })
-
 export const signData = (material, data, { timestamp = false, issuer = null } = {}) =>
   call({ op: 'sign', material, data: new Uint8Array(data), timestamp, issuer })
 
@@ -106,6 +102,4 @@ export const inspectKey = (material) => call({ op: 'inspect', material })
 
 /** Сертифікати ключа з центру, що його видав (CMP-адреса з CAs.json) → Uint8Array. */
 export const certsFromCa = (material, cmpAddress) => call({ op: 'certsFromCa', material, cmpAddress })
-
-export const verifySigned = (data) => call({ op: 'verify', data: new Uint8Array(data) })
 

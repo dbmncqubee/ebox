@@ -162,7 +162,4 @@ export const LIMITS = {
   apiPerIp: Number(process.env.RATE_API_PER_IP) || 3000, // усі /api з однієї адреси за хвилину
   apiPerUser: Number(process.env.RATE_API_PER_USER) || 1500, // запити одного акаунта за хвилину
   publicPerIp: 60, // звіти про помилки, CSP, запрошення — без входу
-  dpsPerIp: 300, // проксі ДПС
-  dpsPerUser: 60, // проксі ДПС з одного акаунта (лише з входом; документ ДПС — кілька на чек)
-  tspPerIp: 120, // позначка часу КЕП
 }

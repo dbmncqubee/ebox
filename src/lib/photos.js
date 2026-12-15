@@ -86,9 +86,7 @@ const localUrls = new Map() // id → blob: URL (фото з цього прис
 const localIds = new Set() // id фото, байти яких є на пристрої (ebox-photos/blobs)
 const loadingUrls = new Set()
 const listeners = new Set()
-let version = 0
 const emitNow = () => {
-  version++
   listeners.forEach((l) => l())
 }
 // багато фото поспіль (завантаження з Excel) — одне оновлення показу на 150 мс, а не на кожне фото
@@ -586,16 +584,6 @@ export function prefetchThumbs(values) {
     warm.set(url, img)
     if (warm.size > WARM_MAX) warm.delete(warm.keys().next().value)
   }
-}
-
-/** Прибрати всі мініатюри (кнопка «Видалити» фото з пристрою). */
-async function clearThumbs() {
-  for (const url of thumbUrls.values()) URL.revokeObjectURL(url)
-  thumbUrls.clear()
-  thumbIds.clear()
-  warm.clear()
-  await txRun(['thumbs'], (tx) => tx.objectStore('thumbs').clear()).catch(() => {})
-  emitThumbs()
 }
 
 /* ---------- зберегти нове фото ---------- */
@@ -1179,7 +1167,6 @@ export function subscribePhotoCache(listener) {
 }
 
 let caching = null
-let clearing = false // видаляємо фото з пристрою (clearDevicePhotos) — не завантажувати тим часом
 let lastRefs = null // фото товарів з останньої синхронізації — щоб звірити архів, коли налаштування увімкнули знову
 /**
  * Завантажити на пристрій усі фото з refs («ph:…» товарів усіх мереж), яких тут ще немає; по 8 одночасно.
@@ -1222,7 +1209,7 @@ export function cachePhotos(refs) {
     off: !keep,
     failed: failedNow(),
   })
-  if (!keep || reconciling || clearing) return Promise.resolve()
+  if (!keep || reconciling) return Promise.resolve()
   // сервер загубив фото, а тут воно є — відправити знову (раз на 6 годин; не заважає завантаженню)
   healServerPhotos(ids).catch(() => {})
   if (caching) return caching
@@ -1251,7 +1238,7 @@ export function cachePhotos(refs) {
     let offline = false
     let missed = 0
     const worker = async () => {
-      while (queue.length && !offline && getOfflinePhotos() && !clearing) {
+      while (queue.length && !offline && getOfflinePhotos()) {
         const id = queue.shift()
         const upgrade = liteIds.has(id)
         if (!upgrade && localIds.has(id)) continue
@@ -1352,50 +1339,6 @@ function healServerPhotos(ids) {
     healing = null
   })
   return healing
-}
-
-/* ---------- видалити фото з пристрою ---------- */
-
-/**
- * Кнопка «Видалити» у вкладці «Без інтернету» (рішення власника 2026-12-02): прибрати з пристрою всі фото товарів —
- * і збережені, і стиснені в архіві. Фото, яке ще не на сервері (черга), лишається: оригінал лише тут. Налаштування
- * увімкнено — після наступної синхронізації фото завантажаться знову самі (cachePhotos); вимкнено — фото з сервера.
- * → скільки фото прибрали.
- */
-export async function clearDevicePhotos() {
-  clearing = true
-  const run = async () => {
-    await (caching ?? Promise.resolve()).catch(() => {})
-    await loadKeys()
-    const removed = new Set([...localIds].filter((id) => !pendingIds.has(id)))
-    for (const id of archiveIds) removed.add(id)
-    await txRun(['blobs', 'pending'], (tx) => {
-      for (const id of localIds) {
-        if (pendingIds.has(id)) continue
-        // фото могли щойно додати в іншому вікні — перевіряємо чергу в тій самій транзакції
-        const pending = tx.objectStore('pending').get(id)
-        pending.onsuccess = () => {
-          if (!pending.result) tx.objectStore('blobs').delete(id)
-        }
-      }
-    })
-    await txRun(['archive', 'lite'], (tx) => {
-      tx.objectStore('archive').clear()
-      tx.objectStore('lite').clear()
-    })
-    await clearThumbs()
-    await loadKeys()
-    return removed.size
-  }
-  const locked = typeof navigator !== 'undefined' && navigator.locks ? () => navigator.locks.request('ebox-photos-archive', run) : run
-  try {
-    return await locked()
-  } finally {
-    clearing = false
-    const ids = new Set((lastRefs ?? []).filter(isPhotoRef).map((r) => r.slice(PREFIX.length)))
-    emitCache({ local: [...ids].filter((id) => localIds.has(id) || archiveIds.has(id)).length, archived: 0 })
-    emit()
-  }
 }
 
 /* ---------- фото за посиланням (стовпець «Фото» в Excel) ---------- */

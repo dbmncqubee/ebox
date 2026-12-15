@@ -12,7 +12,6 @@
  * POST /api/kep { info, material }       → { org } — додати організацію (або замінити ключ тієї самої)
  * POST /api/kep/sync { taxId }           → { org } — оновити дані з кабінету ДПС (назва, тип, керівник, група, ПДВ)
  * POST /api/kep/delete { taxId }         → { ok }
- * GET  /api/kep/info                     → { info, storage } — перша організація (старі версії програми)
  */
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -92,12 +91,6 @@ export async function kepPeople(who, url) {
     people: rows.map((r) => ({ userId: r.user_id, taxId: r.tax_id, owner: r.info?.owner ?? null, validTo: r.info?.validTo ?? null, issuer: r.info?.issuer ?? null })),
     requests: await pendingRequests(network.id),
   }
-}
-
-/** GET /api/kep/info — перша організація (старі версії програми). */
-export async function kepInfo(who) {
-  const [first] = await orgsOf(who.user.id)
-  return { info: first?.info ?? null, storage: kepStorageReady }
 }
 
 async function rowOf(userId, taxId = null) {
@@ -284,7 +277,6 @@ async function storeKey(userId, body, staff, profile = null) {
   const count = (await pool.query('SELECT count(*)::int AS n FROM kep_orgs WHERE user_id = $1 AND tax_id <> $2', [userId, taxId])).rows[0].n
   if (count >= MAX_ORGS) throw new ApiError(409, `Не більше ${MAX_ORGS} організацій`, { code: 'TOO_MANY' })
   const secret = seal(userId, { data: material.data, password: material.password, certData: material.certData ?? null, encCertData: material.encCertData ?? null })
-  const before = await rowOf(userId, taxId)
   await pool.query(
     `INSERT INTO kep_orgs (user_id, tax_id, info, secret, updated_at) VALUES ($1, $2, $3, $4, now())
      ON CONFLICT (user_id, tax_id) DO UPDATE SET info = EXCLUDED.info, secret = EXCLUDED.secret, updated_at = now()`,

@@ -143,10 +143,9 @@ try {
   assert.deepEqual(kasyOf(net, 's2').map((k) => [k.prroId, k.cashierId]), [['prro-4000000003', 'owner'], ['prro-4000000004', null]])
   assert.ok(!prroAllows(yakRegs[1], 'owner') && prroAllows(yakRegs[1], null) && prroAllows({ fiscalNumber: '1' }, 'owner'))
   ok('каси за замовчуванням: касир лише на ПРРО, де зареєстровано його ключ; у виборі ПРРО — лише такі')
-  const { prroAccessOf, prroChoices } = await import('../src/lib/kasy-core.js')
+  const { prroChoices } = await import('../src/lib/kasy-core.js')
   assert.deepEqual(prroChoices(net, 's2').map((r) => r.fiscalNumber), ['4000000003', '4000000004'])
-  assert.deepEqual(prroAccessOf(net, 's2', 'owner'), { total: 2, checked: 2, allowed: 1, error: null })
-  ok('ПРРО іншої ГО (за «Запитом стану ПРРО») у магазині не показується; сторінка знає: ключ на 1 з 2 ПРРО')
+  ok('ПРРО іншої ГО (за «Запитом стану ПРРО») у магазині не показується')
 
   // каса «Ринку» продає від організації магазину — ключем Яковенка; «Центру» — власника (каси за замовчуванням, src/lib/kasy-core.js)
   await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-rules', type: 'put', collection: 'networks', id: networkId, data: { ...net, memberPermissions: { [seller.user.id]: { v: 2, network: {}, locations: { s1: { sell: true }, s2: { sell: true } } } } } }] })

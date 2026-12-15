@@ -1,5 +1,5 @@
 /**
- * Каса на сервері EBox — клієнт (NETWORKS-PLAN.md, етап 5; сервер — server/cash.js).
+ * Каса на сервері EBox — клієнт (сервер — server/cash.js).
  *
  * Сервер EBox — єдиний «пристрій» ПРРО для ДПС; цей пристрій — термінал: каже серверу «відкрити зміну»,
  * «провести чек», «службова операція», «закрити», а сервер підписує ключем КЕП касира, реєструє в ДПС
@@ -20,26 +20,23 @@ import { kasaTerminalHere } from '@/lib/device-terminals'
 export const isServerShift = (shift) => shift?.runtime === 'server'
 
 /**
- * Чи моя ця зміна: серверна — касир зміни = мій касир у цьому магазині (будь-який пристрій);
- * стара (каса на пристрої) — відкрив я на цьому пристрої (legacyHere).
+ * Чи моя ця зміна (будь-який пристрій): касир зміни = мій касир у цьому магазині або той самий ключ КЕП (сервер позначає
+ * такі зміни mine — mineIds з useCashStatus).
  */
-export function isMyShift(shift, { userId, cashierId, mineIds = [], legacyHere = true } = {}) {
-  if (!shift) return false
-  // каса на сервері: мій касир або той самий ключ КЕП (сервер позначає такі зміни mine — mineIds з useCashStatus)
-  if (isServerShift(shift)) return (Boolean(cashierId) && shift.cashierId === cashierId) || mineIds.includes(shift.registrarId)
-  return shift.openedBy === userId && legacyHere
+export function isMyShift(shift, { cashierId, mineIds = [] } = {}) {
+  if (!isServerShift(shift)) return false
+  return (Boolean(cashierId) && shift.cashierId === cashierId) || mineIds.includes(shift.registrarId)
 }
 
 /**
  * Каса магазину для мене (каси — lib/kasy-core.js, lib/prro registrarsHere):
- * каса, до якої прив’язано термінал цього комп’ютера → моя стара зміна на цьому пристрої (до каси на сервері) → каса
+ * каса, до якої прив’язано термінал цього комп’ютера → каса
  * з відкритою зміною (зміна каси — спільна для всіх, хто на ній продає) → перша.
  */
-export function pickRegistrar(registrars, shifts, { userId, legacyHere }) {
+export function pickRegistrar(registrars, shifts) {
   return (
     // каса, до якої прив’язано термінал цього комп’ютера (налаштування магазину → «Каса»): картка йде саме на нього
     registrars.find((r) => kasaTerminalHere(r)) ??
-    registrars.find((r) => shifts[r.id] && !isServerShift(shifts[r.id]) && shifts[r.id].openedBy === userId && legacyHere(shifts[r.id])) ??
     registrars.find((r) => isServerShift(shifts[r.id])) ??
     registrars[0] ??
     null
@@ -47,10 +44,10 @@ export function pickRegistrar(registrars, shifts, { userId, legacyHere }) {
 }
 
 /** Моя зміна: на касі для мене (pickRegistrar), якщо вона моя (isMyShift), інакше null. */
-export function myShiftOf(registrars, shifts, cash, { userId, legacyHere }) {
-  const kasa = pickRegistrar(registrars, shifts, { userId, legacyHere })
+export function myShiftOf(registrars, shifts, cash) {
+  const kasa = pickRegistrar(registrars, shifts)
   const shift = kasa ? shifts[kasa.id] : null
-  return shift && isMyShift(shift, { userId, cashierId: cash.cashier?.cashierId, mineIds: cash.mineIds, legacyHere: !isServerShift(shift) && legacyHere(shift) }) ? shift : null
+  return shift && isMyShift(shift, { cashierId: cash.cashier?.cashierId, mineIds: cash.mineIds }) ? shift : null
 }
 
 /**
@@ -58,9 +55,9 @@ export function myShiftOf(registrars, shifts, cash, { userId, legacyHere }) {
  * роботу», а зміна в ДПС — лише коли є що продавати). null — не можна: на касі вже є зміна, немає зв’язку із сервером EBox
  * чи людина тут не продає.
  */
-export function autoOpenRegistrar(registrars, shifts, cash, { online, userId, legacyHere }) {
+export function autoOpenRegistrar(registrars, shifts, cash, { online }) {
   if (!online || !cash.cashier?.hasKey) return null
-  const registrar = pickRegistrar(registrars, shifts, { userId, legacyHere })
+  const registrar = pickRegistrar(registrars, shifts)
   // каса без ДПС — зміна не відкриється (власник 2026-12-12): сама не відкриваємо, причину показує ShiftBar
   return registrar && !shifts[registrar.id] && !registrar.noDps ? registrar : null
 }

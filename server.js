@@ -1,14 +1,12 @@
 /**
  * Веб-сервер EBox (Railway та будь-який хостинг з Node.js 20+):
  *   - віддає зібрану програму з dist/ (npm run build), стискає gzip, кешує файли з хешем;
- *   - /dps-fs/* → https://fs.tax.gov.ua:8643/fs/* — фіскальний сервер ДПС не дозволяє запити
- *     прямо зі сторінки (немає CORS), тому вони йдуть через цей сервер (як dev-проксі у vite.config.js);
  *   - /desktop/* → оновлення програми для Windows: установник і latest.json — з бази (server/desktop.js, завантажує
- *     scripts/upload-desktop.cjs); поки в базі випуску немає — з папки updates/;
+ *     scripts/upload-desktop.cjs);
  *   - решта адрес → index.html (програма з HashRouter, але так надійніше).
  * Порт — з PORT (Railway задає сам), інакше 8080.
  */
-import { createReadStream, existsSync, readdirSync, readFileSync, statSync, watchFile } from 'node:fs'
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -17,16 +15,11 @@ import { brotliCompress, constants as zlibConstants, createGzip, gzip } from 'no
 import { createHash } from 'node:crypto'
 
 import { handleApi, startApi } from './server/api.js'
-import { authenticate } from './server/auth.js'
-import { clientIp, LIMITS, overLimit } from './server/login-guard.js'
 import { desktopLatest, handleDesktopUpload, loadDesktopLatest, onDesktopRelease, serveDesktopFile } from './server/desktop.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.join(here, 'dist')
-// оновлення програми для Windows: latest.json і EBox-Setup-<версія>.exe (scripts/publish-desktop.cjs)
-const updates = path.join(here, 'updates')
 const PORT = Number(process.env.PORT) || 8080
-const DPS = 'https://fs.tax.gov.ua:8643/fs'
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -92,69 +85,6 @@ const SECURITY_HEADERS = {
   // камера — лише своя сторінка (сканер штрихкодів); мікрофон і геолокація не потрібні
   'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()',
   'Content-Security-Policy': CSP_ENFORCED,
-}
-
-/**
- * Запит до ДПС (аудит 2026-12-06): лише POST на /doc і /cmd (більше пристрої нічого не шлють), тіло — до 1 МБ (документ ДПС —
- * кілька КБ; раніше читалося без меж — кілька ГБ клали сервер), 30 с на відповідь. Відповідь — як бінарні дані в «пісочниці»:
- * чужий HTML / скрипт від ДПС не виконається на сторінці EBox.
- */
-const DPS_PATHS = new Set(['/doc', '/cmd'])
-const DPS_MAX_BODY = 1024 * 1024
-async function proxyDps(req, res, rest) {
-  const pathOnly = rest.split('?')[0]
-  if (req.method !== 'POST' || !DPS_PATHS.has(pathOnly)) {
-    res.writeHead(404, SECURITY_HEADERS)
-    return res.end()
-  }
-  // лише з входом (аудит безпеки 2026-12-09): без нього будь-хто слав у ДПС що завгодно з адреси НАШОГО сервера — ДПС міг
-  // заблокувати її, і зупинилась би фіскалізація в усіх магазинах. Програма для Windows іде в ДПС сама (electron/main.cjs)
-  let who
-  try {
-    who = await authenticate(req)
-  } catch {
-    res.writeHead(401, SECURITY_HEADERS)
-    return res.end()
-  }
-  // не більше LIMITS.dpsPerIp запитів за хвилину з однієї адреси (аудит 2026-12-08) і LIMITS.dpsPerUser — з одного акаунта
-  if (overLimit(`dps:${clientIp(req)}`, LIMITS.dpsPerIp) || overLimit(`dps-user:${who.user.id}`, LIMITS.dpsPerUser)) {
-    res.writeHead(429, { 'Retry-After': '60', ...SECURITY_HEADERS })
-    return res.end()
-  }
-  try {
-    const chunks = []
-    let size = 0
-    for await (const chunk of req) {
-      size += chunk.length
-      if (size > DPS_MAX_BODY) {
-        res.writeHead(413, SECURITY_HEADERS)
-        res.end()
-        req.destroy()
-        return
-      }
-      chunks.push(chunk)
-    }
-    const body = chunks.length ? Buffer.concat(chunks) : undefined
-    const type = String(req.headers['content-type'] ?? '')
-    const upstream = await fetch(DPS + rest, {
-      method: 'POST',
-      headers: { 'Content-Type': type === 'application/json' ? type : 'application/octet-stream' },
-      body,
-      signal: AbortSignal.timeout(30_000),
-    })
-    const data = Buffer.from(await upstream.arrayBuffer())
-    const json = (upstream.headers.get('content-type') ?? '').includes('application/json')
-    res.writeHead(upstream.status, {
-      'Content-Type': json ? 'application/json; charset=utf-8' : 'application/octet-stream',
-      'Cache-Control': 'no-store',
-      ...SECURITY_HEADERS,
-      'Content-Security-Policy': 'sandbox',
-    })
-    res.end(data)
-  } catch {
-    res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS })
-    res.end('ДПС не відповідає')
-  }
 }
 
 const brotliAsync = promisify(brotliCompress)
@@ -241,36 +171,13 @@ function sendFile(req, res, file) {
 
 /**
  * /desktop/events — «живий» канал для програми: одразу після підключення шле поточну версію
- * (event: version), далі — щойно latest.json зміниться. Новий випуск = новий деплой: старий сервер
+ * (event: version), далі — щойно завантажать новий установник. Новий випуск = новий деплой: старий сервер
  * зупиняється, програма за кілька секунд перепідключається до нового й одразу дізнається версію.
  * Кожні 25 с — «: ping», щоб проксі не рвав тихе з’єднання.
  */
 const listeners = new Set()
-/**
- * Випуск з папки updates/ — лише якщо сам установник теж там. Інакше (новий сервер, у базі випуску ще немає, а в
- * updates/ лишився старий latest.json без файлу) — випуску немає: кнопка «Завантажити» не веде на 404, програми не
- * шукають неіснуючу версію.
- */
-function folderLatest() {
-  try {
-    const info = JSON.parse(readFileSync(path.join(updates, 'latest.json'), 'utf8'))
-    return info?.file && existsSync(path.join(updates, path.basename(info.file))) ? info : null
-  } catch {
-    return null
-  }
-}
-const latestVersion = () => {
-  // випуск у базі (server/desktop.js) — головний; папка updates/ — лише поки його немає
-  if (desktopLatest()) return desktopLatest().version
-  return folderLatest()?.version || ''
-}
+const latestVersion = () => desktopLatest()?.version || '' // випуск у базі (server/desktop.js)
 let announced = latestVersion()
-watchFile(path.join(updates, 'latest.json'), { interval: 5000 }, () => {
-  const version = latestVersion()
-  if (version === announced) return
-  announced = version
-  for (const send of listeners) send(version)
-})
 /**
  * Інтерфейс для програми (оновлення без установника): dist/web-manifest.json (scripts/web-manifest.cjs).
  * Новий деплой = новий сервер, тож читаємо раз при старті.
@@ -371,12 +278,9 @@ async function handleRequest(req, res) {
     res.writeHead(200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store', ...SECURITY_HEADERS })
     return req.method === 'HEAD' ? res.end() : createReadStream(webManifestFile).pipe(res)
   }
-  if (url.pathname.startsWith('/dps-fs/')) {
-    return proxyDps(req, res, url.pathname.slice('/dps-fs'.length) + url.search)
-  }
   if (url.pathname.startsWith('/desktop/upload/')) return handleDesktopUpload(req, res, url, SECURITY_HEADERS)
   if (url.pathname === '/desktop/latest.json' && (req.method === 'GET' || req.method === 'HEAD')) {
-    const info = (await loadDesktopLatest()) ?? folderLatest()
+    const info = await loadDesktopLatest()
     res.writeHead(info ? 200 : 404, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store', ...SECURITY_HEADERS })
     return res.end(req.method === 'HEAD' || !info ? undefined : JSON.stringify(info, null, 2))
   }
@@ -391,17 +295,6 @@ async function handleRequest(req, res) {
     }
   }
   if (url.pathname.startsWith('/desktop/') && (req.method === 'GET' || req.method === 'HEAD')) {
-    const decoded = decodePath(url.pathname.slice('/desktop'.length))
-    const wanted = decoded === null ? '' : path.normalize(path.join(updates, decoded))
-    if (wanted && wanted.startsWith(updates + path.sep) && existsSync(wanted) && statSync(wanted).isFile()) {
-      // latest.json — завжди свіжий; установник — як є
-      if (wanted.endsWith('.json')) {
-        res.writeHead(200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store', ...SECURITY_HEADERS })
-        return req.method === 'HEAD' ? res.end() : createReadStream(wanted).pipe(res)
-      }
-      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': statSync(wanted).size, 'Cache-Control': 'public, max-age=31536000, immutable', ...SECURITY_HEADERS })
-      return req.method === 'HEAD' ? res.end() : createReadStream(wanted).pipe(res)
-    }
     res.writeHead(404, SECURITY_HEADERS)
     return res.end()
   }

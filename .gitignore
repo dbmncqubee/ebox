@@ -3,9 +3,6 @@ dist
 release
 *.log
 .backup
-# інсталятори (великі файли, збираються заново)
-updates/*.exe
-updates/*.blockmap
 # тестові дані й паролі — лише локально
 .claude/test-account.json
 .claude/settings.local.json

@@ -602,52 +602,6 @@ export async function deleteProduct(productId, storeId) {
 }
 
 /**
- * Продажа: уменьшить количество проданных товаров в магазине (не ниже нуля).
- * Вызывает только сервис смен (lib/shifts) — он сам проверяет право продавать.
- * @param {{ productId: string, quantity: number }[]} lines
- */
-export function applySale(storeId, lines) {
-  const sold = new Map(lines.map((line) => [line.productId, line.quantity]))
-  writeAll(
-    readAll().map((p) =>
-      sold.has(p.id)
-        ? {
-            ...p,
-            stock: {
-              ...p.stock,
-              [storeId]: Math.max(0, Math.round((stockAt(p, storeId) - sold.get(p.id)) * 1000) / 1000),
-            },
-          }
-        : p,
-    ),
-  )
-}
-
-/**
- * Повернення: повернути товар на залишок магазину.
- * Викликає лише сервіс змін (lib/shifts) — він сам перевіряє право і кількість.
- * @param {{ productId: string, quantity: number }[]} lines
- */
-export function applyReturn(storeId, lines) {
-  const back = new Map()
-  // частина, продана понад залишок (line.unstocked, «Продавати товар, якого немає»), на залишок не повертається (server/stock.js)
-  for (const line of lines) back.set(line.productId, (back.get(line.productId) ?? 0) + Math.max(0, line.quantity - (Number(line.unstocked) || 0)))
-  writeAll(
-    readAll().map((p) =>
-      back.has(p.id)
-        ? {
-            ...p,
-            stock: {
-              ...p.stock,
-              [storeId]: Math.round((stockAt(p, storeId) + back.get(p.id)) * 1000) / 1000,
-            },
-          }
-        : p,
-    ),
-  )
-}
-
-/**
  * Документ «Облік» проведено: змінити залишки магазину (і ціну закупівлі з приходу).
  * Викликає лише сервіс документів (lib/stock-docs) — він сам перевіряє права.
  * changes: [{ productId, delta? , set?, purchasePrice?, salePrice? }] — delta додає, set ставить залишок.

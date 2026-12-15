@@ -20,8 +20,6 @@ import { orgOfItem, orgOfStore } from './fop-core.js'
 import { normalizeRules, OWNER_CASHIER } from './rules.js'
 
 export const LOCAL_KASA = 'local:'
-export const isLocalKasa = (id) => String(id ?? '').startsWith(LOCAL_KASA)
-
 const prroData = (network) => (network?.prro?.source === 'dps' ? network.prro : null)
 const unitOf = (network, storeId) => prroData(network)?.units.find((u) => u.storeId === storeId) ?? null
 
@@ -30,17 +28,6 @@ export function prroChoices(network, storeId) {
   const unit = unitOf(network, storeId)
   // taxObjectId — ГО, до якої ПРРО належить за «Запитом стану ПРРО» (server/fops.js probeAccess): інша — не в цьому магазині
   return (unit?.registrars ?? []).filter((r) => !r.closed && (!r.taxObjectId || r.taxObjectId === unit.id))
-}
-
-/**
- * Що відповіла ДПС про ПРРО ГО магазину для касира: { total, checked, allowed, error } — перевірено ПРРО, з них доступні,
- * error — повідомлення ДПС, коли перевірити не вдалося (server/fops.js probeAccess).
- */
-export function prroAccessOf(network, storeId, cashierId) {
-  const all = prroChoices(network, storeId)
-  const known = cashierId ? all.filter((r) => typeof r.access?.[cashierId] === 'boolean') : []
-  const failed = cashierId ? all.find((r) => typeof r.access?.[cashierId] !== 'boolean' && r.accessErrors?.[cashierId]) : null
-  return { total: all.length, checked: known.length, allowed: known.filter((r) => r.access[cashierId]).length, error: failed?.accessErrors[cashierId] ?? null }
 }
 
 /**

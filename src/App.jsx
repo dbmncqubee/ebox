@@ -4,7 +4,6 @@ import { AppLayout } from '@/components/app/app-layout'
 import { BusinessRedirect, OldSettingsRedirect } from '@/components/app/app-menu'
 import { CloseAskDialog } from '@/components/close-ask-dialog'
 import { NoticeHost } from '@/components/notice-host'
-import { FiscalOfflineHost } from '@/components/store/fiscal-offline'
 import { GuestOnly, RequireAuth } from '@/components/auth/route-guards'
 import { LoginPage } from '@/pages/login-page'
 import { NetworksPage } from '@/pages/networks-page'
@@ -282,8 +281,6 @@ export default function App() {
         і «Закрити EBox?» програми для Windows */}
       <NoticeHost />
       <CloseAskDialog />
-      {/* «ДПС не відповідає — перейти в офлайн?» для кас (lib/fiscal) */}
-      <FiscalOfflineHost />
       {/* працівник поза робочим часом (сервер: OUT_OF_HOURS) */}
       <OutOfHours />
     </HashRouter>

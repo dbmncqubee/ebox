@@ -46,7 +46,7 @@ globalThis.localStorage ??= {
 }
 globalThis.window ??= { addEventListener() {}, removeEventListener() {} }
 
-const { detectColumns, isBarcode, cleanHeader } = await import('@/lib/products-columns')
+const { isBarcode, cleanHeader } = await import('@/lib/products-columns')
 const { parseProductsFiles, productsTemplate } = await import('@/lib/products-excel')
 const { makeZip } = await import('@/lib/zip')
 

@@ -1,6 +1,6 @@
 /**
- * Обмін каси на сервері з фіскальним сервером ДПС (як src/lib/fiscal/transport.js, але без проксі:
- * сервер EBox — сам «пристрій» каси, ходить у ДПС напряму).
+ * Обмін каси на сервері з фіскальним сервером ДПС:
+ * сервер EBox — сам «пристрій» каси, ходить у ДПС напряму.
  *
  * createTransport({ sign, base }) → { signDocument, sendDocument, command, serverAlive, sendOfflinePackage }
  *   sign(bytes, { timestamp }) → Uint8Array — підпис КЕП касира цієї каси (server/fiscal/signer.js);

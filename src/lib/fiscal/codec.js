@@ -94,13 +94,6 @@ export function toBase64(bytes) {
   return btoa(binary)
 }
 
-export function fromBase64(text) {
-  const binary = atob(text)
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
-  return bytes
-}
-
 /**
  * XML усередині підписаного повідомлення (квитанція сервера — CAdES з даними всередині):
  * байти від «<?xml» до закривального тега кореня → текст (Windows-1251). Непідписаний XML — як є.

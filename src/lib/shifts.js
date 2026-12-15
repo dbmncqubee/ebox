@@ -1,49 +1,33 @@
 /**
- * Мок-сервіс змін і чеків (ПРРО).
+ * Зміни й чеки каси (ПРРО) на пристрої.
+ *
+ * Каса працює ЛИШЕ на сервері EBox (рішення власника 2026-11-14): зміну відкриває, чеки проводить, у ДПС пише й Z-звіт робить
+ * сервер (lib/cash.js → server/cash.js), підписуючи ключем КЕП касира. Тут — перевірки до запиту (щоб касир одразу бачив
+ * причину), суми чека й повернення, читання змін із локальної копії.
  *
  * Правила:
  *   - продавати можна лише при відкритій зміні; зміну відкривають на конкретній касі магазину;
- *   - на одній касі одночасно — одна зміна одного касира («Продає від імені»); зміни відкриває й веде
- *     сервер EBox, підписуючи ключем КЕП касира (lib/cash.js, server/cash.js); старі зміни, відкриті
- *     на пристрої, доживають тут до закриття;
  *   - продавати можуть власник мережі та учасники з позначкою «Каса» в цьому магазині;
  *   - каса в тестовому режимі видає тестові (нефіскальні) чеки.
  *
- * Сховище: ebox.mock.shifts — { [registrarId]: зміна }, ebox.mock.shiftsHistory — закриті зміни.
- *
- * ДПС (lib/fiscal, PRRO-DPS.md): каса в ТЕСТОВОМУ режимі реєструє документи у фіскальному сервері
- * (<TESTING>true</TESTING>): відкриття зміни, чеки, повернення, Z-звіт і закриття зміни — з
- * фіскальними номерами ДПС; без зв’язку — після згоди касира в офлайн режимі (номери офлайн сесії,
- * контрольне число), документи передаються, щойно зв’язок повернеться. Бойові каси поки — як
- * раніше, без ДПС, лише якщо FISCAL_PRODUCTION = false (lib/fiscal/receipts.js; увімкнено 2026-11-14).
+ * Сховище (копія з сервера): ebox.mock.shifts — { [registrarId]: зміна }, ebox.mock.shiftsHistory — закриті зміни.
  */
 
-import { getCurrentUser, getPublicProfile, thisDevice, subscribe as subscribeAuth } from '@/lib/auth'
+import { getCurrentUser, getPublicProfile, subscribe as subscribeAuth } from '@/lib/auth'
 import { cashApi, isServerShift } from '@/lib/cash'
 import { bonusFor, bonusProgramOf } from '@/lib/bonuses'
 import { autoPart, groupsOf, lineCap, memberLimitOf } from '@/lib/discounts'
 import { flushRecords, syncNow } from '@/lib/sync'
-import { changeBonus, customerDiscountOf, customerName, getCustomer } from '@/lib/customers'
+import { customerDiscountOf, customerName, getCustomer } from '@/lib/customers'
 import { canSellAt, getNetworksSnapshot, hasRule, subscribe as subscribeNetworks } from '@/lib/networks'
-import { applyReturn, applySale, getProductById } from '@/lib/products'
+import { getProductById } from '@/lib/products'
 import { vatKey } from '@/lib/vat'
 import { vatByCode } from '@/lib/excise'
 import { prroOf } from '@/lib/prro'
 import { kasaOf } from '@/lib/kasy-core'
 import { linesGross, roundingOf, roundOffOf } from '@/lib/rounding'
 import { formatShortName } from '@/lib/user-name'
-import {
-  askAboutUncertain,
-  checkUncertain,
-  clearUncertain,
-  onOfflineSent,
-  register,
-  stornoUncertain,
-} from '@/lib/fiscal/engine'
-import { checkDocument, fiscalContext, serviceCashDocument, serviceDocument, zReportDocument } from '@/lib/fiscal/receipts'
-import { fiscalSumOf, modeOf, returnModeOk, returnModeText, saleWithoutDps } from '@/lib/fiscal/docs'
-import { FiscalError } from '@/lib/fiscal/transport'
-import { DOC } from '@/lib/fiscal/xml'
+import { modeOf, returnModeOk, returnModeText, saleWithoutDps } from '@/lib/fiscal/docs'
 import { newPublicId } from '@/lib/ereceipt'
 import { attemptFor, attemptKey, finishAttempt } from '@/lib/pay-attempts'
 import { paymentParts, refundSplitOf } from '@/lib/refund-core'
@@ -77,21 +61,7 @@ function readJson(key, fallback) {
   }
 }
 
-const listeners = new Set()
-
-function writeJson(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    throw new ShiftError('Не вдалося зберегти дані. Перевірте налаштування браузера.', {
-      code: 'STORAGE_UNAVAILABLE',
-    })
-  }
-  listeners.forEach((listener) => listener())
-}
-
 export function subscribe(listener) {
-  listeners.add(listener)
   const unsubscribeAuth = subscribeAuth(listener)
   const unsubscribeNetworks = subscribeNetworks(listener)
   const onStorage = (event) => {
@@ -99,7 +69,6 @@ export function subscribe(listener) {
   }
   window.addEventListener('storage', onStorage)
   return () => {
-    listeners.delete(listener)
     unsubscribeAuth()
     unsubscribeNetworks()
     window.removeEventListener('storage', onStorage)
@@ -142,19 +111,6 @@ function requireSeller(networkId, storeId) {
   return user
 }
 
-/* ---------- ДПС ---------- */
-
-// офлайн чеки каси дійшли до ДПС — зняти позначку «не надіслано» з її змін (касу знову можна переносити)
-onOfflineSent((registrarId) => {
-  const history = readJson(HISTORY_KEY, [])
-  if (history.some((s) => s.registrarId === registrarId && s.fiscal?.unsent)) {
-    writeJson(
-      HISTORY_KEY,
-      history.map((s) => (s.registrarId === registrarId && s.fiscal?.unsent ? { ...s, fiscal: { ...s.fiscal, unsent: false } } : s))
-    )
-  }
-})
-
 /**
  * Номер зміни для людей і документів: каса в ДПС — номер, який ДПС присвоїла документу «Відкриття
  * зміни» (за специфікацією ДПС це і є номер зміни; офлайн — офлайн фіскальний номер); без ДПС —
@@ -162,29 +118,6 @@ onOfflineSent((registrarId) => {
  */
 export function shiftNumberOf(shift) {
   return shift?.fiscal?.openFiscalNumber ?? shift?.number ?? ''
-}
-
-/** Змінити відкриту зміну каси (стара зміна на пристрої: службові операції). null — зміни немає. */
-function updateOpenShift(registrarId, change) {
-  const shifts = readJson(SHIFTS_KEY, {})
-  if (!shifts[registrarId]) return null
-  shifts[registrarId] = change(shifts[registrarId])
-  writeJson(SHIFTS_KEY, shifts)
-  return shifts[registrarId]
-}
-
-/** Дія з ДПС: помилка ДПС → ShiftError (code «DPS_…», dpsCode — код помилки сервера). */
-async function fiscal(action) {
-  try {
-    return await action()
-  } catch (error) {
-    if (error instanceof FiscalError) {
-      const wrapped = new ShiftError(error.message, { code: `DPS_${error.code}` })
-      wrapped.dpsCode = error.dpsCode
-      throw wrapped
-    }
-    throw error
-  }
 }
 
 /** Дія каси на сервері: помилка → ShiftError (той самий код). */
@@ -232,50 +165,24 @@ export async function quoteSale({ networkId, storeId, registrarId, lines, custom
   return quote
 }
 
-/** Реквізити каси для ДПС (null — каса не фіскалізується); помилка даних → ShiftError. */
-const contextOf = (data) => fiscal(async () => fiscalContext(data))
-
-/** Поля документа ДПС для чека / зміни. */
-const fiscalFields = (result) => ({
-  fiscalNumber: result.fiscalNumber,
-  offline: result.offline,
-  controlNumber: result.controlNumber ?? null,
-  ...(result.mac ? { mac: result.mac } : {}), // офлайн — геш документа для QR (lib/receipt-print checkUrl)
-  localNumber: result.localNum,
-})
-
-/**
- * Зміна на цьому пристрої? Зміна в ДПС «живе» там, де її відкрили: там нумерація документів і
- * офлайн чеки, тому продавати, повертати й закривати її можна лише там (старі зміни без deviceId — будь-де).
- */
-export function isShiftHere(shift) {
-  return !shift?.deviceId || shift.deviceId === thisDevice().id
-}
-
-function requireShiftHere(shift) {
-  if (isShiftHere(shift)) return
-  throw new ShiftError(`Зміну відкрито на іншому пристрої (${shift.deviceName || 'інший пристрій'}). Працювати з нею й закрити її можна лише там.`, {
-    code: 'OTHER_DEVICE_SHIFT',
-  })
-}
-
 /* ---------- зміна ---------- */
 
+/** Зміна каси в цьому магазині, відкрита на сервері (інших не буває); немає — помилка. */
+function requireShift(registrarId, storeId) {
+  const shift = readJson(SHIFTS_KEY, {})[registrarId]
+  if (!isServerShift(shift) || shift.storeId !== storeId) throw new ShiftError('Спершу відкрийте зміну', { code: 'NO_SHIFT' })
+  return shift
+}
+
 /**
- * Відкрити зміну на касі магазину. Каса працює ЛИШЕ на сервері EBox (рішення користувача 2026-11-14): у ДПС пише
- * тільки сервер, тож чеки з різних пристроїв ніколи не конфліктують. Пристрій без інтернету не продає. Старі зміни,
- * відкриті на пристрої раніше, доживають по-старому (isServerShift = false) до закриття.
+ * Відкрити зміну на касі магазину — на сервері EBox: у ДПС пише тільки він, тож чеки з різних пристроїв ніколи не конфліктують.
  * Зміна мого касира вже відкрита — сервер приєднує до неї; ні — відкриває (ключ КЕП касира — на сервері).
  */
 export async function openShift({ networkId, storeId, registrarId, moveDevice = false }) {
   requireSeller(networkId, storeId)
   findRegistrar(networkId, storeId, registrarId)
-  try {
-    const { shift } = await cashApi('open', { networkId, storeId, registrarId, move: moveDevice })
-    return shift
-  } catch (error) {
-    throw new ShiftError(error.message, { code: error.code })
-  }
+  const { shift } = await viaServer(() => cashApi('open', { networkId, storeId, registrarId, move: moveDevice }))
+  return shift
 }
 
 /**
@@ -283,67 +190,12 @@ export async function openShift({ networkId, storeId, registrarId, moveDevice = 
  * auto — закрито автоматично (налаштування «Автозакриття зміни» мережі).
  */
 export async function closeShift(registrarId, { auto = false } = {}) {
-  const user = getCurrentUser()
-  const shifts = readJson(SHIFTS_KEY, {})
-  const shift = shifts[registrarId]
-  if (!shift) return
-  if (isServerShift(shift)) {
-    try {
-      const { shift: closed } = await cashApi('close', { networkId: shift.networkId, storeId: shift.storeId, registrarId, auto })
-      return closed ?? undefined
-    } catch (error) {
-      throw new ShiftError(error.message, { code: error.code })
-    }
-  }
-  // чужу зміну закриває лише той, хто має правило «Закривати чужу зміну» в цьому магазині
-  if (shift.openedBy !== user?.id && !hasRule(shift.networkId, shift.storeId, 'closeOthersShift')) {
-    throw new ShiftError(`Закрити зміну може лише ${shift.cashierName}`, { code: 'FORBIDDEN' })
-  }
-  if (shift.fiscal) requireShiftHere(shift)
-  // ДПС: Z-звіт і «Закриття зміни» — лише для зміни, відкритої в ДПС
-  const ctx = shift.fiscal ? await contextOf(shift) : null
-  let fiscalClose = {}
-  if (ctx) {
-    // чек без відповіді, який ДПС таки зареєструвала, — спершу вирішити (він має потрапити в Z-звіт)
-    await settleUncertain(ctx, registrarId, { stopAfterAdopt: false })
-    const live = readJson(SHIFTS_KEY, {})[registrarId] ?? shift
-    if (!live.fiscal.zRegistered) {
-      try {
-        const z = await fiscal(() => register(ctx, zReportDocument(ctx, live), { kind: 'z' }))
-        fiscalClose = { zRegistered: true, zFiscalNumber: z.fiscalNumber, zOffline: z.offline, zControlNumber: z.controlNumber ?? null }
-      } catch (error) {
-        if (error.dpsCode !== 8) throw error // 8 — Z-звіт уже зареєстровано (попередня спроба)
-        fiscalClose = { zRegistered: true }
-      }
-      // Z-звіт є — запам’ятати, щоб повторна спроба не надсилала його вдруге
-      const saved = readJson(SHIFTS_KEY, {})
-      if (saved[registrarId]) writeJson(SHIFTS_KEY, { ...saved, [registrarId]: { ...saved[registrarId], fiscal: { ...saved[registrarId].fiscal, ...fiscalClose } } })
-    }
-    try {
-      const done = await fiscal(() => register(ctx, serviceDocument(ctx, DOC.CLOSE_SHIFT), { financial: false, kind: 'close' }))
-      // закрито офлайн — чеки зміни ще не в ДПС: касу не можна переносити, доки цей пристрій їх не надішле
-      fiscalClose = { ...fiscalClose, closeFiscalNumber: done.fiscalNumber, closeOffline: done.offline, ...(done.offline ? { unsent: true } : {}) }
-    } catch (error) {
-      if (error.dpsCode !== 5) throw error // 5 — зміну в ДПС уже закрито
-    }
-  }
-  const current = readJson(SHIFTS_KEY, {})
-  const latest = current[registrarId] ?? shift
-  delete current[registrarId]
-  const closed = {
-    ...latest,
-    ...(latest.fiscal ? { fiscal: { ...latest.fiscal, ...fiscalClose } } : {}),
-    closedAt: new Date().toISOString(),
-    autoClosed: auto,
-    ...(user ? { closedByName: formatShortName(user), closedById: user.id } : {}),
-    ...(user && shift.openedBy !== user.id ? { closedBy: formatShortName(user) } : {}),
-  }
-  writeJson(HISTORY_KEY, [...readJson(HISTORY_KEY, []), closed])
-  writeJson(SHIFTS_KEY, current)
-  return closed // для Z-звіту
+  const shift = readJson(SHIFTS_KEY, {})[registrarId]
+  if (!isServerShift(shift)) return
+  const { shift: closed } = await viaServer(() => cashApi('close', { networkId: shift.networkId, storeId: shift.storeId, registrarId, auto }))
+  return closed ?? undefined
 }
 
-/** Частини оплати чека: { cash, card } (старі чеки — за способом оплати). */
 /**
  * Скільки повернути грошима за товар на суму linesSum (за цінами чека): чек оплачено частково
  * бонусами (знижка) — гроші повертаються пропорційно сплаченому.
@@ -418,21 +270,6 @@ export function shiftTotals(shift) {
   }
 }
 
-/** Усі чеки каси (закриті зміни + відкрита) — для наскрізної нумерації. */
-function registrarReceipts(registrarId, mode) {
-  return [
-    ...readJson(HISTORY_KEY, []).filter((s) => s.registrarId === registrarId),
-    ...Object.values(readJson(SHIFTS_KEY, {})).filter((s) => s.registrarId === registrarId),
-  ]
-    .filter((s) => mode === undefined || modeOf(s.mode) === modeOf(mode)) // кожен режим каси — окремо
-    .flatMap((s) => [...s.receipts, ...(s.service ?? [])]) // службові чеки — у тій самій нумерації
-}
-
-/** Наступний внутрішній номер чека каси: наскрізний, окремо для тестового й бойового режимів. */
-function nextReceiptNumber(registrarId, mode = readJson(SHIFTS_KEY, {})[registrarId]?.mode) {
-  return registrarReceipts(registrarId, mode).reduce((max, r) => Math.max(max, Number(r.number) || 0), 0) + 1
-}
-
 /* ---------- чек ---------- */
 
 /** «Продавець» чека: вибраний на касі (lib/sellers) або той, хто ввійшов. */
@@ -461,19 +298,9 @@ function sellerFields(sellerId) {
  *     Чек: total — гроші цієї частини, partPay { kind, order (уся сума замовлення), paid, … }; товар списується лише остаточним чеком.
  */
 export async function payReceipt({ networkId, storeId, registrarId, method, cash = null, lines, customerId = null, bonusPay = 0, card = null, quote = null, sellerId = null, part = null, attempt = null }) {
-  const user = requireSeller(networkId, storeId)
-  const shifts = readJson(SHIFTS_KEY, {})
-  const shift = shifts[registrarId]
-  if (!shift || shift.storeId !== storeId) {
-    throw new ShiftError('Спершу відкрийте зміну', { code: 'NO_SHIFT' })
-  }
-  // серверна зміна: чи це мій касир, перевіряє сервер (продають усі, хто від імені касира зміни)
-  if (!isServerShift(shift)) {
-    if (shift.openedBy !== user.id) {
-      throw new ShiftError(`Зміну на цій касі відкрив ${shift.cashierName}`, { code: 'FORBIDDEN' })
-    }
-    requireShiftHere(shift)
-  }
+  requireSeller(networkId, storeId)
+  // чи це мій касир, перевіряє сервер (продають усі, хто від імені касира зміни)
+  const shift = requireShift(registrarId, storeId)
   if (lines.length === 0) throw new ShiftError('Кошик порожній', { code: 'EMPTY' })
 
   const round = (value) => Math.round(value * 100) / 100
@@ -585,19 +412,13 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
     })
   }
 
-  const server = isServerShift(shift)
-  const ctx = !server && shift.fiscal ? await contextOf(shift) : null
-  if (ctx) await settleUncertain(ctx, registrarId)
-  const number = nextReceiptNumber(registrarId)
   const receipt = {
     // attempt — той самий id, поки чек не пройде (lib/pay-attempts): повтор після обриву — той самий чек, не другий
     id: attempt?.id ?? newId(),
     // електронний чек: секретний id для посилання / QR покупцю (lib/ereceipt)
     publicId: attempt?.publicId ?? newPublicId(),
     type: 'sale',
-    number,
-    // фіскальний номер видає лише ДПС (каса в ДПС — нижче); без ДПС — не вигадуємо
-    fiscalNumber: null,
+    // номер чека й фіскальний номер ДПС дає сервер
     mode: shift.mode,
     method,
     total,
@@ -621,26 +442,15 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
     if (buyerDiscount > 0) receipt.customerDiscount = buyerDiscount
     if (promoDiscount > 0) receipt.promoDiscount = promoDiscount
   }
-  // тестова каса бонусів покупця не міняє (рядки бонусів у чеку є; як і сервер, server/cash.js bonusOf; аудит 2026-12-13)
-  const bonusDelta = customer && !testReceipt({ mode: shift.mode }) ? round(accrued - spent) : 0
   if (customer) {
     receipt.customer = { id: customer.id, name: customerName(customer), phone: customer.phone }
     receipt.bonus = { accrued, spent, balance: customer.bonus ?? 0 }
   }
-  if (server) {
-    // каса на сервері: номер, ДПС (онлайн / офлайн), запис у зміну, залишки й бонуси — там; новий покупець — спершу на сервер
-    await flushRecords([...lines.map((l) => ['products', l.productId]), ...(customer ? [['customers', customer.id]] : [])]).catch(() => {})
-    // на робочій касі кожен чек — фіскальний (власник 2026-12-12: галочку «Фіскалізувати чек» прибрано, для перевірок — тестовий режим)
-    const saved = await viaServer(() => cashApi('receipt', { networkId, storeId, registrarId, receipt, ...(quote ? { quote } : {}) })).catch(refreshOnRefusal)
-    return saved.stock ? saved.receipt : finalizeReceipt(registrarId, storeId, saved.receipt, { bonusDelta, writeShift: false })
-  }
-  if (ctx) {
-    // чек — у ДПС (онлайн або офлайн); відмова ДПС — продажу немає
-    const draft = { receipt: { ...receipt }, bonusDelta, shiftId: shift.id, storeId }
-    const result = await fiscal(() => register(ctx, checkDocument(ctx, receipt), { kind: 'check', draft }))
-    Object.assign(receipt, fiscalFields(result), { createdAt: result.at, fiscalSum: fiscalSumOf(receipt) })
-  }
-  return finalizeReceipt(registrarId, storeId, receipt, { bonusDelta })
+  // каса на сервері: номер, ДПС (онлайн / офлайн), запис у зміну, залишки й бонуси — там; новий покупець — спершу на сервер.
+  // На робочій касі кожен чек — фіскальний (власник 2026-12-12: галочку «Фіскалізувати чек» прибрано, для перевірок — тестовий режим)
+  await flushRecords([...lines.map((l) => ['products', l.productId]), ...(customer ? [['customers', customer.id]] : [])]).catch(() => {})
+  const saved = await viaServer(() => cashApi('receipt', { networkId, storeId, registrarId, receipt, ...(quote ? { quote } : {}) })).catch(refreshOnRefusal)
+  return saved.receipt
 }
 
 /**
@@ -701,24 +511,6 @@ function checkCardInfo(card, cardSum) {
   }
 }
 
-/** Записати проведений чек (продаж або повернення) у зміну каси: бонуси покупця, залишки товару. */
-function finalizeReceipt(registrarId, storeId, receipt, { bonusDelta = 0, writeShift = true } = {}) {
-  if (receipt.customer?.id && receipt.bonus) {
-    const balance = bonusDelta !== 0 ? changeBonus(receipt.customer.id, bonusDelta) : (getCustomer(receipt.customer.id)?.bonus ?? receipt.bonus.balance ?? 0)
-    receipt.bonus = { ...receipt.bonus, balance: balance ?? 0 }
-  }
-  // серверна зміна — чек уже в ній (записав сервер)
-  if (writeShift) {
-    const fresh = readJson(SHIFTS_KEY, {})
-    fresh[registrarId] = { ...fresh[registrarId], receipts: [...fresh[registrarId].receipts, receipt] }
-    writeJson(SHIFTS_KEY, fresh)
-  }
-  if (!movesStock(receipt) || testReceipt(receipt)) return receipt
-  if (receipt.type === 'return') applyReturn(storeId, receipt.lines)
-  else applySale(storeId, receipt.lines)
-  return receipt
-}
-
 /** Чи рухає чек товар: передоплата й чергова сплата (і їхнє повернення) — ні, товар списує остаточний чек. */
 export const movesStock = (receipt) => !receipt?.partPay || receipt.partPay.kind === 'final'
 
@@ -728,52 +520,6 @@ export const movesStock = (receipt) => !receipt?.partPay || receipt.partPay.kind
  */
 export const testReceipt = (receipt) => modeOf(receipt?.mode) === 'test'
 
-/**
- * Чек, від офлайну для якого касир відмовився, а ДПС його все ж зареєструвала (відповідь загубилась).
- * Перевіряємо перед кожною дією каси з ДПС; знайшли — касир вирішує (вікно FiscalOfflineHost):
- *   «Провести» — чек записується в зміну з номером ДПС (товар списується, бонуси), поточна дія
- *     зупиняється (stopAfterAdopt), щоб не продати те саме вдруге;
- *   «Сторнувати» — сторно в ДПС (сума 0), далі поточна дія йде як звичайно.
- */
-async function settleUncertain(ctx, registrarId, { stopAfterAdopt = true } = {}) {
-  const found = await fiscal(() => checkUncertain(ctx))
-  if (!found) return
-  const draft = found.draft ?? null
-  const shift = readJson(SHIFTS_KEY, {})[registrarId]
-  const canAdopt = Boolean(draft?.receipt && shift && shift.id === draft.shiftId)
-  const choice = await askAboutUncertain({ fiscalNumber: found.fiscalNumber, receipt: draft?.receipt ?? null, at: found.at, canAdopt })
-  if (choice === 'adopt' && canAdopt) {
-    const receipt = {
-      ...draft.receipt,
-      number: nextReceiptNumber(registrarId),
-      fiscalNumber: found.fiscalNumber,
-      offline: false,
-      controlNumber: null,
-      localNumber: found.localNum,
-    }
-    finalizeReceipt(registrarId, draft.storeId, receipt, { bonusDelta: draft.bonusDelta })
-    await fiscal(() => clearUncertain(ctx))
-    if (stopAfterAdopt) {
-      throw new ShiftError(
-        `Чек №${receipt.number} на ${Number(receipt.total).toFixed(2).replace('.', ',')} грн проведено (у ДПС № ${found.fiscalNumber}). Перевірте, чи потрібна ця дія ще раз.`,
-        { code: 'UNCERTAIN_ADOPTED' }
-      )
-    }
-    return
-  }
-  if (choice === 'storno') {
-    const result = await fiscal(() => stornoUncertain(ctx))
-    const current = readJson(SHIFTS_KEY, {})
-    if (result && current[registrarId]) {
-      const entry = { fiscalNumber: result.fiscalNumber, stornoOf: result.stornoOf, at: result.at, sum: draft?.receipt?.total ?? null }
-      const target = current[registrarId]
-      writeJson(SHIFTS_KEY, { ...current, [registrarId]: { ...target, fiscal: { ...(target.fiscal ?? {}), stornos: [...(target.fiscal?.stornos ?? []), entry] } } })
-    }
-    return
-  }
-  throw new ShiftError('Спершу вирішіть, що зробити з чеком, який ДПС зареєструвала без відповіді', { code: 'UNCERTAIN_PENDING' })
-}
-
 /* ---------- службове внесення / видача ---------- */
 
 /**
@@ -782,22 +528,17 @@ async function settleUncertain(ctx, registrarId, { stopAfterAdopt = true } = {})
  * → запис операції в зміні: { id, type, amount, at, cashierName, mode, fiscalNumber, offline, controlNumber, localNumber, number }
  */
 export async function serviceCash({ networkId, storeId, registrarId, type, amount, session = null }) {
-  const user = requireSeller(networkId, storeId)
-  const shift = readJson(SHIFTS_KEY, {})[registrarId]
-  if (!shift || shift.storeId !== storeId) throw new ShiftError('Спершу відкрийте зміну', { code: 'NO_SHIFT' })
-  if (!isServerShift(shift)) {
-    if (shift.openedBy !== user.id) throw new ShiftError(`Зміну на цій касі відкрив ${shift.cashierName}`, { code: 'FORBIDDEN' })
-    requireShiftHere(shift)
-  }
+  requireSeller(networkId, storeId)
+  const shift = requireShift(registrarId, storeId)
   if (type !== 'in' && type !== 'out') throw new ShiftError('Невідома операція', { code: 'BAD_TYPE' })
   const sum = Math.round((Number(amount) || 0) * 100) / 100
   if (!(sum > 0)) throw new ShiftError('Введіть суму більше нуля', { code: 'BAD_AMOUNT' })
   // серверна зміна: та сама операція — той самий id, поки вона не пройде (як чек, lib/pay-attempts; власник 2026-12-12: «исправь
   // служебные внесения и выдача»): відповідь загубилась — «ще раз» шле той самий id, і сервер віддає вже проведену, а не другу.
   // session — мітка відкритого вікна (новий раз відкрили — нова операція, навіть на ту саму суму; аудит 2026-12-13)
-  const key = isServerShift(shift) ? attemptKey({ service: shift.id, session, registrarId, type, amount: sum }) : null
-  const id = key ? attemptFor(key).id : null
-  const done = id ? (shift.service ?? []).find((s) => s.id === id) : null
+  const key = attemptKey({ service: shift.id, session, registrarId, type, amount: sum })
+  const id = attemptFor(key).id
+  const done = (shift.service ?? []).find((s) => s.id === id)
   if (done) {
     // проведена вже дійшла синхронізацією (і готівки в касі вже менше — перевірка нижче відмовила б)
     finishAttempt(key)
@@ -806,32 +547,9 @@ export async function serviceCash({ networkId, storeId, registrarId, type, amoun
   if (type === 'out' && sum > cashInDrawer(shift)) {
     throw new ShiftError(`У касі лише ${cashInDrawer(shift).toFixed(2).replace('.', ',')} грн готівки`, { code: 'NOT_ENOUGH_CASH' })
   }
-  if (key) {
-    const saved = await viaServer(() => cashApi('service', { networkId, storeId, registrarId, op: { id, type, amount: sum } }))
-    finishAttempt(key)
-    return saved.op
-  }
-  const ctx = shift.fiscal ? await contextOf(shift) : null
-  if (ctx) await settleUncertain(ctx, registrarId)
-  const op = {
-    id: newId(),
-    type,
-    amount: sum,
-    number: nextReceiptNumber(registrarId),
-    mode: shift.mode,
-    cashierName: shift.cashierName,
-    byName: formatShortName(user),
-    byId: user.id,
-    at: new Date().toISOString(),
-    fiscalNumber: null,
-  }
-  if (ctx) {
-    const result = await fiscal(() => register(ctx, serviceCashDocument(ctx, type, sum), { kind: 'service' }))
-    Object.assign(op, fiscalFields(result), { at: result.at })
-  }
-  const updated = updateOpenShift(registrarId, (s) => ({ ...s, service: [...(s.service ?? []), op] }))
-  if (!updated) throw new ShiftError('Зміну вже закрито', { code: 'NO_SHIFT' })
-  return op
+  const saved = await viaServer(() => cashApi('service', { networkId, storeId, registrarId, op: { id, type, amount: sum } }))
+  finishAttempt(key)
+  return saved.op
 }
 
 /* ---------- повернення ---------- */
@@ -934,16 +652,7 @@ export function refundSplit(networkId, original, amount) {
 export async function refundReceipt({ networkId, storeId, registrarId, originalId, lines, reason = '', card = null, attempt = null, checkOnly = false }) {
   const user = requireSeller(networkId, storeId)
   if (!hasRule(networkId, storeId, 'refund')) throw new ShiftError('Немає правила «Оформлювати повернення»', { code: 'FORBIDDEN' })
-  const shifts = readJson(SHIFTS_KEY, {})
-  const shift = shifts[registrarId]
-  if (!shift || shift.storeId !== storeId) throw new ShiftError('Спершу відкрийте зміну', { code: 'NO_SHIFT' })
-  const server = isServerShift(shift)
-  if (!server) {
-    if (shift.openedBy !== user.id) {
-      throw new ShiftError(`Зміну на цій касі відкрив ${shift.cashierName}`, { code: 'FORBIDDEN' })
-    }
-    requireShiftHere(shift)
-  }
+  const shift = requireShift(registrarId, storeId)
 
   const found = networkReceipts(networkId).find(({ receipt }) => receipt.id === originalId)
   if (!found || found.receipt.type === 'return') {
@@ -988,7 +697,6 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
 
   // продаж без ДПС (галочку знято, каса була без ДПС) — повернення теж без ДПС, у Z-звіт не входить
   const viaDps = shift.fiscal && !saleWithoutDps(original)
-  const ctx = !server && viaDps ? await contextOf(shift) : null
   if (viaDps && !original.fiscalNumber) {
     // видатковий чек у ДПС посилається на фіскальний номер чека продажу (ORDERRETNUM)
     throw new ShiftError('Чек продажу не зареєстровано в ДПС (немає фіскального номера) — повернення через ДПС неможливе', {
@@ -996,17 +704,14 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
     })
   }
   checkCardInfo(card, split.card)
-  if (ctx && !checkOnly) await settleUncertain(ctx, registrarId)
   const receipt = {
     id: attempt?.id ?? newId(),
     publicId: attempt?.publicId ?? newPublicId(),
     type: 'return',
     ...(card ? { card } : {}),
-    number: checkOnly ? null : nextReceiptNumber(registrarId),
     // ставки ПДВ — як у чеку продажу (рядки скопійовано з нього)
     ...(original.vatPayer ? { vatPayer: true } : {}),
-    // фіскальний номер видає лише ДПС (каса в ДПС — нижче); без ДПС — не вигадуємо
-    fiscalNumber: null,
+    // номер чека й фіскальний номер ДПС дає сервер
     mode: shift.mode,
     method: split.card > 0 && split.cash > 0 ? 'mixed' : split.card > 0 ? 'card' : 'cash',
     total,
@@ -1033,14 +738,11 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
     createdAt: new Date().toISOString(),
   }
   // бонуси: нараховані за повернений товар — списуємо, сплачені ним — повертаємо покупцю (частки)
-  let bonusDelta = 0
   if (original.customer?.id) {
     const subtotal = round((original.subtotal ?? original.total) - (original.manualDiscount ?? 0))
     const share = subtotal > 0 ? linesSum / subtotal : 0
     const withdrawn = round((payer.bonus?.accrued ?? 0) * share)
     const restored = round((original.bonus?.spent ?? 0) * share)
-    // тестова каса бонусів не міняє (повернення тестового чека — теж)
-    bonusDelta = testReceipt({ mode: shift.mode }) ? 0 : round(restored - withdrawn)
     receipt.customer = original.customer
     receipt.bonus = { withdrawn, restored, balance: getCustomer(original.customer.id)?.bonus ?? 0 }
   }
@@ -1050,25 +752,12 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
     receipt.discount = round(grossSum - total)
     if (manualBack > 0) receipt.manualDiscount = manualBack
   }
-  if (checkOnly) {
-    // перевірка ПЕРЕД терміналом (повернення на картку; аудит 2026-12-13): серверна каса — ті самі перевірки сервера під тими самими
-    // замками (кількість, спосіб виплати, режим), що й сам чек; каса на пристрої — досить перевірок вище. Нічого не проводимо.
-    // → { ok, done? } (done — це повернення вже проведено: відповідь загубилась; на термінал удруге не йдемо)
-    if (server) return viaServer(() => cashApi('check', { networkId, storeId, registrarId, receipt })).catch(refreshOnRefusal)
-    return { ok: true }
-  }
-  if (server) {
-    const saved = await viaServer(() => cashApi('receipt', { networkId, storeId, registrarId, receipt }))
-    return saved.stock ? saved.receipt : finalizeReceipt(registrarId, storeId, saved.receipt, { bonusDelta, writeShift: false })
-  }
-  if (shift.fiscal && !viaDps) receipt.nofiscal = true
-  if (ctx) {
-    // видатковий чек — у ДПС (онлайн або офлайн); відмова ДПС — повернення немає (і бонуси не змінюються)
-    const draft = { receipt: { ...receipt }, bonusDelta, shiftId: shift.id, storeId }
-    const result = await fiscal(() => register(ctx, checkDocument(ctx, receipt), { kind: 'check', draft }))
-    Object.assign(receipt, fiscalFields(result), { createdAt: result.at, fiscalSum: fiscalSumOf(receipt) })
-  }
-  return finalizeReceipt(registrarId, storeId, receipt, { bonusDelta })
+  // перевірка ПЕРЕД терміналом (повернення на картку; аудит 2026-12-13): ті самі перевірки сервера під тими самими замками (кількість,
+  // спосіб виплати, режим), що й сам чек. Нічого не проводить. → { ok, done? } (done — це повернення вже проведено: відповідь
+  // загубилась; на термінал удруге не йдемо)
+  if (checkOnly) return viaServer(() => cashApi('check', { networkId, storeId, registrarId, receipt })).catch(refreshOnRefusal)
+  const saved = await viaServer(() => cashApi('receipt', { networkId, storeId, registrarId, receipt }))
+  return saved.receipt
 }
 
 let cachedHistoryRaw = null

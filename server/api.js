@@ -15,10 +15,9 @@ import * as members from './members.js'
 import { ApiError } from './auth.js'
 import { hasDb, migrate } from './db.js'
 import * as sync from './sync.js'
-import { proxyTsp } from './tsp.js'
 import { adoptLegacyUnits, dropNetworkFops, fops } from './fops.js'
 import * as cashierKeys from './cashier-keys.js'
-import { kepDelete, kepInfo, kepOrgs, kepPeople, kepSave, kepSync } from './kep.js'
+import { kepDelete, kepOrgs, kepPeople, kepSave, kepSync } from './kep.js'
 import { licenses } from './licenses.js'
 import * as cash from './cash.js'
 import { listJournal, unreadJournal } from './journal.js'
@@ -146,12 +145,6 @@ export async function handleApi(req, res, url) {
   // загальний ліміт з однієї адреси (аудит 2026-12-08): щедрий, лише проти «молотіння» сервера
   const ip = clientIp(req)
   if (overLimit(`api:${ip}`, LIMITS.apiPerIp)) return send(res, 429, { error: 'Забагато запитів. Спробуйте за хвилину.', code: 'TOO_MANY_REQUESTS' }), true
-  // позначка часу на КЕП для документів ПРРО (без бази й входу; лише сервери TSP центрів КЕП)
-  if (req.method === 'POST' && url.pathname === '/api/tsp') {
-    if (overLimit(`tsp:${ip}`, LIMITS.tspPerIp)) return send(res, 429, { error: 'Забагато запитів. Спробуйте за хвилину.', code: 'TOO_MANY_REQUESTS' }), true
-    await proxyTsp(req, res, url, CORS)
-    return true
-  }
   try {
     if (!ready) throw new ApiError(503, 'Сервер даних ще не підключено')
     await ready
@@ -212,7 +205,6 @@ export async function handleApi(req, res, url) {
 
     const who = await auth.authenticate(req)
     if (overLimit(`user:${who.user.id}`, LIMITS.apiPerUser)) throw new ApiError(429, 'Забагато запитів. Спробуйте за хвилину.', { code: 'TOO_MANY_REQUESTS' })
-    who.ip = clientIp(req) // робоче місце: чи пристрій у мережі магазину (server/workplace.js)
     // у чужій мережі поза робочим часом / призупинено — там ЛИШЕ ПЕРЕГЛЯД (server/members.js): кожна відповідь каже,
     // де саме (заголовок { мережа → текст }), а зміни в такій мережі — помилка (body нижче, sync.push — по діях)
     who.restricted = await members.restrictionsOf(who.user)
@@ -315,7 +307,6 @@ export async function handleApi(req, res, url) {
     if (route === 'GET /api/sync') return send(res, 200, await sync.pull(who, url)), true
     if (route === 'POST /api/sync/push') return send(res, 200, await sync.push(who, await body())), true
     // ключ КЕП акаунта (зашифрований на сервері; файл і пароль — лише власнику)
-    if (route === 'GET /api/kep/info') return send(res, 200, await kepInfo(who)), true
     if (route === 'GET /api/kep/orgs') return send(res, 200, await kepOrgs(who)), true
     if (route === 'GET /api/kep/people') return send(res, 200, await kepPeople(who, url)), true
     // запит ключа касира (власник) і «Ключ касира» у налаштуваннях працівника (server/cashier-keys.js)

@@ -103,15 +103,13 @@ async function busyReason() {
   const field = document.activeElement
   if (field?.matches?.('input, textarea, select') && String(field.value ?? '').trim()) return 'поле'
   if (field?.isContentEditable) return 'поле'
-  const [carts, terminal, fiscal, sync] = await Promise.all([
+  const [carts, terminal, sync] = await Promise.all([
     import('@/lib/carts'),
     import('@/lib/terminal-remote'),
-    import('@/lib/fiscal/engine'),
     import('@/lib/sync'),
   ])
   if (carts.hasFilledCart()) return 'кошик'
   if (terminal.hasPendingPayment()) return 'оплата'
-  if (fiscal.isFiscalBusy()) return 'ДПС'
   if (sync.getSyncSnapshot().pending > 0) return 'відправлення'
   return null
 }

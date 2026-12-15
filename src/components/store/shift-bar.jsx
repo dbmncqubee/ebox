@@ -9,12 +9,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
 import { FormField } from '@/components/form-field'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { FiscalStatus } from '@/components/store/fiscal-offline'
 import { ReceiptDialog } from '@/components/store/receipt-dialog'
 import { KasaTerminalButton } from '@/components/store/terminal-button'
 import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useAuth } from '@/hooks/use-auth'
-import { useKep } from '@/hooks/use-kep'
 import { useShifts } from '@/hooks/use-shifts'
 import { useTerminalStatus } from '@/hooks/use-terminal-status'
 import { getPublicProfile } from '@/lib/auth'
@@ -26,10 +24,9 @@ import { pointSettingsPath } from '@/lib/routes'
 import { noDpsParts } from '@/lib/kasy-core'
 import { receiptPlace, REGISTRAR_MODES, registrarsHere } from '@/lib/prro'
 import { deviceTerminalFor, getDeviceTerminalsSnapshot, subscribeDeviceTerminals } from '@/lib/device-terminals'
-import { cashInDrawer, closeShift, isShiftHere, openShift, serviceCash, shiftNumberOf, shiftTotals } from '@/lib/shifts'
-import { isMyShift, isServerShift, pickRegistrar, useCashStatus, useServerOnline } from '@/lib/cash'
-import { isFiscalMode } from '@/lib/fiscal/receipts'
-import { modeOf } from '@/lib/fiscal/docs'
+import { cashInDrawer, closeShift, openShift, serviceCash, shiftNumberOf, shiftTotals } from '@/lib/shifts'
+import { isMyShift, pickRegistrar, useCashStatus, useServerOnline } from '@/lib/cash'
+import { isFiscalMode, modeOf } from '@/lib/fiscal/docs'
 import { formatShortName } from '@/lib/user-name'
 import { cn, newId } from '@/lib/utils'
 import { Hint } from '@/components/ui/tooltip'
@@ -63,7 +60,6 @@ function openedLabel(iso) {
 // з меню в шапці кошика; 'status' — лише офлайн режим над товарами кошика (сторінка «Каса»)
 export function ShiftBar({ network, store, inline = false, layout = 'bar', afterTerminal = null }) {
   const shifts = useShifts()
-  const key = useKep()
   const { currentUser } = useAuth()
   // «Продавець» у меню зміни — хто продає зараз (хазяїн вибраного столу, lib/sellers), а не обов’язково той, хто ввійшов
   const deskSeller = useCartDesks(store.id).seller
@@ -78,14 +74,11 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
   // каса для мене: з терміналом цього комп’ютера → з відкритою зміною → перша
   // (перерисувати, коли змінився список терміналів цього комп’ютера)
   useSyncExternalStore(subscribeDeviceTerminals, getDeviceTerminalsSnapshot, getDeviceTerminalsSnapshot)
-  const registrar = pickRegistrar(registrars, shifts, { userId: currentUser?.id, legacyHere: isShiftHere })
+  const registrar = pickRegistrar(registrars, shifts)
   const shift = registrar ? shifts[registrar.id] : null
-  const serverCash = registrar?.runtime !== 'device'
-  // стара зміна (каса на пристрої), відкрита деінде, — вести й закрити її можна лише там; серверна — будь-де
-  const elsewhere = Boolean(shift) && !isServerShift(shift) && !isShiftHere(shift)
-  const isMine = isMyShift(shift, { userId: currentUser?.id, cashierId: myCashierId, mineIds: cash.mineIds, legacyHere: !elsewhere })
-  // ключ, яким підписуються чеки: каса на сервері — ключ касира на сервері; на пристрої — мій ключ тут
-  const keyReady = serverCash ? Boolean(cash.cashier?.hasKey) : Boolean(key)
+  const isMine = isMyShift(shift, { cashierId: myCashierId, mineIds: cash.mineIds })
+  // чеки підписує ключ касира на сервері
+  const keyReady = Boolean(cash.cashier?.hasKey)
   // ДПС ще пам’ятає касу за попереднім пристроєм — перенести туди явною кнопкою
   const [moveAsk, setMoveAsk] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -137,7 +130,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
 
   // ---- каса без ДПС (власник 2026-12-12: «открытие смены и продажа не возможна!»): зміна не відкриється — замість
   // «Відкрити зміну» причина і, кому можна, кнопка в налаштування каси (не тупик) ----
-  const noDpsRegister = !shift && serverCash ? cash.registers?.find((r) => r.registrarId === registrar.id) : null
+  const noDpsRegister = !shift ? cash.registers?.find((r) => r.registrarId === registrar.id) : null
   const dpsBlock = noDpsRegister?.noDps ? noDpsParts(noDpsRegister.noDps, noDpsRegister.cashier?.cashierName) : null
   if (dpsBlock) {
     if (layout === 'header') return afterTerminal || null
@@ -178,19 +171,19 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
 
   const totals = shift ? shiftTotals(shift) : null
   // чужу зміну закриває лише той, хто має правило «Закривати чужу зміну»
-  const canClose = Boolean(shift) && !elsewhere && (isMine || can(network, store.id, 'closeOthersShift'))
+  const canClose = Boolean(shift) && (isMine || can(network, store.id, 'closeOthersShift'))
   // можна продавати: моя зміна (мій касир), ключ КЕП касира є і є зв’язок із сервером EBox
-  const offlineFromServer = serverCash && !serverOnline
+  const offlineFromServer = !serverOnline
   const selling = Boolean(keyReady && canClose && isMine) && !offlineFromServer
   // зміни ще немає, але вона відкриється сама з першим чеком (lib/cash autoOpenRegistrar): кошик уже працює
-  const autoOpen = !shift && serverCash && keyReady && !offlineFromServer && Boolean(cash.cashier)
+  const autoOpen = !shift && keyReady && !offlineFromServer && Boolean(cash.cashier)
   const mode = shift?.mode ?? registrar.mode
   // вимкнена каса (чи робоча, яку EBox ще не фіскалізує) — документи не йдуть у ДПС
   const noDps = !isFiscalMode(mode)
   // режим зміни — той, у якому її відкрили (у ДПС зміна не міняє режиму); касу перемкнули, поки зміна відкрита, — чеки цієї
   // зміни все одно в старому режимі (власник 2026-12-05: «включенный боевой режим… но чек тестовый»): кажемо й пропонуємо закрити
   // (каса «off» у стані сервера буває й тоді, коли в цього касира немає ключа, — тоді не кажемо)
-  const staleMode = Boolean(shift) && !elsewhere && registrar.mode !== 'off' && modeOf(shift.mode) !== registrar.mode
+  const staleMode = Boolean(shift) && registrar.mode !== 'off' && modeOf(shift.mode) !== registrar.mode
 
   // ---- частини ----
 
@@ -228,21 +221,10 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
           {/* тестова каса — навчання: товар не списується (власник 2026-12-12: «на тестовом режиме просто реальное списание не происходит») */}
           {modeOf(mode) === 'test' && <span className="text-xs font-normal break-words text-muted-foreground">Тестовий режим: чеки не фіскальні, залишки не змінюються</span>}
           {sellerPerson && <span className="truncate text-xs font-normal text-muted-foreground">Продавець: {formatShortName(sellerPerson)}</span>}
-          {isServerShift(shift) ? (
-            // каса на сервері: чеки підписує ключ касира зміни
-            <span className="text-xs font-normal break-words text-muted-foreground">
-              {/* вимкнена каса (без ДПС) нічого не підписує */}
-              {shift.fiscal ? 'Касир (підпис КЕП)' : 'Касир'}: {shift.cashierName}
-            </span>
-          ) : (
-            key?.owner && (
-              // повне ім’я — з переносом (не обрізаємо: видно, чий підпис)
-              <span className="text-xs font-normal break-words text-muted-foreground">
-                Підпис КЕП: {key.owner}
-                {key.issuer ? ` · ${key.issuer}` : ''}
-              </span>
-            )
-          )}
+          {/* чеки підписує ключ касира зміни; вимкнена каса (без ДПС) нічого не підписує */}
+          <span className="text-xs font-normal break-words text-muted-foreground">
+            {shift.fiscal ? 'Касир (підпис КЕП)' : 'Касир'}: {shift.cashierName}
+          </span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         {/* проміжні підсумки зміни: зміну не закриває, у ДПС не йде (працює й офлайн) */}
@@ -274,9 +256,9 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
 
   // дія, коли продавати ще не можна: касир / ключ КЕП / відкрити / закрити чужу
   const centered = layout === 'center' && 'min-w-52'
-  const noCashier = serverCash && !cash.loading && !cash.cashier
+  const noCashier = !cash.loading && !cash.cashier
   const action = noCashier ? null : !keyReady ? (
-    cash.loading && serverCash ? null : (
+    cash.loading ? null : (
       <Button type="button" variant="secondary" className={cn(centered)} onClick={openAccountSettings}>
         Завантажити ключ КЕП
       </Button>
@@ -304,12 +286,12 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
     </Button>
   ) : null
 
-  // офлайн режим каси (ДПС недоступна): на сервері — що каже сервер; на пристрої — движок пристрою
-  const serverRegister = serverCash ? cash.registers.find((r) => r.registrarId === registrar.id) : null
+  // офлайн режим каси (ДПС недоступна) — що каже сервер
+  const serverRegister = cash.registers.find((r) => r.registrarId === registrar.id)
   const serverOffline = serverRegister?.offline ?? null
   // у каси є касир ДПС, але його ключ КЕП не завантажено — продаємо, а чеки не фіскальні
   const keyMissing = serverRegister?.cashier?.keyMissing ? serverRegister.cashier.cashierName || 'каси' : null
-  const fiscalStatus = serverCash ? (
+  const fiscalStatus =
     keyMissing && !(shift && shift.fiscal) ? (
       <p className={cn('text-sm text-gs-amber-fg', layout === 'center' && 'text-center')}>
         Ключ КЕП касира {keyMissing} не завантажено в EBox — нових чеків не буде, закрийте зміну
@@ -319,16 +301,6 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
         ДПС не відповідає — каса працює офлайн з {timeFormat.format(new Date(serverOffline.since))}, документів: {serverOffline.docs}. Сервер EBox надішле їх сам.
       </p>
     ) : null
-  ) : (
-    <FiscalStatus
-      networkId={network.id}
-      storeId={store.id}
-      registrarId={registrar.id}
-      mode={mode}
-      cashierName={shift?.cashierName ?? (currentUser ? formatShortName(currentUser) : null)}
-      className={cn(layout === 'bar' && !inline && 'sm:items-end', layout === 'center' && 'items-center')}
-    />
-  )
 
   const notices = (
     <>
@@ -353,7 +325,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
       {/* ДПС пам’ятає касу за іншим пристроєм (там зміну вже закрито, чеки надіслано) — перенести явно */}
       {moveAsk && (
         <Button type="button" variant="secondary" className={cn(layout === 'bar' && 'self-start sm:self-end')} disabled={busy} onClick={() => onOpen({ moveDevice: true })}>
-          {serverCash ? 'Перенести касу на сервер EBox і відкрити зміну' : 'Перенести касу в ДПС сюди й відкрити зміну'}
+          Перенести касу на сервер EBox і відкрити зміну
         </Button>
       )}
     </>
@@ -442,20 +414,14 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
     }
     const title = !shift
       ? 'Зміну не відкрито'
-      : elsewhere
-        ? `Зміна №${shiftNumberOf(shift)} відкрита на «${shift.deviceName || 'іншому пристрої'}»`
-        : isMine
-          ? `Зміна №${shiftNumberOf(shift)}`
-          : `Відкрита зміна касира ${shift.cashierName}`
+      : isMine
+        ? `Зміна №${shiftNumberOf(shift)}`
+        : `Відкрита зміна касира ${shift.cashierName}`
     const text = noCashier
       ? 'Ви не продаєте в цьому магазині. Права на продаж дає власник на сторінці «Працівники».'
-      : !keyReady && !(cash.loading && serverCash)
-        ? serverCash
-          ? `Ключ КЕП касира${cash.cashier?.name ? ` ${cash.cashier.name}` : ''} не завантажено в EBox`
-          : 'Щоб відкрити зміну, потрібен ваш ключ КЕП'
-        : elsewhere
-          ? 'Ця зміна працює на тому пристрої — закрийте її там'
-          : `${registrar.name} · ${REGISTRAR_MODES[mode] ?? REGISTRAR_MODES.test}${noDps ? ' · чеки не йдуть у податкову' : ''}`
+      : !keyReady && !cash.loading
+        ? `Ключ КЕП касира${cash.cashier?.name ? ` ${cash.cashier.name}` : ''} не завантажено в EBox`
+        : `${registrar.name} · ${REGISTRAR_MODES[mode] ?? REGISTRAR_MODES.test}${noDps ? ' · чеки не йдуть у податкову' : ''}`
     return (
       <CenterState icon={Receipt} title={title} text={text}>
         {action}
@@ -472,18 +438,14 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
     <div role="group" aria-label="Зміна" className={cn('flex flex-col gap-2', !inline && 'sm:ml-auto sm:items-end')}>
       <div className="flex flex-wrap items-center gap-2">
         {/* Стан: крапка → каса · текст → режим каси, через 8px. Моя відкрита зміна і «Відкрити зміну» — усе в
-            самій кнопці (рядок лишається лише для чужої зміни, зміни на іншому пристрої й без ключа КЕП) */}
+            самій кнопці (рядок лишається лише для чужої зміни й без ключа КЕП) */}
         {!selling && !(keyReady && !shift) && (
           <div className="flex min-h-9 items-center gap-2">
             <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-muted-foreground/50" />
             <span className="text-sm">
               <span className="font-medium">{registrar.name}</span>
               {' · '}
-              {!shift
-                ? 'Зміну не відкрито'
-                : elsewhere
-                  ? `Зміна №${shiftNumberOf(shift)} відкрита на «${shift.deviceName || 'іншому пристрої'}»`
-                  : `Відкрита зміна касира ${shift.cashierName}`}
+              {shift ? `Відкрита зміна касира ${shift.cashierName}` : 'Зміну не відкрито'}
             </span>
             <Badge variant={registrar.mode === 'production' ? 'secondary' : 'outline'} className="shrink-0">
               {REGISTRAR_MODES[registrar.mode]}

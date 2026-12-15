@@ -1,6 +1,6 @@
 /**
  * Каси (ПРРО) і касири мережі — дані фіскального сервера ДПС за ключем КЕП власника
- * (поки 1 ФОП = 1 мережа). Вигаданих даних немає: усе приходить із ДПС (lib/dps.js).
+ * (поки 1 ФОП = 1 мережа). Вигаданих даних немає: усе приходить із ДПС (server/fops.js).
  *
  * Як це влаштовано в ДПС:
  *   - кожна каса (ПРРО) зареєстрована на конкретну господарську одиницю (ГО, форма 20-ОПП)
@@ -26,7 +26,7 @@ import { getKepSnapshot } from '@/lib/kep'
 import { syncNow } from '@/lib/sync'
 import { getNetworksSnapshot, NetworkError, updateNetworkWithRule, updateOwnNetwork } from '@/lib/networks'
 import { OWNER_CASHIER } from '@/lib/rules'
-import { isLocalKasa, kasaMode, kasaOf, kasyOf, kasyProblem, LOCAL_KASA } from '@/lib/kasy-core'
+import { kasaMode, kasaOf, kasyOf, kasyProblem } from '@/lib/kasy-core'
 
 export const REGISTRAR_MODES = { off: 'Вимкнена', test: 'Тестова', production: 'Робоча' }
 
@@ -210,10 +210,6 @@ export function registrarsHere(network, storeId, cash = null) {
     return { ...k, mode: seen?.mode ?? kasaMode(network, k), noDps: seen?.noDps ?? null }
   })
 }
-
-/** «Каса 1» магазину без кас ДПС (колишня «Каса без ПРРО»): id «local:<магазин>» (lib/kasy-core.js). */
-export const LOCAL_REGISTRAR = LOCAL_KASA
-export const isLocalRegistrar = (registrarId) => isLocalKasa(registrarId)
 
 /**
  * Касири ДПС для каси магазину storeId (налаштування магазину → «Каса»; колишній «Продає від імені»): [{ value, label, detail, own }].

@@ -730,16 +730,6 @@ function patchStaffAccess(network, userId, patch) {
 }
 
 /**
- * Свої графіки працівника по точках: { [точка]: days[7] } (точки, якої немає в списку, — як у неї самої). Старе поле
- * staffAccess[id].hours (один графік на всі точки чи 'any') прибирається — тепер діє лише те, що збережено тут.
- */
-export function setMemberHours(networkId, userId, byPlace) {
-  const entries = Object.entries(byPlace ?? {}).filter(([, days]) => days)
-  const hoursAt = entries.length ? Object.fromEntries(entries.map(([id, days]) => [id, { days: daysOf({ days }) }])) : undefined
-  return updateOwnNetwork(networkId, (network) => patchStaffAccess(network, userId, { hoursAt, hours: undefined }))
-}
-
-/**
  * Графік людини на багато дат одним записом (вікно «Змінити графік»: «Через день», «Змінами» 2/2 — робочі й вихідні впереміш):
  * byKey — { '2026-12-18': { shifts } | { off } | null }, null — прибрати дату (як щотижня).
  */

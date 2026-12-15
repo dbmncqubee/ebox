@@ -57,7 +57,6 @@ import { terminalsHere } from '@/lib/terminal'
 import { ReturnDialog } from '@/components/store/return-dialog'
 import { SearchField } from '@/components/store/store-header'
 import { useAuth } from '@/hooks/use-auth'
-import { useKep } from '@/hooks/use-kep'
 import { useMediaQuery, useWideScreen } from '@/hooks/use-media-query'
 import { useNetwork } from '@/hooks/use-networks'
 import { useNetworkProducts } from '@/hooks/use-products'
@@ -95,9 +94,9 @@ import { clearPendingPayment, isRemote, pendingPayment, recoverPending, remoteTe
 import { NOT_PAID, PAID_MANUALLY, useTerminalPay } from '@/components/store/terminal-pay'
 import { networkPath, productsPath, salePath } from '@/lib/routes'
 import { usesWorkplace, useWorkplace } from '@/lib/workplace'
-import { isShiftHere, networkEvents, openShift, payReceipt, quoteSale, returnsByReceipt, roundCash } from '@/lib/shifts'
+import { networkEvents, openShift, payReceipt, quoteSale, returnsByReceipt, roundCash } from '@/lib/shifts'
 import { linesGross, roundingOf, roundOffOf, roundPrice } from '@/lib/rounding'
-import { autoOpenRegistrar, isServerShift, myShiftOf, pickRegistrar, useCashStatus, useServerOnline } from '@/lib/cash'
+import { autoOpenRegistrar, myShiftOf, pickRegistrar, useCashStatus, useServerOnline } from '@/lib/cash'
 import { noDpsParts } from '@/lib/kasy-core'
 import { getPublicProfile } from '@/lib/auth'
 import { cn } from '@/lib/utils'
@@ -209,7 +208,6 @@ function StoreSale({ networkId, itemId }) {
   const [discountFor, setDiscountFor] = useState(null)
   const shifts = useShifts()
   const shiftHistory = useShiftHistory()
-  const key = useKep()
   const { currentUser } = useAuth()
   // покупець у кошику: телефон (+38), для нового — ім’я (теж у кошику профілю)
   const customerDraft = cartState.customer
@@ -242,10 +240,8 @@ function StoreSale({ networkId, itemId }) {
       return p && p.networkId === networkId ? p : undefined
     },
   }
-  // стовпці, де в жодного товару немає значення, — не показуємо (лише прочерки)
   // «+1 у кошик» для рядків і плиток — та сама функція (рядки memo не перемальовуються), всередині — свіжа add
   const addRef = useRef(null)
-  const onAdd = useCallback((productId, n) => addRef.current?.(productId, n), [])
 
   const cash = useCashStatus(network?.id, store?.id, shifts)
   const serverOnline = useServerOnline(cash)
@@ -254,20 +250,19 @@ function StoreSale({ networkId, itemId }) {
   // продавати можуть власник і учасники з позначкою «Каса» в цьому магазині
   if (!canSellIn(network, store.id)) return <Navigate to={networkPath(network.id)} replace />
 
-  // продавати можна лише з моєю відкритою зміною на цьому пристрої (і ключем КЕП); до того кошик порожній —
+  // продавати можна лише з моєю відкритою зміною (і ключем КЕП касира); до того кошик порожній —
   // по центру лише «Відкрити зміну» (ShiftBar layout="center")
   const registrars = registrarsHere(network, store.id, cash)
-  // моя зміна: серверна — касир зміни = мій касир (з будь-якого пристрою, ключ касира — на сервері);
-  // стара (каса на пристрої) — відкрита мною на цьому пристрої й ключ КЕП тут
+  // моя зміна: касир зміни = мій касир (з будь-якого пристрою, ключ касира — на сервері)
   // без зв’язку із сервером EBox кошик блокується, як без відкритої зміни (позиції лишаються — з’являться, щойно зв’язок повернеться)
   // каса для мене (lib/cash pickRegistrar): на ній моя зміна чи вона відкриється сама
-  const here = myShiftOf(registrars, shifts, cash, { userId: currentUser?.id, legacyHere: isShiftHere })
-  const autoKasa = autoOpenRegistrar(registrars, shifts, cash, { online: serverOnline, userId: currentUser?.id, legacyHere: isShiftHere })
-  const selling = (here ? (isServerShift(here) ? serverOnline && Boolean(cash.cashier?.hasKey) : Boolean(key)) : false) ||
+  const here = myShiftOf(registrars, shifts, cash)
+  const autoKasa = autoOpenRegistrar(registrars, shifts, cash, { online: serverOnline })
+  const selling = (Boolean(here) && serverOnline && Boolean(cash.cashier?.hasKey)) ||
     // зміни ще немає — вона відкриється сама з першим чеком (lib/cash autoOpenRegistrar): кошик працює одразу
     Boolean(autoKasa)
   // каса без ДПС (власник 2026-12-12): зміна не відкриється — у кошику й підказках причина, а не «Зміну не відкрито»
-  const blockedKasa = here ? null : pickRegistrar(registrars, shifts, { userId: currentUser?.id, legacyHere: isShiftHere })
+  const blockedKasa = here ? null : pickRegistrar(registrars, shifts)
   const closedText =
     (blockedKasa?.noDps && noDpsParts(blockedKasa.noDps, cash.registers?.find((r) => r.registrarId === blockedKasa.id)?.cashier?.cashierName)?.title) || 'Зміну не відкрито'
   // у вузькій смузі кошика на телефоні — коротко
@@ -2065,16 +2060,14 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
   const ordered = part && part.kind !== 'prepay' ? part : null
   const [partText, setPartText] = useState('')
   const shifts = useShifts()
-  const { currentUser } = useAuth()
   const fieldId = useId()
-  // моя зміна НА ЦЬОМУ пристрої (зміна в ДПС живе там, де її відкрили)
   const cash = useCashStatus(network.id, store.id, shifts)
   // закриті в ДПС каси не показуємо
   const registrars = registrarsHere(network, store.id, cash)
   const online = useServerOnline(cash)
-  const myShift = myShiftOf(registrars, shifts, cash, { userId: currentUser?.id, legacyHere: isShiftHere })
+  const myShift = myShiftOf(registrars, shifts, cash)
   // зміни ще немає — відкриється сама з першим чеком на цій касі
-  const autoRegistrar = myShift ? null : autoOpenRegistrar(registrars, shifts, cash, { online, userId: currentUser?.id, legacyHere: isShiftHere })
+  const autoRegistrar = myShift ? null : autoOpenRegistrar(registrars, shifts, cash, { online })
   const saleRegistrarId = myShift?.registrarId ?? autoRegistrar?.id ?? null
   // галочки «Фіскалізувати чек» більше немає (власник 2026-12-12: «фискальный чек галочку удаляй она не нужна у нас для этого
   // тестовый режим есть!»): на робочій касі кожен чек — фіскальний, для перевірок — тестовий режим каси
@@ -2229,7 +2222,7 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
     else cardPart = round(toPay - roundCash(cashNumber, cashOn))
   }
   // каса на сервері: без інтернету чек не провести (у ДПС пише лише сервер EBox — тому чеки з різних пристроїв не конфліктують)
-  if (!problem && lines.length > 0 && (isServerShift(myShift) || autoRegistrar) && !online) problem = 'Немає інтернету — без зв’язку з EBox продавати не можна. Щойно зв’язок повернеться, продаж стане доступним.'
+  if (!problem && lines.length > 0 && (myShift || autoRegistrar) && !online) problem = 'Немає інтернету — без зв’язку з EBox продавати не можна. Щойно зв’язок повернеться, продаж стане доступним.'
   const cardAmount = !needMethod ? 0 : method === 'card' ? toPay : method === 'mixed' ? cardPart : 0
   if (!problem && ownCard && Math.abs(ownCard.amount - cardAmount) > 0.001)
     problem = `Карткою вже сплачено ${formatUah(ownCard.amount)} — поверніть кошик і спосіб оплати як були, щоб провести чек, або поверніть гроші на картку.`

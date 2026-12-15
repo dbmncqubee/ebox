@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { getCurrentUser } from '@/lib/auth'
 import { getNetworksSnapshot } from '@/lib/networks'
 import { autoCloseDeadline } from '@/lib/prro'
-import { closeShift, getShiftsSnapshot, isShiftHere } from '@/lib/shifts'
+import { closeShift, getShiftsSnapshot } from '@/lib/shifts'
 
 const CHECK_EVERY_MS = 30 * 1000
 
@@ -20,9 +20,7 @@ export function useShiftAutoClose() {
       const now = new Date()
       const networks = getNetworksSnapshot()
       for (const shift of Object.values(getShiftsSnapshot())) {
-        // зміна, відкрита на іншому пристрої, закривається лише там (Z-звіт у ДПС — з того пристрою)
-        const here = shift.runtime === 'server' || isShiftHere(shift)
-        if (shift.openedBy !== userId || !here || closing.has(shift.registrarId)) continue
+        if (shift.openedBy !== userId || closing.has(shift.registrarId)) continue
         const network = networks.find((n) => n.id === shift.networkId)
         const deadline = autoCloseDeadline(network, shift.storeId, shift.openedAt)
         if (!deadline || now < deadline) continue

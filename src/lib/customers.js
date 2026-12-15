@@ -149,16 +149,6 @@ export function createCustomer(networkId, { phone, firstName, lastName = '' }, s
   return customer
 }
 
-/** Змінити бонуси покупця на delta (нараховано +, списано −); не менше нуля. → новий залишок. */
-export function changeBonus(customerId, delta) {
-  const all = readAll()
-  const customer = all.find((c) => c.id === customerId)
-  if (!customer) return null
-  const balance = Math.max(0, Math.round(((customer.bonus ?? 0) + delta) * 100) / 100)
-  writeAll(all.map((c) => (c.id === customerId ? { ...c, bonus: balance } : c)))
-  return balance
-}
-
 export function getCustomer(customerId) {
   return readAll().find((c) => c.id === customerId) ?? null
 }

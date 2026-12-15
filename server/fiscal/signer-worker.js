@@ -40,7 +40,7 @@ const libFile = (name) => {
 /* ---------- синхронний HTTP для бібліотеки (лише сервери TSP центрів КЕП) ---------- */
 
 const CAS = JSON.parse(libFile('CAs.json').toString('utf8'))
-// хост — через URL, адреса з логіном / паролем — відмова (аудит 2026-12-08, як server/tsp.js)
+// хост — через URL, адреса з логіном / паролем — відмова (аудит 2026-12-08)
 const hostOf = (address) => {
   const raw = String(address ?? '').trim()
   try {
@@ -81,7 +81,7 @@ const fetchWorker = new Worker(
 )
 fetchWorker.unref()
 
-/** XMLHttpRequest, який розуміє лише формат посередника бібліотеки ІІТ (як server/tsp.js), синхронно. */
+/** XMLHttpRequest, який розуміє лише формат посередника бібліотеки ІІТ, синхронно. */
 class SyncXHR {
   constructor() {
     this.status = 0
@@ -413,46 +413,15 @@ function certsFromCa(eu, { key, password }, cmpAddress) {
   }
 }
 
-/** Перевірити підпис (CAdES, дані всередині): підписувач, позначка часу, дані. */
-function verify(eu, signed) {
-  try {
-    setTimestamp(eu, null)
-  } catch {
-    // режим уже офлайн
-  }
-  let info
-  try {
-    info = eu.VerifyDataInternal(signed)
-  } catch (error) {
-    throw wrapError(error, 'Підпис не пройшов перевірку')
-  }
-  // час підпису: позначка часу (CAdES-T) — з GetSignTimeInfo підписувача №0; запасний — з результату перевірки
-  let time = null
-  try {
-    time = eu.GetSignTimeInfo(0, signed)
-  } catch {
-    time = info.GetTimeInfo?.() ?? null
-  }
-  const owner = info.GetOwnerInfo?.()
-  return {
-    signer: owner?.GetSubjCN?.() ?? null,
-    timeStamp: Boolean(time?.IsTimeStamp?.()),
-    time: time?.GetTime?.() ? new Date(time.GetTime()).toISOString() : null,
-    data: info.GetData?.() ?? null,
-  }
-}
-
 /* ---------- черга повідомлень ---------- */
 
 parentPort.on('message', async (job) => {
   try {
     const eu = await loadLibrary()
     let result
-    if (job.op === 'warmup') result = true
-    else if (job.op === 'inspect') result = inspect(eu, job.material)
+    if (job.op === 'inspect') result = inspect(eu, job.material)
     else if (job.op === 'certsFromCa') result = certsFromCa(eu, job.material, job.cmpAddress)
     else if (job.op === 'sign') result = sign(eu, job.material, job.data, job)
-    else if (job.op === 'verify') result = verify(eu, job.data)
     else throw new SignError(`Невідома дія ${job.op}`)
     parentPort.postMessage({ id: job.id, ok: true, result })
   } catch (error) {

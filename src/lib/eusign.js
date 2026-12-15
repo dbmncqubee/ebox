@@ -10,7 +10,6 @@
  * КЕП (OCSP, CMP, позначки часу) немає — для них браузеру потрібен посередник.
  */
 
-import { API_BASE } from '@/lib/api'
 import { findCertificates } from '@/lib/x509'
 
 const BASE = `${import.meta.env.BASE_URL}eusign/`
@@ -228,51 +227,5 @@ export function loadCas() {
       .catch(() => [])
   }
   return casList
-}
-
-/** «КНЕДП АЦСК АТ КБ "ПРИВАТБАНК"» і «АЦСК «ПриватБанк»» → «кнедпацскаткбприватбанк» / «ацскприватбанк». */
-const squash = (text) => String(text ?? '').toLocaleLowerCase('uk').replace(/[^\p{L}\p{N}]/gu, '')
-
-/**
- * Центр КЕП ключа за ПОВНОЮ назвою видавця сертифіката (CN із самого ключа): спершу точний збіг із
- * issuerCNs, далі — без лапок, пробілів і регістру, далі — одна назва містить іншу.
- */
-function findCa(list, issuerCN) {
-  const exact = String(issuerCN ?? '').trim()
-  if (!exact) return null
-  const byExact = list.find((ca) => (ca.issuerCNs ?? []).includes(exact))
-  if (byExact) return byExact
-  const key = squash(exact)
-  return (
-    list.find((ca) => (ca.issuerCNs ?? []).some((cn) => squash(cn) === key)) ??
-    list.find((ca) => (ca.issuerCNs ?? []).some((cn) => squash(cn).length > 6 && (key.includes(squash(cn)) || squash(cn).includes(key)))) ??
-    null
-  )
-}
-
-// типи підпису бібліотеки ІІТ (euscpt.js: EU_SIGN_TYPE_CADES_BES / EU_SIGN_TYPE_CADES_T)
-const SIGN_BES = 1
-const SIGN_T = 4
-
-/**
- * Позначка часу на підписі (CAdES-T): бібліотека звертається до сервера TSP центру КЕП через
- * посередника EBox (/api/tsp, server/tsp.js). Без неї — звичайний підпис (офлайн режим бібліотеки).
- */
-function setTimestamp(eu, ca) {
-  let settings = eu.CreateModeSettings()
-  settings.SetOfflineMode(!ca)
-  eu.SetModeSettings(settings)
-  settings = eu.CreateTSPSettings()
-  settings.SetGetStamps(Boolean(ca))
-  if (ca) {
-    settings.SetAddress(ca.tspAddress)
-    settings.SetPort(String(ca.tspAddressPort ?? '80'))
-    eu.SetXMLHTTPProxyService(`${API_BASE}/api/tsp`)
-  }
-  eu.SetTSPSettings(settings)
-  eu.SetRuntimeParameter('SignType', ca ? SIGN_T : SIGN_BES)
-  // ДПС: позначка часу — лише на ПІДПИСІ (signature-time-stamp); позначку часу вмісту (content-time-stamp)
-  // ДПС відхиляє: «Повідомлення не може містити позначку часу контента» — бібліотека ІІТ ставить її за замовчуванням
-  eu.SetRuntimeParameter('SignIncludeContentTimeStamp', false)
 }
 

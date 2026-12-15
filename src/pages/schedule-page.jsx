@@ -302,7 +302,7 @@ function ShiftList({ shifts, places, now }) {
 }
 
 /** Вибраний день угорі: назва → «Працюєте до» → смуга дня → точки по черзі. Власнику — «Змінити». */
-function DayCard({ dayKey, day, places, now, wide, self, onEdit }) {
+function DayCard({ dayKey, day, places, now, self, onEdit }) {
   const today = dayKey === now.date
   const work = day.kind === 'work'
   const timed = day.shifts.filter((s) => !s.allDay)
@@ -648,7 +648,7 @@ function MonthPage({ network, userId, editable = false }) {
       <div data-glass-body="" className="flex flex-col gap-3">
         {name && bar}
         <MonthFigures month={month} days={days} />
-        <DayCard dayKey={selected} day={selectedDay} places={places} now={now} wide={wide} self={!editable} onEdit={editable ? () => setEditing({ day: selected }) : null} />
+        <DayCard dayKey={selected} day={selectedDay} places={places} now={now} self={!editable} onEdit={editable ? () => setEditing({ day: selected }) : null} />
         <MonthGrid month={month} days={days} places={places} selected={selected} now={now} compact={!wide} onPick={pick} />
         {editable && !wide && (
           <div className="flex justify-end">
