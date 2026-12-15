@@ -52,8 +52,6 @@ const OUTBOX_KEY = 'ebox.sync.outbox'
 // чеки каси, що прийшли раніше за свою зміну (server/receipts.js): { shiftId: [чек] } — вкладаються, щойно зміна прийде
 const LOOSE_RECEIPTS_KEY = 'ebox.sync.looseReceipts'
 const LOOSE_MAX_MS = 2 * 24 * 60 * 60 * 1000 // чек без своєї зміни чекає її не довше (зміна — до 24 год)
-const DONE_KEY = 'ebox.sync.done' // виконані дії (останні 200): для вкладки «Виконані»
-const DONE_LIMIT = 200
 const STOCK_KEY = 'ebox.sync.stock' // залишки із сервера: { "товар|точка": кількість }
 const HAVE_KEY = 'ebox.sync.have' // «є / немає» в точках, де кількості не видно: { мережа: { "товар|точка": 1 } } (lib/stock-have)
 const cursorKey = (userId) => `ebox.sync.cursor.${userId}`
@@ -483,19 +481,6 @@ export function getQueueSnapshot() {
   return queueSnapshot
 }
 
-let doneSnapshot = null
-let doneRaw = null
-/** Виконані дії активного профілю (нові — першими): [{ …дія, doneAt }]. */
-export function getDoneSnapshot() {
-  const user = getAuthSnapshot().currentUser
-  const raw = `${user?.id}|${rawGet(DONE_KEY)}`
-  if (raw !== doneRaw) {
-    doneRaw = raw
-    doneSnapshot = user ? readJson(DONE_KEY, []).filter((o) => o.userId === user.id) : []
-  }
-  return doneSnapshot
-}
-
 /** { online, syncing, pending, lastSyncAt, error, round } — для кнопки синхронізації. */
 export function getSyncSnapshot() {
   if (!statusSnapshot) {
@@ -608,7 +593,7 @@ async function pushFor(userId, token, between = null) {
       writeOutbox(readOutbox().map((o) => (ids.has(o.opId) ? { ...o, sending: false } : o)))
       throw err
     }
-    // виконані — з черги в «Виконані»; немає прав (повторювати марно) — теж туди, з поясненням, а запис тут — як на сервері;
+    // виконані — з черги геть; немає прав (повторювати марно) — теж геть, із повідомленням, а запис тут — як на сервері;
     // інша помилка — дія ЛИШАЄТЬСЯ в черзі з текстом помилки
     const applied = new Set(result.applied)
     const denied = new Map(result.rejected.filter((r) => r.code === 'FORBIDDEN').map((r) => [r.opId, r]))
@@ -619,11 +604,6 @@ async function pushFor(userId, token, between = null) {
     if (broken.length) console.warn('sync: сервер не прийняв дії', broken)
     if (broken.length) setStatus({ error: broken[0].message })
     const current = readOutbox()
-    const now = new Date().toISOString()
-    const finished = current
-      .filter((o) => applied.has(o.opId) || denied.has(o.opId))
-      .map(({ sending: _s, error: _e, ...o }) => ({ ...o, doneAt: now, ...(denied.has(o.opId) ? { error: denied.get(o.opId).message } : {}) }))
-    if (finished.length) writeJson(DONE_KEY, [...finished.reverse(), ...readJson(DONE_KEY, [])].slice(0, DONE_LIMIT))
     writeOutbox(
       current
         .filter((o) => !applied.has(o.opId) && !denied.has(o.opId))
@@ -635,7 +615,7 @@ async function pushFor(userId, token, between = null) {
       const back = [...denied.values()]
       applyRemote({ records: back.map((r) => r.record).filter(Boolean), stock: back.map((r) => r.stock).filter(Boolean) }, { userId })
       if (userId === getAuthSnapshot().currentUser?.id) {
-        showNotice({ title: 'Зміну не збережено', text: back.length > 1 ? `Немає прав — скасовано ${plural(back.length, ['дію', 'дії', 'дій'])}. Подробиці — натисніть хмару біля пошуку` : back[0].message })
+        showNotice({ title: 'Зміну не збережено', text: back.length > 1 ? `Немає прав — скасовано ${plural(back.length, ['дію', 'дії', 'дій'])}` : back[0].message })
       }
     }
   }

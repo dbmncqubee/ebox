@@ -349,8 +349,6 @@ export const allRulesFor = (kind) => Object.fromEntries(ruleKeysFor(kind).map((k
 export const STOCK_RULES = ['stockView', 'receipt', 'writeoff', 'inventory', 'transferSend', 'transferReceive', 'transferRequest']
 /** З цими правилами людина працює з обліком точки. */
 export const STOCK_EXACT_RULES = [...STOCK_RULES, 'stockPost']
-/** Залишок своєї точки бачить кожен, хто в ній щось робить із товаром (так само server/access.js). */
-export const STOCK_HERE_RULES = ['productsView', 'sell', 'refund', 'productsAdd', 'productsEdit', 'labelsPrint', ...STOCK_EXACT_RULES]
 /** Залишок своєї точки лише «є / немає» — більше не буває (stockMode прибрано 2026-12-10): у своїй точці завжди кількість. */
 export const onlyHaveHere = () => false
 /** Сторінка «Чеки»: будь-яке з цих правил відкриває її. */

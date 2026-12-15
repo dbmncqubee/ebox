@@ -16,9 +16,6 @@ export const SEGMENT_IDLE = 'border-gs-line text-gs-900 hover:bg-gs-100 hover:te
 export const SEGMENT_PICKED = 'accent-fill border-transparent'
 /** Ряд пігулок: 8px між ними. */
 export const SEGMENT_BAR = 'gap-2'
-// для списків на сірому тлі (телефони й термінали каси): вибраний рядок — біле тло, сама сіра підкладка
-export const SEGMENT_ACTIVE = 'bg-gs-seg-active text-gs-seg-active-fg shadow-[0_1px_2px_#0000001f] hover:text-gs-seg-active-fg'
-export const SEGMENT_TRACK = 'bg-gs-seg-track text-gs-900'
 
 /**
  * options — [{ value, label, icon? }]; label — назва групи (видима над перемикачем, якщо

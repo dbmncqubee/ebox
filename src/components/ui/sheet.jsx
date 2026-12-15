@@ -10,12 +10,6 @@ function Sheet({
   return <SheetPrimitive.Root data-slot="sheet" {...props} />
 }
 
-function SheetClose({
-  ...props
-}) {
-  return <SheetPrimitive.Close data-slot="sheet-close" {...props} />
-}
-
 function SheetPortal({
   ...props
 }) {
@@ -118,7 +112,6 @@ function SheetDescription({
 
 export {
   Sheet,
-  SheetClose,
   SheetContent,
   SheetHeader,
   SheetTitle,

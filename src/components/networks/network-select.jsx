@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { Building2, Loader2, Store, Warehouse } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -15,33 +14,7 @@ import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/form-field'
 import { ChoiceCards } from '@/components/choice-cards'
 import { createNetwork, createNetworkFor, NetworkError } from '@/lib/networks'
-import { locationPath } from '@/lib/routes'
 
-/**
- * «Винести в нову мережу» на сторінці точки (лише власник, у мережі кілька точок): точка стає окремим бізнесом — одразу її сторінка там.
- */
-export function MoveToNewNetwork({ network, kind, item }) {
-  const navigate = useNavigate()
-  const [creating, setCreating] = useState(false)
-  return (
-    <div className="flex">
-      <Button type="button" variant="secondary" className="max-sm:w-full" aria-haspopup="dialog" onClick={() => setCreating(true)}>
-        <Building2 aria-hidden="true" />
-        Винести в нову мережу
-      </Button>
-      <CreateNetworkDialog
-        network={network}
-        kind={kind}
-        item={item}
-        open={creating}
-        onOpenChange={setCreating}
-        onCreated={({ network: created, moved }) => {
-          if (moved) navigate(locationPath(created.id, kind, item.id))
-        }}
-      />
-    </div>
-  )
-}
 
 /** Що в мережі — вирішує власник (рішення 2026-11-25); змінити можна в «Налаштуваннях мережі». */
 const TYPES = [

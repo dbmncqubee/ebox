@@ -7,7 +7,7 @@
 import { a4Document } from '@/lib/a4-pages'
 import { formatAmount, formatRateLine, formatUah, kindOf, resolveRate, toUah } from '@/lib/currencies'
 import { getRatesSnapshot } from '@/lib/rates'
-import { escapeHtml, printA4 } from '@/lib/printers'
+import { escapeHtml } from '@/lib/printers'
 import { UNITS } from '@/lib/products'
 import { DOC_TYPES } from '@/lib/stock-docs'
 import { round2 } from '@/lib/utils'
@@ -162,11 +162,6 @@ export function stockDocHtml(doc, ctx = {}) {
     rows,
     tail: `${totals}<div class="signs">${signatures.map((s) => `<div>${s}</div>`).join('')}</div>`,
   })
-}
-
-/** Надрукувати документ на A4 — принтер документів, вибраний у вікні друку (components/print/doc-print-dialog.jsx). */
-export function printStockDoc(doc, ctx) {
-  return printA4(stockDocHtml(doc, ctx))
 }
 
 /** Замовлення текстом — надіслати постачальнику в месенджер чи поштою (без цін закупівлі). */

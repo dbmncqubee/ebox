@@ -185,7 +185,6 @@ export const addDays = (key, n) => {
 }
 /** День тижня дати: 0 = понеділок. */
 export const weekdayOfKey = (key) => (new Date(utcOf(key)).getUTCDay() + 6) % 7
-export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 /** Запис дня з даних → чистий: { off } | { shifts } | null (немає чи зіпсований). */
 export function cleanDay(day) {

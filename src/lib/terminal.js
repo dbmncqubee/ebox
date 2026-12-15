@@ -38,12 +38,6 @@ export class TerminalError extends Error {
 const unavailable = (message, midway = false) => new TerminalError(message, { code: 'unavailable', midway })
 const cleanIpc = (message = '') => String(message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
-/** Підпис у налаштуваннях: «192.168.1.50:2000» або «USB · драйвер банку». */
-export function terminalLabel(terminal) {
-  if (!terminal) return ''
-  return terminal.connection === 'usb' ? 'USB · драйвер банку на комп’ютері каси' : `${terminal.host}:${terminal.port ?? TERMINAL_PORT.network}`
-}
-
 /** «ПриватБанк · Каса біля входу» — назва термінала (рішення власника 2026-12-02); без назви (старі прив’язки) — адреса. */
 export function terminalTitle(terminal) {
   if (!terminal) return ''

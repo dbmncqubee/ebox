@@ -9,9 +9,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Hint } from '@/components/ui/tooltip'
 import { networkNameSchema } from '@/lib/network-schema'
-import { archiveLocation, can, deleteLocation, deleteNetwork, renameNetwork, updateLocation } from '@/lib/networks'
+import { can, deleteNetwork, renameNetwork, updateLocation } from '@/lib/networks'
 import { plural, STORE_FORMS, WAREHOUSE_FORMS } from '@/lib/plural'
-import { networksPath, pointsPath } from '@/lib/routes'
+import { networksPath } from '@/lib/routes'
 
 /*
  * Назва й видалення мережі, магазину й складу — на їхніх сторінках (рішення власника 2026-11-26, варіант «В», як Shopify, GitHub,
@@ -153,27 +153,6 @@ export function DeleteNetwork({ network }) {
         errorMessage="Не вдалося видалити. Спробуйте ще раз."
         onDelete={() => deleteNetwork(network.id)}
         onDeleted={() => navigate(networksPath(), { replace: true })}
-      />
-    </DangerZone>
-  )
-}
-
-/** «Закрити або видалити магазин / склад» (правило «Видаляти точку»): в архів або назавжди — і назад до мережі. */
-export function DeletePoint({ network, kind, item }) {
-  const navigate = useNavigate()
-  const config = configOf(kind)
-  return (
-    <DangerZone title={`Закрити або видалити ${kind === 'stores' ? 'магазин' : 'склад'}`} text={KEEP}>
-      <ConfirmDeleteButton
-        label={`${config.deleteLabel}…`}
-        title={config.deleteTitle(item)}
-        description={config.deleteHint}
-        confirmText={item.name}
-        errorMessage={config.deleteError}
-        onDelete={() => deleteLocation(network.id, kind, item.id)}
-        onArchive={() => archiveLocation(network.id, kind, item.id)}
-        archiveHint={config.archiveHint}
-        onDeleted={() => navigate(pointsPath(network.id), { replace: true })}
       />
     </DangerZone>
   )

@@ -740,21 +740,6 @@ export function setMemberHours(networkId, userId, byPlace) {
 }
 
 /**
- * Графік людини за датами (власник 2026-12-13; src/lib/work-hours.js staffDayOf): keys — дати «2026-12-18» (відпустка — кілька
- * днів), day — { off: 'off' | 'vacation' | 'sick' } | { shifts: [{ at, from, to }] } | null (прибрати — як щотижня).
- * Старі дати (понад 62 дні тому) прибираються, щоб запис мережі не ріс.
- */
-export function setMemberDays(networkId, userId, keys, day) {
-  const clean = day ? cleanDay(day) : null
-  const oldest = addDays(todayIn('Europe/Kyiv'), -62)
-  return updateOwnNetwork(networkId, (network) => {
-    const dates = Object.fromEntries(Object.entries(network.staffAccess?.[userId]?.dates ?? {}).filter(([key]) => key >= oldest && !keys.includes(key)))
-    if (clean) for (const key of keys) dates[key] = clean
-    return patchStaffAccess(network, userId, { dates: Object.keys(dates).length ? dates : undefined })
-  })
-}
-
-/**
  * Графік людини на багато дат одним записом (вікно «Змінити графік»: «Через день», «Змінами» 2/2 — робочі й вихідні впереміш):
  * byKey — { '2026-12-18': { shifts } | { off } | null }, null — прибрати дату (як щотижня).
  */
@@ -794,22 +779,6 @@ export function schedulePlacesOf(network, userId) {
   const mine = workPlacesOf(network, userId)
   const all = [...(network?.stores ?? []), ...(network?.warehouses ?? [])]
   return mine.length ? all.filter((p) => mine.includes(p.id)) : all
-}
-
-/**
- * Свої графіки працівника по точках, як їх показати й змінювати: { [точка]: days[7] }. Старий один графік на всі точки
- * (staffAccess[id].hours.days) — як свій у кожній точці; старе 'any' — немає своїх (діє, доки не збережуть заново).
- */
-export function memberHoursAt(network, userId) {
-  const access = network.staffAccess?.[userId]
-  const out = {}
-  const legacy = access?.hours?.days ? daysOf(access.hours) : null
-  for (const p of [...(network.stores ?? []), ...(network.warehouses ?? [])]) {
-    const own = access?.hoursAt?.[p.id]
-    if (own?.days) out[p.id] = daysOf(own)
-    else if (legacy) out[p.id] = legacy
-  }
-  return out
 }
 
 /** Точки, де людина працює (є хоч одне правило) — як рахує сервер (server/members.js schedulesOf). */

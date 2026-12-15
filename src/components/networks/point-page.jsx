@@ -18,7 +18,6 @@ import { kasaPrro, kasyOf } from '@/lib/kasy-core'
 import { archiveLocation, can, canCreateIn, canNetwork, deleteLocation, linkedLocations, locationTotal, sellsAtZero, setSellAtZero } from '@/lib/networks'
 import { prroOf } from '@/lib/prro'
 import { locationPath, pointPartPath, pointSettingsPath, pointsPath, schedulePath } from '@/lib/routes'
-import { cn } from '@/lib/utils'
 
 /*
  * Сторінка магазину чи складу — «Зведення → подробиці» (варіант B; власник 2026-12-09: «нравится вариант б но чтобы не окнами
