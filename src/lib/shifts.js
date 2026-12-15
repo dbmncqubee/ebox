@@ -25,6 +25,7 @@ import { vatKey } from '@/lib/vat'
 import { vatByCode } from '@/lib/excise'
 import { prroOf } from '@/lib/prro'
 import { kasaOf } from '@/lib/kasy-core'
+import { parsedOf, rememberParsed } from '@/lib/json-cache'
 import { linesGross, roundingOf, roundOffOf } from '@/lib/rounding'
 import { formatShortName } from '@/lib/user-name'
 import { modeOf, returnModeOk, returnModeText, saleWithoutDps } from '@/lib/fiscal/docs'
@@ -53,12 +54,18 @@ function readRaw(key) {
   }
 }
 
-function readJson(key, fallback) {
+/** Колекція вже розібраною (lib/json-cache — спільна із синхронізацією): десятки МБ історії не розбираємо двічі. Не змінювати на місці. */
+function readShared(key, raw, fallback) {
+  const hit = parsedOf(key, raw)
+  if (hit !== undefined) return hit ?? fallback
+  let value = null
   try {
-    return JSON.parse(readRaw(key) ?? 'null') ?? fallback
+    value = JSON.parse(raw ?? 'null')
   } catch {
-    return fallback
+    value = null
   }
+  rememberParsed(key, raw, value)
+  return value ?? fallback
 }
 
 export function subscribe(listener) {
@@ -82,7 +89,7 @@ let cachedShifts = {}
 export function getShiftsSnapshot() {
   const raw = readRaw(SHIFTS_KEY)
   if (raw !== cachedRaw) {
-    cachedShifts = readJson(SHIFTS_KEY, {})
+    cachedShifts = readShared(SHIFTS_KEY, raw, {})
     cachedRaw = raw
   }
   return cachedShifts
@@ -141,7 +148,7 @@ function refreshOnRefusal(error) {
  * картку списано — чек пройде, навіть якщо ціну тим часом змінили. Власнику й старій зміні на пристрої не потрібно — null.
  */
 export async function quoteSale({ networkId, storeId, registrarId, lines, customerId = null, bonusPay = 0 }) {
-  const shift = readJson(SHIFTS_KEY, {})[registrarId]
+  const shift = getShiftsSnapshot()[registrarId]
   if (!isServerShift(shift)) return null
   const network = getNetworksSnapshot().find((n) => n.id === networkId)
   const round = (value) => Math.round(value * 100) / 100
@@ -169,7 +176,7 @@ export async function quoteSale({ networkId, storeId, registrarId, lines, custom
 
 /** Зміна каси в цьому магазині, відкрита на сервері (інших не буває); немає — помилка. */
 function requireShift(registrarId, storeId) {
-  const shift = readJson(SHIFTS_KEY, {})[registrarId]
+  const shift = getShiftsSnapshot()[registrarId]
   if (!isServerShift(shift) || shift.storeId !== storeId) throw new ShiftError('Спершу відкрийте зміну', { code: 'NO_SHIFT' })
   return shift
 }
@@ -190,7 +197,7 @@ export async function openShift({ networkId, storeId, registrarId, moveDevice = 
  * auto — закрито автоматично (налаштування «Автозакриття зміни» мережі).
  */
 export async function closeShift(registrarId, { auto = false } = {}) {
-  const shift = readJson(SHIFTS_KEY, {})[registrarId]
+  const shift = getShiftsSnapshot()[registrarId]
   if (!isServerShift(shift)) return
   const { shift: closed } = await viaServer(() => cashApi('close', { networkId: shift.networkId, storeId: shift.storeId, registrarId, auto }))
   return closed ?? undefined
@@ -560,10 +567,12 @@ export async function serviceCash({ networkId, storeId, registrarId, type, amoun
  * а вже повернене рахуємо з усіх магазинів.
  */
 function networkReceipts(networkId) {
-  const list = [
-    ...Object.values(readJson(SHIFTS_KEY, {})),
-    ...readJson(HISTORY_KEY, []),
-  ]
+  // одне повернення питає чеки мережі кілька разів (вибір, розподіл виплати, перевірка) — список один, поки дані ті самі
+  const open = getShiftsSnapshot()
+  const closed = getShiftHistorySnapshot()
+  const was = cachedReceipts
+  if (was && was.networkId === networkId && was.open === open && was.closed === closed && was.found === foundShifts) return was.list
+  const list = [...Object.values(open), ...closed]
     .filter((s) => s.networkId === networkId)
     .flatMap((shift) => shift.receipts.map((receipt) => ({ receipt, shift })))
   const known = new Set(list.map((x) => x.receipt.id))
@@ -575,8 +584,10 @@ function networkReceipts(networkId) {
       list.push({ receipt, shift })
     }
   }
+  cachedReceipts = { networkId, open, closed, found: foundShifts, list }
   return list
 }
+let cachedReceipts = null
 
 /*
  * Чеки інших магазинів мережі продавець не бачить (права на сервері, server/access.js). Для повернення сервер знаходить
@@ -767,7 +778,7 @@ let cachedHistory = []
 export function getShiftHistorySnapshot() {
   const raw = readRaw(HISTORY_KEY)
   if (raw !== cachedHistoryRaw) {
-    cachedHistory = readJson(HISTORY_KEY, [])
+    cachedHistory = readShared(HISTORY_KEY, raw, [])
     cachedHistoryRaw = raw
   }
   return cachedHistory
@@ -805,13 +816,20 @@ export function storeEvents(storeId, openShifts, closedShifts) {
       })
     }
   }
-  return events.sort((a, b) => String(b.at).localeCompare(String(a.at)))
+  return events.sort(newestFirst)
+}
+
+/** Нові зверху. Час — рядок ISO: порівнюємо як є (localeCompare на тисячах чеків — у рази повільніше). */
+function newestFirst(a, b) {
+  const x = String(a.at)
+  const y = String(b.at)
+  return x < y ? 1 : x > y ? -1 : 0
 }
 
 /** Події всієї мережі (як storeEvents, але всіх її магазинів) — для повернення з будь-якого магазину. */
 export function networkEvents(networkId, openShifts, closedShifts) {
   const stores = new Set([...Object.values(openShifts), ...closedShifts].filter((s) => s.networkId === networkId).map((s) => s.storeId))
-  return [...stores].flatMap((storeId) => storeEvents(storeId, openShifts, closedShifts)).sort((a, b) => String(b.at).localeCompare(String(a.at)))
+  return [...stores].flatMap((storeId) => storeEvents(storeId, openShifts, closedShifts)).sort(newestFirst)
 }
 
 /**

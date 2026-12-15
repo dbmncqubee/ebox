@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Loader2, ReceiptText, Search, Undo2 } from 'lucide-react'
 import { receiptNoOf } from '@/lib/receipt-print'
 
@@ -16,7 +16,7 @@ import { ShiftBar } from '@/components/store/shift-bar'
 import { SearchField } from '@/components/store/store-header'
 import { QuantityStepper } from '@/components/quantity-stepper'
 import { useShifts } from '@/hooks/use-shifts'
-import { smartMatch } from '@/lib/smart-search'
+import { compileQuery, searchText } from '@/lib/smart-search'
 import { formatUah, parseDecimal } from '@/lib/currencies'
 import { UNITS } from '@/lib/products'
 import { fitQty } from '@/lib/units'
@@ -32,6 +32,7 @@ import { cashRoundingOn, findSaleElsewhere, openShift, refundAmount, refundBaseO
 import { cn, round2 } from '@/lib/utils'
 import { EmptyState } from '@/components/empty-state'
 import { ListBox } from '@/components/list-box'
+import { useVirtualList, VirtualGap } from '@/components/virtual-rows'
 import { qtyFormat as amount } from '@/lib/format'
 
 /**
@@ -58,6 +59,70 @@ import { qtyFormat as amount } from '@/lib/format'
  */
 /** Відмови за даними повернення: повтор того самого дасть ту саму відмову («натисніть ще раз» тут — неправда). */
 const FINAL_REFUSALS = new Set(['TOO_MANY', 'REFUND_WAY', 'MODE', 'NO_FISCAL_ORIGINAL', 'PART_RETURN', 'RETURN_DIFFERS', 'FORBIDDEN', 'NOT_FOUND', 'BAD_LINE', 'BAD_QTY', 'EMPTY', 'CARD_MISMATCH', 'DUPLICATE'])
+
+/** Текст чека для пошуку — раз на чек (набирають номер по літері, чеків — тисячі). */
+const searchTexts = new WeakMap()
+function searchTextOf({ receipt, at }) {
+  let text = searchTexts.get(receipt)
+  if (text === undefined) {
+    text = searchText([
+      receipt.number,
+      receipt.fiscalNumber,
+      receipt.localNumber,
+      receipt.lines.map((l) => [l.name, l.sku, l.code, ...(l.serials ?? []).map((x) => x.value)]),
+      receipt.customer?.name,
+      receipt.customer?.phone,
+      [String(receipt.total), Number(receipt.total).toFixed(2), Number(receipt.total).toFixed(2).replace('.', ',')],
+      (at ?? receipt.createdAt) ? dateFormat.format(new Date(at ?? receipt.createdAt)) : null,
+    ])
+    searchTexts.set(receipt, text)
+  }
+  return text
+}
+
+/**
+ * Чеки продажу для вибору: № → позначки (8px), під ним дата й час → сума праворуч; рядок від 56px. Їх тут — усі за весь час,
+ * тому у вікні лише видимі рядки (virtual-rows): десятки тисяч одразу — вікно відкривалось понад хвилину.
+ */
+function SaleList({ sales, returns, network, store, onPick }) {
+  const listRef = useRef(null)
+  const virtual = useVirtualList({ items: sales, count: sales.length, listRef, keyOf: (i) => sales[i].id, estimate: 56, gap: 8 })
+  return (
+    <ListBox as="ul" ref={listRef} aria-label="Чеки продажу">
+      <VirtualGap height={virtual.top} />
+      {virtual.rows.map(({ index }) => {
+        const { id, receipt, shift } = sales[index]
+        const state = returnState(receipt, returns.get(id)?.quantities)
+        const otherStore = shift.storeId !== store.id ? storeNameOf(network, shift.storeId) : null
+        const full = state === 'full'
+        return (
+          <li key={id} ref={virtual.virtualizer.measureElement} data-index={index} aria-setsize={sales.length} aria-posinset={index + 1}>
+            <button
+              type="button"
+              disabled={full}
+              onClick={() => onPick(id)}
+              className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left outline-none hover:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue disabled:cursor-default disabled:text-muted-foreground disabled:hover:bg-transparent"
+            >
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-sm font-medium tabular-nums">№{receiptNoOf(receipt)}</span>
+                  {modeOf(receipt.mode) !== 'production' && <Badge variant="outline">{modeOf(receipt.mode) === 'off' ? 'без ДПС' : 'тестовий'}</Badge>}
+                  {otherStore && <Badge variant="secondary">{otherStore}</Badge>}
+                  {state && <Badge variant={full ? 'secondary' : 'outline'}>{full ? 'повернено' : 'частково повернено'}</Badge>}
+                </span>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {dateFormat.format(new Date(receipt.createdAt))}, {timeFormat.format(new Date(receipt.createdAt))}
+                </span>
+              </span>
+              <span className="text-sm font-medium tabular-nums">{formatUah(receipt.total)}</span>
+            </button>
+          </li>
+        )
+      })}
+      <VirtualGap height={virtual.bottom} />
+    </ListBox>
+  )
+}
 
 export function ReturnDialog({ network, store, events, initialSaleId, open, onOpenChange, onDone }) {
   const shifts = useShifts()
@@ -100,20 +165,11 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
   const hiddenStores = !network.access?.isOwner && networkLocationsBrief(network.id, store.id).some((l) => l.kind === 'stores' && !network.stores.some((s) => s.id === l.id))
   // «Розумний» пошук (lib/smart-search.js): номер, фіскальний номер, товари, покупець, сума, дата
   const trimmed = query.trim()
-  const found = trimmed
-    ? sales.filter(({ receipt, at }) =>
-        smartMatch(trimmed, [
-          receipt.number,
-          receipt.fiscalNumber,
-          receipt.localNumber,
-          receipt.lines.map((l) => [l.name, l.sku, l.code, ...(l.serials ?? []).map((x) => x.value)]),
-          receipt.customer?.name,
-          receipt.customer?.phone,
-          [String(receipt.total), Number(receipt.total).toFixed(2), Number(receipt.total).toFixed(2).replace('.', ',')],
-          (at ?? receipt.createdAt) ? dateFormat.format(new Date(at ?? receipt.createdAt)) : null,
-        ])
-      )
-    : sales
+  const found = useMemo(() => {
+    if (!trimmed) return sales
+    const test = compileQuery(trimmed)
+    return sales.filter((e) => test(searchTextOf(e)))
+  }, [sales, trimmed])
 
   const cash = useCashStatus(network.id, store.id, shifts)
   const registrars = registrarsHere(network, store.id, cash)
@@ -288,41 +344,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
             {found.length === 0 ? (
               <EmptyState plain icon={ReceiptText} title={sales.length === 0 && !trimmed ? 'Чеків продажу поки немає' : searched && searched === trimmed ? 'Такого чека в мережі немає' : 'Чек не знайдено'} />
             ) : (
-              // чек: № → позначки (8px), під ним дата й час → сума праворуч; рядок від 56px
-              <ListBox as="ul" aria-label="Чеки продажу">
-                {found.map(({ id, receipt, shift }) => {
-                  const state = returnState(receipt, returns.get(id)?.quantities)
-                  const otherStore = shift.storeId !== store.id ? storeNameOf(network, shift.storeId) : null
-                  const full = state === 'full'
-                  return (
-                    <li key={id}>
-                      <button
-                        type="button"
-                        disabled={full}
-                        onClick={() => pick(id)}
-                        className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left outline-none hover:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue disabled:cursor-default disabled:text-muted-foreground disabled:hover:bg-transparent"
-                      >
-                        <span className="flex min-w-0 flex-1 flex-col gap-1">
-                          <span className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-sm font-medium tabular-nums">№{receiptNoOf(receipt)}</span>
-                            {modeOf(receipt.mode) !== 'production' && <Badge variant="outline">{modeOf(receipt.mode) === 'off' ? 'без ДПС' : 'тестовий'}</Badge>}
-                            {otherStore && <Badge variant="secondary">{otherStore}</Badge>}
-                            {state && (
-                              <Badge variant={full ? 'secondary' : 'outline'}>
-                                {full ? 'повернено' : 'частково повернено'}
-                              </Badge>
-                            )}
-                          </span>
-                          <span className="text-xs text-muted-foreground tabular-nums">
-                            {dateFormat.format(new Date(receipt.createdAt))}, {timeFormat.format(new Date(receipt.createdAt))}
-                          </span>
-                        </span>
-                        <span className="text-sm font-medium tabular-nums">{formatUah(receipt.total)}</span>
-                      </button>
-                    </li>
-                  )
-                })}
-              </ListBox>
+              <SaleList sales={found} returns={returns} network={network} store={store} onPick={pick} />
             )}
           </>
         ) : (

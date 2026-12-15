@@ -369,7 +369,7 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
   const arrowIds = shown.filter((d) => d.status !== 'draft' && !actorOf(d)).map((d) => d.id)
   useArrowSelect({ ids: arrowIds, selectedId, onSelect: setSelectedId, frameRef })
   const selectedIndex = selectedId ? shown.findIndex((d) => d.id === selectedId) : -1
-  const virtual = useVirtualRows({ count: shown.length, scrollRef: frameRef, keyOf: (i) => shown[i].id, scrollTo: selectedIndex })
+  const virtual = useVirtualRows({ items: shown, count: shown.length, scrollRef: frameRef, keyOf: (i) => shown[i].id, scrollTo: selectedIndex })
   // телефон — документи картками (рішення власника 2026-12-02), віртуальним списком, як плитки каси
   const { isMobile } = useSidebar()
   /** Що показати про документ — однаково в рядку таблиці й у картці. */
@@ -830,7 +830,7 @@ function DocCards({ docs, infoOf, placeOf, currencies, rates, rounding, empty, o
   // сотні й тисячі документів — віртуальний список (components/virtual-rows): лише видимі картки й запас, без «Ще N…»
   // (рішення власника 2026-12-02); проміжок 12px між картками — відступом знизу картки, щоб висота рядка була точна
   const listRef = useRef(null)
-  const virtual = useVirtualList({ count: docs.length, listRef, keyOf: (i) => docs[i].id, estimate: 92 })
+  const virtual = useVirtualList({ items: docs, count: docs.length, listRef, keyOf: (i) => docs[i].id, estimate: 92 })
   if (docs.length === 0) return <EmptyState icon={ClipboardList} title={empty} />
   return (
     <ul ref={listRef} aria-label="Документи" className="flex flex-col">

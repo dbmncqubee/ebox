@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import qrcode from 'qrcode-generator'
 import { Check, Copy, Loader2, Mail, MessageCircle, MessageSquareText, Send, Share2 } from 'lucide-react'
 
@@ -48,13 +48,16 @@ export function EReceiptDialog({ receipt, place, phone = '', open, onOpenChange 
     }
   }
   const url = receipt?.publicId ? receiptUrl(receipt.publicId) : ''
-  const svg = (() => {
-    if (!url) return ''
+  // QR-код рахуємо, лише коли вікно відкрили (десятки мс), а не після кожної оплати; поки вікно зникає — лишається
+  const [qrUrl, setQrUrl] = useState('')
+  if (open && qrUrl !== url) setQrUrl(url)
+  const svg = useMemo(() => {
+    if (!qrUrl) return ''
     const qr = qrcode(0, 'M')
-    qr.addData(url)
+    qr.addData(qrUrl)
     qr.make()
     return qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true })
-  })()
+  }, [qrUrl])
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url)

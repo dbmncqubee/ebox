@@ -1238,7 +1238,7 @@ function PickTable({ products, total, store, doc, receiving = false, currencies 
   const newPrice = reprice ? new Map(doc.lines.map((l) => [l.productId, l])) : null
   // тисячі товарів — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки; фото біля екрана — наперед
   const frame = useRef(null)
-  const virtual = useVirtualRows({ count: products.length, scrollRef: frame, keyOf: (i) => products[i].id, photoOf: (i) => mainPhotoOf(products[i]) })
+  const virtual = useVirtualRows({ items: products, count: products.length, scrollRef: frame, keyOf: (i) => products[i].id, photoOf: (i) => mainPhotoOf(products[i]) })
   // замовлення, прихід, повернення, списання — ще й ціна закупівлі (у валюті товару й у гривнях), якщо її можна бачити
   const purchase = showPurchase && ['order', 'receipt', 'supplierReturn', 'writeoff'].includes(doc.type)
   const cols = purchase ? 4 : 3

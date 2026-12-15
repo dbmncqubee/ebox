@@ -6,7 +6,13 @@ export function useShifts() {
   return useSyncExternalStore(subscribe, getShiftsSnapshot)
 }
 
-/** Закриті зміни з чеками (для звітів). */
-export function useShiftHistory() {
-  return useSyncExternalStore(subscribe, getShiftHistorySnapshot)
+const NONE = []
+const noHistory = () => NONE
+
+/**
+ * Закриті зміни з чеками (для звітів). needed = false — поки не потрібні: порожньо й без читання (за рік — десятки МБ, касі на
+ * старті вони ні до чого).
+ */
+export function useShiftHistory(needed = true) {
+  return useSyncExternalStore(subscribe, needed ? getShiftHistorySnapshot : noHistory)
 }

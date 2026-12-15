@@ -9,6 +9,26 @@ const PHOTO_AHEAD = 40
 // перший кадр, поки рамка ще не виміряна: рядків — на висоту екрана (а не кілька), без «дорисування» знизу
 const initialRect = () => ({ width: 0, height: typeof window === 'undefined' ? 800 : window.innerHeight })
 
+/**
+ * Ключі рядків: та сама функція, поки самі ключі ті самі. Сторінки дають нову keyOf на кожен показ, а на нову функцію
+ * бібліотека заново перераховує місця всіх рядків — на 20 000 товарів це 20 мс щоразу (натискання, чужий продаж).
+ * items — масив рядків: той самий масив — ключі й не перебираємо.
+ */
+function useSteadyKeys(count, keyOf, items) {
+  const seen = useRef(null)
+  if (items && seen.current?.items === items && seen.current.keys.length === count) return seen.current.getItemKey
+  const was = seen.current?.keys
+  let same = was?.length === count
+  const keys = new Array(count)
+  for (let i = 0; i < count; i++) {
+    keys[i] = keyOf(i)
+    if (same && keys[i] !== was[i]) same = false
+  }
+  if (!same) seen.current = { keys, getItemKey: (i) => keys[i] }
+  seen.current.items = items
+  return seen.current.getItemKey
+}
+
 /** Фото рядків first…last (± PHOTO_AHEAD) — наперед, щоб рядок з’являвся одразу з фото (lib/photos.js, мініатюри). */
 function usePhotosAhead(items, count, photoOf) {
   const first = items.length ? items[0].index : 0
@@ -73,17 +93,18 @@ function useSteadyColumns(scrollRef, hasRows) {
  * на екран, уже має своє фото.
  *
  * scrollRef — рамка, що прокручується (TABLE_FRAME). keyOf(i) — стабільний ключ рядка. scrollTo — індекс, який має
- * бути на екрані (вибраний сканером товар), -1 — жоден. photoOf(i) — головне фото рядка («ph:…») або нічого.
+ * бути на екрані (вибраний сканером товар), -1 — жоден. items — масив рядків (необов’язково: швидше). photoOf(i) — головне фото рядка («ph:…») або нічого.
  * → { virtualizer, rows: [{ index, key }], top, bottom } — висоти проміжків для VirtualSpacer.
  */
-export function useVirtualRows({ count, scrollRef, keyOf, estimate = 60, overscan = 20, scrollTo = -1, photoOf }) {
+export function useVirtualRows({ items: source, count, scrollRef, keyOf, estimate = 60, overscan = 20, scrollTo = -1, photoOf }) {
+  const getItemKey = useSteadyKeys(count, keyOf, source)
   const virtualizer = useVirtualizer({
     count,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => estimate,
     overscan,
     initialRect: initialRect(),
-    getItemKey: keyOf,
+    getItemKey,
     // прокрутка до рядка не ховає його під шапкою, що прилипає (44px), і під склом угорі сторінки (components/glass-top.js)
     scrollPaddingStart: 44 + (scrollRef.current ? parseFloat(getComputedStyle(scrollRef.current).getPropertyValue('--glass-top')) || 0 : 0),
   })
@@ -111,9 +132,9 @@ function scrollParentOf(node) {
  * Віртуальний список на телефоні (рішення власника 2026-12-02): товари й документи рядками в картці — як таблиця на ПК,
  * у сторінці лише видимі рядки й запас, без порцій «Ще N…» унизу. Прокручується не сам список, а колонка сторінки
  * (StoreLayout), тож відступ списку від її верху (пошук, кнопки над ним) — scrollMargin, і він стежить за змінами висоти.
- * listRef — сам список (<ul>). → { virtualizer, rows, top, bottom } — як useVirtualRows (проміжки — VirtualGap).
+ * listRef — сам список (<ul>), gap — відступ між рядками, якщо список — flex / grid із gap. → { virtualizer, rows, top, bottom } — як useVirtualRows (проміжки — VirtualGap).
  */
-export function useVirtualList({ count, listRef, keyOf, estimate = 64, overscan = 12, photoOf }) {
+export function useVirtualList({ items: source, count, listRef, keyOf, estimate = 64, overscan = 12, gap = 0, photoOf }) {
   const [scrollEl, setScrollEl] = useState(null)
   const [margin, setMargin] = useState(0)
   useLayoutEffect(() => {
@@ -132,19 +153,22 @@ export function useVirtualList({ count, listRef, keyOf, estimate = 64, overscan 
     return () => observer.disconnect()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [count > 0])
+  const getItemKey = useSteadyKeys(count, keyOf, source)
   const virtualizer = useVirtualizer({
     count,
     getScrollElement: () => scrollEl,
     estimateSize: () => estimate,
     overscan,
+    gap,
     initialRect: initialRect(),
     scrollMargin: margin,
-    getItemKey: keyOf,
+    getItemKey,
   })
   const items = virtualizer.getVirtualItems()
   usePhotosAhead(items, count, photoOf)
-  const top = items.length ? items[0].start - margin : 0
-  const bottom = items.length ? virtualizer.getTotalSize() - (items[items.length - 1].end - margin) : 0
+  // проміжок — теж елемент списку: один gap біля нього додає сам список
+  const top = items.length ? items[0].start - margin - gap : 0
+  const bottom = items.length ? virtualizer.getTotalSize() - (items[items.length - 1].end - margin) - gap : 0
   return { virtualizer, rows: items, top, bottom }
 }
 

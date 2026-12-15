@@ -67,19 +67,30 @@ function context() {
 }
 
 /**
- * Звук сканера — наготові заздалегідь: перший сигнал не гальмує скан (створити звук браузера — ≈70 мс). Створюємо
+ * Звук сканера — наготові заздалегідь: перший сигнал не гальмує скан (створити звук браузера — 70–350 мс). Створюємо
  * після першого натискання на сторінці каси чи документа (без натискання браузер звук не вмикає), окремим кроком —
- * саме натискання не чекає. → прибрати очікування.
+ * саме натискання не чекає. Клавіші — це може бути вже сам сканер: чекаємо паузи, щоб не зупинити скан посередині.
+ * → прибрати очікування.
  */
+const KEYS_QUIET_MS = 400
 export function warmScanSound() {
   if (audio || typeof window === 'undefined') return () => {}
   const events = ['pointerdown', 'keydown']
-  const off = () => events.forEach((name) => window.removeEventListener(name, warm, true))
-  function warm() {
-    off()
-    setTimeout(() => {
-      if (getSoundSettings().scanSound) context()
-    }, 0)
+  let timer = null
+  const stop = () => events.forEach((name) => window.removeEventListener(name, warm, true))
+  const off = () => {
+    stop()
+    clearTimeout(timer)
+  }
+  function warm(event) {
+    clearTimeout(timer)
+    timer = setTimeout(
+      () => {
+        stop()
+        if (getSoundSettings().scanSound) context()
+      },
+      event.type === 'keydown' ? KEYS_QUIET_MS : 0
+    )
   }
   events.forEach((name) => window.addEventListener(name, warm, true))
   return off
@@ -107,6 +118,12 @@ function tone(ctx, frequency, duration, { start = 0, volume = 0.12, type = 'squa
 export function playScanSignal(kind, { force = false } = {}) {
   if (kind === 'notFound') navigator.vibrate?.([120, 60, 120])
   if (!force && !getSoundSettings().scanSound) return
+  // звук ще не готовий (скан — перша дія на сторінці): спершу товар на екрані, а сигнал — одразу за ним
+  if (!audio && !force) requestAnimationFrame(() => setTimeout(() => play(kind), 0))
+  else play(kind)
+}
+
+function play(kind) {
   const ctx = context()
   if (!ctx) return
   if (kind === 'found') {

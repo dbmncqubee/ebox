@@ -28,11 +28,11 @@ const NET_COLLECTIONS = new Set(['products', 'stockDocs', 'shifts', 'shiftsHisto
 const RULE_SCOPES = { sup: 'suppliers' } // префікс області → правило мережі (src/lib/rules.js)
 const RULE_COLLECTIONS = { supplierMoney: 'sup' }
 export const COLLECTIONS = new Set(['networks', 'carts', ...NET_COLLECTIONS, ...Object.keys(RULE_COLLECTIONS)])
-// до 2000 змін за запит: перша синхронізація тисяч товарів — 2–3 запити, а не десяток (кожен запит — ще й дорога до сервера)
-const PAGE = 2000
-// перше отримання (since=0) — одним запитом до 10 000 записів: тисячі товарів магазину приходять однією стиснутою відповіддю,
-// а не 4–5 запитами один за одним (кожен — ще й дорога до сервера)
-const FIRST_PAGE = 10000
+// до 10 000 записів за запит: тисячі товарів і чеків приходять кількома стиснутими відповідями, а не десятками запитів один за
+// одним (кожен — ще й дорога до сервера й новий перебір області в базі; по 2 000 мережа на 60 000 записів ішла 27 запитами)
+const FIRST_PAGE = 10000 // перше отримання (since=0)
+// SYNC_PAGE — менша сторінка для перевірки переходу між сторінками (scripts/sync-selftest-local.mjs)
+const PAGE = Number(process.env.SYNC_PAGE) || 10000
 /*
  * Готовий знімок першого отримання: людина входить на другому пристрої, оновлює програму (нова схема — усе заново) чи
  * змінились її права — сервер віддає вже зібране, не перечитуючи базу, поки в базі нічого не змінилось (change_seq той самий).
@@ -196,7 +196,6 @@ export async function pull({ user }, url) {
 }
 
 async function pullPage(user, since, only, legacy) {
-  const limit = since === 0 ? FIRST_PAGE : PAGE
   const { nets, scopes } = await scopesOf(pool, user.id)
   if (only && !scopes.includes(only)) throw new ApiError(403, 'Немає доступу до цих даних')
   const access = accessMap(nets, user.id)
@@ -212,6 +211,7 @@ async function pullPage(user, since, only, legacy) {
   // замком, що й записи (peopleChanged), тож усі записи з меншими номерами вже в базі й прийдуть цим же запитом
   const peopleSeq = since > 0 ? Number((await pool.query('SELECT max(seq) AS s FROM users WHERE id = ANY($1) AND seq > $2', [[...people], since])).rows[0]?.s ?? 0) : 0
 
+  const limit = since === 0 ? FIRST_PAGE : PAGE
   const { rows } = await pool.query(
     `SELECT collection, id, data, deleted, seq FROM records
      WHERE scopes && $1 AND seq > $2 AND collection = ANY($3) ORDER BY seq LIMIT ${limit + 1}`,
@@ -314,6 +314,64 @@ async function pushOps({ user, restricted = {} }, ops) {
       for (const op of wanted) if (!rows.has(`${op.collection}|${op.id}`)) rows.set(`${op.collection}|${op.id}`, null)
     }
     const done = [] // виконані дії — у ops одним записом наприкінці (та сама транзакція)
+    const refuse = async (op, opId, err) => {
+      // запис міг змінитись до помилки й повернутись — наступна дія з ним прочитає його з бази
+      if (op?.collection) rows.delete(`${op.collection}|${op.id}`)
+      const known = err instanceof ApiError
+      rejected.push({
+        opId,
+        message: known ? err.message : 'Не вдалося зберегти',
+        ...(known && err.code === 'FORBIDDEN' ? { code: err.code, ...(await currentFor(client, op, access, user)) } : {}),
+      })
+      if (!known) console.error('push op', op?.type, op?.collection, err)
+    }
+    const accept = (opId) => {
+      done.push(opId)
+      applied.push(opId)
+      seen.add(opId) // та сама дія двічі в шматку — вдруге не виконується
+    }
+
+    /*
+     * Товари — пачкою (2026-12-15): переоцінка й імпорт сотень товарів — один запис у базу, а не три запити на кожен товар. Увесь цей
+     * час тримається спільний замок 4242, тобто каси чекали б. applyOp усе перевіряє як завжди, а сам запис кладе сюди (later); пачка
+     * пишеться перед будь-якою іншою дією й наприкінці — порядок номерів змін той самий. База відмовила пачці (зіпсований символ в
+     * одному товарі) — ті самі товари по одному, і відмову отримає лише винний.
+     */
+    const batch = [] // { op, opId, id, scope, data, photos, after }
+    const batched = { ids: new Set(), opIds: new Set() }
+    const flushBatch = async () => {
+      if (!batch.length) return
+      const list = batch.splice(0)
+      batched.ids.clear()
+      batched.opIds.clear()
+      const save = async (part) => {
+        await client.query('SAVEPOINT batch')
+        try {
+          await upsertProducts(client, part, user.id)
+          await markUsed(client, part.flatMap((x) => x.photos))
+          await client.query('RELEASE SAVEPOINT batch')
+          return null
+        } catch (err) {
+          await client.query('ROLLBACK TO SAVEPOINT batch')
+          return err
+        }
+      }
+      const whole = await save(list)
+      for (const x of list) {
+        const err = whole && (await save([x]))
+        if (err) {
+          await refuse(x.op, x.opId, err)
+          continue
+        }
+        await x.after()
+        accept(x.opId)
+      }
+    }
+    const later = (entry) => {
+      batch.push(entry)
+      batched.ids.add(entry.id)
+      batched.opIds.add(entry.opId)
+    }
 
     for (const op of ops) {
       const opId = String(op?.opId ?? '')
@@ -321,6 +379,8 @@ async function pushOps({ user, restricted = {} }, ops) {
         rejected.push({ opId, message: 'Дія без id' })
         continue
       }
+      const product = op.type === 'put' && op.collection === 'products'
+      if (!product || batched.opIds.has(opId) || batched.ids.has(String(op.id ?? ''))) await flushBatch()
       if (seen.has(opId)) {
         applied.push(opId)
         continue
@@ -348,13 +408,21 @@ async function pushOps({ user, restricted = {} }, ops) {
         rejected.push({ opId, message: limited.message, code: limited.code })
         continue
       }
+      if (product && rows.has(`products|${op.id}`) && !losesPhotos(rows.get(`products|${op.id}`), op)) {
+        // без запитів до бази до самої пачки — SAVEPOINT тут не потрібен: відмова (права, фото) нічого не записала
+        try {
+          await applyOp(client, user, op, { can, access, touched, journal, moved, ignored, rows, later: (entry) => later({ ...entry, op, opId }) })
+        } catch (err) {
+          await refuse(op, opId, err)
+        }
+        continue
+      }
+      await flushBatch()
       await client.query('SAVEPOINT op')
       try {
         await applyOp(client, user, op, { can, access, touched, journal, moved, ignored, rows })
         await client.query('RELEASE SAVEPOINT op')
-        done.push(opId)
-        applied.push(opId)
-        seen.add(opId) // та сама дія двічі в шматку — вдруге не виконується
+        accept(opId)
         // змінилися мережі — оновити, що людині доступно (нова мережа)
         if (op.collection === 'networks') {
           nets.add(String(op.id))
@@ -363,17 +431,10 @@ async function pushOps({ user, restricted = {} }, ops) {
         }
       } catch (err) {
         await client.query('ROLLBACK TO SAVEPOINT op')
-        // запис міг змінитись до помилки й повернутись — наступна дія з ним прочитає його з бази
-        if (op?.collection) rows.delete(`${op.collection}|${op.id}`)
-        const known = err instanceof ApiError
-        rejected.push({
-          opId,
-          message: known ? err.message : 'Не вдалося зберегти',
-          ...(known && err.code === 'FORBIDDEN' ? { code: err.code, ...(await currentFor(client, op, access, user)) } : {}),
-        })
-        if (!(err instanceof ApiError)) console.error('push op', op?.type, op?.collection, err)
+        await refuse(op, opId, err)
       }
     }
+    await flushBatch()
     if (done.length) await client.query('INSERT INTO ops (op_id, user_id) SELECT unnest($1::text[]), $2', [done, user.id])
     await journal.flush(client)
     const stock = []
@@ -429,12 +490,12 @@ async function currentFor(client, op, access, user) {
 async function uniqueDocNumber(client, id, old, data) {
   if (!data.number || old?.number) return data
   const transfer = data.type === 'transfer' // переміщення — наскрізні по мережі, решта — у своїй точці
-  const { rows } = await client.query(
-    `SELECT data->>'number' AS number, (data->>'seq')::int AS seq FROM records
-     WHERE collection = 'stockDocs' AND NOT deleted AND id <> $1 AND data->>'networkId' = $2 AND data->>'type' = $3 AND data->>'number' IS NOT NULL${transfer ? '' : " AND data->>'storeId' = $4"}`,
-    transfer ? [id, data.networkId, data.type] : [id, data.networkId, data.type, data.storeId]
-  )
-  if (!rows.some((r) => r.number === data.number)) return data
+  const where = `collection = 'stockDocs' AND NOT deleted AND id <> $1 AND data->>'networkId' = $2 AND data->>'type' = $3${transfer ? '' : " AND data->>'storeId' = $4"}`
+  const params = transfer ? [id, data.networkId, data.type] : [id, data.networkId, data.type, data.storeId]
+  // спершу — чи зайнятий саме цей номер (індекс records_doc_number); усі номери точки перечитуємо, лише коли зайнятий
+  const taken = await client.query(`SELECT 1 FROM records WHERE ${where} AND data->>'number' = $${params.length + 1} LIMIT 1`, [...params, String(data.number)])
+  if (!taken.rowCount) return data
+  const { rows } = await client.query(`SELECT (data->>'seq')::int AS seq FROM records WHERE ${where} AND data->>'number' IS NOT NULL`, params)
   const seq = rows.reduce((max, r) => Math.max(max, r.seq || 0), 0) + 1
   return { ...data, seq, number: `${String(data.number).split('-')[0]}-${seq}` }
 }
@@ -501,6 +562,22 @@ function upsertRecord(client, { collection, id, scopes, data, seq, userId }) {
   )
 }
 
+/** Товари однією пачкою (різні id): [{ id, scope, data }] — номери змін підряд, у порядку списку. */
+function upsertProducts(client, list, userId) {
+  return client.query(
+    `INSERT INTO records (collection, id, scopes, data, deleted, seq, updated_by)
+     SELECT 'products', x.id, ARRAY[x.scope], x.data::jsonb, false, nextval('change_seq'), $4
+       FROM (SELECT * FROM unnest($1::text[], $2::text[], $3::text[]) WITH ORDINALITY AS t(id, scope, data, n) ORDER BY n) x
+     ON CONFLICT (collection, id) DO UPDATE SET scopes = EXCLUDED.scopes, data = EXCLUDED.data, deleted = false,
+       seq = EXCLUDED.seq, updated_at = now(), updated_by = EXCLUDED.updated_by`,
+    [list.map((x) => x.id), list.map((x) => x.scope), list.map((x) => JSON.stringify(x.data)), userId]
+  )
+}
+
+/** Дія прибирає з товару фото (їх ще й стирати з сервера, dropUnused) — такий товар пишемо сам, не пачкою. */
+const losesPhotos = (existing, op) =>
+  Boolean(existing && !existing.deleted && op.data && typeof op.data === 'object' && droppedPhotos(existing.data, mergeFields(existing.data, op.data, op.fields, 'products')).length)
+
 /**
  * Акаунти працівників видаленої мережі — геть (аудит 2026-12-13), як «Звільнити» (server/members.js deleteStaffAccount), але в
  * транзакції видалення: кошики, запити, робочі місця, невикористані запрошення мережі, а тоді акаунт — входи, відомі пристрої й
@@ -526,7 +603,8 @@ function markDeleted(client, { collection, id, seq, userId }) {
   ])
 }
 
-async function applyOp(client, user, op, { can, access, touched, journal, moved, ignored, rows = new Map() }) {
+// later — товар не писати тут, а покласти в пачку (pushOps): { id, scope, data, photos, after } (after — журнал і «кому сказати»)
+async function applyOp(client, user, op, { can, access, touched, journal, moved, ignored, rows = new Map(), later = null }) {
   const noNetwork = () => forbidden('Немає доступу до цієї мережі')
 
   if (op.type === 'stock') {
@@ -632,6 +710,15 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
   }
 
   if (collection === 'products') checkPhotoCount(old, data)
+  const after = async () => {
+    await journal?.add(client, { collection, networkId: networkIdOf(collection, id, data), old, now: data })
+    ;[...scopes, ...oldScopes].forEach((s) => touched.add(s))
+  }
+  if (later && collection === 'products') {
+    later({ id, scope: scopes[0], data, photos: photoIds(data.photos), after })
+    rows.set(rowKey, { scopes, data, deleted: false })
+    return
+  }
   // номер зміни — у тому самому запиті (nextval), а не окремим запитом
   await upsertRecord(client, { collection, id, scopes, data, seq: null, userId: user.id })
   rows.set(rowKey, { scopes, data, deleted: false })
@@ -646,11 +733,10 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
   }
   if (collection === 'products') {
     // прибрали фото з товару — стерти одразу, якщо його немає в інших; фото знову в товарі — не стирати
-    await dropUnused(client, droppedPhotos(existing && !existing.deleted ? existing.data : null, data))
+    await dropUnused(client, droppedPhotos(old, data))
     await markUsed(client, photoIds(data.photos))
   }
-  await journal?.add(client, { collection, networkId: networkIdOf(collection, id, data), old: existing && !existing.deleted ? existing.data : null, now: data })
-  ;[...scopes, ...oldScopes].forEach((s) => touched.add(s))
+  await after()
 }
 
 const MAX_FIELDS = 64

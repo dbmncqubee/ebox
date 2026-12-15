@@ -15,7 +15,7 @@ const SEPARATORS = /[№#«»"“”„.,;:()[\]{}<>!?/\\|+=*_~-]+/g
 /** Текст для порівняння: малі літери, без розділових знаків, один пробіл між словами. */
 export function normalize(text) {
   return String(text ?? '')
-    .toLocaleLowerCase('uk')
+    .toLowerCase() // для української — те саме, що toLocaleLowerCase('uk'), але в рази швидше (тисячі товарів і чеків)
     .replace(/ё/g, 'е')
     .replace(APOSTROPHES, "'")
     .replace(SEPARATORS, ' ')
@@ -51,10 +51,11 @@ export function searchText(fields) {
   const text = normalize(flat.join(' '))
   // «8 232 863 677», «501.2.5088», «+38 067 123 45 67» → ще й суцільними цифрами
   const digits = flat
-    .map((v) => String(v).replace(/[\s.,-]/g, ''))
+    .map(String)
     .filter((v) => /\d/.test(v))
+    .map((v) => v.replace(/[\s.,-]/g, ''))
     .join(' ')
-    .toLocaleLowerCase('uk')
+    .toLowerCase()
   return `${text} ${digits}`
 }
 

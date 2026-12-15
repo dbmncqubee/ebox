@@ -54,7 +54,7 @@ function preloadFonts() {
       order: 'post',
       handler(_html, ctx) {
         return Object.keys(ctx.bundle ?? {})
-          .filter((file) => /jost-(cyrillic|latin)-wght-normal-[\w-]+\.woff2$/.test(file))
+          .filter((file) => /inter-(cyrillic|latin)-wght-normal-[\w-]+\.woff2$/.test(file))
           .map((file) => ({ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `./${file}`, crossorigin: '' }, injectTo: 'head' }))
       },
     },

@@ -59,7 +59,21 @@ try {
   local = null
 }
 
-const memory = new Map() // ключ → рядок (те, що повертає getItem)
+/**
+ * Позаписний ключ, рядок якого ще ніхто не читав: записи вже в пам’яті (rowState), а сам рядок складаємо під час першого читання.
+ * Історія змін з чеками — десятки МБ, а касі на старті вона не потрібна.
+ */
+const NOT_JOINED = Symbol('not joined')
+const memory = new Map() // ключ → рядок (те, що повертає getItem) або NOT_JOINED
+/** Рядок ключа: складений раніше чи щойно; ключа немає — null. */
+function readText(key) {
+  const text = memory.get(key)
+  if (text === undefined) return null
+  if (text !== NOT_JOINED) return text
+  const joined = joinRows(rowState.get(key).rows)
+  memory.set(key, joined)
+  return joined
+}
 /** Позаписні ключі: ключ → { rows: Map(id → { pos, json }), max } — те, що вже на диску (чи стоїть у черзі запису). */
 const rowState = new Map()
 let db = null
@@ -226,7 +240,7 @@ async function readAll(database) {
     if (isMeta(value)) {
       const rows = grouped.get(key) ?? new Map()
       rowState.set(key, { rows, max: maxPos(rows) })
-      memory.set(key, joinRows(rows))
+      memory.set(key, NOT_JOINED)
     } else {
       memory.set(key, value)
     }
@@ -363,9 +377,11 @@ function reloadKeys(keys) {
     readKey(key).then(
       ({ value, rows }) => {
         if (pending.has(key) || (versions.get(key) ?? 0) !== version) return
+        // рядок ще ніхто не читав — не складаємо його лише для порівняння, просто беремо новий
+        const same = memory.get(key) !== NOT_JOINED && (value === null ? !memory.has(key) : memory.get(key) === value)
         if (rows) rowState.set(key, { rows, max: maxPos(rows) })
         else rowState.delete(key)
-        if (value === null ? !memory.has(key) : memory.get(key) === value) return
+        if (same) return
         if (value === null) memory.delete(key)
         else memory.set(key, value)
         window.dispatchEvent(new StorageEvent('storage', { key, newValue: value, storageArea: local }))
@@ -381,13 +397,13 @@ if (browser && local && !globalThis.__eboxDeviceStorage) {
   const native = { get: proto.getItem, set: proto.setItem, remove: proto.removeItem }
   globalThis.__eboxLocalNative = native
   proto.getItem = function getItem(key) {
-    if (active && this === local && isBulkKey(key)) return memory.has(key) ? memory.get(key) : null
+    if (active && this === local && isBulkKey(key)) return readText(key)
     return native.get.call(this, key)
   }
   proto.setItem = function setItem(key, value) {
     if (active && this === local && isBulkKey(key)) {
       const text = String(value)
-      if (memory.get(key) === text) return
+      if (readText(key) === text) return
       memory.set(key, text)
       queueWrite(key, text)
       return

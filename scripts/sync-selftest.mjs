@@ -213,6 +213,23 @@ try {
   const whole = (await api('/api/sync', { token: a })).json.records.find((x) => x.id === fp)?.data
   check('неправильний список полів — запис цілком', whole?.name === 'Цілком' && !('barcode' in whole), JSON.stringify(whole))
 
+  // товари однією пачкою (server/sync.js pushOps): зіпсований товар не пройде сам, решта — так; той самий товар двічі — остання зміна
+  {
+    const [p1, p2, p3, bad] = Array.from({ length: 4 }, () => randomUUID())
+    const put = (id, name, extra = {}) => op({ type: 'put', collection: 'products', id, data: { id, networkId: net, name, ...extra } })
+    const from = (await api('/api/sync', { token: a })).json.next
+    const twice = put(p3, 'Пачка 3')
+    const ops = [put(p1, 'Пачка 1'), put(bad, 'Зіпсований \u0000'), put(p2, 'Пачка 2'), put(p1, 'Пачка 1 нова'), twice, twice]
+    r = await api('/api/sync/push', { token: a, body: { ops } })
+    check('пачка товарів: зіпсований відхилено, решту збережено', r.json.rejected?.length === 1 && r.json.rejected[0].opId === ops[1].opId && [0, 2, 3, 4].every((i) => r.json.applied.includes(ops[i].opId)), JSON.stringify(r.json))
+    const after = (await api(`/api/sync?since=${from}`, { token: b })).json.records.filter((x) => x.collection === 'products')
+    check('пачка товарів: порядок і остання зміна', after.map((x) => x.data.name).join('|') === 'Пачка 2|Пачка 1 нова|Пачка 3', after.map((x) => x.data.name).join('|'))
+    r = await api('/api/sync/push', { token: a, body: { ops } })
+    check('пачка товарів: повтор тієї самої пачки нічого не змінює', r.json.applied.length === 5 && r.json.rejected.length === 1 && (await api(`/api/sync?since=${from}`, { token: b })).json.records.length === after.length, JSON.stringify(r.json))
+    r = await api('/api/sync/push', { token: c, body: { ops: [put(p1, 'Чужий'), put(randomUUID(), 'Чужий новий')] } })
+    check('пачка товарів: стороння людина в чужу мережу не пише', r.json.applied.length === 0 && r.json.rejected.length === 2)
+  }
+
   // кілька сторінок (по 2000) + залишок, змінений ПІСЛЯ них: курсор не перескакує записи (помилка до 2026-11-19)
   const many = Array.from({ length: 2120 }, () => randomUUID())
   const beforeMany = (await api('/api/sync', { token: b })).json.next

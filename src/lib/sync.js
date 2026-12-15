@@ -431,7 +431,9 @@ if (originalSetItem && storage) {
 function writeRemote(collection, map) {
   const key = collection.key
   const data = fromMap(collection, map)
-  const value = collection.stock ? stringifyList(data) : JSON.stringify(data)
+  // список — з готових рядків незмінених записів (їх однаково порівнює lib/device-storage): одна закрита зміна не
+  // серіалізує заново всю історію з чеками
+  const value = collection.shape === 'list' ? stringifyList(data) : JSON.stringify(data)
   if (rawGet(key) === value) return
   rememberParsed(key, value, data)
   applyingRemote = true
@@ -636,9 +638,10 @@ async function pullAll(token, since, scope) {
     // rx=1 — чеки каси приходять окремими записами, у зміни їх вкладає applyRemote (server/receipts.js)
     const query = `/api/sync?since=${cursor}&rx=1${scope ? `&scope=${encodeURIComponent(scope)}` : ''}`
     const page = await apiFetch(query, { token, timeout: PULL_TIMEOUT_MS })
-    records.push(...page.records)
-    stock.push(...page.stock)
-    have.push(...(page.have ?? []))
+    // циклом, а не push(...): сторінка буває на сотню тисяч залишків, а стільки аргументів виклику браузер не приймає
+    for (const r of page.records) records.push(r)
+    for (const s of page.stock) stock.push(s)
+    for (const h of page.have ?? []) have.push(h)
     users = page.users
     scopes = page.scopes
     access = page.access ?? null
@@ -714,6 +717,27 @@ function keepHidden(name, local, incoming) {
   return local.partial ? incoming : local
 }
 
+/* Залишки сервера за товарами: Map(товар → { точка: кількість }). Один покажчик на весь час роботи програми. */
+let stockIndex = null // { source: розібрані залишки, byProduct }
+function addToIndex(byProduct, productId, locationId, value) {
+  const qty = byProduct.get(productId)
+  if (qty) qty[locationId] = Number(value)
+  else byProduct.set(productId, { [locationId]: Number(value) })
+}
+/** { "товар|точка": кількість } → Map(товар → { точка: кількість }). */
+function stockByProduct(source) {
+  const byProduct = new Map()
+  for (const key in source) {
+    const cut = key.indexOf('|')
+    if (cut > 0) addToIndex(byProduct, key.slice(0, cut), key.slice(cut + 1), source[key])
+  }
+  return byProduct
+}
+function stockOf(source) {
+  if (stockIndex?.source !== source) stockIndex = { source, byProduct: stockByProduct(source) }
+  return stockIndex.byProduct
+}
+
 /**
  * Зміни із сервера → у локальну копію. userId — чиїми очима (права); replaceNets — мережі отримано цілком: чого в них немає,
  * того цій людині не видно, — з пристрою геть (якщо мережу не бачить ще один профіль).
@@ -744,10 +768,10 @@ function applyRemote({ records, stock, have = [] }, { userId = null, touch = [],
     if (local?.id === data.id && Array.isArray(local.receipts)) return local.receipts
     return openBefore.get(data.id)?.receipts ?? []
   }
-  // залишки сервера (розібрані один раз — lib/json-cache; змінюємо копію)
+  // залишки сервера (розібрані один раз — lib/json-cache). Їх читає лише ця функція, тож змінюємо на місці разом із
+  // покажчиком за товарами (stockOf): на 80 000 залишків копія й перебір усіх — щоразу сотня мілісекунд на чужий продаж
   const knownStock = parseRaw(STOCK_KEY, rawGet(STOCK_KEY))
-  let serverStock = knownStock && typeof knownStock === 'object' ? knownStock : {}
-  const writable = () => (serverStock === knownStock ? (serverStock = { ...knownStock }) : serverStock)
+  const serverStock = knownStock && typeof knownStock === 'object' ? knownStock : {}
   const touchedProducts = new Set(touch)
   if (replace.size) {
     // залишки цих мереж — лише ті, що прийшли: чужі точки більше не видно
@@ -755,13 +779,17 @@ function applyRemote({ records, stock, have = [] }, { userId = null, touch = [],
     for (const key of Object.keys(serverStock)) {
       const productId = key.slice(0, key.indexOf('|'))
       if (replace.has(products.get(productId)?.networkId)) {
-        delete writable()[key]
+        delete serverStock[key]
         touchedProducts.add(productId)
       }
     }
+    stockIndex = null
   }
+  // масове отримання — покажчик будуємо потім раз, а не дописуємо
+  if (stock.length > 5000) stockIndex = null
   for (const s of stock) {
-    writable()[`${s.productId}|${s.locationId}`] = s.qty
+    serverStock[`${s.productId}|${s.locationId}`] = s.qty
+    if (stockIndex?.source === serverStock) addToIndex(stockIndex.byProduct, s.productId, s.locationId, s.qty)
     touchedProducts.add(s.productId)
   }
   if (stock.length || replace.size) {
@@ -770,27 +798,13 @@ function applyRemote({ records, stock, have = [] }, { userId = null, touch = [],
     rawSet(STOCK_KEY, raw)
   }
   applyHave(have, [...replace, ...removedNets])
-  // залишки за товарами — один прохід, а не перебір усіх залишків на кожен товар
-  let stockIndex = null
+  // залишок товару: сервер (покажчик) + наші ще не відправлені рухи; щоразу новий об’єкт — він стає product.stock
+  let moves = null
   const qtyOf = (productId) => {
-    if (!stockIndex) {
-      stockIndex = new Map()
-      const add = (source, plus) => {
-        for (const key in source) {
-          const cut = key.indexOf('|')
-          const id = cut < 0 ? key : key.slice(0, cut)
-          if (!touchedProducts.has(id)) continue
-          const [, locationId] = key.split('|')
-          const value = source[key]
-          const qty = stockIndex.get(id) ?? {}
-          qty[locationId] = plus ? round3((qty[locationId] ?? 0) + value) : Number(value)
-          stockIndex.set(id, qty)
-        }
-      }
-      add(serverStock, false)
-      add(pendingStock(), true)
-    }
-    return stockIndex.get(productId) ?? {}
+    const qty = { ...stockOf(serverStock).get(productId) }
+    moves ??= stockByProduct(pendingStock())
+    for (const [locationId, value] of Object.entries(moves.get(productId) ?? {})) qty[locationId] = round3((qty[locationId] ?? 0) + value)
+    return qty
   }
 
   for (const collection of COLLECTIONS) {

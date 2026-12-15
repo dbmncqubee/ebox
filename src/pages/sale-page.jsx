@@ -207,7 +207,6 @@ function StoreSale({ networkId, itemId }) {
   // вікно знижки: id товару (знижка на позицію) або 'receipt' (на весь чек)
   const [discountFor, setDiscountFor] = useState(null)
   const shifts = useShifts()
-  const shiftHistory = useShiftHistory()
   const { currentUser } = useAuth()
   // покупець у кошику: телефон (+38), для нового — ім’я (теж у кошику профілю)
   const customerDraft = cartState.customer
@@ -408,6 +407,9 @@ function StoreSale({ networkId, itemId }) {
   // передоплата (власник 2026-12-04): які чеки вже повернули — внесене за ними не рахуємо (лише коли є кошики з передоплатою)
   // і оплачені повністю: їх чек теж могли повернути — тоді «Видати» немає, лише «Скасувати»
   const anyPart = allSaved.some((c) => c.status === 'waiting' && (c.payment === 'part' || c.paid))
+  // закриті зміни з чеками — лише для цього й для вікна «Повернення»: за рік їх десятки МБ, на старті каси не читаємо
+  const shiftHistory = useShiftHistory(anyPart || returning)
+  const returnEvents = useMemo(() => (returning ? networkEvents(network.id, shifts, shiftHistory) : []), [returning, network.id, shifts, shiftHistory])
   const returnedIds = useMemo(() => (anyPart ? new Set(returnsByReceipt(networkEvents(network.id, shifts, shiftHistory)).keys()) : null), [anyPart, network.id, shifts, shiftHistory])
   // стіл з кошика з передоплатою: склад — з чека передоплати (не змінюють), оплата — доплата (або ще частина, «Внести ще…»)
   const linkedPart = linkedSaved?.status === 'waiting' ? partOf(linkedSaved, returnedIds) : null
@@ -1253,7 +1255,7 @@ function StoreSale({ networkId, itemId }) {
         <ReturnDialog
           network={network}
           store={store}
-          events={returning ? networkEvents(network.id, shifts, shiftHistory) : []}
+          events={returnEvents}
           initialSaleId={returnSaleId}
           open={returning}
           onOpenChange={(open) => {
@@ -1354,7 +1356,7 @@ function SaleList({ products, total, stockHere, currencies, priceUah, inCart, on
     frameRef: frame,
   })
   const selectedIndex = selectedKey ? products.findIndex((x) => x.id === selectedKey) : -1
-  const virtual = useVirtualRows({ count: products.length, scrollRef: frame, keyOf: (i) => products[i].id, photoOf, scrollTo: selectedIndex })
+  const virtual = useVirtualRows({ items: products, count: products.length, scrollRef: frame, keyOf: (i) => products[i].id, photoOf, scrollTo: selectedIndex })
   const cols = 3 + (canAdd ? 1 : 0)
   return (
     <>
@@ -1612,7 +1614,7 @@ function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd
   // унизу (рішення власника 2026-12-02)
   const listRef = useRef(null)
   // фото рядків біля екрана — наперед, як у таблиці
-  const virtual = useVirtualList({ count: products.length, listRef, keyOf: (i) => products[i].id, photoOf: (i) => mainPhotoOf(products[i]) })
+  const virtual = useVirtualList({ items: products, count: products.length, listRef, keyOf: (i) => products[i].id, photoOf: (i) => mainPhotoOf(products[i]) })
   if (products.length === 0) {
     return (
       <EmptyState icon={PackageOpen} title={total === 0 ? 'Товарів поки немає' : 'Нічого не знайдено'}>

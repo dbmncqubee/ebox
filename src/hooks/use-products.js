@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { sortByName } from '@/lib/name-sort'
 import { getProductsSnapshot, subscribe } from '@/lib/products'
 
 /** Порівняння назв — як localeCompare(…, 'uk'), але один Intl.Collator на всю програму (у рази швидше на 20 000 товарів). */
@@ -36,11 +37,11 @@ function networkProducts(all, networkId) {
     }
     if (same) {
       const base = changed.size ? prev.sorted.map((p) => changed.get(p.id) ?? p) : prev.sorted
-      sorted = net.length === prev.net.length ? base : mergeByName(base, net.slice(prev.net.length).sort(byName))
+      sorted = net.length === prev.net.length ? base : mergeByName(base, sortByName(net.slice(prev.net.length), ukCollator))
     }
   }
   // сортування стабільне: однакові назви — у порядку знімка (як і раніше)
-  if (!sorted) sorted = [...net].sort(byName)
+  if (!sorted) sorted = sortByName(net, ukCollator)
   cache.set(networkId, { all, net, sorted })
   return sorted
 }

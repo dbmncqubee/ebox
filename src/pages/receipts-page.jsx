@@ -389,7 +389,7 @@ function Receipts({ network, stores, picker = null }) {
   arrowIds.current = shown.filter(opensDoc).map((e) => e.id)
   // тисячі подій (пошук — за всі часи) — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
   const selectedIndex = selected ? shown.indexOf(selected) : -1
-  const virtual = useVirtualRows({ count: shown.length, scrollRef: frameRef, keyOf: (i) => shown[i].id, scrollTo: selectedIndex })
+  const virtual = useVirtualRows({ items: shown, count: shown.length, scrollRef: frameRef, keyOf: (i) => shown[i].id, scrollTo: selectedIndex })
   // телефон — картки замість таблиці з 9 стовпців (аудит 2026-12-04: сума й оплата не вміщались)
   const { isMobile } = useSidebar()
   // коли стовпці ховаються: ширини — з довгими назвами (обрізка 128px); зі стовпцем «Точка» таблиця ширша на 9rem
@@ -643,7 +643,7 @@ function Receipts({ network, stores, picker = null }) {
  */
 function EventCards({ events, opens, selectedId, onOpen, eventTitle, badgesOf, amountOf, detailsOf, empty }) {
   const listRef = useRef(null)
-  const virtual = useVirtualList({ count: events.length, listRef, keyOf: (i) => events[i].id, estimate: 80 })
+  const virtual = useVirtualList({ items: events, count: events.length, listRef, keyOf: (i) => events[i].id, estimate: 80 })
   if (events.length === 0) return <EmptyState icon={FileText} title={empty} />
   return (
     <ul ref={listRef} aria-label="Чеки й події" className="flex flex-col">

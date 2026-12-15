@@ -160,7 +160,7 @@ export function CustomersPage() {
   useArrowSelect({ ids: shown.map((c) => c.id), selectedId, onSelect: setSelectedId, frameRef })
   // тисячі покупців — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
   const selectedIndex = selectedId ? shown.findIndex((c) => c.id === selectedId) : -1
-  const virtual = useVirtualRows({ count: shown.length, scrollRef: frameRef, keyOf: (i) => shown[i].id, scrollTo: selectedIndex })
+  const virtual = useVirtualRows({ items: shown, count: shown.length, scrollRef: frameRef, keyOf: (i) => shown[i].id, scrollTo: selectedIndex })
   if (!allowed.length) return <Navigate to="/" replace />
 
   const editable = allowed.filter(canEditCustomers)

@@ -423,14 +423,25 @@ export function createJournal(userId) {
         }
       }
       const who = await nameOf(client, userId, names)
-      for (const e of out) {
-        const at = e.at && !Number.isNaN(Date.parse(e.at)) && Date.parse(e.at) <= Date.now() + 60_000 ? new Date(e.at) : new Date()
-        await client.query(
-          `INSERT INTO journal (network_id, store_id, at, user_id, user_name, kind, text, important, need)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-          [e.networkId, e.storeId ?? null, at, userId ?? null, who, e.kind, e.text.slice(0, 500), Boolean(e.important), e.need ?? '']
-        )
-      }
+      const when = (e) => (e.at && !Number.isNaN(Date.parse(e.at)) && Date.parse(e.at) <= Date.now() + 60_000 ? new Date(e.at) : new Date())
+      // усі рядки — одним запитом (імпорт 500 покупців — не 500 запитів під спільним замком)
+      await client.query(
+        `INSERT INTO journal (network_id, store_id, at, user_id, user_name, kind, text, important, need)
+         SELECT t.network_id, t.store_id, t.at, $1, $2, t.kind, t.text, t.important, t.need
+           FROM unnest($3::text[], $4::text[], $5::timestamptz[], $6::text[], $7::text[], $8::boolean[], $9::text[])
+                WITH ORDINALITY AS t(network_id, store_id, at, kind, text, important, need, n) ORDER BY t.n`,
+        [
+          userId ?? null,
+          who,
+          out.map((e) => e.networkId),
+          out.map((e) => e.storeId ?? null),
+          out.map((e) => when(e).toISOString()),
+          out.map((e) => e.kind),
+          out.map((e) => e.text.slice(0, 500)),
+          out.map((e) => Boolean(e.important)),
+          out.map((e) => e.need ?? ''),
+        ]
+      )
       items.length = 0
     },
   }

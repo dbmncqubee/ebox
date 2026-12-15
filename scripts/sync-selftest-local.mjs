@@ -15,7 +15,7 @@ await server.start()
 const url = `postgres://postgres:postgres@127.0.0.1:${PORT}/postgres`
 const code = await new Promise((resolve) => {
   const child = spawn(process.execPath, ['scripts/sync-selftest.mjs'], {
-    env: { ...process.env, DATABASE_URL: url, SELFTEST_DB_URL: url },
+    env: { ...process.env, SYNC_PAGE: '2000', DATABASE_URL: url, SELFTEST_DB_URL: url },
     stdio: 'inherit',
   })
   child.on('exit', resolve)

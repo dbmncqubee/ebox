@@ -13,7 +13,8 @@
 import { pool } from './db.js'
 
 export const RECEIPTS = 'receipts'
-const SHIFT_COLLECTIONS = "('shifts', 'shiftsHistory')"
+/** Чеки всередині старих змін — вираз індексу records_old_receipts (server/db.js): має збігатися з ним слово в слово. */
+const OLD_RECEIPTS = "(CASE WHEN collection IN ('shifts', 'shiftsHistory') THEN data->'receipts' END)"
 /** Поля місця чека в записі (на пристрої й у старих кодах чек — без них). */
 const PLACE = ['shiftId', 'registrarId', 'storeId', 'networkId']
 
@@ -44,7 +45,7 @@ export const byNumber = (a, b) => (Number(a.number) || 0) - (Number(b.number) ||
 export async function shiftReceipts(shift, db = pool) {
   if (!shift) return []
   if (!apart(shift)) return shift.receipts ?? []
-  const { rows } = await db.query(`SELECT data FROM records WHERE collection = '${RECEIPTS}' AND NOT deleted AND data @> $1::jsonb`, [JSON.stringify({ shiftId: shift.id, networkId: shift.networkId })])
+  const { rows } = await db.query(`SELECT data FROM records WHERE collection = '${RECEIPTS}' AND NOT deleted AND data->>'shiftId' = $1 AND data->>'networkId' = $2`, [String(shift.id), String(shift.networkId)])
   return rows.map((r) => bare(r.data)).sort(byNumber)
 }
 
@@ -82,14 +83,16 @@ export async function findReceipts(like, { networkId = null, openOnly = false, a
   const out = fresh.rows
     .filter((r) => !openOnly || r.open)
     .map((r) => ({ receipt: bare(r.data), storeId: r.data.storeId, shiftId: r.data.shiftId, registrarId: r.data.registrarId, open: r.open }))
+  // без LIMIT і без умов, що тягнуть інший індекс (networkId — як jsonb): інакше база перебирає всі зміни мережі замість
+  // records_old_receipts; рядків тут — одиниці (like — id чека, publicId, номер)
   const old = await db.query(
     `SELECT r AS receipt, data->>'storeId' AS store_id, data->>'id' AS shift_id, data->>'registrarId' AS registrar_id, collection
        FROM records, jsonb_array_elements(data->'receipts') r
-      WHERE collection ${openOnly ? "= 'shifts'" : `IN ${SHIFT_COLLECTIONS}`} AND NOT deleted ${anyRuntime ? '' : "AND data->>'runtime' = 'server'"}
-        ${net ? "AND data->>'networkId' = $3" : ''} AND data->'receipts' @> $1::jsonb AND r @> $2::jsonb${cap}`,
+      WHERE ${OLD_RECEIPTS} @> $1::jsonb AND NOT deleted ${anyRuntime ? '' : "AND data->>'runtime' = 'server'"}
+        ${net ? "AND data->'networkId' = to_jsonb($3::text)" : ''} AND r @> $2::jsonb`,
     [JSON.stringify([like]), JSON.stringify(like), ...(net ? [net] : [])]
   )
-  for (const r of old.rows) out.push({ receipt: r.receipt, storeId: r.store_id, shiftId: r.shift_id, registrarId: r.registrar_id, open: r.collection === 'shifts' })
+  for (const r of old.rows.filter((x) => !openOnly || x.collection === 'shifts').slice(0, limit || undefined)) out.push({ receipt: r.receipt, storeId: r.store_id, shiftId: r.shift_id, registrarId: r.registrar_id, open: r.collection === 'shifts' })
   return out
 }
 
@@ -134,8 +137,8 @@ export function shiftSummary(receipts) {
 /** Найбільший номер чека відкритої зміни нового виду. */
 export async function lastNumberOf(shift, db = pool) {
   const { rows } = await db.query(
-    `SELECT max((data->>'number')::numeric) AS n FROM records WHERE collection = '${RECEIPTS}' AND NOT deleted AND data @> $1::jsonb AND data->>'number' ~ '^[0-9]+$'`,
-    [JSON.stringify({ shiftId: shift.id, networkId: shift.networkId })]
+    `SELECT max((data->>'number')::numeric) AS n FROM records WHERE collection = '${RECEIPTS}' AND NOT deleted AND data->>'shiftId' = $1 AND data->>'networkId' = $2 AND data->>'number' ~ '^[0-9]+$'`,
+    [String(shift.id), String(shift.networkId)]
   )
   return Number(rows[0]?.n) || 0
 }

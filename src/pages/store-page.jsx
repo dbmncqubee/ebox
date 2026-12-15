@@ -479,6 +479,7 @@ function ProductCards({ items, ctx, checked, onCheck, onSelect, empty, emptyActi
   // унизу (рішення власника 2026-12-02); фото рядків біля екрана — наперед
   const listRef = useRef(null)
   const virtual = useVirtualList({
+    items,
     count: items.length,
     listRef,
     keyOf: (i) => items[i].id,
@@ -604,7 +605,7 @@ function ProductsTable({ network, store, places = null, products, searching = fa
   // тисячі товарів — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
   // фото рядків біля екрана — наперед
   const photoOf = (i) => mainPhotoOf(products[i])
-  const virtual = useVirtualRows({ count: products.length, scrollRef: frame, keyOf: (i) => products[i].id, scrollTo: selectedRow, photoOf })
+  const virtual = useVirtualRows({ items: products, count: products.length, scrollRef: frame, keyOf: (i) => products[i].id, scrollTo: selectedRow, photoOf })
   // усі показані товари — для галочки «вибрати всі»
   const allIds = ids
   useEffect(() => {

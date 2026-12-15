@@ -337,10 +337,20 @@ CREATE TABLE IF NOT EXISTS client_errors (
 CREATE INDEX IF NOT EXISTS client_errors_user ON client_errors(user_id, at DESC);
 
 -- електронний чек: пошук чека за publicId у змінах (server/ereceipt.js)
-CREATE INDEX IF NOT EXISTS records_shift_receipts ON records USING gin ((data->'receipts') jsonb_path_ops) WHERE collection IN ('shifts', 'shiftsHistory');
+-- (2026-12-15) індекс за виразом, а не за collection: інакше база інколи (за статистикою) брала індекс records_network і щопродажу перечитувала всі зміни з
+-- сотнями чеків (2 × 24 мс на 400 змінах); вираз — той самий, що в server/receipts.js OLD_RECEIPTS
+CREATE INDEX IF NOT EXISTS records_old_receipts ON records USING gin ((CASE WHEN collection IN ('shifts', 'shiftsHistory') THEN data->'receipts' END) jsonb_path_ops)
+  WITH (fastupdate = off) WHERE (CASE WHEN collection IN ('shifts', 'shiftsHistory') THEN data->'receipts' END) IS NOT NULL;
+DROP INDEX IF EXISTS records_shift_receipts;
 -- чеки каси окремими записами (server/receipts.js, з 2026-12-12): пошук за publicId, id чека продажу в поверненні, кошиком, RRN, зміною
 CREATE INDEX IF NOT EXISTS records_receipts_data ON records USING gin (data jsonb_path_ops) WHERE collection = 'receipts';
 CREATE INDEX IF NOT EXISTS records_receipts_shift ON records ((data->>'shiftId')) WHERE collection = 'receipts';
+-- без «списку очікування» (2026-12-15): нові чеки й записи — одразу в індексі, інакше кожен пошук чека й кожна синхронізація
+-- перебирали всі ще не розкладені (до 4 МБ), поки не пройде autovacuum
+ALTER INDEX records_receipts_data SET (fastupdate = off);
+ALTER INDEX records_scopes SET (fastupdate = off);
+-- чи вільний номер документа обліку (server/sync.js uniqueDocNumber) — без перебору всіх документів мережі з їхніми рядками
+CREATE INDEX IF NOT EXISTS records_doc_number ON records ((data->>'networkId'), (data->>'type'), (data->>'number')) WHERE collection = 'stockDocs';
 
 -- excise_stamps (реєстр проданих марок акцизу, 2026-12-10) більше не ведемо й нові бази її не створюють (власник 2026-12-12:
 -- «удали код который ведет отчет по поводу акциз это не наши проблемы что владелец покупает не у надежного поставщика»);
