@@ -197,16 +197,15 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
 
   // ---- частини ----
 
-  // кнопка відкритої зміни з меню: зелена крапка → «Зміна відкрита» (тестова — «Тест») → ⌄; у шапці меню —
+  // кнопка відкритої зміни з меню: зелена крапка → «Зміна відкрита» (тестова — «Тест») → ⌄, ширина за текстом, як кнопка «Excel»
+  // (власник 2026-12-16: «выравнивание текста по центру кнопки сделай и стрелочку»); у шапці меню —
   // «Зміна №…», каса · режим, коли відкрито, чий ключ КЕП підписує; далі касові операції й закриття зміни
   const shiftMenu = selling && (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        {/* ширина меню — як у кнопки: 208px, щоб «Службове внесення» було в один рядок */}
         <Button
           type="button"
           variant="secondary"
-          className="min-w-52 justify-between"
           aria-label={`Зміна відкрита: №${shiftNumberOf(shift)}, ${openedLabel(shift.openedAt)}, ${registrar.name}, ${REGISTRAR_MODES[mode].toLowerCase()} — касові операції`}
         >
           <span className="flex min-w-0 items-center gap-2">
@@ -218,8 +217,8 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
           <ChevronDown aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
-      {/* як усі списки: від краю кнопки, ширина — як у кнопки, 8px від неї */}
-      <DropdownMenuContent side="bottom" align={layout === 'header' ? 'end' : 'start'} className="w-(--radix-dropdown-menu-trigger-width) rounded-md">
+      {/* як усі списки: від краю кнопки, 8px від неї; 208px — щоб «Службове внесення» було в один рядок */}
+      <DropdownMenuContent side="bottom" align={layout === 'header' ? 'end' : 'start'} collisionPadding={12} className="w-52 rounded-md">
         {/* h-auto: заголовок у кілька рядків (стандартна мітка меню — 32px, решта рядків обрізалась) */}
         <DropdownMenuLabel className="h-auto flex-col items-stretch gap-1 py-2">
           <span className="truncate text-sm font-medium">Зміна №{shiftNumberOf(shift)}</span>
@@ -511,7 +510,7 @@ function ClosedShiftMenu({ registrar, busy, error, onOpen, onSwitch, switchDisab
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="secondary" className="min-w-52 justify-between" disabled={busy} aria-label={`Зміна закрита: ${registrar.name} — відкрити зміну або змінити касу${error ? `. ${error}` : ''}`}>
+        <Button type="button" variant="secondary" disabled={busy} aria-label={`Зміна закрита: ${registrar.name} — відкрити зміну або змінити касу${error ? `. ${error}` : ''}`}>
           <span className="flex min-w-0 items-center gap-2">
             {busy ? (
               <Loader2 className="animate-spin" aria-hidden="true" />
@@ -523,7 +522,7 @@ function ClosedShiftMenu({ registrar, busy, error, onOpen, onSwitch, switchDisab
           <ChevronDown aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="bottom" align="end" className="w-(--radix-dropdown-menu-trigger-width) rounded-md">
+      <DropdownMenuContent side="bottom" align="end" collisionPadding={12} className="w-52 rounded-md">
         <DropdownMenuLabel className="h-auto flex-col items-stretch gap-1 py-2">
           <span className="truncate text-sm font-medium">{registrar.name}</span>
           <span className="text-xs font-normal break-words text-muted-foreground">{REGISTRAR_MODES[registrar.mode]} · зміну не відкрито</span>
