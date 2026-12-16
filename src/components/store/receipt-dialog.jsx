@@ -17,7 +17,7 @@ import { usePrinterSettings } from '@/hooks/use-printers'
 import { RECEIPT_WIDTHS, savePrinterSettings } from '@/lib/printers'
 import { showNotice } from '@/lib/notices'
 import { printTillId, tillTitle, useTillPrinter } from '@/lib/till-print'
-import { documentHtml, printDocument, printReceipt, receiptNoOf, tapeWidth } from '@/lib/receipt-print'
+import { documentHtml, printDocument, printReceipt, receiptNoOf, sheetHeight, tapeWidth } from '@/lib/receipt-print'
 import { shiftNumberOf } from '@/lib/shifts'
 import { PAPER_FRAME, PAPER_SHADOW } from '@/lib/paper-look'
 import { cn } from '@/lib/utils'
@@ -28,7 +28,8 @@ const PX_PER_MM = 96 / 25.4
 const MAX_ZOOM = 2
 
 /**
- * Чек / Z-звіт у панелі (як надруковано): одразу на панелі, на всю її ширину (стрічка збільшена, не більше 2×), без сірої
+ * Чек / Z-звіт у панелі — точно як надруковано, 1:1 (власник 2026-12-16: «шрифт размеры отступы в предпросмотре чека должны быть точно
+ * такие как в самом чеке»; до того стрічка розтягувалась на всю панель, і 58 мм виходив більшим за 80): по центру панелі, без сірої
  * підкладки; заокруглений, тонка рамка й м’яка тінь (варіант B «Рамка й тінь», власник 2026-12-11; lib/paper-look.js). Натиснули — той самий чек у ПОВНОРОЗМІРНОМУ вікні
  * (FullscreenView, як документи «Обліку»): верхня панель — назва → ×; вміст — чек по центру на сірому
  * тлі, збільшений під ширину вікна (не більше 2×), прокручується; нижня панель праворуч — actions
@@ -51,8 +52,8 @@ export function ReceiptPreview({ doc, place, actions }) {
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
-  // стрічка — на всю ширину панелі (2px — рамка картки); вузька панель — зменшуємо
-  const zoom = width > 0 ? Math.max(0.5, Math.min(MAX_ZOOM, (width - 2) / (tapeWidth(place) * PX_PER_MM))) : 1
+  // справжній розмір; зменшуємо лише там, де екран вужчий за стрічку
+  const zoom = width > 0 ? Math.max(0.5, Math.min(1, width / (tapeWidth(place) * PX_PER_MM))) : 1
   return (
     <>
       <Hint label="Відкрити на весь екран" follow>
@@ -64,7 +65,7 @@ export function ReceiptPreview({ doc, place, actions }) {
         className="block w-full shrink-0 cursor-pointer rounded-none text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
       >
         <span className="pointer-events-none block">
-          {width > 0 && <ReceiptPaper doc={doc} place={place} card zoom={zoom} />}
+          {width > 0 && <ReceiptPaper doc={doc} place={place} zoom={zoom} />}
         </span>
       </button>
       </Hint>
@@ -230,9 +231,9 @@ export function ReceiptDialog({ doc, place, open, onOpenChange }) {
  * заокруглений 12px, тонка суцільна рамка й м’яка тінь (варіант B «Рамка й тінь», lib/paper-look.js). Відступи — як у вікна
  * (12px від краю й до назви); місце під тінь знизу дає прокрутка (власник 2026-12-11: «чтобы был 1 концепт»).
  * Спільний для вікна чека, панелі чека в «Чеках» і сторінки електронного чека.
- * card — чек одразу на панелі («Чеки»): рамка картки, заокруглений, з тінню; zoom — збільшення стрічки.
+ * Розмір, шрифт, відступи й довжина аркуша — як на принтері (lib/receipt-print sheetHeight); zoom — лише коли екран вужчий за стрічку.
  */
-export function ReceiptPaper({ doc, place, card = false, zoom = 1 }) {
+export function ReceiptPaper({ doc, place, zoom = 1 }) {
   // висота чека — для тієї ширини стрічки, на якій її міряли: змінили 58 ↔ 80 мм — міряємо наново з нуля (власник
   // 2026-12-10: «чек после выбора размера потом ломается» — стара висота лишалась, і зайве тло чи обрізаний чек)
   const [measured, setMeasured] = useState({ width: 0, height: 0 })
@@ -246,12 +247,10 @@ export function ReceiptPaper({ doc, place, card = false, zoom = 1 }) {
           Чек (iframe) не кладемо під filter / mask: у програмі на Windows з масштабом 125–150% Chromium
           тоді малює смужку чека за межею прокрутки. Тому тінь і заокруглення — на обгортці, а чек лише обрізається. */}
       <div
-        {...(card ? { 'data-keep-frame': '' } : {})}
-        className={card ? 'surface relative overflow-hidden rounded-md bg-white' : cn('relative overflow-hidden bg-white', PAPER_FRAME)}
-        // рамка картки не збільшується разом зі стрічкою — zoom лише на самому чеку
-        style={{ ...(card ? {} : { width: width * PX_PER_MM }), ...PAPER_SHADOW }}
+        className={cn('relative overflow-hidden bg-white', PAPER_FRAME)}
+        style={{ width: width * PX_PER_MM * zoom, ...PAPER_SHADOW }}
       >
-        <div className="relative overflow-hidden bg-white" style={{ height: height || 240, ...(card ? { zoom } : {}) }}>
+        <div className="relative overflow-hidden bg-white" style={{ height: height || 240, zoom }}>
           <iframe
             title={titleOf(doc)}
             srcDoc={html}
@@ -262,7 +261,7 @@ export function ReceiptPaper({ doc, place, card = false, zoom = 1 }) {
             onLoad={(event) => {
               const frameDoc = event.currentTarget.contentDocument
               // висота вмісту, а не вікна iframe (scrollHeight документа не буває меншим за поточну висоту iframe)
-              const measure = () => setMeasured({ width, height: frameDoc?.body ? Math.ceil(frameDoc.body.getBoundingClientRect().bottom + (parseFloat(frameDoc.defaultView?.getComputedStyle(frameDoc.body).marginBottom) || 0)) : 0 })
+              const measure = () => setMeasured({ width, height: frameDoc?.body ? Math.ceil(sheetHeight(frameDoc.body.getBoundingClientRect().bottom, place)) : 0 })
               measure()
               // шрифт Google підвантажується пізніше — висота може змінитися
               frameDoc?.fonts?.ready.then(measure)

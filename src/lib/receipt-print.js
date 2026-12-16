@@ -26,7 +26,7 @@
 import qrcode from 'qrcode-generator'
 
 import { googleFontsUrl } from '@/lib/google-fonts'
-import { escapeHtml, getPrinterSettings, printTape, RECEIPT_WIDTHS } from '@/lib/printers'
+import { escapeHtml, getPrinterSettings, printTape, RECEIPT_WIDTHS, tapePage } from '@/lib/printers'
 import { UNITS } from '@/lib/products'
 import { printAtTill, printTillId } from '@/lib/till-print'
 import { phoneLabel } from '@/lib/customers'
@@ -108,6 +108,15 @@ export function tapeWidth(place) {
   return RECEIPT_WIDTHS.find((w) => w.value === value)?.width ?? 80
 }
 
+/**
+ * Висота аркуша чека на екрані, px (96 на дюйм) — та сама, що піде на принтер (tapePage): предпросмотр має бути «точно такой как в
+ * самом чеке» (власник 2026-12-16). bottom — низ вмісту сторінки, px.
+ */
+export function sheetHeight(bottom, place) {
+  const mm = (bottom * 25.4) / 96
+  return (Math.max(mm, tapePage(mm, TAPE.head[tapeWidth(place)])) * 96) / 25.4
+}
+
 /** Реквізити продавця: суб’єкт → ГО → адреса → ПН/ІД (рядки 1–5). */
 function sellerLines(place, align = 'center') {
   return [
@@ -152,13 +161,14 @@ function footer(place, doc, title) {
 function tapeHtml(title, parts, place) {
   const layout = TAPE
   const width = tapeWidth(place)
-  const head = layout.head[width]
+  // смуга друку — цілими пікселями: екран і принтер по-різному округлюють 48 мм (181,4 px), і довгий рядок переносився б інакше
+  const head = Math.floor((layout.head[width] * 96) / 25.4)
   return `<!doctype html><html lang="uk"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
 <link rel="stylesheet" href="${googleFontsUrl([{ family: layout.font, weights: layout.fontWeights }])}">
 <style>
   @page { margin: 0; }
   * { box-sizing: border-box; margin: 0; }
-  body { width: min(100%, ${head}mm); margin-left: clamp(0mm, (100% - ${head}mm) / 2, ${(width - head) / 2}mm); overflow-wrap: anywhere;
+  body { width: min(100%, ${head}px); margin-left: clamp(0px, (100% - ${head}px) / 2, (${width}mm - ${head}px) / 2); overflow-wrap: anywhere;
          padding: 1mm ${layout.margin}mm ${layout.feed}mm; font-family: '${layout.font}'; font-weight: 500;
          color: #000; background: #fff; font-size: ${layout.fontSize}px; line-height: 1.1;
          display: flex; flex-direction: column; gap: 0.5mm; }
