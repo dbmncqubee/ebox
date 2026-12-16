@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Box, Layers, Plus, X } from 'lucide-react'
+import { Box, Layers, Plus, Trash2, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -39,32 +39,48 @@ export function VariantsSwitch({ on, onChange, disabled = false, note }) {
 
 const FOCUS = 'outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue'
 
-function SideTab({ selected, media, title, sub, dot, bad, ...props }) {
-  return (
+/** Рядок вкладки. onRemove — корзинка праворуч (власник 2026-12-16: «с правой стороны корзинку прямо тут с подтверждением»). */
+function SideTab({ selected, media, title, sub, dot, bad, onRemove, ...props }) {
+  const tab = (
     <button
       type="button"
       role="tab"
       aria-selected={selected}
       tabIndex={selected ? 0 : -1}
       {...props}
-      className={cn('flex min-h-14 w-full shrink-0 items-center gap-3 rounded-md p-2 text-left transition-colors', FOCUS, selected ? 'accent-fill text-gs-accent-fg' : 'hover:bg-gs-a200')}
+      className={cn('flex min-h-14 w-full min-w-0 shrink-0 items-center gap-3 rounded-md p-2 text-left transition-colors', FOCUS, onRemove ? 'flex-1 shrink' : selected ? 'accent-fill text-gs-accent-fg' : 'hover:bg-gs-a200')}
     >
       {/* перші літери замість фото на синьому — білі */}
       <span className={cn('flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md', selected && '[&>span]:border-transparent [&>span]:bg-white/20 [&>span]:text-gs-accent-fg')}>{media}</span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className={cn('truncate text-sm font-medium', bad && !selected && 'text-destructive')}>{title}</span>
-        {sub && <span className={cn('truncate text-xs tabular-nums', !selected && 'text-muted-foreground')}>{sub}</span>}
+        {sub && (
+          <span className={cn('flex min-w-0 items-center gap-1.5 text-xs tabular-nums', !selected && 'text-muted-foreground')}>
+            {dot && <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full', selected ? 'bg-current' : dot)} />}
+            <span className="truncate">{sub}</span>
+          </span>
+        )}
       </span>
-      {dot && !selected && <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', dot)} />}
     </button>
+  )
+  if (!onRemove) return tab
+  return (
+    <div role="presentation" className={cn('flex shrink-0 items-center rounded-md pr-2 transition-colors', selected ? 'accent-fill text-gs-accent-fg' : 'hover:bg-gs-a200')}>
+      {tab}
+      {/* клавіатурою — корзинка вибраного варіанта (стрілки міняють варіант), мишкою — будь-якого */}
+      <Button type="button" variant="danger" size="icon" tabIndex={selected ? 0 : -1} aria-label={`Видалити варіант «${title}»`} aria-haspopup="dialog" className={selected ? 'text-gs-accent-fg' : 'text-muted-foreground'} onClick={onRemove}>
+        <Trash2 aria-hidden="true" />
+      </Button>
+    </div>
   )
 }
 
 /**
- * Вкладки. items — [{ key, label, sub, state: 'ok' | 'low' | 'out', photos, mainPhoto, bad }]; tab — 'all' | 'add' | key.
+ * Вкладки. items — [{ key, label, sub, state: 'ok' | 'low' | 'out', photos, mainPhoto, bad, removable }]; tab — 'all' | 'add' | key.
+ * onRemove(key) — корзинка: на ПК у рядку кожного варіанта, на телефоні — поруч із «+», для відкритого варіанта.
  * canAdd — є правило «Додавати товари»; allSub — підпис «Загального».
  */
-export function VariantNav({ phone, items, tab, onTab, canAdd, allSub, panelId }) {
+export function VariantNav({ phone, items, tab, onTab, onRemove, canAdd, allSub, panelId }) {
   const ref = useRef(null)
   const keys = ['all', ...items.map((x) => x.key), ...(canAdd ? ['add'] : [])]
   // вибрана вкладка — видно
@@ -83,6 +99,7 @@ export function VariantNav({ phone, items, tab, onTab, canAdd, allSub, panelId }
   const common = (key) => ({ onClick: () => onTab(key), 'aria-controls': panelId, 'data-variant-tab': key })
 
   if (phone) {
+    const opened = items.find((x) => x.key === tab)
     const pill = (key, text, extra) => (
       <button key={key} type="button" role="tab" aria-selected={tab === key} tabIndex={tab === key ? 0 : -1} {...common(key)} className={cn(PILL, tab === key ? PILL_ON : PILL_OFF, extra)}>
         {key === 'add' && <Plus aria-hidden="true" className="size-4" />}
@@ -96,6 +113,11 @@ export function VariantNav({ phone, items, tab, onTab, canAdd, allSub, panelId }
           {items.map((x) => pill(x.key, x.label, x.bad && tab !== x.key && 'text-destructive'))}
           {canAdd && !items.length && pill('add', 'Додати варіант')}
         </div>
+        {opened?.removable && (
+          <Button type="button" variant="danger" size="icon" aria-label={`Видалити варіант «${opened.label}»`} aria-haspopup="dialog" onClick={() => onRemove(opened.key)}>
+            <Trash2 aria-hidden="true" />
+          </Button>
+        )}
         {/* є варіанти — «+» завжди видно праворуч, а не в кінці довгого рядка */}
         {canAdd && items.length > 0 && (
           <Button type="button" role="tab" aria-selected={tab === 'add'} variant={tab === 'add' ? 'default' : 'secondary'} size="icon" aria-label="Додати варіант" {...common('add')}>
@@ -120,6 +142,7 @@ export function VariantNav({ phone, items, tab, onTab, canAdd, allSub, panelId }
               title={x.label}
               sub={x.sub}
               bad={x.bad}
+              onRemove={x.removable ? () => onRemove(x.key) : undefined}
               dot={x.state === 'out' ? 'bg-destructive' : x.state === 'low' ? 'bg-gs-amber' : null}
             />
           ))}

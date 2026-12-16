@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { useNavigate } from 'react-router-dom'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, ChevronRight, ImageIcon, List as ListIcon, Loader2, Package, Percent, ReceiptText, ScanBarcode, Tag, Trash2 } from 'lucide-react'
+import { AlertCircle, ChevronRight, ImageIcon, List as ListIcon, Loader2, Package, Percent, ReceiptText, ScanBarcode, Tag } from 'lucide-react'
 import { BarcodeScannerDialog } from '@/components/store/barcode-scanner-dialog'
 import { SUMMARY_ROW, SummaryList } from '@/components/summary'
 import { BarcodesField } from '@/components/products/barcodes-field'
@@ -133,7 +133,7 @@ const hasFiscalKasa = (network) => (network?.stores ?? []).some((s) => kasyOf(ne
  * ціна продажу + закупівлі. Між рядами — 24px; з sm пари — у ряд через 12px (PAIR). Вікно 768px.
  * mode — товар з варіантами (власник 2026-12-16): 'common' — вкладка «Загальне»: назва, група й знижка, одиниця, загальні фото;
  * 'variant' — вкладка варіанта: усе решта. slots варіанта: top — значення характеристик, prices — під цінами,
- * section(ключ) — унизу розділу («Поставити всім»), bottom — «Видалити варіант»; commonPhotos — скільки загальних фото.
+ * section(ключ) — унизу розділу («Поставити всім»); commonPhotos — скільки загальних фото.
  */
 function ProductFields({ mode = 'plain', slots = {}, commonPhotos = 0, maxPhotos = MAX_PRODUCT_PHOTOS, formId, form, network, store, currencies, expanded, onToggle, onClose, quantityLocked = false, quantityPlaceholder = '0', quantityLabel = 'Кількість у магазині', showPurchase = true, specsSlot = null, specsSummary = '' }) {
   const rates = useRates()
@@ -407,7 +407,6 @@ function ProductFields({ mode = 'plain', slots = {}, commonPhotos = 0, maxPhotos
             )
           })}
       </SummaryList>
-      {slots.bottom}
     </div>
   )
 }
@@ -914,7 +913,7 @@ export function ProductDialog({
   const [touched, setTouched] = useState(false) // змінили в іншій вкладці (isDirty — лише про відкриту)
   const [badTabs, setBadTabs] = useState([])
   const [busy, setBusy] = useState(false)
-  const [deleting, setDeleting] = useState(false)
+  const [deleting, setDeleting] = useState({ open: false }) // корзинка варіанта: { open, key, label, saved }
   const phone = useMediaQuery('(max-width: 639.98px)')
   // Кожне відкриття — дані товару або порожня форма, головний вигляд
   useEffect(() => {
@@ -1070,13 +1069,15 @@ export function ProductDialog({
     setTouched(true)
     openTab({ ...variants, drafts: [...variants.drafts, ...made], removed: variants.removed.filter((id) => id !== heir?.id) }, made[0].key)
   }
-  const removeDraft = () => {
+  // видалили відкритий — відкриваємо сусідній; інший — лишаємось, де були
+  const removeDraft = (key) => {
     const now = stashed()
-    const at = now.drafts.findIndex((d) => d.key === tab)
+    const at = now.drafts.findIndex((d) => d.key === key)
+    if (at < 0) return
     const { id } = now.drafts[at]
-    const drafts = now.drafts.filter((d) => d.key !== tab)
+    const drafts = now.drafts.filter((d) => d.key !== key)
     setTouched(true)
-    openTab({ ...now, drafts, removed: id && getProductById(id) ? [...now.removed, id] : now.removed }, (drafts[at] ?? drafts[at - 1])?.key ?? 'all')
+    openTab({ ...now, drafts, removed: id && getProductById(id) ? [...now.removed, id] : now.removed }, key === tab ? ((drafts[at] ?? drafts[at - 1])?.key ?? 'all') : tab)
   }
   // значення цього варіанта — решті (keys — лише цим)
   const spread = (patch, keys = null) => {
@@ -1216,6 +1217,8 @@ export function ProductDialog({
       photos: own ? d.values.photos : (commonPhotos?.photos ?? []),
       mainPhoto: own ? d.values.mainPhoto : commonPhotos?.mainPhoto,
       bad: badTabs.includes(d.key),
+      // новий (чи вже видалений деінде) — прибрати може кожен; збережений — з правилом «Видаляти товари»
+      removable: !d.id || !getProductById(d.id) || can(network, store.id, 'productsDelete'),
     }
   })
   const total = drafts.reduce((sum, d) => sum + toNum(d.values.quantity), 0)
@@ -1266,14 +1269,6 @@ export function ProductDialog({
       </>
     ),
     section: sectionForAll,
-    bottom: (!current.id || !getProductById(current.id) || can(network, store.id, 'productsDelete')) && (
-      <div className="flex justify-end">
-        <Button type="button" variant="danger" onClick={() => (current.id && getProductById(current.id) ? setDeleting(true) : removeDraft())}>
-          <Trash2 aria-hidden="true" />
-          Видалити варіант
-        </Button>
-      </div>
-    ),
   }
 
   const onSubmit = async (values) => {
@@ -1406,12 +1401,16 @@ export function ProductDialog({
             />
           )}
           {variants ? (
-            <div className={phone ? 'flex flex-col gap-6' : 'grid grid-cols-[15rem_minmax(0,1fr)] gap-3'}>
+            <div className={phone ? 'flex flex-col gap-6' : 'grid grid-cols-[17rem_minmax(0,1fr)] gap-3'}>
               <VariantNav
                 phone={phone}
                 items={tabItems}
                 tab={tab}
                 onTab={goTab}
+                onRemove={(key) => {
+                  const draft = drafts.find((d) => d.key === key)
+                  setDeleting({ open: true, key, label: draftLabel(draft), saved: Boolean(draft.id && getProductById(draft.id)) })
+                }}
                 canAdd={canAdd}
                 panelId={`${formId}-panel`}
                 allSub={drafts.length ? [plural(drafts.length, VARIANT_FORMS), exact && `${qtyFormat.format(total)} ${unitShort}`].filter(Boolean).join(' · ') : 'Назва, група, фото'}
@@ -1434,12 +1433,12 @@ export function ProductDialog({
           )}
         </form>
         <ConfirmDialog
-          open={deleting}
-          onOpenChange={setDeleting}
-          title={`Видалити варіант «${current ? draftLabel(current) : ''}»?`}
-          description="Зникне з усіх магазинів і складів разом із залишком, коли збережете товар. У чеках і документах лишиться."
+          open={deleting.open}
+          onOpenChange={(open) => setDeleting((d) => ({ ...d, open }))}
+          title={`Видалити варіант «${deleting.label ?? ''}»?`}
+          description={deleting.saved ? 'Зникне з усіх магазинів і складів разом із залишком, коли збережете товар. У чеках і документах лишиться.' : 'Варіант ще не збережено — те, що ви в ньому вписали, зникне.'}
           confirmLabel="Видалити"
-          onConfirm={removeDraft}
+          onConfirm={() => removeDraft(deleting.key)}
         />
 
         {/*
