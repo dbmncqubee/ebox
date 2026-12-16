@@ -1,6 +1,9 @@
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
+
+import { useStockView } from '@/hooks/use-stock-here'
 import { sortByName } from '@/lib/name-sort'
-import { getProductsSnapshot, subscribe } from '@/lib/products'
+import { locationTotal, networkLocationsBrief } from '@/lib/networks'
+import { getProductsSnapshot, pointProducts, subscribe } from '@/lib/products'
 
 /** Порівняння назв — як localeCompare(…, 'uk'), але один Intl.Collator на всю програму (у рази швидше на 20 000 товарів). */
 export const ukCollator = new Intl.Collator('uk')
@@ -56,6 +59,23 @@ function mergeByName(a, b) {
   while (i < a.length) out[k++] = a[i++]
   while (j < b.length) out[k++] = b[j++]
   return out
+}
+
+const NONE = []
+
+/**
+ * Товари точки — для «Товарів» і каси (власник 2026-12-16: «выбранный магазин отображает товар … с кассой от выбранной кассы зависит
+ * отображение товара в выбранной кассе и продажа»):
+ *   catalogue — увесь каталог мережі; products — товари точки locationId (all — увесь каталог); unplaced — товари без точки
+ *   (lib/products pointProducts): магазинів кілька — чиї вони, вирішує власник («Додати сюди» в «Товарах»).
+ */
+export function usePointProducts(network, networkId, locationId, { all = false } = {}) {
+  const catalogue = useNetworkProducts(networkId)
+  const view = useStockView(network)
+  return useMemo(() => {
+    if (all || locationTotal(network) <= 1) return { catalogue, products: catalogue, unplaced: NONE }
+    return { catalogue, ...pointProducts(catalogue, locationId, networkLocationsBrief(networkId, null), view.placed) }
+  }, [catalogue, view, network, networkId, locationId, all])
 }
 
 /**

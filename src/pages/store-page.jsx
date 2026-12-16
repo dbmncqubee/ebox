@@ -23,7 +23,7 @@ import { PrintLabelDialog } from '@/components/products/print-label-dialog'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { SearchField } from '@/components/store/store-header'
 import { useNetwork } from '@/hooks/use-networks'
-import { ukCollator, useNetworkProducts } from '@/hooks/use-products'
+import { ukCollator, usePointProducts } from '@/hooks/use-products'
 import { useStockView } from '@/hooks/use-stock-here'
 import { useRates } from '@/hooks/use-rates'
 import { BASE_CURRENCY, formatAmount, formatUah, kindOf, resolveRate, toUah } from '@/lib/currencies'
@@ -33,7 +33,7 @@ import { locationPath, networkPath, networkProductsPath } from '@/lib/routes'
 import { useWorkplace } from '@/lib/workplace'
 import { productMatcher, warmProductSearch } from '@/lib/product-search'
 import { playScanSignal } from '@/lib/scan-sound'
-import { deleteProduct, deleteProducts, getProductById, minStockAt, placeProducts, productsAt, stockState, unplacedProducts } from '@/lib/products'
+import { deleteProduct, deleteProducts, getProductById, minStockAt, placeProducts, stockState } from '@/lib/products'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { blockCard, blockRow, countText, groupPriceText, groupState, RowChevron, useVariantList } from '@/components/products/variant-row'
 import { collapseVariants, isVariant, variantGroups, optionLabel, rowFace, rowKey, variantRows } from '@/lib/variants'
@@ -57,6 +57,7 @@ import { useArrowSelect } from '@/hooks/use-arrow-select'
 import { useUrlAction } from '@/hooks/use-url-action'
 
 const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
+const NO_PRODUCTS = []
 
 /** Залишок товару: у точці або («Уся мережа») разом у точках places. sv — useStockView (де видно лише «є / немає» — Infinity / 0). */
 const stockIn = (p, store, places, sv) => (places ? round3(places.reduce((acc, x) => acc + sv.qty(p, x.item.id), 0)) : sv.qty(p, store.id))
@@ -94,12 +95,11 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
   const itemId = itemIdProp ?? params.itemId
   const network = useNetwork(networkId)
   const store = network?.[kind].find((s) => s.id === itemId)
-  const catalogue = useNetworkProducts(networkId)
   // залишки очима людини: де їй видно лише «є / немає» — без чисел (lib/rules stockMode)
   const stockView = useStockView(network)
   // точка мережі — лише її товари; «Уся мережа» і мережа з однієї точки — увесь каталог
   const whole = Boolean(places) || locationTotal(network) <= 1
-  const products = useMemo(() => (whole ? catalogue : productsAt(catalogue, itemId, stockView.placed)), [whole, catalogue, itemId, stockView])
+  const { catalogue, products, unplaced: loose } = usePointProducts(network, networkId, itemId, { all: whole })
   // товари з варіантами (components/products/variant-row): групи каталогу й які розгорнуто
   const variants = useVariantList(products)
   // «пігулки» груп рахують товари, а не варіанти
@@ -213,10 +213,7 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
     return match ? collapseVariants(catalogue.filter(match), variantGroups(catalogue)).length : 0
   }, [whole, onWhole, trimmed, filtered.length, catalogue])
   // товари, що не належать жодній точці (додані без кількості раніше): власник одним натисканням додає їх сюди
-  const unplaced = useMemo(
-    () => (whole || !network?.access?.isOwner ? [] : unplacedProducts(catalogue, networkLocationsBrief(networkId, null).map((x) => x.id))),
-    [whole, network, networkId, catalogue]
-  )
+  const unplaced = network?.access?.isOwner ? loose : NO_PRODUCTS
   // рахуємо товари, а не варіанти
   const unplacedText = useMemo(() => {
     const n = unplaced.length ? collapseVariants(unplaced, variantGroups(unplaced)).length : 0
@@ -465,6 +462,7 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
           store={store}
           product={creating ? undefined : editing}
           openCommon={Boolean(selectedGroup)}
+          placeName={places ? store.name : ''}
           open={creating || Boolean(editing)}
           onOpenChange={(open) => !open && setDialog(null)}
           onPrintLabel={canLabels ? setPrintFor : undefined}

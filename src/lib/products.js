@@ -193,11 +193,25 @@ export function productsAt(products, locationId, has = isPlacedAt) {
  * Товари мережі, які не належать жодній з її точок (locationIds): додані з нульовою кількістю ще до того, як товар став пам’ятати
  * свій магазин (placedAt), або їхній магазин видалено. Видно в «Уся мережа»; у магазин — placeProducts.
  */
-export function unplacedProducts(products, locationIds) {
-  const placed = productsAt(products, null, (p) => locationIds.some((id) => isPlacedAt(p, id)))
+export function unplacedProducts(products, locationIds, has = isPlacedAt) {
+  const placed = productsAt(products, null, (p) => locationIds.some((id) => has(p, id)))
   if (placed === products) return []
   const ids = new Set(placed.map((p) => p.id))
   return products.filter((p) => !ids.has(p.id))
+}
+
+/**
+ * Каталог очима точки locationId: { products — її товари, unplaced — товари без точки }. points — усі точки мережі [{ id, kind }].
+ * Магазин у мережі один — товари без точки, певна річ, його: вони вже в products, а unplaced порожній.
+ * has — очима людини (hooks/use-stock-here placed). Залишків складу працівник не бачить зовсім — давній товар складу (без placedAt) для
+ * нього теж без точки, тож лишається в касі єдиного магазину: краще зайвий рядок «Немає», ніж товар, який не пробити.
+ */
+export function pointProducts(catalogue, locationId, points, has = isPlacedAt) {
+  const stores = points.filter((x) => x.kind === 'stores')
+  const unplaced = unplacedProducts(catalogue, points.map((x) => x.id), has)
+  if (stores.length !== 1) return { products: productsAt(catalogue, locationId, has), unplaced }
+  const mine = stores[0].id === locationId ? new Set(unplaced) : null
+  return { products: productsAt(catalogue, locationId, mine?.size ? (p, id) => mine.has(p) || has(p, id) : has), unplaced: [] }
 }
 
 /** «Додати в магазин»: товари каталогу тепер і в цій точці (кількість не міняється). Одним записом. */

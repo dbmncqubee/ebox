@@ -855,6 +855,7 @@ function variantsToForm(product, currencies, storeId) {
  * Товар з варіантами (власник 2026-12-16): перемикач угорі; увімкнено — вікно ширше, поля — у вкладках (product-variants).
  * product — будь-який із варіантів: відкриваємо його вкладку, openCommon — «Загальне». onSaved(перший, { quantity, all }) —
  * all: [{ product, quantity }] усіх збережених; onPrintLabel дістає масив варіантів.
+ * placeName — товар додають з «Уся мережа»: у який саме магазин (видно в назві вікна).
  */
 export function ProductDialog({
   network,
@@ -868,6 +869,7 @@ export function ProductDialog({
   toDocument = false,
   showPurchase = true,
   openCommon = false,
+  placeName = '',
 }) {
   // Що відкрито — фіксуємо в момент відкриття: поки вікно закривається (зокрема після
   // видалення), заголовок і поля не змінюються
@@ -883,7 +885,7 @@ export function ProductDialog({
   // з приходу (toDocument) — без характеристик; усе — у вікні «Товарів»
   const fullWindow = !toDocument
   const isNew = !shown
-  const title = isNew ? 'Новий товар' : 'Редагування товару'
+  const title = isNew ? (placeName ? `Новий товар у «${placeName}»` : 'Новий товар') : 'Редагування товару'
   const printSettings = usePrinterSettings()
   const formId = `product-${store.id}`
   const form = useProductForm(EMPTY_PRODUCT, currencies)

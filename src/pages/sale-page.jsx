@@ -63,7 +63,7 @@ import { useAuth } from '@/hooks/use-auth'
 import { useSidebar } from '@/components/ui/sidebar'
 import { useWideScreen } from '@/hooks/use-media-query'
 import { useNetwork } from '@/hooks/use-networks'
-import { useNetworkProducts } from '@/hooks/use-products'
+import { usePointProducts } from '@/hooks/use-products'
 import { useElsewhere } from '@/hooks/use-elsewhere'
 import { useStockHere } from '@/hooks/use-stock-here'
 import { useRates } from '@/hooks/use-rates'
@@ -176,7 +176,12 @@ function SaleOrTill({ network, storeId, switching, onSwitching }) {
 function StoreSale({ networkId, itemId, switching, onSwitching }) {
   const network = useNetwork(networkId)
   const store = network?.stores.find((s) => s.id === itemId)
-  const products = useNetworkProducts(networkId)
+  // каса показує й продає лише товари свого магазину (власник 2026-12-16); catalogue — увесь каталог: сказати, де товар є
+  const { catalogue, products } = usePointProducts(network, networkId, itemId)
+  const own = useMemo(() => (products === catalogue ? null : new Set(products.map((p) => p.id))), [products, catalogue])
+  const isOwn = useCallback((id) => !own || own.has(id), [own])
+  // немає тут — видно, де є, і можна попросити (правила «Бачити залишки в інших точках», «Просити товар в інших точок»)
+  const elsewhere = useElsewhere(network, itemId)
   const rates = useRates()
   const wide = useWideScreen()
   // ліва панель на касі прихована (вона на весь екран) — меню кнопкою біля пошуку; телефон — як завжди
@@ -269,10 +274,15 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
     const ids = activeGroup ? withDescendants(groupList, activeGroup) : null
     // запит розбираємо раз (lib/product-search), текст товару — з кешу
     const match = productMatcher(trimmed)
-    return ids || match ? products.filter((p) => (!ids || ids.has(p.groupId)) && (!match || match(p))) : products
-  }, [products, trimmed, groupList, activeGroup])
+    const here = ids || match ? products.filter((p) => (!ids || ids.has(p.groupId)) && (!match || match(p))) : products
+    // шукали, а в цьому магазині такого немає — товари інших точок, де вони є: «Немає» і «Є: …» (продати не можна, попросити — так)
+    // (є тут, але в іншій групі, ніж вибрана «пігулка», — це «Нічого не знайдено», а не чужий товар)
+    if (!match || here.length || (ids && products.some(match))) return here
+    return catalogue.filter((p) => !isOwn(p.id) && match(p) && elsewhere.points.some((x) => elsewhere.has(p, x)))
+  }, [products, catalogue, isOwn, elsewhere, trimmed, groupList, activeGroup])
   // товар з варіантами — одним рядком, варіанти — під ним, коли натиснули чи шукають (components/products/variant-row)
-  const variants = useVariantList(products)
+  // групи — з усього каталогу: товар з варіантами іншої точки (знайшли пошуком) — теж одним рядком
+  const variants = useVariantList(catalogue)
   const rows = useVariantRows(filtered, variants, Boolean(trimmed))
 
   // тексти для пошуку — заздалегідь, у вільний час (перший Enter не будує їх для всіх товарів)
@@ -573,8 +583,6 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
     setSavedView('list')
   }
 
-  // немає тут — видно, де є, і можна попросити (правила «Бачити залишки в інших точках», «Просити товар в інших точок»)
-  const elsewhere = useElsewhere(network, store.id)
   // залишок цього магазину: кількість або лише «є / немає» (правило працівника, lib/rules stockMode)
   const stockBase = useStockHere(network, store.id)
   // продане чеками, що ще йдуть у ДПС, на полиці вже немає (залишок із сервера — ще старий)
@@ -583,9 +591,13 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
     return sold.size ? { ...stockBase, qty: (product) => Math.max(0, Math.round((stockBase.qty(product) - (sold.get(product.id) ?? 0)) * 1000) / 1000) } : stockBase
   }, [stockBase, allJobs, store.id])
   // «Продавати товар, якого немає (залишок 0)» (налаштування магазину, власник 2026-12-05): у кошик — без меж залишку; залишок
-  // не йде в мінус — списується лише те, що є (рахує сервер, server/stock.js). cap — скільки можна в кошик; zero — налаштування.
+  // не йде в мінус — списується лише те, що є (рахує сервер, server/stock.js). cap — скільки можна в кошик; zero — налаштування,
+  // zeroFor(товар) — і лише для товарів цього магазину.
   const zero = sellsAtZero(network, store.id)
-  const stockHere = useMemo(() => ({ ...stockView, zero, cap: (product) => (zero ? Infinity : stockView.qty(product)) }), [stockView, zero])
+  const stockHere = useMemo(() => {
+    const zeroFor = (product) => zero && Boolean(product) && isOwn(product.id)
+    return { ...stockView, zeroFor, cap: (product) => (zeroFor(product) ? Infinity : stockView.qty(product)) }
+  }, [stockView, zero, isOwn])
   const [asking, setAsking] = useState(null) // { product, points }
   // ціна ще й у валюті товару (5,50 $) — якщо власник дозволив продавцям (lib/till-info; власник бачить завжди)
   const showForeign = tillInfoFor(network).foreignPrice
@@ -717,7 +729,17 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
         return { name: productById.get(line.productId)?.name, note: 'марку акцизу додано' }
       }
     }
-    if (!found.length && hasProductSku(products, code)) {
+    // товар є в каталозі, але не цього магазину — не продаємо й кажемо, де він
+    const other = found.length || hasProductSku(products, code) ? null : productsByBarcode(catalogue, code)[0]
+    if (other) {
+      const why = `Немає в «${store.name}»`
+      const points = elsewhere.points.filter((x) => elsewhere.has(other, x)).map((x) => x.name)
+      playScanSignal('notFound')
+      setQuery(code)
+      if (!camera) showNotice({ title: why, text: `«${other.name}» — товар не цього магазину.${points.length ? ` Є: ${points.join(', ')}.` : ''}`, tone: 'error' })
+      return { error: why, name: other.name }
+    }
+    if (!found.length && hasProductSku(catalogue, code)) {
       setQuery(code)
       if (camera) playScanSignal('found')
       return false
@@ -758,8 +780,10 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
   // Enter у пошуку: точний збіг штрихкоду — одразу в кошик; схоже на штрихкод (лише цифри, від 6) і не артикул — як скан
   // (не знайдено — сигнал); артикул чи інше — просто пошук за набраним, без сигналу
   const onScan = (text) => {
-    if (productsByBarcode(products, text).length || (/^[0-9]{6,}$/.test(text) && !hasProductSku(products, text))) addByCode(text)
+    if (productsByBarcode(catalogue, text).length || (/^[0-9]{6,}$/.test(text) && !hasProductSku(catalogue, text))) addByCode(text)
   }
+  // у мережі товари є, а в цьому магазині ще ні — так і кажемо
+  const emptyTitle = products.length ? 'Нічого не знайдено' : catalogue.length ? `У «${store.name}» товарів поки немає` : 'Товарів поки немає'
   // товарів ще немає — кнопка на сторінку «Товари» (там додати вручну чи з Excel)
   const emptyAction = can(network, store.id, 'productsAdd') && (
     <Button type="button" asChild>
@@ -1041,16 +1065,17 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
       )}
       <GroupPills groups={groupList} products={products} value={activeGroup} onChange={setGroupId} />
       <p role="status" className="sr-only">
-        {trimmed || activeGroup ? `Знайдено: ${filtered.length} з ${products.length}` : ''}
+        {trimmed || activeGroup ? `Знайдено: ${filtered.length}${filtered.length && !isOwn(filtered[0].id) ? ' в інших точках' : ` з ${products.length}`}` : ''}
       </p>
       {!wide && (
-        <SaleTiles rows={rows} onToggle={variants.toggle} total={products.length} stockHere={stockHere} priceUah={priceUah} inCart={inCart} onAdd={onListAdd} canAdd={selling} emptyAction={emptyAction} elsewhere={elsewhere} onAsk={setAsking} onOpen={openCard} />
+        <SaleTiles rows={rows} onToggle={variants.toggle} total={products.length} emptyTitle={emptyTitle} stockHere={stockHere} priceUah={priceUah} inCart={inCart} onAdd={onListAdd} canAdd={selling} emptyAction={emptyAction} elsewhere={elsewhere} onAsk={setAsking} onOpen={openCard} />
       )}
       {wide && (
         <SaleList
           rows={rows}
           onToggle={variants.toggle}
           total={products.length}
+          emptyTitle={emptyTitle}
           stockHere={stockHere}
           currencies={currencies}
           priceUah={priceUah}
@@ -1078,7 +1103,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
   if (cardProduct) {
     const here = stockHere.qty(cardProduct)
     const taken = inCart(cardProduct.id)
-    const { full, ask } = addState({ product: cardProduct, here, taken, canAdd: selling, elsewhere, zero })
+    const { full, ask } = addState({ product: cardProduct, here, taken, canAdd: selling, elsewhere, zero: stockHere.zeroFor(cardProduct) })
     cardFooter = (
       <Button
         type="button"
@@ -1092,7 +1117,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
         }}
       >
         {ask ? <Inbox aria-hidden="true" /> : !full && <Plus aria-hidden="true" />}
-        {ask ? 'Попросити в іншій точці' : selling && !zero && here > 0 && taken >= here ? 'Уже весь у кошику' : selling && !zero && !(here > 0) ? 'Немає в наявності' : 'Додати в кошик'}
+        {ask ? 'Попросити в іншій точці' : selling && !stockHere.zeroFor(cardProduct) && here > 0 && taken >= here ? 'Уже весь у кошику' : selling && !stockHere.zeroFor(cardProduct) && !(here > 0) ? 'Немає в наявності' : 'Додати в кошик'}
       </Button>
     )
   }
@@ -1411,7 +1436,7 @@ function whereElse(elsewhere, product, here) {
  * помаранчевим з кількістю). Рядок (і його фото) натискається (миша, Enter, пробіл) — праворуч картка товару, як на «Товарах»;
  * у кошик додає лише «+» (рішення власника 2026-12-03); немає залишку чи зміну не відкрито — «+» блідий і недоступний.
  */
-function SaleList({ rows, onToggle, total, stockHere, currencies, priceUah, inCart, onAdd, onScroll, canAdd = true, emptyAction, elsewhere, onAsk, onOpen, selected = null, showForeign = true }) {
+function SaleList({ rows, onToggle, total, emptyTitle, stockHere, currencies, priceUah, inCart, onAdd, onScroll, canAdd = true, emptyAction, elsewhere, onAsk, onOpen, selected = null, showForeign = true }) {
   // тисячі товарів — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
   const frame = useRef(null)
   // фото рядків біля екрана — наперед
@@ -1445,7 +1470,7 @@ function SaleList({ rows, onToggle, total, stockHere, currencies, priceUah, inCa
           </TableHeader>
           <TableBody>
             {rows.length === 0 ? (
-              <EmptyTableRow colSpan={cols} icon={PackageOpen} title={total === 0 ? 'Товарів поки немає' : 'Нічого не знайдено'}>
+              <EmptyTableRow colSpan={cols} icon={PackageOpen} title={emptyTitle}>
                 {total === 0 && emptyAction}
               </EmptyTableRow>
             ) : (
@@ -1534,7 +1559,7 @@ const measured = (product) => measuredUnit(product?.unit)
 const SaleRow = memo(function SaleRow({ rowRef, index, product, child = false, block = '', uah, taken, canAdd, stockHere, elsewhere, currencies, showForeign, onAdd, onAsk, onOpen, selected = false }) {
   const foreign = showForeign && product.saleCurrency && product.saleCurrency !== BASE_CURRENCY
   const here = stockHere.qty(product)
-  const { full, ask, other } = addState({ product, here, taken, canAdd, elsewhere, zero: stockHere.zero })
+  const { full, ask, other } = addState({ product, here, taken, canAdd, elsewhere, zero: stockHere.zeroFor(product) })
   const sub = saleSub(product)
   // рядок (і його фото) — картка товару праворуч (рішення власника 2026-12-03, варіант «Б»); у кошик — лише «+»
   const open = () => onOpen({ id: product.id })
@@ -1557,7 +1582,7 @@ const SaleRow = memo(function SaleRow({ rowRef, index, product, child = false, b
       className={cn('cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue', block)}
     >
       <TableCell data-align="start" className="min-w-56 whitespace-normal">
-        <span className={cn('flex items-center gap-3', here === 0 && taken === 0 && !other && !stockHere.zero && 'opacity-55')}>
+        <span className={cn('flex items-center gap-3', here === 0 && taken === 0 && !other && !stockHere.zeroFor(product) && 'opacity-55')}>
           <ProductThumb product={product} />
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className="line-clamp-2 font-medium">{child ? optionLabel(product) : product.name}</span>
@@ -1623,7 +1648,7 @@ function SaleGroupRow({ rowRef, index, entry, priceUah, inCart, canAdd, stockHer
       className={cn('cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue', blockRow(entry))}
     >
       <TableCell data-align="start" className="min-w-56 whitespace-normal">
-        <span className={cn('flex items-center gap-3', stock.state === 'out' && !taken && !stockHere.zero && 'opacity-55')}>
+        <span className={cn('flex items-center gap-3', stock.state === 'out' && !taken && !stockHere.zeroFor(group.variants[0]) && 'opacity-55')}>
           <ProductThumb product={group.face} />
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className="line-clamp-2 font-medium">{group.base}</span>
@@ -1764,10 +1789,10 @@ function ReceiptJobs({ jobs, onTakeBack }) {
  */
 const SaleTile = memo(function SaleTile({ product, child = false, stockHere, uah, taken, onAdd, canAdd, elsewhere, onAsk, onOpen }) {
   const here = stockHere.qty(product)
-  const { full, ask, other } = addState({ product, here, taken, canAdd, elsewhere, zero: stockHere.zero })
+  const { full, ask, other } = addState({ product, here, taken, canAdd, elsewhere, zero: stockHere.zeroFor(product) })
   const state = stockHere.state(product)
   const text = stockHere.text(here, product.unit)
-  const dim = here === 0 && taken === 0 && !other && !stockHere.zero
+  const dim = here === 0 && taken === 0 && !other && !stockHere.zeroFor(product)
   // смуга — картка товару (рішення власника 2026-12-03); у кошик — лише «+» праворуч
   return (
     <div className={cn('flex min-h-16 w-full items-center gap-3 overflow-hidden pr-3', !child && 'rounded-md', taken > 0 && 'bg-gs-accent/10')}>
@@ -1803,7 +1828,7 @@ function SaleGroupTile({ entry, priceUah, inCart, canAdd, stockHere, onToggle })
   const { group, open } = entry
   const { state, text } = groupHere(group, stockHere)
   const taken = groupTaken(group, inCart)
-  const dim = state === 'out' && !taken && !stockHere.zero
+  const dim = state === 'out' && !taken && !stockHere.zeroFor(group.variants[0])
   const price = groupPriceText(group.variants, priceUah)
   return (
     <button
@@ -1837,7 +1862,7 @@ function SaleGroupTile({ entry, priceUah, inCart, canAdd, stockHere, onToggle })
 /**
  * Товари для продажу на телефоні й планшеті — рядками-картками через 12px, без ліній (2026-12-02; лінії прибрано 2026-12-10, варіант C).
  */
-function SaleTiles({ rows, onToggle, total, stockHere, priceUah, inCart, onAdd, canAdd = true, emptyAction, elsewhere, onAsk, onOpen }) {
+function SaleTiles({ rows, onToggle, total, emptyTitle, stockHere, priceUah, inCart, onAdd, canAdd = true, emptyAction, elsewhere, onAsk, onOpen }) {
   // тисячі товарів — віртуальний список (components/virtual-rows): у сторінці лише видимі рядки й запас, без «Ще N…»
   // унизу (рішення власника 2026-12-02)
   const listRef = useRef(null)
@@ -1845,7 +1870,7 @@ function SaleTiles({ rows, onToggle, total, stockHere, priceUah, inCart, onAdd, 
   const virtual = useVirtualList({ items: rows, count: rows.length, listRef, keyOf: (i) => rowKey(rows[i]), photoOf: (i) => mainPhotoOf(rowFace(rows[i])) })
   if (rows.length === 0) {
     return (
-      <EmptyState icon={PackageOpen} title={total === 0 ? 'Товарів поки немає' : 'Нічого не знайдено'}>
+      <EmptyState icon={PackageOpen} title={emptyTitle}>
         {total === 0 && emptyAction}
       </EmptyState>
     )

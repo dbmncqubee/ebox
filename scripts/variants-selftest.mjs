@@ -318,6 +318,16 @@ await ok('«Товари» точки — лише її товари: додан
   assert.deepEqual(ids(P.unplacedProducts(list, ['a', 'b'])), ['old'])
   // магазин «b» видалили — його товар без точки
   assert.deepEqual(ids(P.unplacedProducts(list, ['a'])), ['other', 'old'])
+  // каса й «Товари»: магазинів кілька — товар без точки чекає власника; магазин один (і склад) — він його
+  const [a, b, w] = [{ id: 'a', kind: 'stores' }, { id: 'b', kind: 'stores' }, { id: 'b', kind: 'warehouses' }]
+  const two = P.pointProducts(list, 'a', [a, b])
+  assert.deepEqual([ids(two.products), ids(two.unplaced)], [['added', 'sold', 'min', 'v1', 'v2'], ['old']])
+  const one = P.pointProducts(list, 'a', [a, w])
+  assert.deepEqual([ids(one.products), ids(one.unplaced)], [['added', 'sold', 'min', 'old', 'v1', 'v2'], []])
+  assert.deepEqual(ids(P.pointProducts(list, 'b', [a, w]).products), ['other'])
+  // працівник бачить лише «є / немає» складу (запису залишку в товарі немає) — товар складу не стає товаром магазину
+  const have = (p, id) => P.isPlacedAt(p, id) || (p.id === 'old' && id === 'b')
+  assert.deepEqual(ids(P.pointProducts(list, 'a', [a, w], have).products), ['added', 'sold', 'min', 'v1', 'v2'])
 })
 
 console.log(`\nУсе гаразд: ${passed}`)
