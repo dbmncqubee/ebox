@@ -26,7 +26,7 @@
 import qrcode from 'qrcode-generator'
 
 import { googleFontsUrl } from '@/lib/google-fonts'
-import { escapeHtml, getPrinterSettings, printHtml, RECEIPT_WIDTHS } from '@/lib/printers'
+import { escapeHtml, getPrinterSettings, printTape, RECEIPT_WIDTHS } from '@/lib/printers'
 import { UNITS } from '@/lib/products'
 import { printAtTill, printTillId } from '@/lib/till-print'
 import { phoneLabel } from '@/lib/customers'
@@ -97,8 +97,10 @@ const wrap = (items) => {
  * Шрифт і поля чека — однакові для всіх (шрифт — відкритий Google, без системних запасних). head — скільки міліметрів стрічки друкує
  * головка принтера: папір 80 мм — 72, 58 мм — 48; решта по боках — біла, туди принтер не дістає (власник 2026-12-16: «данные не
  * влежают просто обрезанные с правой стороны также присутствует смещение с левой»). margin — запас усередині цієї смуги.
+ * Вигляд — варіант B «Вузький шрифт» (власник 2026-12-16: «на чек уходит слишком много бумаги … но чтобы не ухудшить качество»):
+ * вузький шрифт рідше переносить назви, звичайний текст — 500 (тонший на термопринтері блідне), усе чорне: сірого принтер не має.
  */
-const TAPE = { font: 'JetBrains Mono', fontWeights: '12345678', fontSize: 11.5, margin: 1, feed: 6, head: { 80: 72, 58: 48 } }
+const TAPE = { font: 'Roboto Condensed', fontWeights: '58', fontSize: 11.5, margin: 1, feed: 3, head: { 80: 72, 58: 48 } }
 
 /** Ширина стрічки, мм — з налаштувань принтера чеків каси на цьому пристрої (58 / 80 мм; типово 80). */
 export function tapeWidth(place) {
@@ -134,7 +136,7 @@ function fiscalTail(place, doc, title) {
     // нефіскальний документ (вимкнена каса, без ДПС) — без «ФН ПРРО»: щоб не скидався на фіскальний чек
     !doc?.unfiscal && place.fiscalNumber && `<div class="center">ФН ПРРО ${escapeHtml(place.fiscalNumber)}</div>`,
     `<div class="center bold">${title}</div>`,
-    `<div class="center muted">${SOFTWARE}</div>`,
+    `<div class="center">${SOFTWARE}</div>`,
   ]
 }
 
@@ -157,25 +159,26 @@ function tapeHtml(title, parts, place) {
   @page { margin: 0; }
   * { box-sizing: border-box; margin: 0; }
   body { width: min(100%, ${head}mm); margin-left: clamp(0mm, (100% - ${head}mm) / 2, ${(width - head) / 2}mm); overflow-wrap: anywhere;
-         padding: 3mm ${layout.margin}mm ${layout.feed}mm; font-family: '${layout.font}';
-         color: #000; background: #fff; font-size: ${layout.fontSize}px; line-height: 1.35;
-         display: flex; flex-direction: column; gap: 1.2mm; }
-  .blk { display: flex; flex-direction: column; gap: 0.4mm; }
+         padding: 1mm ${layout.margin}mm ${layout.feed}mm; font-family: '${layout.font}'; font-weight: 500;
+         color: #000; background: #fff; font-size: ${layout.fontSize}px; line-height: 1.1;
+         display: flex; flex-direction: column; gap: 0.5mm; }
+  .blk { display: flex; flex-direction: column; }
   .text { white-space: pre-line; overflow-wrap: anywhere; }
   .left { text-align: left; }
   .center { text-align: center; }
   .right { text-align: right; }
-  .bold { font-weight: 700; }
-  .big { font-size: 1.45em; font-weight: 700; }
-  .title { font-size: 1.3em; font-weight: 700; }
-  .muted { color: #333; }
+  .bold { font-weight: 800; }
+  .big { font-size: 1.4em; font-weight: 800; }
+  .title { font-size: 1.2em; font-weight: 800; }
   /* підпис і значення не вмістились в один рядок — значення нижче, праворуч; довге (торговець, ПІБ) переноситься, а не обрізається */
   .row { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 2mm; }
   .row span { min-width: 0; }
   .row span:last-child { margin-left: auto; text-align: right; }
-  .line { display: flex; flex-direction: column; gap: 0.2mm; }
-  .line + .line { margin-top: 1mm; }
-  .qr { align-self: center; width: min(32mm, 55%); }
+  /* дуже довгий чек — кілька аркушів: рядок товару й підвал не розриваються між ними */
+  .line, .row, .qr, .blk:last-child { break-inside: avoid; }
+  .line { display: flex; flex-direction: column; }
+  .line + .line { margin-top: 0.5mm; }
+  .qr { align-self: center; width: 24mm; }
   .qr svg { width: 100%; height: auto; display: block; }
   hr { border: 0; border-top: 1px dashed #000; }
 </style></head><body>
@@ -250,17 +253,17 @@ export function receiptHtml(receipt, place = {}) {
           // артикул (рядок 8); немає артикула — штрихкод
           const ids = [l.sku ? `Арт. ${escapeHtml(l.sku)}` : l.code && `ШК ${escapeHtml(l.code)}`].filter(Boolean)
           // старі чеки з унікальними номерами (прибрано 2026-12-01): копія — як оригінал, кожен номер рядком під назвою
-          const serials = (Array.isArray(l.serials) ? l.serials : []).filter((x) => x?.value).map((x) => `<div class="muted">${escapeHtml(x.name)}: ${escapeHtml(x.value)}</div>`).join('')
+          const serials = (Array.isArray(l.serials) ? l.serials : []).filter((x) => x?.value).map((x) => `<div>${escapeHtml(x.name)}: ${escapeHtml(x.value)}</div>`).join('')
           // підакцизний: код УКТЗЕД (рядок 7 Положення № 13) і марки акцизу — серія й номер (рядок 9), кожна рядком
           const excise = [
-            l.uktzed && `<div class="muted">УКТЗЕД ${escapeHtml(formatUktzed(l.uktzed))}</div>`,
-            ...(Array.isArray(l.stamps) ? l.stamps : []).map((s) => `<div class="muted">Марка ${escapeHtml(String(s))}</div>`),
+            l.uktzed && `<div>УКТЗЕД ${escapeHtml(formatUktzed(l.uktzed))}</div>`,
+            ...(Array.isArray(l.stamps) ? l.stamps : []).map((s) => `<div>Марка ${escapeHtml(String(s))}</div>`),
           ]
             .filter(Boolean)
             .join('')
           const letters = lineLetters(l, receipt.vatPayer)
           return `<div class="line"><div class="bold">${escapeHtml(l.name)}</div>${
-            ids.length ? `<div class="muted">${ids.join(' · ')}</div>` : ''
+            ids.length ? `<div>${ids.join(' · ')}</div>` : ''
           }${serials}${excise}${row(`${qty.format(l.quantity)} ${unit} × ${money2.format(Math.round((l.price ?? 0) * 100) / 100)}`, letters ? `${sum} ${letters}` : sum)}${
             // знижка позиції на касі — рядком під нею
             Number(l.discount) > 0 ? row('Знижка', `−${uah(l.discount)}`) : ''
@@ -500,6 +503,6 @@ export function serviceHtml(op, place = {}) {
 export async function printDocument(doc, place) {
   const done = await printAtTill(doc, place)
   if (done) return done
-  // сторінка для принтера — смуга друку головки: без розміру програма просила аркуш A4, і чек виходив обрізаний праворуч
-  return printHtml(documentHtml(doc, place), { printer: getPrinterSettings(printTillId(place)).receiptPrinter, width: TAPE.head[tapeWidth(place)], height: 297 })
+  // аркуш для принтера — смуга друку головки на довжину чека: без розміру програма просила A4, і чек виходив обрізаний праворуч
+  return printTape(documentHtml(doc, place), { printer: getPrinterSettings(printTillId(place)).receiptPrinter, width: TAPE.head[tapeWidth(place)] })
 }

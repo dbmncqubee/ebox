@@ -166,6 +166,56 @@ export async function printLabelHtml(html, { printer = '', width, height, dpi, c
   await printHtml(html(copies), { printer, width, height, dpi })
 }
 
+/** Сторінка в прихованій рамці: стилі й шрифти Google вже на місці (чекаємо не довше 4 с — без інтернету лишається запасний шрифт). */
+async function hiddenPage(html, style = '') {
+  const frame = document.createElement('iframe')
+  frame.setAttribute('aria-hidden', 'true')
+  // прозора, а не visibility:hidden: шрифтів для невидимого тексту браузер не вантажить, і довжину чека міряли б запасним шрифтом
+  frame.style.cssText = `position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;${style}`
+  // ізольована рамка (аудит 2026-12-08): скрипти в ній не виконуються — вміст чека з даних мережі; allow-modals — для print()
+  frame.setAttribute('sandbox', 'allow-same-origin allow-modals')
+  document.body.appendChild(frame)
+  const doc = frame.contentWindow.document
+  doc.open()
+  doc.write(html)
+  doc.close()
+  const win = frame.contentWindow
+  // чекаємо самі стилі шрифтів: після doc.write readyState каже «complete» одразу, ще до них
+  const styles = [...doc.querySelectorAll('link[rel="stylesheet"]')].map(
+    (link) =>
+      link.sheet ||
+      new Promise((resolve) => {
+        link.addEventListener('load', resolve, { once: true })
+        link.addEventListener('error', resolve, { once: true })
+      })
+  )
+  const loaded = Promise.all(styles).then(() => {
+    // шрифт починає вантажитись лише з розкладкою — без неї fonts.ready спрацьовує одразу
+    doc.body?.getBoundingClientRect()
+    return doc.fonts?.ready
+  })
+  await Promise.race([loaded, new Promise((resolve) => setTimeout(resolve, 4000))])
+  return frame
+}
+
+/** Найдовший аркуш чека, мм: драйвери чекових принтерів дають до 1000 мм за раз; довший чек друкується кількома такими аркушами. */
+const TAPE_PAGE_MAX = 900
+
+/** Аркуш чека для його довжини (мм): увесь чек — на одному; 5 мм запасу, щоб заокруглення не дало другого; книжковий — довший за ширину. */
+export const tapePage = (length, width) => Math.min(TAPE_PAGE_MAX, Math.max(Math.ceil(length) + 5, width + 1))
+
+/**
+ * Надрукувати чек: аркуш — рівно на довжину чека (власник 2026-12-16: «на размере 58 низ чека отрезается и отдельно печатается» —
+ * аркуш був 297 мм, і довший чек рвався на два). width — смуга друку, мм.
+ */
+export async function printTape(html, { printer = '', width } = {}) {
+  if (typeof window.ebox?.printers?.print !== 'function') return printHtml(html)
+  const frame = await hiddenPage(html, `width:${width}mm;height:100mm`)
+  const length = (frame.contentDocument.body.getBoundingClientRect().bottom * 25.4) / 96
+  frame.remove()
+  return printHtml(html, { printer, width, height: tapePage(length, width) })
+}
+
 export async function printHtml(html, { printer = '', width, height, dpi } = {}) {
   if (typeof window.ebox?.printers?.print === 'function') {
     await window.ebox.printers.print({
@@ -180,24 +230,10 @@ export async function printHtml(html, { printer = '', width, height, dpi } = {})
     })
     return
   }
-  const frame = document.createElement('iframe')
-  frame.setAttribute('aria-hidden', 'true')
-  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden'
-  // ізольована рамка (аудит 2026-12-08): скрипти в ній не виконуються — вміст чека з даних мережі; allow-modals — для print()
-  frame.setAttribute('sandbox', 'allow-same-origin allow-modals')
-  document.body.appendChild(frame)
-  const doc = frame.contentWindow.document
-  doc.open()
-  doc.write(html)
-  doc.close()
+  const frame = await hiddenPage(html)
   const win = frame.contentWindow
   const cleanup = () => setTimeout(() => frame.remove(), 1000)
   win.onafterprint = cleanup
-  // спершу стилі й шрифти Google (не довше 4 с — без інтернету друкуємо запасним шрифтом)
-  const loaded = new Promise((resolve) =>
-    win.document.readyState === 'complete' ? resolve() : win.addEventListener('load', resolve, { once: true })
-  ).then(() => win.document.fonts?.ready)
-  await Promise.race([loaded, new Promise((resolve) => setTimeout(resolve, 4000))])
   win.focus()
   win.print()
   cleanup()
