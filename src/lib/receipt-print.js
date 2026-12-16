@@ -93,8 +93,12 @@ const wrap = (items) => {
   return inner ? `<div class="blk">${inner}</div>` : null
 }
 
-/** Шрифт і поля чека — однакові для всіх (шрифт — відкритий Google, без системних запасних). */
-const TAPE = { font: 'JetBrains Mono', fontWeights: '12345678', fontSize: 11.5, margin: 3.5, feed: 6 }
+/**
+ * Шрифт і поля чека — однакові для всіх (шрифт — відкритий Google, без системних запасних). head — скільки міліметрів стрічки друкує
+ * головка принтера: папір 80 мм — 72, 58 мм — 48; решта по боках — біла, туди принтер не дістає (власник 2026-12-16: «данные не
+ * влежают просто обрезанные с правой стороны также присутствует смещение с левой»). margin — запас усередині цієї смуги.
+ */
+const TAPE = { font: 'JetBrains Mono', fontWeights: '12345678', fontSize: 11.5, margin: 1, feed: 6, head: { 80: 72, 58: 48 } }
 
 /** Ширина стрічки, мм — з налаштувань принтера чеків каси на цьому пристрої (58 / 80 мм; типово 80). */
 export function tapeWidth(place) {
@@ -138,17 +142,22 @@ function footer(place, doc, title) {
   return [wrap(fiscalTail(place, doc, title))]
 }
 
-/** Чекова стрічка: ширина — з налаштувань принтера, висота — за вмістом. */
+/**
+ * Чекова стрічка: ширина — з налаштувань принтера, висота — за вмістом. Сторінка — така, як папір у драйвері: в одних це смуга друку
+ * («80(72)mm», POS-80) — чек на всю ширину з самого краю; в інших уся стрічка (80 мм) — по центру, 4 мм (58 мм — 5) від краю;
+ * ширший папір (A4) — теж від краю стрічки. Перегляд на екрані — уся стрічка.
+ */
 function tapeHtml(title, parts, place) {
   const layout = TAPE
   const width = tapeWidth(place)
+  const head = layout.head[width]
   return `<!doctype html><html lang="uk"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
 <link rel="stylesheet" href="${googleFontsUrl([{ family: layout.font, weights: layout.fontWeights }])}">
 <style>
-  @page { size: ${width}mm auto; margin: 0; }
+  @page { margin: 0; }
   * { box-sizing: border-box; margin: 0; }
-  html, body { width: ${width}mm; }
-  body { padding: 3mm ${layout.margin}mm ${layout.feed}mm; font-family: '${layout.font}';
+  body { width: min(100%, ${head}mm); margin-left: clamp(0mm, (100% - ${head}mm) / 2, ${(width - head) / 2}mm); overflow-wrap: anywhere;
+         padding: 3mm ${layout.margin}mm ${layout.feed}mm; font-family: '${layout.font}';
          color: #000; background: #fff; font-size: ${layout.fontSize}px; line-height: 1.35;
          display: flex; flex-direction: column; gap: 1.2mm; }
   .blk { display: flex; flex-direction: column; gap: 0.4mm; }
@@ -160,10 +169,10 @@ function tapeHtml(title, parts, place) {
   .big { font-size: 1.45em; font-weight: 700; }
   .title { font-size: 1.3em; font-weight: 700; }
   .muted { color: #333; }
-  .row { display: flex; justify-content: space-between; gap: 2mm; }
-  .row span:last-child { text-align: right; white-space: nowrap; }
-  /* короткі підписи («Дата») і рядок кількості не переносяться і на 58 мм */
-  .row.keep span:first-child { white-space: nowrap; }
+  /* підпис і значення не вмістились в один рядок — значення нижче, праворуч; довге (торговець, ПІБ) переноситься, а не обрізається */
+  .row { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 2mm; }
+  .row span { min-width: 0; }
+  .row span:last-child { margin-left: auto; text-align: right; }
   .line { display: flex; flex-direction: column; gap: 0.2mm; }
   .line + .line { margin-top: 1mm; }
   .qr { align-self: center; width: min(32mm, 55%); }
@@ -252,7 +261,7 @@ export function receiptHtml(receipt, place = {}) {
           const letters = lineLetters(l, receipt.vatPayer)
           return `<div class="line"><div class="bold">${escapeHtml(l.name)}</div>${
             ids.length ? `<div class="muted">${ids.join(' · ')}</div>` : ''
-          }${serials}${excise}${row(`${qty.format(l.quantity)} ${unit} × ${money2.format(Math.round((l.price ?? 0) * 100) / 100)}`, letters ? `${sum} ${letters}` : sum, 'keep')}${
+          }${serials}${excise}${row(`${qty.format(l.quantity)} ${unit} × ${money2.format(Math.round((l.price ?? 0) * 100) / 100)}`, letters ? `${sum} ${letters}` : sum)}${
             // знижка позиції на касі — рядком під нею
             Number(l.discount) > 0 ? row('Знижка', `−${uah(l.discount)}`) : ''
           }</div>`
@@ -321,7 +330,7 @@ export function receiptHtml(receipt, place = {}) {
         // фіскальний чек — «ЧЕК №» (фіскальний номер, рядок 26 Положення № 13); «Локального №» на ньому немає — серед 35 реквізитів
         // його нема. Нефіскальний (тестовий, без ДПС) — лише «Локальний №»: «ЧЕК №» означає фіскальний (власник 2026-12-06)
         receipt.fiscalNumber ? row('ЧЕК №', escapeHtml(receipt.fiscalNumber)) : localNo(receipt),
-        row('Дата', at(receipt.createdAt), 'keep'),
+        row('Дата', at(receipt.createdAt)),
         url && `<div class="qr">${qrSvg(url)}</div>`,
         siteUrl && `<div class="qr">${qrSvg(siteUrl)}</div><div class="center">Чек на сайті EBox</div>`,
         ...fiscalTail(place, unfiscal ? { unfiscal: true } : receipt, testMode ? (isReturn ? 'ТЕСТОВИЙ ЧЕК ПОВЕРНЕННЯ · НЕ ФІСКАЛЬНИЙ' : 'ТЕСТОВИЙ НЕФІСКАЛЬНИЙ ЧЕК') : unfiscal ? (isReturn ? 'ЧЕК ПОВЕРНЕННЯ · НЕ ФІСКАЛЬНИЙ' : 'ЧЕК · НЕ ФІСКАЛЬНИЙ') : title),
@@ -432,7 +441,7 @@ export function zReportHtml(fullShift, place = {}, { x = false, at: madeAt = nul
     place.registrarName && row('Каса', escapeHtml(place.registrarName)),
     // фіскальний номер Z-звіту — від ДПС (онлайн) або офлайн сесії
     !x && shift.fiscal?.zFiscalNumber && row('Z-ЗВІТ №', escapeHtml(shift.fiscal.zFiscalNumber)),
-    row('Дата', at(x ? madeAt : shift.closedAt), 'keep'),
+    row('Дата', at(x ? madeAt : shift.closedAt)),
     ...footer(
       place,
       unfiscal ? { unfiscal: true } : { offline: shift.fiscal?.zOffline, controlNumber: shift.fiscal?.zControlNumber },
@@ -476,7 +485,7 @@ export function serviceHtml(op, place = {}) {
     row('СУМА', uah(op.amount), 'bold'),
     '<hr>',
     op.fiscalNumber ? row('ЧЕК №', escapeHtml(op.fiscalNumber)) : localNo(op),
-    row('Дата', at(op.at), 'keep'),
+    row('Дата', at(op.at)),
     op.cashierName && row('Касир', escapeHtml(op.cashierName)),
     place.registrarName && row('Каса', escapeHtml(place.registrarName)),
     ...footer(place, unfiscal ? { unfiscal: true } : op, testMode ? 'СЛУЖБОВИЙ ЧЕК · ТЕСТОВИЙ' : unfiscal ? 'СЛУЖБОВИЙ ЧЕК · НЕ ФІСКАЛЬНИЙ' : 'СЛУЖБОВИЙ ЧЕК'),
@@ -491,5 +500,6 @@ export function serviceHtml(op, place = {}) {
 export async function printDocument(doc, place) {
   const done = await printAtTill(doc, place)
   if (done) return done
-  return printHtml(documentHtml(doc, place), { printer: getPrinterSettings(printTillId(place)).receiptPrinter, width: tapeWidth(place) })
+  // сторінка для принтера — смуга друку головки: без розміру програма просила аркуш A4, і чек виходив обрізаний праворуч
+  return printHtml(documentHtml(doc, place), { printer: getPrinterSettings(printTillId(place)).receiptPrinter, width: TAPE.head[tapeWidth(place)], height: 297 })
 }
