@@ -22,6 +22,7 @@ import { cn } from '@/lib/utils'
 import { roundingOf } from '@/lib/rounding'
 import { Hint } from '@/components/ui/tooltip'
 import { Segmented } from '@/components/segmented'
+import { usePrintOnEnter } from '@/hooks/use-print-on-enter'
 import { CopiesField, copiesCount, MAX_COPIES, PrinterField, SAMPLE_PRODUCT } from '@/components/print/print-parts'
 
 /**
@@ -50,6 +51,7 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
   const [editing, setEditing] = useState(false)
   const [byQty, setByQty] = useState(true)
   const copiesRef = useRef(null)
+  const printRef = usePrintOnEnter()
 
   // кожне відкриття — основний шаблон і одна копія
   const [wasOpen, setWasOpen] = useState(open)
@@ -210,15 +212,15 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
                   </div>
                 )}
 
-                {/* Копій: − поле + — одне ціле 40px; Enter — друкувати */}
-                <CopiesField value={copies} onChange={setCopies} onEnter={print} inputRef={copiesRef} hidden={perQty} />
+                {/* Копій: − поле + — одне ціле 40px */}
+                <CopiesField value={copies} onChange={setCopies} inputRef={copiesRef} hidden={perQty} />
               </div>
             </div>
           )}
 
           <DialogFooter>
             <Hint label="Друкувати">
-            <Button type="button" className="max-sm:flex-1" disabled={busy || !validCopies} onClick={print}>
+            <Button ref={printRef} type="button" className="max-sm:flex-1" disabled={busy || !validCopies} onClick={print}>
               {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Printer aria-hidden="true" />}
               {busy ? 'Друкуємо…' : 'Друкувати'}
             </Button>

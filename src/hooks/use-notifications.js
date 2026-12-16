@@ -6,6 +6,7 @@ import { downloadedText, formatMb, getFresh, getUpdateState, subscribeFresh, sub
 import { buildNotifications } from '@/lib/notifications'
 import { useAccessRequests } from '@/lib/members'
 import { useWorkplaceNotices } from '@/lib/workplace'
+import { shiftNoticePath, useShiftNotices } from '@/lib/shift-notices'
 import { useMyCashierKey } from '@/lib/cashier-keys'
 import { canHide, noteKey, useHiddenNotifications } from '@/lib/hidden-notifications'
 
@@ -76,6 +77,20 @@ function workplaceNotification(n) {
   }
 }
 
+/** Працівнику про його зміни (server/shift-notices.js): завтра на роботу, вихідний, графік змінено — відкриває «Графік» на тому дні. */
+const shiftNotification = (n) => ({
+  id: `shift-${n.id}`,
+  kind: 'shift',
+  networkId: null,
+  locationKind: null,
+  locationId: null,
+  place: 'Графік',
+  date: n.createdAt,
+  to: shiftNoticePath(n),
+  title: n.title,
+  summary: n.body,
+})
+
 /** Власник просить ключ касира (lib/cashier-keys.js) — «Додати ключ» відкриває «Налаштування» → «Ключ касира». */
 const cashierKeyNotification = (r) => ({
   id: `cashier-key-${r.networkId}`,
@@ -103,7 +118,8 @@ export function useNotifications() {
   const workplaces = useWorkplaceNotices()
   const fresh = useSyncExternalStore(subscribeFresh, getFresh, getFresh)
   const keys = useMyCashierKey().requests
-  return useMemo(() => notificationsOf(networks, docs, update, requests, workplaces, fresh, keys), [networks, docs, update, requests, workplaces, fresh, keys])
+  const shifts = useShiftNotices()
+  return useMemo(() => notificationsOf(networks, docs, update, requests, workplaces, fresh, keys, shifts), [networks, docs, update, requests, workplaces, fresh, keys, shifts])
 }
 
 /** Для вікна «Сповіщення» й дзвіночка: без схованих (lib/hidden-notifications.js). → { list, hidden } */
@@ -133,10 +149,10 @@ export function useSettingsDots() {
  * раніше кожне перебирало всі мережі й документи саме.
  */
 let memo = null
-function notificationsOf(networks, docs, update, requests, workplaces, fresh, keys) {
-  if (memo && memo.networks === networks && memo.docs === docs && memo.update === update && memo.requests === requests && memo.workplaces === workplaces && memo.fresh === fresh && memo.keys === keys) return memo.result
+function notificationsOf(networks, docs, update, requests, workplaces, fresh, keys, shifts) {
+  if (memo && memo.networks === networks && memo.docs === docs && memo.update === update && memo.requests === requests && memo.workplaces === workplaces && memo.fresh === fresh && memo.keys === keys && memo.shifts === shifts) return memo.result
   const list = buildNotifications(networks, docs)
-  const extra = [webNotification(fresh), updateNotification(update), ...requests.map(requestNotification), ...workplaces.map(workplaceNotification), ...keys.map(cashierKeyNotification)].filter(Boolean)
+  const extra = [webNotification(fresh), updateNotification(update), ...requests.map(requestNotification), ...workplaces.map(workplaceNotification), ...keys.map(cashierKeyNotification), ...shifts.map(shiftNotification)].filter(Boolean)
   const result = [...extra, ...list]
   memo = { networks, docs, update, requests, workplaces, fresh, keys, result }
   return result

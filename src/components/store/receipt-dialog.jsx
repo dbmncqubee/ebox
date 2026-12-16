@@ -22,6 +22,7 @@ import { shiftNumberOf } from '@/lib/shifts'
 import { PAPER_FRAME, PAPER_SHADOW } from '@/lib/paper-look'
 import { cn } from '@/lib/utils'
 import { Hint } from '@/components/ui/tooltip'
+import { usePrintOnEnter } from '@/hooks/use-print-on-enter'
 
 const PX_PER_MM = 96 / 25.4
 // на весь екран чек збільшуємо, але не більше ніж удвічі — далі стрічка розпливається
@@ -139,6 +140,7 @@ export function ReceiptDialog({ doc, place, open, onOpenChange }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const printSettings = usePrinterSettings(kasaId)
+  const printRef = usePrintOnEnter()
   // що показуємо — фіксуємо, поки вікно закривається (порівнюємо за id, а не за об’єктом)
   const [shown, setShown] = useState(doc)
   const idOf = (d) =>
@@ -192,7 +194,10 @@ export function ReceiptDialog({ doc, place, open, onOpenChange }) {
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 sm:items-start">
             {/* чек — як на папері, прямо на тлі вікна; довгий прокручується в межах вікна */}
             <div className="min-w-0 sm:max-h-[min(55vh,560px)] sm:overflow-y-auto sm:pb-3">
-              <ReceiptPaper doc={shown} place={place} />
+              {/* натиснули на чек — фокус лишається у вікні, а не в iframe, і Enter друкує */}
+              <div className="pointer-events-none">
+                <ReceiptPaper doc={shown} place={place} />
+              </div>
             </div>
 
             <div className="flex min-w-0 flex-col gap-6">
@@ -214,7 +219,7 @@ export function ReceiptDialog({ doc, place, open, onOpenChange }) {
             {/* телефон: ширина стрічки — завжди над «Друкувати», не прокручується разом із чеком (власник 2026-12-10) */}
             <div className="sm:hidden">{widthPicker}</div>
             <Hint label="Друкувати">
-              <Button type="button" className="max-sm:flex-1" disabled={busy} onClick={print}>
+              <Button ref={printRef} type="button" className="max-sm:flex-1" disabled={busy} onClick={print}>
                 {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Printer aria-hidden="true" />}
                 {busy ? 'Друкуємо…' : 'Друкувати'}
               </Button>

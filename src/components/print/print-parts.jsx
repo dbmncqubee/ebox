@@ -131,8 +131,8 @@ export function copiesCount(text) {
   return Number.isFinite(count) && count >= 1 && count <= MAX_COPIES ? count : null
 }
 
-/** «Копій»: − поле + — одне ціле 40px; Enter — друкувати. */
-export function CopiesField({ id = 'print-copies', value, onChange, onEnter, inputRef, hidden = false }) {
+/** «Копій»: − поле + — одне ціле 40px (Enter — друкувати, hooks/use-print-on-enter). */
+export function CopiesField({ id = 'print-copies', value, onChange, inputRef, hidden = false }) {
   const count = copiesCount(value)
   const set = (next) => onChange(String(Math.min(MAX_COPIES, Math.max(1, next))))
   return (
@@ -147,12 +147,6 @@ export function CopiesField({ id = 'print-copies', value, onChange, onEnter, inp
           id={id}
           value={value}
           onChange={(event) => onChange(event.target.value.replace(/\D/g, '').slice(0, 3))}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault()
-              onEnter?.()
-            }
-          }}
           inputMode="numeric"
           autoComplete="off"
           aria-invalid={count ? undefined : true}

@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowDownToLine, ArrowUpFromLine, Bell, Check, ChevronRight, Download, KeyRound, RefreshCw, RotateCw, Send, Sparkles, Trash2, TriangleAlert, UserCheck, X } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, Bell, CalendarDays, Check, ChevronRight, Download, KeyRound, RefreshCw, RotateCw, Send, Sparkles, Trash2, TriangleAlert, UserCheck, X } from 'lucide-react'
 
 import { PanelIconButton } from '@/components/panel-icon-button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -29,6 +29,7 @@ const ICONS = {
   'workplace-request': UserCheck,
   'workplace-outside': TriangleAlert,
   'cashier-key': KeyRound,
+  shift: CalendarDays,
 }
 
 /* Вікно відкривається звідусіль (кнопка «Сповіщення» в лівій панелі) — живе в каркасі програми,

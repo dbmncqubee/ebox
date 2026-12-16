@@ -22,6 +22,7 @@ const JOBS = [
   ['email_codes', "DELETE FROM email_codes WHERE expires_at < now() - interval '1 day'"],
   ['email_links', "DELETE FROM email_links WHERE expires_at < now() - interval '1 day'"],
   ['mail_outbox', "DELETE FROM mail_outbox WHERE created_at < now() - interval '30 days'"],
+  ['shift_notices', "DELETE FROM shift_notices WHERE created_at < now() - interval '30 days'"],
 ]
 
 export async function housekeep() {

@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Hint } from '@/components/ui/tooltip'
 import { CopiesField, copiesCount, PrinterField, sampleA4 } from '@/components/print/print-parts'
 import { DocSheet, useWidth } from '@/components/store/doc-preview'
+import { usePrintOnEnter } from '@/hooks/use-print-on-enter'
 import { printA4 } from '@/lib/printers'
 
 /**
@@ -19,6 +20,7 @@ export function DocPrintDialog({ html, title, open, onOpenChange }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [copies, setCopies] = useState('1')
+  const printRef = usePrintOnEnter()
 
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
@@ -66,13 +68,13 @@ export function DocPrintDialog({ html, title, open, onOpenChange }) {
               </Alert>
             )}
             <PrinterField kind="doc" disabled={busy} onTest={() => printA4(sampleA4())} />
-            <CopiesField id="doc-copies" value={copies} onChange={setCopies} onEnter={print} />
+            <CopiesField id="doc-copies" value={copies} onChange={setCopies} />
           </div>
         </div>
 
         <DialogFooter>
           <Hint label="Друкувати">
-            <Button type="button" className="max-sm:flex-1" disabled={busy || !count} onClick={print}>
+            <Button ref={printRef} type="button" className="max-sm:flex-1" disabled={busy || !count} onClick={print}>
               {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Printer aria-hidden="true" />}
               {busy ? 'Друкуємо…' : 'Друкувати'}
             </Button>

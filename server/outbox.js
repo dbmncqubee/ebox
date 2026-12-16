@@ -29,12 +29,13 @@ export const mailMode = () => (mailConfigured() ? 'on' : devEcho() ? 'dev' : 'of
 
 /**
  * Скільки ще листів можна на цю адресу і з цієї IP-адреси (власник 2026-12-08, план): на адресу — 5 за годину й 20 за добу,
- * з адреси клієнта — 30 за годину. → null або 'address' / 'ip'. Запрошення працівників мають свої ліміти (server/members.js).
+ * з адреси клієнта — 30 за годину. → null або 'address' / 'ip'. Запрошення працівників мають свої ліміти (server/members.js),
+ * нагадування про зміни (kind 'shift') — не більше кількох на день і кодам входу не заважають.
  */
 export async function mailBudget(to, ip) {
   const { rows } = await pool.query(
     `SELECT count(*) FILTER (WHERE created_at > now() - interval '1 hour') AS hour, count(*) AS day
-       FROM mail_outbox WHERE to_email = $1 AND kind <> 'invite' AND created_at > now() - interval '1 day'`,
+       FROM mail_outbox WHERE to_email = $1 AND kind NOT IN ('invite', 'shift') AND created_at > now() - interval '1 day'`,
     [to]
   )
   if (Number(rows[0].hour) >= 5 || Number(rows[0].day) >= 20) return 'address'

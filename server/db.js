@@ -384,6 +384,9 @@ export async function migrate() {
   await pool.query((await import('./terminals.js')).TERMINAL_SCHEMA)
   // «Моє робоче місце»
   await pool.query((await import('./workplace.js')).WORKPLACE_SCHEMA)
+  // пуш на пристрої й сповіщення працівнику про зміни
+  await pool.query((await import('./push.js')).PUSH_SCHEMA)
+  await pool.query((await import('./shift-notices.js')).SHIFT_NOTICES_SCHEMA)
   // аудит 2026-12-08: id усередині даних мережі = id запису (виправити мережі, де пристрій підмінив data.id); лише мережі —
   // в інших записах id даних навмисно інший (зміна: запис за касою, а id — самої зміни)
   await pool.query(

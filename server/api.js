@@ -27,6 +27,8 @@ import { barcodeNames } from './barcode-names.js'
 import * as terminals from './terminals.js'
 import * as tillPrint from './till-print.js'
 import * as workplace from './workplace.js'
+import * as push from './push.js'
+import * as shiftNotices from './shift-notices.js'
 import { fetchPhoto, missingPhotos, readRaw, restorePhoto, savePhoto, sendPhoto, startPhotoSweep } from './photos.js'
 import { hasPhotoAdminKey } from './desktop.js'
 import { startHousekeeping } from './housekeeping.js'
@@ -63,6 +65,7 @@ export function startApi() {
       startPhotoSweep()
       startHousekeeping()
       startOutbox()
+      shiftNotices.startShiftNotices()
       // зміни закриває сам сервер: за часом магазину або через 23 год (власник 2026-12-12)
       cash.startShiftAutoClose()
     })
@@ -292,6 +295,12 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/terminal/take') return send(res, 200, await terminals.take(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/terminal/stage') return send(res, 200, await terminals.stage(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/terminal/result') return send(res, 200, await terminals.result(who, await body(SMALL_BODY))), true
+    // сповіщення про зміни й пуш на цей пристрій (server/shift-notices.js, push.js) — і поза робочим часом: саме тоді їх і вмикають
+    if (route === 'GET /api/shift-notices') return send(res, 200, await shiftNotices.notices(who)), true
+    if (route === 'POST /api/shift-notices/state') return send(res, 200, { ...(await shiftNotices.readPrefs(who.user)), ...(await push.state(who, await readBody(req, SMALL_BODY))) }), true
+    if (route === 'POST /api/shift-notices/prefs') return send(res, 200, await shiftNotices.savePrefs(who, await readBody(req, SMALL_BODY))), true
+    if (route === 'POST /api/push/subscribe') return send(res, 200, await push.subscribe(who, await readBody(req, SMALL_BODY))), true
+    if (route === 'POST /api/push/unsubscribe') return send(res, 200, await push.unsubscribe(who, await readBody(req, SMALL_BODY))), true
     // «Моє робоче місце» (server/workplace.js)
     if (route === 'GET /api/workplace') return send(res, 200, await workplace.state(who, url)), true
     // як інші мережі називають товар з цим штрихкодом — лише підказка при створенні товару

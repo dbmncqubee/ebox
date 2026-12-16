@@ -425,7 +425,7 @@ export async function leaveNetwork({ user }, body) {
  * (staffAccess[id].hoursAt) або графік точки (network.hours / item.hours; рішення власника 2026-12-04 — загального графіка
  * працівників більше немає).
  */
-function placesOf(network, userId) {
+export function placesOf(network, userId) {
   const rules = normalizeRules(network.memberPermissions?.[userId], { ...network, stores: network.stores ?? [], warehouses: network.warehouses ?? [] })
   return Object.entries(rules.locations ?? {}).filter(([, r]) => r && Object.values(r).some(Boolean)).map(([id]) => id)
 }

@@ -31,6 +31,7 @@ const STEPS = [
   { name: 'Облік: двоє правлять один чорновик — рядки не губляться', script: 'scripts/stock-draft-merge-selftest.mjs' },
   { name: 'Живі оновлення: канал, квиток, імена, обрив LISTEN', script: 'scripts/live-selftest-local.mjs' },
   { name: 'Робоче місце: магазин, зміна, запит доступу', script: 'scripts/workplace-selftest-local.mjs' },
+  { name: 'Сповіщення працівнику: завтра, вихідний, зміни графіка, пуш і лист', script: 'scripts/shift-notices-selftest-local.mjs' },
   { name: 'Електронний чек', script: 'scripts/ereceipt-selftest-local.mjs' },
   { name: 'Живі цифри на головній', script: 'scripts/public-stats-selftest-local.mjs' },
   { name: 'Фото товарів', script: 'scripts/photos-selftest-local.mjs' },

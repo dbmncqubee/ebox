@@ -1,6 +1,6 @@
 import { lazy, useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FileKey, Info, KeyRound, LogOut, MonitorCog, Palette, ShieldCheck, UserRound, Volume2 } from 'lucide-react'
+import { BellRing, FileKey, Info, KeyRound, LogOut, MonitorCog, Palette, ShieldCheck, UserRound, Volume2 } from 'lucide-react'
 
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 // вкладки вантажаться, коли їх уперше відкрили (швидший старт програми; components/settings-dialog.jsx — Suspense)
@@ -8,6 +8,7 @@ const named = (load, name) => lazy(() => load().then((m) => ({ default: m[name] 
 const AppearanceTab = named(() => import('@/components/account/appearance-tab'), 'AppearanceTab')
 const KepTab = named(() => import('@/components/account/kep-tab'), 'KepTab')
 const CashierKeyTab = named(() => import('@/components/account/cashier-key-tab'), 'CashierKeyTab')
+const NotificationsTab = named(() => import('@/components/account/notifications-tab'), 'NotificationsTab')
 const ProfileTab = named(() => import('@/components/account/profile-tab'), 'ProfileTab')
 const SecurityTab = named(() => import('@/components/account/security-tab'), 'SecurityTab')
 const SoundTab = named(() => import('@/components/account/sound-tab'), 'SoundTab')
@@ -20,6 +21,8 @@ import { CountBadge } from '@/components/count-badge'
 import { useMyCashierKey } from '@/lib/cashier-keys'
 import { useSettingsDots } from '@/hooks/use-notifications'
 import { useAuth } from '@/hooks/use-auth'
+import { useNetworks } from '@/hooks/use-networks'
+import { worksForOthers } from '@/lib/shift-notices'
 import { AccountSettingsContext } from '@/lib/account-settings-context'
 import { useSafeLogout } from '@/components/app/safe-logout'
 import { formatShortName } from '@/lib/user-name'
@@ -30,6 +33,7 @@ import { formatShortName } from '@/lib/user-name'
  *   «Безпека» — смена пароля, устройства, выход с устройств (с паролем);
  *   «Організації» — ключі КЕП власника: один ключ = одна організація (ФОП чи юрособа), дані з кабінету ДПС;
  *     працівник вкладки не бачить);
+ *   «Сповіщення» — лише працівнику: нагадування про зміни на цей пристрій чи поштою (власник 2026-12-16);
  *   «Вигляд» — тема: системна / світла / темна (на этом устройстве);
  *   «Система» — лише програма для Windows: запуск разом з Windows, у треї, що робить хрестик;
  *   «Про програму» — лише програма для Windows: версія, перевірка й автозавантаження оновлень;
@@ -59,6 +63,7 @@ export function AccountSettingsProvider({ children }) {
   // ключ касира (працівник): вкладка — поки власник просить ключ або ключ уже є; запит чекає — червона крапка
   const cashierKey = useMyCashierKey()
   const keyAsked = cashierKey.requests.length
+  const employee = worksForOthers(useNetworks())
   // справа на вкладці (ключ касира, оновлення) — червона крапка біля її назви, і коли сповіщення сховали
   const dots = useSettingsDots().tabs
   const withDots = (tabs) => tabs.map((t) => (dots[t.value] && !t.badge ? { ...t, badge: <CountBadge count={dots[t.value]} dot className="static ml-auto ring-0" /> } : t))
@@ -107,6 +112,15 @@ export function AccountSettingsProvider({ children }) {
                 icon: ShieldCheck,
                 description: 'Пароль і пристрої, на яких виконано вхід',
                 content: <SecurityTab user={user} />,
+              },
+              employee && {
+                value: 'notifications',
+                group: 'Обліковий запис',
+                label: 'Сповіщення',
+                keywords: ['пуш', 'нагадування', 'графік', 'зміна', 'вихідний', 'телефон', 'лист'],
+                icon: BellRing,
+                description: 'Коли на роботу, коли вихідний і що змінилось у графіку',
+                content: <NotificationsTab />,
               },
               ...(user.staffOf && (keyAsked || cashierKey.key)
                 ? [

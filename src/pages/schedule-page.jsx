@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Building2, ChevronDown, ChevronLeft, ChevronRight, Plus, Store, Warehouse, X } from 'lucide-react'
+import { BellRing, Building2, ChevronDown, ChevronLeft, ChevronRight, Plus, Store, Warehouse, X } from 'lucide-react'
 
 import { Breadcrumbs } from '@/components/breadcrumbs'
 import { DateField, isoOf, parseIso } from '@/components/date-picker'
@@ -10,6 +10,7 @@ import { NetworkHoursSection, PointHoursSection } from '@/components/networks/wo
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { SettingsHeader } from '@/components/networks/settings-header'
 import { NotFound } from '@/components/not-found'
+import { PanelIconButton } from '@/components/panel-icon-button'
 import { Pill, PillRow } from '@/components/pill'
 import { QuantityStepper } from '@/components/quantity-stepper'
 import { StoreLayout } from '@/components/store/side-panel'
@@ -22,9 +23,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Hint } from '@/components/ui/tooltip'
 import { UserAvatar } from '@/components/user-avatar'
 import { useWideScreen } from '@/hooks/use-media-query'
+import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useAuth } from '@/hooks/use-auth'
 import { useNetwork } from '@/hooks/use-networks'
 import { getNetworkPeople, schedulePlacesOf, setMemberDates, setMemberWeekday, soloOf, workPlacesOf } from '@/lib/networks'
+import { pushHint, pushHintSeen } from '@/lib/push'
 import { schedulePath } from '@/lib/routes'
 import { formatShortName } from '@/lib/user-name'
 import { cn } from '@/lib/utils'
@@ -593,15 +596,26 @@ function MonthSwitch({ month, onChange, className }) {
 function MonthPage({ network, userId, editable = false }) {
   const wide = useWideScreen()
   const now = useNow()
+  const openSettings = useAccountSettings()
   const [params, setParams] = useSearchParams()
   const places = useMemo(() => placeMap(network), [network])
   const placeIds = useMemo(() => workPlacesOf(network, userId), [network, userId])
   const person = editable ? getNetworkPeople(network).members.find((p) => p.id === userId) : null
-  const initial = /^\d{4}-\d{2}-\d{2}$/.test(params.get('day') ?? '') ? params.get('day') : now.date
+  const asked = /^\d{4}-\d{2}-\d{2}$/.test(params.get('day') ?? '') ? params.get('day') : null
+  const initial = asked ?? now.date
   const [selected, setSelected] = useState(initial)
   const [month, setMonth] = useState(() => parts(initial).slice(0, 2))
   // вікно «Змінити графік»: { day } — з дня (лише цей день), { period } — з кнопки над календарем
   const [editing, setEditing] = useState(null)
+  // натиснули сповіщення, а «Графік» уже відкрито — інший день прийшов адресою
+  const [seen, setSeen] = useState(asked)
+  if (asked !== seen) {
+    setSeen(asked)
+    if (asked && asked !== selected) {
+      setSelected(asked)
+      setMonth(parts(asked).slice(0, 2))
+    }
+  }
   const pick = (key) => {
     setSelected(key)
     setParams((p) => {
@@ -637,6 +651,8 @@ function MonthPage({ network, userId, editable = false }) {
         </Button>
       </div>
       {editable && wide && <Button onClick={openPeriod}>Змінити графік</Button>}
+      {/* працівник — сповіщення про зміни (власник 2026-12-16); на телефоні місця в рядку немає — там підказка під карткою дня */}
+      {!editable && wide && <PanelIconButton label="Сповіщення про зміни" icon={BellRing} aria-haspopup="dialog" onClick={() => openSettings('notifications')} />}
     </div>
   )
   return (
@@ -649,6 +665,24 @@ function MonthPage({ network, userId, editable = false }) {
         {name && bar}
         <MonthFigures month={month} days={days} />
         <DayCard dayKey={selected} day={selectedDay} places={places} now={now} self={!editable} onEdit={editable ? () => setEditing({ day: selected }) : null} />
+        {!editable && !wide && pushHint() && (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => {
+              pushHintSeen()
+              openSettings('notifications')
+            }}
+            className="flex w-full items-center gap-3 rounded-md border border-gs-line p-3 text-left outline-none transition-colors hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-gs-blue"
+          >
+            <BellRing aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+            <span className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="text-sm font-medium">Нагадувати про зміни</span>
+              <span className="text-xs text-muted-foreground">Сповіщення увечері напередодні</span>
+            </span>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          </button>
+        )}
         <MonthGrid month={month} days={days} places={places} selected={selected} now={now} compact={!wide} onPick={pick} />
         {editable && !wide && (
           <div className="flex justify-end">

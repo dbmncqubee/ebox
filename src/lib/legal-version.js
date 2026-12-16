@@ -3,4 +3,4 @@
  * яку редакцію людина прийняла і коли (server/auth.js → profile.legal) — доказ акцепту. Змінили текст по суті — нова дата тут.
  */
 export const TERMS_VERSION = '2026-12-11'
-export const PRIVACY_VERSION = '2026-12-11'
+export const PRIVACY_VERSION = '2026-12-16'
