@@ -11,7 +11,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 
 import { seedMembers } from './selftest-members.mjs'
-import { changedDays, changeText, knownDay, scheduleOf, tomorrowNotice } from '../server/shift-notices.js'
+import { changedDays, changeText, knownDay, scheduleOf, teamNotice, tomorrowNotice } from '../server/shift-notices.js'
 import { isPushEndpoint } from '../server/push.js'
 import { addDays, clockIn } from '../src/lib/work-hours.js'
 
@@ -102,6 +102,29 @@ check('багато днів — два й «ще»', /^Вт, 15 грудня: �
 check('минулі дні — не зміна', changedDays({ '2026-12-13': 'off' }, { '2026-12-13': 'vacation' }, '2026-12-14').length === 0)
 check('новий день у кінці вікна — не зміна', changedDays({ '2026-12-14': 'off' }, { '2026-12-14': 'off', '2026-12-15': 'off' }, '2026-12-14').length === 0)
 
+/* власнику: хто завтра працює, де нікому (понеділок → вівторок) */
+const two = (a, b, extra = {}) => ({
+  ...net({}, extra), memberIds: ['u', 'v'],
+  memberPermissions: { u: { v: 2, network: {}, locations: { s1: SELL } }, v: { v: 2, network: {}, locations: { s2: SELL } } },
+  staffAccess: { u: { hoursAt: { s1: WEEKDAYS }, ...a }, v: { hoursAt: { s2: WEEKDAYS }, ...b } },
+})
+const NAMES = new Map([['u', 'Лисенко О.'], ['v', 'Бондар І.']])
+const team = (n, opts = { team: true, empty: true }, day = '2026-12-14', who = 'boss') => {
+  const r = teamNotice(Array.isArray(n) ? n : [n], who, day, NAMES, opts)
+  return r && [r.title, r.body]
+}
+const OFF_TUE = { dates: { '2026-12-15': { off: 'off' } } }
+same('власнику — хто завтра працює', team(two()), ['Завтра працюють: 2', 'Центр: Лисенко О. 09:00–18:00\nЗахід: Бондар І. 09:00–18:00'])
+same('у магазині нікому працювати', team(two({}, OFF_TUE)), ['Завтра нікому працювати: Захід', 'Центр: Лисенко О. 09:00–18:00'])
+same('лише попередження — без списку', team(two({}, OFF_TUE), { team: false, empty: true }), ['Завтра нікому працювати: Захід', 'У графіку немає жодної зміни'])
+same('лише попередження, усі на місці — мовчимо', team(two(), { team: false, empty: true }), null)
+same('лише список — без попередження', team(two({}, OFF_TUE), { team: true, empty: false }), ['Завтра працюють: 1', 'Центр: Лисенко О. 09:00–18:00'])
+same('нічого не ввімкнено — мовчимо', team(two(), { team: null, empty: null }), null)
+same('магазини зачинено в суботу — мовчимо', team(two({}, {}, { hours: WEEKDAYS }), undefined, '2026-12-18'), null)
+same('призупинений не працює', team(two({}, { paused: true })), ['Завтра працюють: 1', 'Центр: Лисенко О. 09:00–18:00'])
+same('точних годин не знаємо — не лякаємо', team(net()), null)
+same('чужа мережа — нічого', team(two(), undefined, undefined, 'інший'), null)
+
 for (const [url, ok] of [
   ['https://fcm.googleapis.com/fcm/send/x', true], ['https://web.push.apple.com/x', true], ['https://updates.push.services.mozilla.com/wpush/v2/x', true], ['https://db5p.notify.windows.com/w/?t=x', true],
   ['http://fcm.googleapis.com/x', false], ['https://localhost/x', false], ['https://127.0.0.1/x', false], ['https://fcm.googleapis.com.evil.com/x', false], ['https://evil.com/fcm.googleapis.com', false], ['https://fcm.googleapis.com:8080/x', false], ['https://a@fcm.googleapis.com/x', false], ['не адреса', false],
@@ -177,8 +200,9 @@ try {
   }
   const push = (data) => api('/api/sync/push', { token: owner.token, body: { ops: [{ opId: randomUUID(), type: 'put', collection: 'networks', id: 'n1', data }] } })
   await push(network)
-  // люди поки без вечірнього нагадування — щоб не залежати від години, коли йде перевірка
-  for (const p of [a, b]) await api('/api/shift-notices/prefs', { token: p.token, body: { at: '' } })
+  // люди поки без вечірнього нагадування — щоб не залежати від години, коли йде перевірка (a — як сторінка, відкрита до оновлення)
+  await api('/api/shift-notices/prefs', { token: a.token, body: { at: '' } })
+  await api('/api/shift-notices/prefs', { token: b.token, body: { evening: false } })
   await seedMembers(db, 'n1', network)
   const setAccess = (staffAccess) => db.query("UPDATE records SET data = jsonb_set(data, '{staffAccess}', $1::jsonb), seq = nextval('change_seq'), updated_at = now() WHERE collection = 'networks' AND id = 'n1'", [JSON.stringify(staffAccess)])
   const noticesOf = async (p) => (await api('/api/shift-notices', { token: p.token })).notices
@@ -187,13 +211,13 @@ try {
 
   const endpoint = `https://127.0.0.1:${PUSH_PORT}/a`
   let s = await state(a, endpoint)
-  check('налаштування й ключ сервера', s.at === '' && s.changes === true && s.mail === true && s.mailReady && s.on === false && Buffer.from(s.key, 'base64url').length === 65, s)
+  check('налаштування й ключ сервера', s.evening === false && s.at === '19:00' && s.team === null && s.empty === null && s.changes === true && s.mail === true && s.mailReady && s.on === false && Buffer.from(s.key, 'base64url').length === 65, s)
   check('без входу — відмова', (await api('/api/shift-notices/state', { body: {} })).status === 401 && (await api('/api/push/subscribe', { body: { endpoint, keys } })).status === 401)
   check('чужа адреса — відмова', (await api('/api/push/subscribe', { token: a.token, body: { endpoint: 'https://evil.com/x', keys } })).code === 'BAD_SUBSCRIPTION')
   check('зіпсовані ключі — відмова', (await api('/api/push/subscribe', { token: a.token, body: { endpoint, keys: { p256dh: 'x', auth: 'y' } } })).code === 'BAD_SUBSCRIPTION')
   check('увімкнули на телефоні', (await api('/api/push/subscribe', { token: a.token, body: { endpoint, keys } })).ok && (await state(a, endpoint)).on === true)
   check('в іншої людини на цьому телефоні — не ввімкнено', (await state(b, endpoint)).on === false)
-  check('зіпсований час — лишається попередній', (await api('/api/shift-notices/prefs', { token: a.token, body: { at: '25:99' } })).at === '')
+  check('зіпсований час — лишається попередній', (await api('/api/shift-notices/prefs', { token: a.token, body: { at: '25:99' } })).at === '19:00')
 
   check('графік запам’ятовано мовчки', (await until(async () => (await db.query('SELECT 1 FROM shift_seen')).rows.length === 2)) && pushed.length === 0 && (await mails()).length === 0)
 
@@ -226,20 +250,33 @@ try {
 
   /* вечірнє нагадування */
   const at = `${String(Math.floor(now.minutes / 60)).padStart(2, '0')}:${String(now.minutes % 60).padStart(2, '0')}`
-  for (const p of [a, b]) await api('/api/shift-notices/prefs', { token: p.token, body: { at } })
+  for (const p of [a, b]) await api('/api/shift-notices/prefs', { token: p.token, body: { evening: true, at } })
   check('настав час — «Завтра на роботу» пушем', (await until(() => pushed.length === 2)) && pushed[1].message.title === 'Завтра на роботу' && pushed[1].message.body === '09:00–18:00 · Центр' && pushed[1].message.url === '/#/networks/n1/schedule', pushed[1])
   check('пуш діє лише до півночі', pushed[1]?.ttl > 0 && pushed[1].ttl <= 24 * 3600 - now.minutes * 60 + 60, pushed[1]?.ttl)
   check('а без пуша — листом', (await until(async () => (await mails()).length === 2)) && (await mails())[1].subject === 'Завтра на роботу: 09:00–18:00 · Центр', await mails())
   await sleep(1500)
   check('удруге за вечір — ні', pushed.length === 2 && (await mails()).length === 2)
-  await api('/api/shift-notices/prefs', { token: a.token, body: { at: '' } })
-  await api('/api/shift-notices/prefs', { token: a.token, body: { at } })
+  await api('/api/shift-notices/prefs', { token: a.token, body: { evening: false } })
+  await api('/api/shift-notices/prefs', { token: a.token, body: { evening: true } })
   await sleep(700)
   check('змінили час — теж не вдруге', pushed.length === 2)
   list = await noticesOf(a)
   check('у дзвіночку — новіше вгорі', list.length === 2 && list[0].kind === 'tomorrow' && list[0].day === d1, list)
   await db.query("UPDATE shift_notices SET day = $1 WHERE kind = 'tomorrow' AND user_id = $2", [now.date, a.user.id])
   check('вранці — «Сьогодні на роботу»', (await noticesOf(a))[0].title === 'Сьогодні на роботу')
+
+  /* власник */
+  check('власник не вмикав — нічого', (await noticesOf(owner)).length === 0)
+  const before = pushed.length
+  const ownerPush = () => pushed.find((p) => p.path === '/o')?.message
+  await api('/api/push/subscribe', { token: owner.token, body: { endpoint: `https://127.0.0.1:${PUSH_PORT}/o`, keys } })
+  const op = await api('/api/shift-notices/prefs', { token: owner.token, body: { team: true, empty: true, teamAt: at } })
+  check('власник увімкнув — своє', op.team === true && op.empty === true && op.teamAt === at && op.at === '19:00', op)
+  check('власнику — хто завтра працює', (await until(() => pushed.some((p) => p.path === '/o'))) && ownerPush().title === 'Завтра працюють: 2' && /^Центр: a Т\. 09:00–18:00, b Т\. 09:00–18:00$/.test(ownerPush().body) && ownerPush().tag === 'shift-team', ownerPush())
+  await sleep(900)
+  check('раз на вечір, без листа, працівникам — ні', pushed.filter((p) => p.path === '/o').length === 1 && (await mails()).every((m) => m.to_email !== owner.user.email) && (await noticesOf(a)).every((n) => n.kind !== 'team') && (await noticesOf(owner)).length === 1, { pushed: pushed.slice(before).map((p) => [p.path, p.message.title]), owner: await noticesOf(owner), mails: await mails() })
+  await api('/api/shift-notices/prefs', { token: owner.token, body: { team: false, empty: false } })
+  pushed.splice(before)
 
   /* вимкнено / служба відповіла 410 / вихід */
   await api('/api/shift-notices/prefs', { token: b.token, body: { changes: false } })
@@ -253,7 +290,7 @@ try {
   check('вимкнули на пристрої', (await api('/api/push/unsubscribe', { token: a.token, body: { endpoint } })).ok && (await state(a, endpoint)).on === false)
   await api('/api/push/subscribe', { token: a.token, body: { endpoint, keys } })
   await api('/api/auth/logout', { token: a.token, body: {} })
-  check('вийшли з акаунта — пристрій мовчить', (await db.query('SELECT 1 FROM push_subscriptions')).rows.length === 0)
+  check('вийшли з акаунта — пристрій мовчить', (await db.query('SELECT 1 FROM push_subscriptions WHERE user_id = $1', [a.user.id])).rows.length === 0)
 
   /* файли для телефона */
   const head = async (path) => { const r = await fetch(base + path); return [r.status, r.headers.get('content-type')] }

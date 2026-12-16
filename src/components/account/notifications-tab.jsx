@@ -5,18 +5,46 @@ import { FormBox, NoteRow, SettingRow, SwitchRow } from '@/components/list-box'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useNetworks } from '@/hooks/use-networks'
 import { disablePush, enablePush, fetchShiftSettings, pushSupport, saveShiftSettings } from '@/lib/push'
-import { setWindowsToast, windowsToastOn } from '@/lib/shift-notices'
+import { setWindowsToast, windowsToastOn, worksForOthers } from '@/lib/shift-notices'
 
-const OFF = 'off'
 const TIMES = ['17:00', '18:00', '19:00', '20:00', '21:00', '22:00']
 const phone = () => /iPhone|Android.*Mobile/.test(navigator.userAgent)
 
+/** Час під перемикачем. */
+function TimeSelect({ id, value, onChange }) {
+  return (
+    <SettingRow
+      label="О котрій"
+      htmlFor={id}
+      control={
+        <Select value={value} onValueChange={onChange}>
+          <SelectTrigger id={id} className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {(TIMES.includes(value) ? TIMES : [...TIMES, value].sort()).map((t) => (
+              <SelectItem key={t} value={t}>
+                {t}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      }
+    />
+  )
+}
+
 /**
- * Вкладка «Сповіщення» — лише працівнику (власник 2026-12-16, варіант A «Спокійний»): нагадування про завтра, зміни в графіку, лист
- * тим, хто сповіщень не ввімкнув. Перший перемикач — про ЦЕЙ пристрій (браузер питає дозвіл), решта — про акаунт.
+ * Вкладка «Сповіщення» — у кожного своя, за бажанням (власник 2026-12-16). Перший перемикач — про ЦЕЙ пристрій (браузер питає дозвіл),
+ * решта — про акаунт: працівнику — його зміни й лист, якщо сповіщень не ввімкнув (варіант A); власнику — хто завтра працює і де
+ * нікому (варіант B). Час — рівно під своїм перемикачем; вимкнули — поле сховалось («если переключатель выключить то поле скроетя»).
  */
 export function NotificationsTab() {
+  const networks = useNetworks()
+  const employee = worksForOthers(networks)
+  const owner = !employee || networks.some((n) => n.access?.isOwner)
   const [state, setState] = useState(null)
   const [support, setSupport] = useState(pushSupport)
   const [toast, setToast] = useState(windowsToastOn)
@@ -48,7 +76,9 @@ export function NotificationsTab() {
     try {
       if (on) await enablePush(state.key)
       else await disablePush()
-      setState((s) => ({ ...s, on }))
+      // власник увімкнув уперше — одразу обидва: інакше пристрій увімкнено, а приходити нема чому
+      const first = on && owner && state.team == null && state.empty == null ? await saveShiftSettings({ team: true, empty: true }) : {}
+      setState((s) => ({ ...s, ...first, on }))
     } catch (err) {
       setError(err.message)
     } finally {
@@ -115,29 +145,24 @@ export function NotificationsTab() {
                     </ol>
                   </SettingRow>
                 )}
-                <SettingRow
-                  label="Коли нагадувати про завтра"
-                  hint="Перед робочим днем і перед першим вихідним"
-                  htmlFor="shift-at"
-                  control={
-                    <Select value={state.at || OFF} onValueChange={(v) => save({ at: v === OFF ? '' : v })}>
-                      <SelectTrigger id="shift-at" className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {(TIMES.includes(state.at) || !state.at ? TIMES : [...TIMES, state.at].sort()).map((t) => (
-                          <SelectItem key={t} value={t}>
-                            {t}
-                          </SelectItem>
-                        ))}
-                        <SelectItem value={OFF}>Не нагадувати</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  }
-                />
-                <SwitchRow id="shift-changes" label="Зміни в графіку" description="Одразу, коли власник змінив" checked={state.changes} onChange={(changes) => save({ changes })} />
-                {state.mailReady && (
-                  <SwitchRow id="shift-mail" label="Лист на пошту" description="Лише коли сповіщення не ввімкнено на жодному телефоні чи в браузері" checked={state.mail} onChange={(mail) => save({ mail })} />
+                {employee && (
+                  <>
+                    <SwitchRow id="shift-evening" label="Нагадувати про завтра" description="Перед робочим днем і перед першим вихідним" checked={state.evening} onChange={(evening) => save({ evening })}>
+                      {state.evening && <TimeSelect id="shift-at" value={state.at} onChange={(at) => save({ at })} />}
+                    </SwitchRow>
+                    <SwitchRow id="shift-changes" label="Зміни в графіку" description="Одразу, коли власник змінив" checked={state.changes} onChange={(changes) => save({ changes })} />
+                    {state.mailReady && (
+                      <SwitchRow id="shift-mail" label="Лист на пошту" description="Лише коли сповіщення не ввімкнено на жодному телефоні чи в браузері" checked={state.mail} onChange={(mail) => save({ mail })} />
+                    )}
+                  </>
+                )}
+                {owner && (
+                  <>
+                    <SwitchRow id="shift-team" label="Хто завтра працює" description="Щовечора: люди, години й магазини" checked={Boolean(state.team)} onChange={(team) => save({ team })}>
+                      {state.team && <TimeSelect id="shift-team-at" value={state.teamAt} onChange={(teamAt) => save({ teamAt })} />}
+                    </SwitchRow>
+                    <SwitchRow id="shift-empty" label="Завтра нікому працювати" description="Коли у відчиненому магазині немає жодної зміни" checked={Boolean(state.empty)} onChange={(empty) => save({ empty })} />
+                  </>
                 )}
               </FormBox>
             ),

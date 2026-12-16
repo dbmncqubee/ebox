@@ -1,6 +1,6 @@
 /**
- * Сповіщення працівнику про його зміни в дзвіночку: «Завтра на роботу», «Завтра вихідний», «Графік змінено» (server/shift-notices.js,
- * власник 2026-12-16, варіант A). Програма для Windows ще й показує їх сповіщенням Windows (пушів у програмі немає).
+ * Сповіщення про зміни в дзвіночку (server/shift-notices.js, власник 2026-12-16): працівнику — «Завтра на роботу», «Завтра вихідний»,
+ * «Графік змінено»; власнику, якщо ввімкнув, — «Завтра працюють: 3», «Завтра нікому працювати». Програма для Windows ще й показує їх сповіщенням Windows (пушів у програмі немає).
  */
 import { useSyncExternalStore } from 'react'
 
@@ -12,9 +12,9 @@ import { isDesktopApp } from '@/lib/push'
 import { schedulePath } from '@/lib/routes'
 import { onNoticeChange } from '@/lib/sync'
 
-/** Працівник чужої мережі — лише йому є про що нагадувати. */
+/** Працівник чужої мережі: йому — про його зміни. */
 export const worksForOthers = (networks) => networks.some((n) => n.access && !n.access.isOwner)
-export const shiftNoticePath = (n) => `${schedulePath(n.networkId)}${n.kind === 'changed' || n.day ? `?day=${n.day}` : ''}`
+export const shiftNoticePath = (n) => `${schedulePath(n.networkId)}${n.kind === 'team' ? '' : `?day=${n.day}`}`
 
 /* ---------- сповіщення Windows (лише програма): увімкнено, доки людина не вимкне на цьому комп’ютері ---------- */
 
@@ -52,16 +52,19 @@ function takeNew(list) {
 
 function announce(list) {
   if (!isDesktopApp()) return
-  const [n] = takeNew(list)
-  if (!n || !windowsToastOn()) return
-  try {
-    const toast = new Notification(n.title, { body: n.body, tag: `shift-${n.kind}` })
-    toast.onclick = () => {
-      window.focus()
-      window.location.hash = `#${shiftNoticePath(n)}`
+  const fresh = takeNew(list)
+  if (!windowsToastOn()) return
+  // по одному кожного виду — найновіше
+  for (const n of fresh.filter((x, i) => fresh.findIndex((y) => y.kind === x.kind) === i)) {
+    try {
+      const toast = new Notification(n.title, { body: n.body, tag: `shift-${n.kind}` })
+      toast.onclick = () => {
+        window.focus()
+        window.location.hash = `#${shiftNoticePath(n)}`
+      }
+    } catch {
+      showNotice({ title: n.title, text: n.body })
     }
-  } catch {
-    showNotice({ title: n.title, text: n.body })
   }
 }
 
@@ -75,7 +78,7 @@ let asked = { userId: null, at: 0 }
 
 export async function refreshShiftNotices() {
   const user = getCurrentUser()
-  if (!user || !worksForOthers(getNetworksSnapshot())) return
+  if (!user || !getNetworksSnapshot().length) return
   asked = { userId: user.id, at: Date.now() }
   try {
     const { notices: list } = await apiFetch('/api/shift-notices', { token: getAccountToken(user.id) })

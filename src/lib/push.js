@@ -39,7 +39,7 @@ export function pushHintSeen() {
 
 const subscriptionOf = async () => (pushSupport() === 'ready' ? ((await (await navigator.serviceWorker.getRegistration('/'))?.pushManager.getSubscription()) ?? null) : null)
 
-/** Налаштування сповіщень людини й цей пристрій: { at, changes, mail, mailReady, key, on }. */
+/** Налаштування сповіщень людини й цей пристрій: { evening, at, changes, mail, team, teamAt, empty, mailReady, key, on }. */
 export async function fetchShiftSettings() {
   const sub = await subscriptionOf().catch(() => null)
   const state = await call('/api/shift-notices/state', { endpoint: sub?.endpoint ?? '' })

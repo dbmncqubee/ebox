@@ -346,7 +346,7 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
             {n.place}
             {n.date ? ` · ${dateFormat.format(new Date(n.date))}` : ''}
           </span>
-          {n.summary && <span className="text-xs text-muted-foreground">{n.summary}</span>}
+          {n.summary && <span className="text-xs whitespace-pre-line text-muted-foreground">{n.summary}</span>}
           {/* завантаження оновлення — смуга, як у «Про програму» */}
           {n.progress != null && (
             <span role="progressbar" aria-label="Завантаження оновлення" aria-valuemin={0} aria-valuemax={100} aria-valuenow={n.progress} className="mt-1 block h-2 overflow-hidden rounded-full bg-gs-200">
