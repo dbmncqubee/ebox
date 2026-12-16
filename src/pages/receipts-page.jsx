@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { ALL_PLACES, PlaceSelect } from '@/components/networks/place-select'
+import { AwayPlace, PlaceSelect } from '@/components/networks/place-select'
 import { FileText, Printer, QrCode, Undo2 } from 'lucide-react'
 import { EReceiptDialog } from '@/components/store/ereceipt-dialog'
 
@@ -23,12 +23,12 @@ import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { SearchField } from '@/components/store/store-header'
 import { useNetwork } from '@/hooks/use-networks'
 import { useArrowSelect } from '@/hooks/use-arrow-select'
-import { usePlaceChoice } from '@/hooks/use-place-choice'
+import { usePlaceHere } from '@/hooks/use-place-here'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import { formatUah } from '@/lib/currencies'
 import { useAuth } from '@/hooks/use-auth'
 import { useUrlQuery } from '@/hooks/use-url-action'
-import { placesWith } from '@/lib/menu'
+import { placesHere, placesWith } from '@/lib/menu'
 import { can, canAny, soloOf } from '@/lib/networks'
 import { RECEIPT_RULES } from '@/lib/rules'
 import { receiptPlace, unitOfStore } from '@/lib/prro'
@@ -177,24 +177,24 @@ export function ReceiptsPage() {
   return <Receipts network={network} stores={stores} />
 }
 
-/** «Чеки» мережі: магазини, де людина має хоч одне правило чеків. */
+/** «Чеки» мережі — магазину, де людина зараз працює (lib/menu placesHere); ще не вибрала — магазини, де має хоч одне правило чеків. */
 export function NetworkReceiptsPage() {
   const { networkId } = useParams()
   const network = useNetwork(networkId)
   const workplace = useWorkplace(network)
   const places = useMemo(() => placesWith(network, RECEIPT_RULES, ['stores']), [network])
-  // працівнику — його робоче місце, власнику — уся мережа
-  const choice = usePlaceChoice(`ebox.receiptsAt.${networkId}`, places, workplace.storeId && !workplace.owner ? `stores:${workplace.storeId}` : ALL_PLACES)
+  const choice = usePlaceHere(`ebox.receiptsAt.${networkId}`, places, placesHere(network, RECEIPT_RULES, workplace.storeId, ['stores']))
   const key = choice.places.map((p) => p.key).join(',')
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const stores = useMemo(() => choice.places.map((p) => p.item), [key, network])
   if (!network) return <NotFound title="Мережу не знайдено" />
   if (soloOf(network) || !places.length) return <Navigate to={networkPath(network.id)} replace />
-  const picker = places.length > 1 ? <PlaceSelect label="Магазин" allLabel={network.access?.isOwner ? undefined : 'Усі мої магазини'} places={places} value={choice.value} onChange={choice.choose} /> : null
-  return <Receipts network={network} stores={stores} picker={picker} />
+  const picker = choice.options.length > 1 && !choice.away ? <PlaceSelect label="Магазин" all={choice.whole} allLabel={network.access?.isOwner ? undefined : 'Усі мої магазини'} places={choice.options} value={choice.value} onChange={choice.choose} /> : null
+  // повернулись зі «всієї мережі» (чек за номером) — без того пошуку
+  return <Receipts key={choice.away ? 'away' : 'here'} network={network} stores={stores} picker={picker} away={<AwayPlace choice={choice} />} />
 }
 
-function Receipts({ network, stores, picker = null }) {
+function Receipts({ network, stores, picker = null, away = null }) {
   const many = stores.length > 1
   const workplace = useWorkplace(network)
   const openShifts = useShifts()
@@ -486,7 +486,8 @@ function Receipts({ network, stores, picker = null }) {
       }
     >
       <PageHeader title="Чеки" />
-      {/* [мережа — магазин] → пошук (по всіх часах) → період «пігулками» → вид; під ними — підсумок вибраного; 16px */}
+      {away}
+      {/* [магазин ще не вибрано — список магазинів] → пошук (по всіх часах) → період «пігулками» → вид; під ними — підсумок вибраного; 16px */}
       <div className="flex flex-wrap items-center gap-3">
         {picker}
         <SearchField

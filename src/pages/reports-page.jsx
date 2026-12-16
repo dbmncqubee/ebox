@@ -154,7 +154,7 @@ function Reports({ network, stores, at, picker }) {
     else setPeriod(value)
   }
   const receiptsOf = (product) => {
-    const base = soloOf(network) ? receiptsPath(network.id, stores[0].id) : networkReceiptsPath(network.id, at)
+    const base = soloOf(network) ? receiptsPath(network.id, stores[0].id) : networkReceiptsPath(network.id, at ?? ALL_PLACES)
     navigate(`${base}${base.includes('?') ? '&' : '?'}q=${encodeURIComponent(product.name)}`)
   }
 

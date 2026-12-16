@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { Building2, CreditCard, Ellipsis, PackageOpen, Store, Trash2, Warehouse, Wine } from 'lucide-react'
+import { Building2, ClipboardList, CreditCard, Ellipsis, PackageOpen, Store, Trash2, Warehouse, Wine } from 'lucide-react'
 
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { SummaryList, SummaryRow, SummarySwitchRow } from '@/components/summary'
@@ -15,9 +15,10 @@ import { HeaderSlotProvider, SettingsHeader } from '@/components/networks/settin
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { kasaPrro, kasyOf } from '@/lib/kasy-core'
-import { archiveLocation, can, canCreateIn, canNetwork, deleteLocation, linkedLocations, locationTotal, sellsAtZero, setSellAtZero } from '@/lib/networks'
+import { archiveLocation, can, canAny, canCreateIn, canNetwork, deleteLocation, linkedLocations, locationTotal, sellsAtZero, setSellAtZero } from '@/lib/networks'
 import { prroOf } from '@/lib/prro'
-import { locationPath, pointPartPath, pointSettingsPath, pointsPath, schedulePath } from '@/lib/routes'
+import { locationPath, networkStockPath, pointPartPath, pointSettingsPath, pointsPath, schedulePath } from '@/lib/routes'
+import { STOCK_RULES } from '@/lib/rules'
 
 /*
  * Сторінка магазину чи складу — «Зведення → подробиці» (варіант B; власник 2026-12-09: «нравится вариант б но чтобы не окнами
@@ -208,6 +209,10 @@ function PointSummary({ network, kind, item, rootLabel }) {
         {parts.map((p) => (
           <SummaryRow key={p.key} icon={p.icon} title={p.title} status={statuses[p.key].text} tone={statuses[p.key].tone} to={pointPartPath(network.id, kind, item.id, p.key)} />
         ))}
+        {/* склад — не робоче місце, у лівій панелі його не вибрати: «Облік» складу відкривається звідси (власник 2026-12-16) */}
+        {kind === 'warehouses' && canAny(network, item.id, STOCK_RULES) && (
+          <SummaryRow icon={ClipboardList} title="Облік" status="Приходи, списання, інвентаризації складу" to={networkStockPath(network.id, `warehouses:${item.id}`)} />
+        )}
         {rights.sale && <SaleRow network={network} store={item} />}
       </SummaryList>
     </div>

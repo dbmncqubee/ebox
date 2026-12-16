@@ -29,7 +29,9 @@ import { lockDevice, useLock } from '@/lib/lock'
 import { useWhatsNewUnseen } from '@/lib/whats-new'
 import { baseName, isVariant, optionLabel } from '@/lib/variants'
 import { isStaffAccount, leaveNetwork } from '@/lib/members'
-import { canSeePoints, placesWith } from '@/lib/menu'
+import { canSeePoints, placesHere, placesWith } from '@/lib/menu'
+import { STOCK_RULES } from '@/lib/rules'
+import { ALL_PLACES } from '@/components/networks/place-select'
 import { canSeeCustomers, customerName, phoneLabel } from '@/lib/customers'
 import { can, canNetwork, placeName, soloOf } from '@/lib/networks'
 import { countInNetwork } from '@/lib/notifications'
@@ -92,12 +94,16 @@ function useBusiness() {
 }
 
 /** Лічильники пунктів: «Облік» — що чекає дії в мережі, «Журнал дій» — нові важливі записи, «Магазини й склади» — магазини без каси. */
-function useBadges(networks, network) {
+function useBadges(networks, network, storeId) {
   const notes = useNotifications()
   const unread = useJournalUnread(networks.some(canSeeJournal))
   return (item) => {
     if (item.badge === 'journal') return unread
-    if (item.badge === 'network' && network) return countInNetwork(notes, network.id)
+    // «Облік» — поточний магазин і точки з його списку; решта — у сповіщеннях
+    if (item.badge === 'network' && network) {
+      const { places } = placesHere(network, STOCK_RULES, storeId)
+      return notes.filter((n) => n.networkId === network.id && places.some((p) => p.item.id === n.locationId)).length
+    }
     return item.warn ?? 0
   }
 }
@@ -216,7 +222,7 @@ function useMenuSearch(input) {
     digits.length >= 3 && digits === query.trim().replace(/^№\s*/, '')
       ? networks.flatMap((network) => {
           const receipts = panelGroupsOf(network, workplaceOf(network).storeId).flatMap((g) => g.items).find((x) => x.key === 'receipts')
-          return receipts ? [{ key: `r:${network.id}`, to: withParam(receipts.to, 'q', digits), label: `Чек № ${digits}`, sub: many ? placeName(network) : 'Знайти в «Чеках»', icon: Receipt, match: () => false }] : []
+          return receipts ? [{ key: `r:${network.id}`, to: withParam(withParam(receipts.to, 'at', ALL_PLACES), 'q', digits), label: `Чек № ${digits}`, sub: many ? placeName(network) : 'Знайти в «Чеках»', icon: Receipt, match: () => false }] : []
         })
       : []
   return [
@@ -537,8 +543,8 @@ function SearchInput({ query, setQuery, results, go, className, placeholder = '�
 
 /** Ліва панель ПК (і висувна панель планшета): пошук → місце → «Каса» → розділи → низ. */
 export function LivePanel({ onNavigate, className, focusSearch = false, shortcut = true }) {
-  const { networks, pathname, network, groups } = useBusiness()
-  const badge = useBadges(networks, network)
+  const { networks, pathname, network, workplace, groups } = useBusiness()
+  const badge = useBadges(networks, network, workplace.storeId)
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const searchRef = useRef(null)
@@ -619,7 +625,7 @@ function HomeMenu({ networks, pathname, onNavigate }) {
 /** Вузька панель (88px): кнопка бізнесу — поверх екрана виїжджає повна панель → розділи значками з підписами → низ. */
 export function CompactPanel() {
   const { networks, pathname, network, workplace, groups } = useBusiness()
-  const badge = useBadges(networks, network)
+  const badge = useBadges(networks, network, workplace.storeId)
   const [open, setOpen] = useState(false)
   // Ctrl+K — виїжджає повна панель одразу з курсором у пошуку
   const [searchOnOpen, setSearchOnOpen] = useState(false)
@@ -904,8 +910,8 @@ function PhoneMore({ more, badge, pathname, onNavigate }) {
 /** Нижні вкладки (до 1024px): перші чотири розділи бізнесу і «Ще» — решта. Над смугою жестів — відступ безпечної зони. */
 export function MobileTabBar() {
   const { isMobile } = useSidebar()
-  const { networks, pathname, network, groups } = useBusiness()
-  const badge = useBadges(networks, network)
+  const { networks, pathname, network, workplace, groups } = useBusiness()
+  const badge = useBadges(networks, network, workplace.storeId)
   const notes = useVisibleNotifications().list
   const settingsDots = useSettingsDots().total
   const whatsNew = useWhatsNewUnseen()

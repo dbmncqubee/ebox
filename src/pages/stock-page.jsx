@@ -1,10 +1,10 @@
 import { PageHeader } from '@/components/page'
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeftRight, ChevronDown, ClipboardList, Copy, Inbox, PackageMinus, PackagePlus, Printer, ScanLine, Store, Tag, TriangleAlert, Truck, Undo2, Warehouse, X } from 'lucide-react'
-import { ALL_PLACES, PlaceSelect } from '@/components/networks/place-select'
+import { ArrowLeftRight, ChevronDown, ClipboardList, Copy, Inbox, PackageMinus, PackagePlus, Plus, Printer, ScanLine, Store, Tag, TriangleAlert, Truck, Undo2, Warehouse, X } from 'lucide-react'
+import { AwayPlace, PlaceSelect } from '@/components/networks/place-select'
 import { Pill, PillRow } from '@/components/pill'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { OrderDialog } from '@/components/store/order-dialog'
 import { PrintLabelDialog } from '@/components/products/print-label-dialog'
 
@@ -27,12 +27,12 @@ import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { SearchField } from '@/components/store/store-header'
 import { useArrowSelect } from '@/hooks/use-arrow-select'
 import { useNetwork } from '@/hooks/use-networks'
-import { usePlaceChoice } from '@/hooks/use-place-choice'
+import { usePlaceHere } from '@/hooks/use-place-here'
 import { useStockDocs } from '@/hooks/use-stock-docs'
 import { compileQuery, searchText, tokensOf } from '@/lib/smart-search'
 import { useVirtualList, useVirtualRows, VirtualGap, VirtualSpacer } from '@/components/virtual-rows'
 import { showNotice } from '@/lib/notices'
-import { placesWith } from '@/lib/menu'
+import { placesHere, placesWith } from '@/lib/menu'
 import { can, canAny, networkLocationsBrief, soloOf } from '@/lib/networks'
 import { useWorkplace } from '@/lib/workplace'
 import { STOCK_RULES } from '@/lib/rules'
@@ -167,7 +167,7 @@ export function docContext(network, store) {
 /**
  * «Облік» — окремої точки або мережі (рішення власника 2026-11-25): «Уся мережа» чи одна точка випадним списком; уся мережа —
  * ще стовпець «Точка», а новий документ питає, у якій точці. Документи прихід / списання / інвентаризація, нові зверху.
- * Пошук (номер, постачальник, причина, товар) → «Новий документ» праворуч (вибір типу).
+ * Пошук (номер, постачальник, причина, товар) → «Створити документ» праворуч (вибір типу).
  * Таблиця: дата, час, номер, тип, постачальник / причина, позицій, сума, автор; чернетки —
  * позначка «чернетка», натиснули — відкривається редактор; проведений — праворуч сам документ
  * (A4, як надрукований) і «Друкувати». Лише для «Редагування» магазину та власника.
@@ -189,21 +189,20 @@ export function StockPage({ kind = 'stores' }) {
   return <StockDocs network={network} points={points} />
 }
 
-/** «Облік» мережі: точки, де людина має хоч одне правило обліку. */
+/** «Облік» мережі — магазину, де людина зараз працює (lib/menu placesHere); ще не вибрала — точки, де має хоч одне правило обліку. */
 export function NetworkStockPage() {
   const { networkId } = useParams()
   const network = useNetwork(networkId)
   const workplace = useWorkplace(network)
   const places = useMemo(() => placesWith(network, STOCK_RULES), [network])
-  // хто продає — його робоче місце (вибране в меню мережі), і власнику теж (власник 2026-12-16); решті — уся мережа
-  const choice = usePlaceChoice(`ebox.stockAt.${networkId}`, places, workplace.storeId ? `stores:${workplace.storeId}` : ALL_PLACES)
+  const choice = usePlaceHere(`ebox.stockAt.${networkId}`, places, placesHere(network, STOCK_RULES, workplace.storeId))
   const key = choice.places.map((p) => p.key).join(',')
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const points = useMemo(() => choice.places, [key, network])
   if (!network) return <NotFound title="Мережу не знайдено" />
   if (soloOf(network) || !places.length) return <Navigate to={networkPath(network.id)} replace />
-  const picker = places.length > 1 ? <PlaceSelect label="Точка" allLabel={network.access?.isOwner ? undefined : 'Усі мої точки'} places={places} value={choice.value} onChange={choice.choose} /> : null
-  return <StockDocs network={network} points={points} picker={picker} onPoint={choice.choose} />
+  const picker = choice.options.length > 1 && !choice.away ? <PlaceSelect label="Точка" all={choice.whole} allLabel={network.access?.isOwner ? undefined : 'Усі мої точки'} places={choice.options} value={choice.value} onChange={choice.choose} /> : null
+  return <StockDocs network={network} points={points} picker={picker} away={<AwayPlace choice={choice} />} onPoint={choice.choose} />
 }
 
 /** Чи документ стосується точки (переміщення — обидві сторони, чужі чернетки — ні). */
@@ -222,37 +221,66 @@ const FILTERS = [
   { value: 'supplierReturn', label: 'Повернення' },
 ]
 
-/** Кнопка нового документа: одна точка — одразу; кілька — спершу список точок, де людині можна. */
-function CreateButton({ icon: Icon, label, places, onPick, variant = 'secondary', className }) {
-  const button = (
-    <Button type="button" variant={variant} className={className} onClick={places.length === 1 ? () => onPick(places[0]) : undefined}>
-      <Icon aria-hidden="true" />
-      {label}
-      {/* кілька точок — спершу список: кнопка зі стрілкою (рішення власника 2026-12-01) */}
-      {places.length > 1 && <ChevronDown aria-hidden="true" />}
-    </Button>
-  )
-  if (places.length === 0) return null
-  if (places.length === 1) return button
+/**
+ * «Створити документ» (власник 2026-12-16: «1 кнопку создать документ с правой стороны от поля поиска, при нажатии выпадающий список
+ * со всеми функциями»): одна кнопка замість ряду; у списку — лише те, що людині тут можна, групами через лінію. Точок кілька (магазин
+ * ще не вибрано) — після документа той самий список питає, де. Телефон — кнопка-значок «+» праворуч від пошуку.
+ */
+function CreateMenu({ groups }) {
+  const [asked, setAsked] = useState(null) // документ, для якого ще треба вибрати точку
+  const listRef = useRef(null)
+  // список змінився на місці — фокус на перший пункт, щоб стрілки й Enter працювали далі
+  useEffect(() => {
+    if (asked) listRef.current?.querySelector('[role="menuitem"]')?.focus()
+  }, [asked])
+  if (!groups.length) return null
+  const pick = (event, c) => {
+    if (c.places.length === 1) return c.run(c.places[0])
+    event.preventDefault()
+    setAsked(c)
+  }
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
-      <DropdownMenuContent side="bottom" align="end" className="max-h-80 w-60 overflow-y-auto">
-        {places.map((p) => {
-          const PlaceIcon = p.kind === 'warehouses' ? Warehouse : Store
-          return (
-            <DropdownMenuItem key={p.key} onSelect={() => onPick(p)}>
-              <PlaceIcon aria-hidden="true" />
-              <span className="min-w-0 truncate">{p.item.name}</span>
-            </DropdownMenuItem>
-          )
-        })}
+    <DropdownMenu onOpenChange={(open) => open && setAsked(null)}>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" aria-label="Створити документ" className="shrink-0 max-sm:size-10 max-sm:p-0">
+          <Plus aria-hidden="true" />
+          <span className="max-sm:hidden">Створити документ</span>
+          <ChevronDown aria-hidden="true" className="max-sm:hidden" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent ref={listRef} side="bottom" align="end" className="w-64">
+        {asked ? (
+          <>
+            <DropdownMenuLabel>{asked.label}: де?</DropdownMenuLabel>
+            {asked.places.map((p) => {
+              const PlaceIcon = p.kind === 'warehouses' ? Warehouse : Store
+              return (
+                <DropdownMenuItem key={p.key} onSelect={() => asked.run(p)}>
+                  <PlaceIcon aria-hidden="true" />
+                  <span className="min-w-0 truncate">{p.item.name}</span>
+                </DropdownMenuItem>
+              )
+            })}
+          </>
+        ) : (
+          groups.map((group, i) => (
+            <Fragment key={group[0].key}>
+              {i > 0 && <DropdownMenuSeparator />}
+              {group.map((c) => (
+                <DropdownMenuItem key={c.key} onSelect={(event) => pick(event, c)}>
+                  <c.icon aria-hidden="true" />
+                  <span className="min-w-0 truncate">{c.label}</span>
+                </DropdownMenuItem>
+              ))}
+            </Fragment>
+          ))
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )
 }
 
-function StockDocs({ network, points, picker = null, onPoint = null }) {
+function StockDocs({ network, points, picker = null, away = null, onPoint = null }) {
   const networkId = network.id
   const many = points.length > 1
   // одна вибрана точка — її «Що закінчується» і замовлення; уся мережа — лише скільки де
@@ -429,17 +457,23 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
   const others = networkLocationsBrief(network.id, null).length > 1
   const canAt = (key) => points.filter((p) => ruleAt(p, key))
   const creators = [
-    { key: 'writeoff', icon: DOC_ICONS.writeoff, label: DOC_TYPES.writeoff.label, places: canAt('writeoff'), run: (p) => create(p, 'writeoff') },
-    { key: 'inventory', icon: DOC_ICONS.inventory, label: DOC_TYPES.inventory.label, places: canAt('inventory'), run: (p) => create(p, 'inventory') },
-    { key: 'transfer', icon: ArrowLeftRight, label: 'Переміщення', places: others ? canAt('transferSend') : [], run: (p) => create(p, 'transfer') },
-    { key: 'request', icon: Inbox, label: 'Запит товару', places: others ? canAt('transferRequest') : [], run: (p) => create(p, 'transfer', { request: true }) },
-    { key: 'order', icon: Truck, label: 'Замовлення', places: canAt('receipt'), run: (p) => create(p, 'order') },
-    // нові документи (власник 2026-12-12, варіант A) — теж кнопками на виду
-    { key: 'reprice', icon: Tag, label: DOC_TYPES.reprice.label, places: canAt('productsEdit'), run: (p) => create(p, 'reprice') },
-    { key: 'supplierReturn', icon: Undo2, label: DOC_TYPES.supplierReturn.short, places: canAt('receipt'), run: (p) => create(p, 'supplierReturn') },
-    // головна дія — остання праворуч
-    { key: 'receipt', icon: PackagePlus, label: DOC_TYPES.receipt.label, places: canAt('receipt'), run: (p) => create(p, 'receipt'), variant: 'default' },
-  ].filter((c) => c.places.length > 0)
+    [
+      { key: 'receipt', icon: PackagePlus, label: DOC_TYPES.receipt.label, places: canAt('receipt'), run: (p) => create(p, 'receipt') },
+      { key: 'order', icon: Truck, label: DOC_TYPES.order.title, places: canAt('receipt'), run: (p) => create(p, 'order') },
+      { key: 'supplierReturn', icon: Undo2, label: DOC_TYPES.supplierReturn.label, places: canAt('receipt'), run: (p) => create(p, 'supplierReturn') },
+    ],
+    [
+      { key: 'transfer', icon: ArrowLeftRight, label: 'Переміщення', places: others ? canAt('transferSend') : [], run: (p) => create(p, 'transfer') },
+      { key: 'request', icon: Inbox, label: 'Запит товару', places: others ? canAt('transferRequest') : [], run: (p) => create(p, 'transfer', { request: true }) },
+    ],
+    [
+      { key: 'writeoff', icon: DOC_ICONS.writeoff, label: DOC_TYPES.writeoff.label, places: canAt('writeoff'), run: (p) => create(p, 'writeoff') },
+      { key: 'inventory', icon: DOC_ICONS.inventory, label: DOC_TYPES.inventory.label, places: canAt('inventory'), run: (p) => create(p, 'inventory') },
+      { key: 'reprice', icon: Tag, label: DOC_TYPES.reprice.label, places: canAt('productsEdit'), run: (p) => create(p, 'reprice') },
+    ],
+  ]
+    .map((group) => group.filter((c) => c.places.length > 0))
+    .filter((group) => group.length > 0)
   const receive = () => {
     setError('')
     try {
@@ -555,26 +589,18 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
       }
     >
       <PageHeader title="Облік" />
-      {/* [мережа — точка] → пошук → кнопки документів праворуч; не вміщаються — кнопки рядком під пошуком (не стовпчиком); 16px */}
+      {away}
+      {/* [магазин ще не вибрано — список точок] → пошук → «Створити документ» праворуч */}
       <div className="flex flex-wrap items-center gap-3">
         {picker}
         <SearchField
           value={query}
           onChange={setQuery}
-          placeholder="Номер, постачальник, товар"
+          placeholder={isMobile ? 'Номер або товар' : 'Номер, постачальник, товар'}
           label="Пошук документів"
-          className="flex min-w-64 flex-1 items-center gap-2"
+          className="flex min-w-40 flex-1 items-center gap-2 sm:min-w-64"
         />
-        {/* документи — кнопками на виду (рішення власника 2026-11-17), а не меню; лише ті, що можна тут */}
-        {creators.length > 0 && (
-          // телефон: кнопки одним рядком, що гортається вбік, а не трьома рядками праворуч
-          <div className="ml-auto flex flex-wrap justify-end gap-3 max-sm:no-scrollbar max-sm:ml-0 max-sm:w-full max-sm:-my-1 max-sm:flex-nowrap max-sm:justify-start max-sm:overflow-x-auto max-sm:py-1">
-            {/* телефон: головна дія («Прихід») — першою, щоб її було видно без гортання (аудит 2026-12-04); ПК — остання праворуч */}
-            {creators.map((c) => (
-              <CreateButton key={c.key} icon={c.icon} label={c.label} places={c.places} variant={c.variant} onPick={c.run} className={c.variant === 'default' ? 'max-sm:order-first' : undefined} />
-            ))}
-          </div>
-        )}
+        <CreateMenu groups={creators} />
       </div>
       <PillRow label="Які документи">
         {FILTERS.filter((f) => f.value !== 'action' || waiting > 0 || filter === 'action').map((f) => (

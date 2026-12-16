@@ -1,13 +1,13 @@
 /**
  * Меню бізнесу (рішення власника 2026-11-25): розділи — у мережі, а не в кожній її точці. «Каса» — у робочому місці людини
- * (lib/workplace), «Чеки», «Товари» й «Облік» — уся мережа з вибором точки.
+ * (lib/workplace), «Чеки» й «Облік» — магазину, де людина зараз працює, «Товари» — з вибором точки.
  * Окремий магазин чи склад (мережа з однієї точки) — те саме меню без вибору точки.
  */
 import { BarChart3, CalendarDays, ClipboardList, Package, Receipt, ShoppingCart, Truck, Users } from 'lucide-react'
 import { matchPath } from 'react-router-dom'
 
 import { canSeeCustomers } from '@/lib/customers'
-import { canAny, canCreateIn, canEditLocationIn, canNetwork, soloOf } from '@/lib/networks'
+import { can, canAny, canCreateIn, canEditLocationIn, canNetwork, soloOf } from '@/lib/networks'
 import {
   customersPath, locationProductsPath, locationStockPath, networkProductsPath, networkReceiptsPath, networkSalePath, networkStockPath, receiptsPath, reportsPath, salePath, schedulePath, suppliersPath,
 } from '@/lib/routes'
@@ -20,6 +20,20 @@ const KINDS = ['stores', 'warehouses']
 /** Точки мережі, де людина має хоч одне з правил: [{ key: 'stores:<id>', kind, item }]. */
 export const placesWith = (network, rules, kinds = KINDS) =>
   network ? kinds.flatMap((kind) => network[kind].filter((x) => canAny(network, x.id, rules)).map((x) => ({ key: `${kind}:${x.id}`, kind, item: x }))) : []
+
+/**
+ * Точки, які «Чеки» й «Облік» показують без вибору магазину (власник 2026-12-16: «в чеках и учёте удали выбор магазина, только
+ * тот, в котором мы сейчас находимся»): магазин, де людина зараз працює. Магазину ще не вибрано (чи прав у ньому немає) — усі, де
+ * можна, як і раніше зі списком. Точку, де людина не продає (склад; магазин лише з правом обліку чи
+ * чеків), робочим місцем не виберуть: власник відкриває «Облік» складу зі сторінки складу, решті такі точки лишаються у списку поруч зі своїм магазином.
+ */
+export function placesHere(network, rules, storeId, kinds = KINDS) {
+  const places = placesWith(network, rules, kinds)
+  const here = places.find((p) => p.kind === 'stores' && p.item.id === storeId)
+  const owner = Boolean(network?.access?.isOwner)
+  if (!here) return { here: null, places, owner }
+  return { here, places: owner ? [here] : [here, ...places.filter((p) => p !== here && (p.kind === 'warehouses' || !can(network, p.item.id, 'sell')))], owner }
+}
 
 /** «Працівники» — власник і довірені (правило мережі «Працівники»). */
 export const canSeePeople = (network) => Boolean(network && canNetwork(network, 'members'))

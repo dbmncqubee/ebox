@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { BarChart3, Banknote, CalendarDays, Coins, Building2, FileSpreadsheet, Globe, Layers, Mail, Monitor, PackageMinus, Pin, ReceiptText, RefreshCw, ScanLine, ShieldCheck, Smartphone, Store, Tag, Zap } from 'lucide-react'
+import { BarChart3, Banknote, CalendarDays, Coins, Building2, FilePlus2, FileSpreadsheet, Globe, Layers, Mail, Monitor, PackageMinus, Pin, ReceiptText, RefreshCw, ScanLine, ShieldCheck, Smartphone, Store, Tag, Zap } from 'lucide-react'
 
 /**
  * «Що нового» (власник 2026-12-12, варіант A «Сторінка»): ОДНА стрічка оновлень для сайту, телефона й програми для Windows.
@@ -18,6 +18,14 @@ export const WHERE = {
 }
 
 export const WHATS_NEW = [
+  {
+    id: '2026-12-16-create-doc',
+    date: '2026-12-16',
+    where: 'all',
+    icon: FilePlus2,
+    title: '«Облік»: одна кнопка «Створити документ»',
+    text: 'Прихід, списання, переміщення й решта — в одному списку праворуч від пошуку. «Чеки» й «Облік» тепер показують магазин, у якому ви зараз працюєте; змінити його можна в меню мережі. «Облік» складу — «Магазини й склади» → склад → «Облік».',
+  },
   {
     id: '2026-12-16-away',
     date: '2026-12-16',
