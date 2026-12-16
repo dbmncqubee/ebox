@@ -109,7 +109,7 @@ export function ImportColumns({ columns, source, showPurchase, disabled, onRemap
     <section aria-label="Стовпці файлу" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
       <nav aria-label="Шлях" className="-ml-3 flex items-center">
         {/* шлях — як components/breadcrumbs (той веде лише за адресою, а тут підсторінка у вікні — крок назад кнопкою) */}
-        <Button type="button" variant="secondary" size="sm" className="gap-1 px-3 font-medium text-muted-foreground hover:text-gs-1000 has-[>svg:first-child]:pl-3" onClick={() => onOpen(false)}>
+        <Button type="button" variant="secondary" size="sm" className="gap-1 bg-transparent px-3 font-medium text-muted-foreground hover:text-gs-1000 has-[>svg:first-child]:pl-3" onClick={() => onOpen(false)}>
           <ChevronLeft aria-hidden="true" className="sm:hidden" />
           Завантаження з Excel
         </Button>

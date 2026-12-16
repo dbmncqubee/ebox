@@ -218,12 +218,10 @@ export function ReceiptDialog({ doc, place, open, onOpenChange }) {
           <DialogFooter className="max-sm:flex-col max-sm:items-stretch">
             {/* телефон: ширина стрічки — завжди над «Друкувати», не прокручується разом із чеком (власник 2026-12-10) */}
             <div className="sm:hidden">{widthPicker}</div>
-            <Hint label="Друкувати">
-              <Button ref={printRef} type="button" className="max-sm:flex-1" disabled={busy} onClick={print}>
-                {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Printer aria-hidden="true" />}
-                {busy ? 'Друкуємо…' : 'Друкувати'}
-              </Button>
-            </Hint>
+            <Button ref={printRef} type="button" className="max-sm:flex-1" disabled={busy} onClick={print}>
+              {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Printer aria-hidden="true" />}
+              {busy ? 'Друкуємо…' : 'Друк'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/table'
 import { NotFound } from '@/components/not-found'
 import { PanelIconButton } from '@/components/panel-icon-button'
+import { PANEL_ACTIONS } from '@/components/panel-styles'
 import { DocPreview } from '@/components/store/doc-preview'
 import { dateFormat, timeFormat } from '@/components/store/receipt-details'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
@@ -70,7 +71,6 @@ import {
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { cn } from '@/lib/utils'
 import { TABLE_FRAME } from '@/components/table-frame'
-import { Hint } from '@/components/ui/tooltip'
 import { EmptyState, EmptyTableRow } from '@/components/empty-state'
 import { useSidebar } from '@/components/ui/sidebar'
 import { useNetworkProducts } from '@/hooks/use-products'
@@ -521,8 +521,8 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
           title={selected ? docTitle(selected) : ''}
           footer={
             selected && (
-              // кнопки-іконки праворуч, 16px: «Скасувати запит» → «Друкувати»
-              <div className="flex flex-wrap justify-end gap-3">
+              // кнопки праворуч, значок зі словом: «Скасувати» → «Друк»; не вміщаються — другим рядком
+              <div className={cn(PANEL_ACTIONS, 'flex-wrap')}>
                 {/* у дорозі — скасувати (товар повертається відправнику); кнопка з назвою, на виду */}
                 {onTheWay && (
                   <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setUndoOpen(true)}>
@@ -532,21 +532,21 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
                 )}
                 {/* надісланий запит — його можна скасувати, поки не відправили */}
                 {selected.type === 'transfer' && selected.status === 'requested' && transferSide(selected, store.id) === 'in' && rule('transferRequest') && (
-                  <PanelIconButton label="Скасувати запит" icon={X} aria-haspopup="dialog" onClick={() => setCancelOpen(true)} />
+                  <PanelIconButton label="Скасувати запит" text="Скасувати" icon={X} aria-haspopup="dialog" onClick={() => setCancelOpen(true)} />
                 )}
                 {/* проведений прихід — етикетки на все, що прийшло (кожному товару — скільки прийшло) */}
                 {postedReceipt && rule('receipt') && (
-                  <PanelIconButton label="Повернути постачальнику" icon={Undo2} onClick={() => fromReceipt(returnFromReceipt)} />
+                  <PanelIconButton label="Повернути постачальнику" text="Повернути" icon={Undo2} onClick={() => fromReceipt(returnFromReceipt)} />
                 )}
                 {selected.type === 'reprice' && selected.status === 'posted' && rule('labelsPrint') && (
-                  <PanelIconButton label="Цінники з новими цінами" icon={Tag} aria-haspopup="dialog" onClick={() => setLabelsFor(selected.id)} />
+                  <PanelIconButton label="Цінники з новими цінами" text="Цінники" icon={Tag} aria-haspopup="dialog" onClick={() => setLabelsFor(selected.id)} />
                 )}
                 {selected.type === 'receipt' && selected.status === 'posted' && rule('labelsPrint') && (
-                  <PanelIconButton label="Етикетки на прихід" icon={Tag} aria-haspopup="dialog" onClick={() => setLabelsFor(selected.id)} />
+                  <PanelIconButton label="Етикетки на прихід" text="Етикетки" icon={Tag} aria-haspopup="dialog" onClick={() => setLabelsFor(selected.id)} />
                 )}
-                {openOrder && <PanelIconButton label={orderPartly ? 'Закрити замовлення' : 'Скасувати замовлення'} icon={X} aria-haspopup="dialog" onClick={() => setCloseOpen(true)} />}
-                {selected.type === 'order' && <PanelIconButton label="Скопіювати список" icon={Copy} onClick={copyOrder} />}
-                <PanelIconButton label="Друкувати" icon={Printer} variant={openOrder ? 'secondary' : 'default'} aria-haspopup="dialog" onClick={print} />
+                {openOrder && <PanelIconButton label={orderPartly ? 'Закрити замовлення' : 'Скасувати замовлення'} text={orderPartly ? 'Закрити' : 'Скасувати'} icon={X} aria-haspopup="dialog" onClick={() => setCloseOpen(true)} />}
+                {selected.type === 'order' && <PanelIconButton label="Скопіювати список" text="Копіювати" icon={Copy} onClick={copyOrder} />}
+                <PanelIconButton label="Друк" icon={Printer} variant={openOrder ? 'secondary' : 'default'} aria-haspopup="dialog" onClick={print} />
                 {openOrder && (
                   <Button type="button" onClick={receive}>
                     <PackagePlus aria-hidden="true" />
@@ -577,12 +577,10 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
               html={stockDocHtml(selected, docContext(network, store))}
               title={docTitle(selected)}
               actions={
-                <Hint label="Друкувати">
                 <Button type="button" aria-haspopup="dialog" onClick={print}>
                   <Printer aria-hidden="true" />
-                  Друкувати
+                  Друк
                 </Button>
-                </Hint>
               }
             />
           )}
@@ -762,7 +760,7 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
               <TableHead>Дата</TableHead>
               <TableHead>Час</TableHead>
               <TableHead>Номер</TableHead>
-              <TableHead>Документ</TableHead>
+              <TableHead data-align="start">Документ</TableHead>
               {many && <TableHead>Точка</TableHead>}
               <TableHead>Постачальник / причина</TableHead>
               <TableHead className="text-right">Позицій</TableHead>
@@ -800,7 +798,8 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
                     <TableCell className="tabular-nums">{dateFormat.format(at)}</TableCell>
                     <TableCell className="tabular-nums">{timeFormat.format(at)}</TableCell>
                     <TableCell className="font-mono tabular-nums">{doc.number ?? '—'}</TableCell>
-                    <TableCell>
+                    {/* від лівого краю: по центру значки стояли «драбинкою» (власник 2026-12-17) */}
+                    <TableCell data-align="start">
                       {/* іконка → тип → «чернетка», 8px */}
                       <div className="flex items-center gap-2">
                         <Icon className="size-4 text-muted-foreground" aria-hidden="true" />

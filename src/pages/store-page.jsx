@@ -47,7 +47,7 @@ import { ALL_PLACES, PlaceSelect } from '@/components/networks/place-select'
 import { groupPath, groupsOf, withDescendants } from '@/lib/discounts'
 import { GroupPills } from '@/components/products/group-pills'
 import { Checkbox } from '@/components/checkbox-cell'
-import { Pill, PillRow } from '@/components/pill'
+import { Pill } from '@/components/pill'
 import { mainPhotoOf, ProductThumb } from '@/components/product-thumb'
 import { TABLE_FRAME } from '@/components/table-frame'
 import { roundingOf, roundPrice } from '@/lib/rounding'
@@ -273,7 +273,7 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
             title={selectedName}
             footer={
               selected && (
-                // усе іконками 40px: «Видалити» ліворуч … «Етикетка» → «Редагувати» праворуч, 16px
+                // «Видалити» (значок) ліворуч … «Друк» → «Редагувати» праворуч
                 <div className="flex items-center justify-end gap-3">
                   {canDelete && (
                     <ConfirmDeleteButton
@@ -290,7 +290,7 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
                   )}
                   {/* етикетка — вікно «Друк етикетки»: шаблон (основний за замовчуванням) і копії */}
                   {canLabels && (
-                    <PanelIconButton label="Друкувати етикетку" icon={Printer} aria-haspopup="dialog" onClick={() => setPrintFor(selectedGroup ? selectedGroup.variants : selected)} />
+                    <PanelIconButton label="Друк" icon={Printer} aria-haspopup="dialog" onClick={() => setPrintFor(selectedGroup ? selectedGroup.variants : selected)} />
                   )}
                   {canEdit && (
                     <PanelIconButton label="Редагувати" icon={Pencil} variant="default" aria-haspopup="dialog" onClick={() => setDialog(true)} />
@@ -338,11 +338,23 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
             {addButton}
           </div>
         </div>
-        {/* залишок: «● Закінчуються N» (жовта) і «● Немає N» (червона) — перемикачі; натиснули ще раз — усі товари.
-            Немає таких товарів — пігулки немає (новий вигляд, рішення власника 2026-12-02 «Все разом») */}
-        {(stockCounts.low > 0 || stockCounts.out > 0) && (
-          <PillRow label="Залишок">
-            {[
+        {/* групи й підгрупи «пігулками», як на касі (рішення власника 2026-11-27); груп немає — рядка немає; біля назви — скільки товарів.
+            Одразу за «Усі» — «● Закінчуються N» (жовта) і «● Немає N» (червона): перемикачі, натиснули ще раз — усі товари; таких немає —
+            пігулки немає. В одному ряду з групами — на рядок менше над товаром (власник 2026-12-17) */}
+        <GroupPills
+          groups={groups}
+          products={countable}
+          value={activeGroup === 'all' ? null : activeGroup}
+          onChange={(id) => {
+            setGroupFilter(id ?? 'all')
+            if (id == null) setStockFilter('all')
+          }}
+          withNone
+          counts
+          extraOn={activeStock !== 'all'}
+          extra={
+            (stockCounts.low > 0 || stockCounts.out > 0) &&
+            [
               ['low', 'Закінчуються', 'warning'],
               ['out', 'Немає', 'danger'],
             ]
@@ -353,17 +365,8 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
                   {text}
                   <span>{stockCounts[key].toLocaleString('uk-UA')}</span>
                 </Pill>
-              ))}
-          </PillRow>
-        )}
-        {/* групи й підгрупи «пігулками», як на касі (рішення власника 2026-11-27); груп немає — рядка немає; біля назви — скільки товарів */}
-        <GroupPills
-          groups={groups}
-          products={countable}
-          value={activeGroup === 'all' ? null : activeGroup}
-          onChange={(id) => setGroupFilter(id ?? 'all')}
-          withNone
-          counts
+              ))
+          }
         />
 
         {unplaced.length > 0 && (

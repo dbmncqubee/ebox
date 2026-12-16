@@ -20,7 +20,6 @@ import { productEan } from '@/lib/barcode'
 import { updateProduct } from '@/lib/products'
 import { cn } from '@/lib/utils'
 import { roundingOf } from '@/lib/rounding'
-import { Hint } from '@/components/ui/tooltip'
 import { Segmented } from '@/components/segmented'
 import { usePrintOnEnter } from '@/hooks/use-print-on-enter'
 import { CopiesField, copiesCount, MAX_COPIES, PrinterField, SAMPLE_PRODUCT } from '@/components/print/print-parts'
@@ -219,12 +218,10 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
           )}
 
           <DialogFooter>
-            <Hint label="Друкувати">
             <Button ref={printRef} type="button" className="max-sm:flex-1" disabled={busy || !validCopies} onClick={print}>
               {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Printer aria-hidden="true" />}
-              {busy ? 'Друкуємо…' : 'Друкувати'}
+              {busy ? 'Друкуємо…' : 'Друк'}
             </Button>
-            </Hint>
           </DialogFooter>
         </DialogContent>
       </Dialog>

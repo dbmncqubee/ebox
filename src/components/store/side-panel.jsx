@@ -152,7 +152,7 @@ export function SidePanel({ open, onOpenChange, title, closable = true, locked =
         </Hint>
       )}
       <h2 className="flex min-h-10 min-w-20 flex-1 items-center self-center text-xl leading-snug font-bold tracking-tight break-words">{title}</h2>
-      {actions && <div className="flex shrink-0 items-center gap-3">{actions}</div>}
+      {actions && <div className="flex shrink-0 items-center gap-3 max-[374px]:gap-1">{actions}</div>}
       {/* locked — панель не закривається (каса: термінал ще не відповів) */}
       {(closable || !wide) && !locked && (
         <Hint label="Закрити">

@@ -27,6 +27,9 @@ export function hideNotice() {
   emit()
 }
 
+/** Розгорнули прочитати повністю (телефон) — саме не зникає, доки не закриють. */
+export const holdNotice = () => clearTimeout(timer)
+
 /** Вікно «Сповіщення» відкрилось (true) чи закрилось (false); відкрилось — те, що вже показане, ховаємо. */
 export function pauseNotices(value) {
   paused = value

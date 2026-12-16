@@ -38,7 +38,7 @@ export function Breadcrumbs({ items, className }) {
               {i > 0 && <ChevronRight aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground', i === list.length - 1 && 'max-sm:hidden')} />}
               {!last && item.onClick ? (
                 // у вікні (товар): крок — не адреса, а повернення на зведення вікна
-                <Button type="button" variant="secondary" size="sm" onClick={item.onClick} className="min-w-0 shrink gap-1 px-3 font-medium text-muted-foreground hover:text-gs-1000 has-[>svg:first-child]:pl-3">
+                <Button type="button" variant="secondary" size="sm" onClick={item.onClick} className="min-w-0 shrink gap-1 bg-transparent px-3 font-medium text-muted-foreground hover:text-gs-1000 has-[>svg:first-child]:pl-3">
                   {list.length === 2 && <ChevronLeft aria-hidden="true" className="sm:hidden" />}
                   <span className="truncate">{item.label}</span>
                 </Button>
@@ -47,7 +47,7 @@ export function Breadcrumbs({ items, className }) {
                   <span className="truncate">{item.label}</span>
                 </span>
               ) : (
-                <Button asChild variant="secondary" size="sm" className="min-w-0 shrink gap-1 px-3 font-medium text-muted-foreground hover:text-gs-1000 has-[>svg:first-child]:pl-3">
+                <Button asChild variant="secondary" size="sm" className="min-w-0 shrink gap-1 bg-transparent px-3 font-medium text-muted-foreground hover:text-gs-1000 has-[>svg:first-child]:pl-3">
                   <Link to={item.to}>
                     {/* вузько, коли видно лише один крок, — «‹», щоб було видно, що це «назад» */}
                     {list.length === 2 && <ChevronLeft aria-hidden="true" className="sm:hidden" />}

@@ -230,7 +230,7 @@ export function PeoplePage() {
       }
     >
       {/* у самому верху праворуч від назви (рішення власника 2026-11-29, як «Додати товар»): «Керувати ролями» → «Запросити»; пошук — серед уже доданих */}
-      <SettingsHeader pin={false} network={network} title="Працівники" text="Натисніть людину, щоб побачити її меню й змінити, що їй можна." actions={
+      <SettingsHeader pin={false} textFirst network={network} title="Працівники" text="Натисніть людину, щоб побачити її меню й змінити, що їй можна." actions={
           <>
             {isOwner && <RolesButton network={network} />}
             <InviteButton network={network} onChanged={reloadInvites} />
@@ -243,7 +243,7 @@ export function PeoplePage() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Працівник</TableHead>
+              <TableHead data-align="start">Працівник</TableHead>
               {!solo && <TableHead className="@max-[38rem]:hidden">Де працює</TableHead>}
               <TableHead className="@max-[52rem]:hidden">Що бачить</TableHead>
               <TableHead>Хто</TableHead>
@@ -273,7 +273,8 @@ export function PeoplePage() {
                     }}
                     className="cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
                   >
-                    <TableCell>
+                    {/* люди — від лівого краю: по центру фото стояли «драбинкою» (власник 2026-12-17) */}
+                    <TableCell data-align="start">
                       <span className="flex items-center gap-3 font-medium">
                         <UserAvatar user={p.person} className="size-8" fallbackClassName="text-xs" />
                         {p.name}

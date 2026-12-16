@@ -353,7 +353,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
           <>
             {/* ← «Інший чек» → дата й час чека праворуч (рядок 40px) */}
             <div className="flex min-h-9 items-center justify-between gap-2">
-              <Button type="button" variant="secondary" className="-ml-2" onClick={() => pick(null)}>
+              <Button type="button" variant="secondary" onClick={() => pick(null)}>
                 <ArrowLeft aria-hidden="true" />
                 Інший чек
               </Button>
@@ -454,7 +454,7 @@ function ReturnLines({ receipt, returned, quantities, onQuantity, onAll, fixed =
       <div className="flex min-h-9 items-center justify-between gap-2">
         <h3 className="text-base font-semibold">Позиції</h3>
         {anyLeft && (
-          <Button type="button" variant="secondary" className="-mr-2" onClick={onAll}>
+          <Button type="button" variant="secondary" onClick={onAll}>
             Повернути все
           </Button>
         )}

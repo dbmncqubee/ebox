@@ -19,3 +19,6 @@ export const PANEL_LIST = 'p-0 [&>li:has(>button:only-child)]:-mx-2'
 
 /** Назва розділу панелі («Залишки», «Рух товару»): 13px, сіра. */
 export const PANEL_HEADING = 'text-small font-medium text-muted-foreground'
+
+/** Три-чотири дії зі словом унизу панелі (власник 2026-12-17: значок і текст) — в один ряд: проміжки 8px, поля кнопок 12px. */
+export const PANEL_ACTIONS = 'flex items-center justify-end gap-2 [&_button]:has-[>svg]:px-3'

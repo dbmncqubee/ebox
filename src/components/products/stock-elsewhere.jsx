@@ -59,7 +59,7 @@ export function StockPlaces({ network, store, places = null, products, unit }) {
           // свої точки, для яких тут ще є що просити
           const targets = wanting.filter((x) => elsewhere.canAsk(point, x.id) && available.some((p) => !elsewhere.asked(p, point, x.id)))
           return (
-            <li key={point.id} className="flex min-h-11 items-center gap-2 px-3 py-0.5">
+            <li key={point.id} className="flex min-h-12 items-center gap-2 px-3 py-1">
               <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate text-sm">
                 {point.name}
@@ -80,7 +80,7 @@ export function StockPlaces({ network, store, places = null, products, unit }) {
                 </span>
               ) : (
                 targets.length > 0 && (
-                  <Button type="button" variant="secondary" className="-mr-2 shrink-0" aria-haspopup="dialog" aria-label={`Попросити в «${point.name}»`} onClick={() => setAsking({ point, targets })}>
+                  <Button type="button" variant="secondary" className="-mr-1 shrink-0" aria-haspopup="dialog" aria-label={`Попросити в «${point.name}»`} onClick={() => setAsking({ point, targets })}>
                     Попросити
                   </Button>
                 )

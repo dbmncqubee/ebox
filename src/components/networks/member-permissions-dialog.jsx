@@ -20,6 +20,7 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
+import { CHECKBOX } from '@/components/checkbox-style'
 import { ChoiceCards } from '@/components/choice-cards'
 import { NoteRow } from '@/components/list-box'
 import { SettingsDialog, SettingsLayout } from '@/components/settings-dialog'
@@ -512,7 +513,7 @@ function PlacesPicker({ id, others, value, onChange }) {
             return (
               <li key={o.item.id}>
                 <label htmlFor={boxId} className="flex min-h-10 cursor-pointer items-center gap-2 rounded-ctl px-2 text-sm hover:bg-gs-a100">
-                  <span className="relative flex size-4 shrink-0 items-center justify-center">
+                  <span className="relative flex size-5 shrink-0 items-center justify-center">
                     <input
                       id={boxId}
                       type="checkbox"
@@ -523,9 +524,9 @@ function PlacesPicker({ id, others, value, onChange }) {
                         else next.delete(o.item.id)
                         onChange([...next])
                       }}
-                      className="peer size-4 cursor-pointer appearance-none rounded-[6px] bg-input outline-none transition-shadow dark:bg-input/30 checked:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
+                      className={CHECKBOX}
                     />
-                    <Check className="pointer-events-none absolute hidden size-3 stroke-[3] text-primary-foreground peer-checked:block" aria-hidden="true" />
+                    <Check className="pointer-events-none absolute hidden size-3.5 stroke-[3] text-gs-accent-fg peer-checked:block" aria-hidden="true" />
                   </span>
                   <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <span className="min-w-0 truncate">{o.item.name}</span>

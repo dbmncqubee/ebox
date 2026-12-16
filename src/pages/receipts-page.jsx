@@ -42,10 +42,9 @@ import { useVirtualList, useVirtualRows, VirtualGap, VirtualSpacer } from '@/com
 import { useSidebar } from '@/components/ui/sidebar'
 import { cn } from '@/lib/utils'
 import { TABLE_FRAME } from '@/components/table-frame'
-import { Hint } from '@/components/ui/tooltip'
 import { EmptyState, EmptyTableRow } from '@/components/empty-state'
 import { ListBox } from '@/components/list-box'
-import { PANEL_HEADING } from '@/components/panel-styles'
+import { PANEL_ACTIONS, PANEL_HEADING } from '@/components/panel-styles'
 import { Pill, PillRow } from '@/components/pill'
 
 /** Людина працювала в зміні (як server/access.js workedIn): відкрила чи закрила, продала чи повернула, службова операція. */
@@ -426,13 +425,13 @@ function Receipts({ network, stores, picker = null, away = null }) {
           footer={
             selected &&
             (canReprint || canReturn || shareable) && (
-              // кнопки-іконки праворуч: «Повернути» (відкриває «Касу» з вікном повернення цього чека) → «Е-чек» → «Друкувати»
-              <div className="flex justify-end gap-3">
+              // кнопки праворуч: «Повернути» (відкриває «Касу» з вікном повернення цього чека) → «Е-чек» → «Друк»
+              <div className={PANEL_ACTIONS}>
                 {canReturn && (
                   <PanelIconButton label="Повернути" icon={Undo2} onClick={() => navigate(`${soloOf(network) ? salePath(network.id, selected.shift.storeId) : networkSalePath(network.id)}?return=${selected.id}`)} />
                 )}
-                {shareable && <PanelIconButton label="Електронний чек" icon={QrCode} aria-haspopup="dialog" onClick={() => setSharing(true)} />}
-                {canReprint && <PanelIconButton label="Друкувати" icon={Printer} variant="default" aria-haspopup="dialog" onClick={print} />}
+                {shareable && <PanelIconButton label="Електронний чек" text="Е-чек" icon={QrCode} aria-haspopup="dialog" onClick={() => setSharing(true)} />}
+                {canReprint && <PanelIconButton label="Друк" icon={Printer} variant="default" aria-haspopup="dialog" onClick={print} />}
               </div>
             )
           }
@@ -446,12 +445,10 @@ function Receipts({ network, stores, picker = null, away = null }) {
                 place={place}
                 actions={
                   canReprint && (
-                    <Hint label="Друкувати">
-                      <Button type="button" aria-haspopup="dialog" onClick={print}>
-                        <Printer aria-hidden="true" />
-                        Друкувати
-                      </Button>
-                    </Hint>
+                    <Button type="button" aria-haspopup="dialog" onClick={print}>
+                      <Printer aria-hidden="true" />
+                      Друк
+                    </Button>
                   )
                 }
               />

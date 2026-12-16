@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { FIELD_BUTTON, FIELD_BUTTON_END } from '@/components/field-button'
 import { BarcodeScannerDialog } from '@/components/store/barcode-scanner-dialog'
 import { useBarcodeScanner } from '@/hooks/use-barcode-scanner'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { useTypeToFocus } from '@/hooks/use-type-to-focus'
 import { cn } from '@/lib/utils'
 
@@ -23,7 +24,7 @@ export function SearchField({
   value,
   onChange,
   className,
-  placeholder = 'Пошук за назвою, артикулом або штрихкодом',
+  placeholder = 'Назва, артикул або штрихкод',
   label = 'Пошук товару',
   inputMode,
   // Enter у полі (сканер штрихкодів надсилає код і Enter)
@@ -38,6 +39,7 @@ export function SearchField({
   fieldRef = null,
 }) {
   const [scanning, setScanning] = useState(false)
+  const isMobile = useIsMobile()
   // те, що в полі; Enter — стає пошуком (текст лишається)
   const [draft, setDraft] = useState(() => String(value ?? ''))
   // пошук скинули чи замінили ззовні (скан, перехід) — поле показує те саме
@@ -71,7 +73,8 @@ export function SearchField({
         type="search"
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
-        placeholder={`${placeholder} — Enter`}
+        // телефон: без «— Enter» — підказка не вміщалась, а на клавіатурі й так кнопка «пошук»
+        placeholder={isMobile ? placeholder : `${placeholder} — Enter`}
         aria-label={label}
         inputMode={inputMode}
         // пошук — без фільтра цифр: фіскальний номер офлайн-чека з крапками («123.4.5678»), назви, артикули

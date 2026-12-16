@@ -1,5 +1,6 @@
 import { Check, Minus, Store, Warehouse } from 'lucide-react'
 
+import { CHECKBOX } from '@/components/checkbox-style'
 import { ListBox } from '@/components/list-box'
 import { linkedPlaceIds, placeSummary, workplaceRules } from '@/lib/rules'
 import { cn } from '@/lib/utils'
@@ -40,7 +41,7 @@ function Tick({ checked, indeterminate = false, onChange, disabled }) {
           if (el) el.indeterminate = indeterminate
         }}
         onChange={onChange}
-        className="peer size-5 cursor-pointer appearance-none rounded-[0.375rem] bg-gs-a400 outline-none transition-colors group-hover/place:bg-gs-500 checked:bg-gs-accent group-hover/place:checked:bg-gs-accent-hover indeterminate:bg-gs-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:cursor-default"
+        className={CHECKBOX}
       />
       <Check className="pointer-events-none absolute hidden size-3.5 stroke-[3] text-gs-accent-fg peer-checked:block" aria-hidden="true" />
       <Minus className="pointer-events-none absolute hidden size-3.5 stroke-[3] text-gs-accent-fg peer-indeterminate:block" aria-hidden="true" />

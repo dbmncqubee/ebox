@@ -866,7 +866,22 @@ function PhonePlaces({ onNavigate }) {
   )
 }
 
-/** Шторка «Ще»: пошук → решта розділів → сповіщення, «Що нового», налаштування, блокування → профіль. */
+// «Ще» — плитки у дві колонки: усі розділи видно одразу, без прокрутки (власник 2026-12-17); 56px, між ними 8px, довга назва — у два
+// рядки; непарна остання — на всю ширину, щоб не лишалось порожнього місця
+const PHONE_TILE =
+  'flex h-14 w-full min-w-0 items-center gap-2 rounded-ctl bg-gs-a100 px-3.5 text-left text-small leading-tight outline-hidden transition-colors hover:bg-gs-a200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-4 [&_svg]:shrink-0'
+
+function PhoneTile({ item, current, count = 0, onNavigate }) {
+  return (
+    <NavLink to={item.to} end onClick={onNavigate} aria-current={current ? 'page' : undefined} className={cn(PHONE_TILE, current && 'bg-gs-accent font-semibold text-gs-accent-fg hover:bg-gs-accent')}>
+      <item.icon aria-hidden="true" />
+      <span className="line-clamp-2 min-w-0 flex-1">{item.label}</span>
+      <CountBadge count={count} />
+    </NavLink>
+  )
+}
+
+/** Шторка «Ще»: пошук → решта розділів, сповіщення, блокування й налаштування плитками → профіль на всю ширину. */
 function PhoneMore({ more, badge, pathname, onNavigate }) {
   const notes = useVisibleNotifications().list
   const { total: settingsDots, first: settingsTab } = useSettingsDots()
@@ -901,18 +916,11 @@ function PhoneMore({ more, badge, pathname, onNavigate }) {
         )
       ) : (
         <>
-          {more.map((group) => (
-            <div key={group.key} className="flex flex-col gap-2">
-              {group.title && <div className={PHONE_LABEL}>{group.title}</div>}
-              <div className={PHONE_LIST}>
-                {group.items.map((item) => (
-                  <PhoneLink key={item.key} to={item.to} icon={<item.icon aria-hidden="true" />} label={item.label} inset={item.sub} current={isCurrent(pathname, item)} count={badge(item)} onNavigate={onNavigate} />
-                ))}
-              </div>
-            </div>
-          ))}
-          <div className={PHONE_LIST}>
-            <button type="button" aria-haspopup="dialog" className={PHONE_ROW} onClick={run(openNotifications)}>
+          <div className="grid grid-cols-2 gap-2 [&>:last-child:nth-child(odd)]:col-span-2">
+            {more.flatMap((group) => group.items).map((item) => (
+              <PhoneTile key={item.key} item={item} current={isCurrent(pathname, item)} count={badge(item)} onNavigate={onNavigate} />
+            ))}
+            <button type="button" aria-haspopup="dialog" className={PHONE_TILE} onClick={run(openNotifications)}>
               <Bell aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate">Сповіщення</span>
               <CountBadge count={notes.length} />
@@ -920,20 +928,18 @@ function PhoneMore({ more, badge, pathname, onNavigate }) {
               {whatsNew && notes.length === 0 && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-gs-accent" />}
             </button>
             {canLock && (
-              <button type="button" className={PHONE_ROW} onClick={run(lockDevice)}>
+              <button type="button" className={PHONE_TILE} onClick={run(lockDevice)}>
                 <Lock aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate">Заблокувати</span>
               </button>
             )}
-            <button type="button" aria-haspopup="dialog" className={PHONE_ROW} onClick={run(() => openAccountSettings(settingsTab))}>
+            <button type="button" aria-haspopup="dialog" className={PHONE_TILE} onClick={run(() => openAccountSettings(settingsTab))}>
               <Settings aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate">Налаштування</span>
               <CountBadge count={settingsDots} dot className="static ring-0" />
             </button>
           </div>
-          <div className={PHONE_LIST}>
-            <ProfileMenu onNavigate={onNavigate} />
-          </div>
+          <ProfileMenu tile onNavigate={onNavigate} />
         </>
       )}
     </div>

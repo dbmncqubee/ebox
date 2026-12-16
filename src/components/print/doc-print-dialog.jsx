@@ -4,7 +4,6 @@ import { AlertCircle, Loader2, Printer } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Hint } from '@/components/ui/tooltip'
 import { CopiesField, copiesCount, PrinterField, sampleA4 } from '@/components/print/print-parts'
 import { DocSheet, useWidth } from '@/components/store/doc-preview'
 import { usePrintOnEnter } from '@/hooks/use-print-on-enter'
@@ -73,12 +72,10 @@ export function DocPrintDialog({ html, title, open, onOpenChange }) {
         </div>
 
         <DialogFooter>
-          <Hint label="Друкувати">
-            <Button ref={printRef} type="button" className="max-sm:flex-1" disabled={busy || !count} onClick={print}>
-              {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Printer aria-hidden="true" />}
-              {busy ? 'Друкуємо…' : 'Друкувати'}
-            </Button>
-          </Hint>
+          <Button ref={printRef} type="button" className="max-sm:flex-1" disabled={busy || !count} onClick={print}>
+            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Printer aria-hidden="true" />}
+            {busy ? 'Друкуємо…' : 'Друк'}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

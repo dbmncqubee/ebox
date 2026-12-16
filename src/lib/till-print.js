@@ -141,6 +141,6 @@ export async function printAtTill(doc, place) {
   if (job.state === 'done') return { tillName: tillTitle(till.name), printerName: printer.name }
   known.delete(till.id) // наступного разу спитаємо знову
   if (job.state === 'failed') throw new Error(`Комп’ютер каси не надрукував: ${job.error}`)
-  if (job.state === 'expired') throw new Error(`Комп’ютер каси не відповів (${tillTitle(till.name)}). Перевірте програму EBox на ньому або натисніть «Друкувати» ще раз.`)
+  if (job.state === 'expired') throw new Error(`Комп’ютер каси не відповів (${tillTitle(till.name)}). Перевірте програму EBox на ньому або натисніть «Друк» ще раз.`)
   throw new Error('Комп’ютер каси не сказав, чи надруковано. Перевірте принтер, перш ніж друкувати ще раз.')
 }

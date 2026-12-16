@@ -41,7 +41,7 @@ export function PointsPage() {
   const counts = [network.stores.length > 0 && plural(network.stores.length, STORE_FORMS), network.warehouses.length > 0 && plural(network.warehouses.length, WAREHOUSE_FORMS)].filter(Boolean).join(', ')
   return (
     <div className={PAGE}>
-      <SettingsHeader title={ROOT} text={`${network.name} · ${counts || 'ще без магазинів і складів'}`} actions={<AddPointButton network={network} />} />
+      <SettingsHeader textFirst title={ROOT} text={`${network.name} · ${counts || 'ще без магазинів і складів'}`} actions={<AddPointButton network={network} />} />
       <Blocks key={network.id} blocks={[{ title: 'Точки', untitled: true, content: <PointsList network={network} /> }]} />
     </div>
   )

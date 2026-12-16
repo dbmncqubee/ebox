@@ -75,8 +75,11 @@ const plural = (n, one, few, many) => {
 }
 const hoursText = (min) => `${String(Math.round((min / 60) * 10) / 10).replace('.', ',')} год`
 const fullName = (p) => [p?.lastName, p?.firstName].filter(Boolean).join(' ') || formatShortName(p) || 'Працівник'
-/** «Магазин на Соборній» → «Соборній» — для вузьких міток. */
-const shortPlace = (name = '') => name.replace(/^(магазин|склад|кіоск|точка)\s+((на|у|в|біля)\s+)?/i, '').trim() || name
+/** «Магазин на Соборній» → «Соборній», «Кіоск біля парку» → «Біля парку» («парку» — незрозуміло де) — для вузьких міток. */
+const shortPlace = (name = '') => {
+  const rest = name.replace(/^(магазин|склад|кіоск|точка)\s+((на|у|в)\s+)?/i, '').trim()
+  return rest ? rest[0].toUpperCase() + rest.slice(1) : name
+}
 
 /** Точки мережі з кольорами (за порядком у мережі). */
 function placeMap(network) {
@@ -176,7 +179,14 @@ const backText = (day) => (day.until ? `Тимчасово, до ${dateYear(day.
 function todayStatus(network, userId, now, places) {
   const placeIds = workPlacesOf(network, userId)
   const day = staffDayOf(network, userId, placeIds, now.date)
-  if (day.kind === 'work') return `Сьогодні ${day.shifts.map((s) => `${s.allDay ? 'цілодобово' : `${s.from}–${s.to}`} ${places.get(s.at)?.short ?? ''}`.trim()).join(' · ')}`
+  if (day.kind === 'work')
+    // телефон — кожен магазин своїм рядком, час не рветься посередині (власник 2026-12-17)
+    return day.shifts.map((s, i) => (
+      <span key={i} className="max-sm:block">
+        {i === 0 ? 'Сьогодні ' : <span className="max-sm:hidden"> · </span>}
+        <span className="whitespace-nowrap">{s.allDay ? 'цілодобово' : `${s.from}–${s.to}`}</span> {places.get(s.at)?.short ?? ''}
+      </span>
+    ))
   if (day.kind === 'off') return 'Сьогодні вихідний'
   if (day.kind === 'away') return awayText(day)
   let end = now.date
@@ -679,7 +689,7 @@ function MonthPage({ network, userId, editable = false }) {
       </div>
       {editable && wide && <Button onClick={openPeriod}>Змінити графік</Button>}
       {/* працівник — сповіщення про зміни (власник 2026-12-16); на телефоні місця в рядку немає — там підказка під карткою дня */}
-      {!editable && wide && <PanelIconButton label="Сповіщення про зміни" icon={BellRing} aria-haspopup="dialog" onClick={() => openSettings('notifications')} />}
+      {!editable && wide && <PanelIconButton label="Сповіщення про зміни" text="Сповіщення" icon={BellRing} aria-haspopup="dialog" onClick={() => openSettings('notifications')} />}
     </div>
   )
   return (

@@ -36,7 +36,8 @@ function ProfileInfo({ user }) {
  *  3) «Вийти з профілю» — выход только из активного профиля.
  * На кнопке профиля — красная точка, если хоть у одного профиля есть запрошення.
  */
-export function ProfileMenu({ compact = false, onNavigate }) {
+// tile — телефон, меню «Ще»: на всю ширину, того самого вигляду, що й плитки над нею (власник 2026-12-17)
+export function ProfileMenu({ compact = false, tile = false, onNavigate }) {
   const navigate = useNavigate()
   const { accounts, currentUser } = useAuth()
   const [pinFor, setPinFor] = useState(null)
@@ -87,7 +88,7 @@ export function ProfileMenu({ compact = false, onNavigate }) {
                 // пунктів), лише ім’я — без «Власник»; праворуч ⇅, як у кнопки мережі (кнопка зі списком — завжди зі стрілкою, рішення
                 // власника 2026-12-01); вузька панель — кнопка 36px з аватаром 28px
                 // min-h-10: у меню «Ще» на телефоні кнопка стоїть у стовпчику, і flex-1 стискав її по висоті нижче 40px (власник 2026-12-04)
-                compact ? 'size-10 shrink-0 justify-center rounded-ctl' : 'h-10 min-h-10 flex-1 gap-2 rounded-ctl pr-3 pl-2.5'
+                compact ? 'size-10 shrink-0 justify-center rounded-ctl' : tile ? '-mt-1 h-14 w-full gap-2 rounded-ctl bg-gs-a100 pr-3.5 pl-2.5' : 'h-10 min-h-10 flex-1 gap-2 rounded-ctl pr-3 pl-2.5'
               )}
               aria-label={`Профіль ${formatShortName(currentUser)} — відкрити меню профілів`}
             >

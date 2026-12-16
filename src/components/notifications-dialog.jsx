@@ -359,11 +359,10 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
         {/* дії — словами (власник 2026-12-16), на телефоні — рядком під текстом; «Сховати» (×) — найтихіша, першою: сповіщення просто зникає (власник 2026-12-10: «если удалил оно пропало и все»);
             справа лишається червоною крапкою на своєму місці, доки її не зроблено; важливі (оновлення) — без кошика */}
         <div className={cn('relative z-10 flex shrink-0 items-center gap-3', actions.length > 0 && 'max-sm:w-full max-sm:justify-end')}>
-          {canHide(n) && <PanelIconButton label="Сховати сповіщення" icon={X} variant="ghost" disabled={Boolean(busy)} onClick={() => hideNotification(n)} />}
+          {canHide(n) && <PanelIconButton label="Сховати сповіщення" text="Сховати" icon={X} variant="ghost" disabled={Boolean(busy)} onClick={() => hideNotification(n)} />}
           {actions.map((action) => (
               <PanelIconButton
                 key={action.key}
-                withText
                 label={action.label}
                 icon={action.icon}
                 variant={action.variant ?? 'default'}

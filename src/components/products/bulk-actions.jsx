@@ -14,37 +14,38 @@ import { deleteProducts, setProductsGroup } from '@/lib/products'
 // «для 1 товару, для 2 товарів»
 const PRODUCT_GEN = ['товару', 'товарів', 'товарів']
 const NO_GROUP = '__none'
+const WIDE = 'max-sm:flex-1 max-sm:has-[>svg]:px-3'
 
 /**
  * Панель дій над вибраними товарами (галочки в рядках «Товарів»): блок над таблицею —
- * «Вибрано N» → «Група» · «Етикетки» · «Видалити» («Ціна» прибрано — рішення власника 2026-11-17) (кнопки outline 40px за правилами) → × «Зняти вибір».
- * На телефоні кнопки переносяться рядком нижче.
+ * «Вибрано N» → «Група» · «Друк» · «Видалити» («Ціна» прибрано — рішення власника 2026-11-17) (кнопки outline 40px за правилами) → × «Зняти вибір».
+ * На телефоні «Вибрано N» і × — першим рядком, дії — рядком нижче на всю ширину.
  */
 export function BulkBar({ network, store, ids, rules, onPrint, onClear }) {
   const [open, setOpen] = useState(null) // 'group' | 'price' | 'delete'
   const count = ids.length
   return (
     <div role="region" aria-label="Дії з вибраними товарами" data-keep-frame="" className="surface flex flex-wrap items-center gap-3 rounded-md p-3">
-      <span className="mr-auto text-sm font-medium tabular-nums">Вибрано {plural(count, PRODUCT_FORMS)}</span>
+      <span className="max-sm:-order-1 mr-auto text-sm font-medium tabular-nums max-sm:basis-[calc(100%-3.25rem)]">Вибрано {plural(count, PRODUCT_FORMS)}</span>
       {rules.edit && (
-        <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setOpen('group')}>
+        <Button type="button" variant="secondary" className={WIDE} aria-haspopup="dialog" onClick={() => setOpen('group')}>
           <FolderTree aria-hidden="true" />
           Група
         </Button>
       )}
       {rules.labels && (
-        <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={onPrint}>
+        <Button type="button" variant="secondary" className={WIDE} aria-haspopup="dialog" onClick={onPrint}>
           <Printer aria-hidden="true" />
-          Етикетки
+          Друк
         </Button>
       )}
       {rules.delete && (
-        <Button type="button" variant="danger" aria-haspopup="dialog" onClick={() => setOpen('delete')}>
+        <Button type="button" variant="danger" className={WIDE} aria-haspopup="dialog" onClick={() => setOpen('delete')}>
           <Trash2 aria-hidden="true" />
           Видалити
         </Button>
       )}
-      <Button type="button" variant="secondary" size="icon" aria-label="Зняти вибір" onClick={onClear}>
+      <Button type="button" variant="secondary" size="icon" className="max-sm:-order-1" aria-label="Зняти вибір" onClick={onClear}>
         <X aria-hidden="true" />
       </Button>
 

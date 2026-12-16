@@ -13,7 +13,7 @@ import { ALL_PLACES, PlaceSelect } from '@/components/networks/place-select'
 import { PageHeader } from '@/components/page'
 import { PanelIconButton } from '@/components/panel-icon-button'
 import { PhoneInput } from '@/components/phone-input'
-import { PANEL_DL, PANEL_HEADING, PANEL_STATS } from '@/components/panel-styles'
+import { PANEL_ACTIONS, PANEL_DL, PANEL_HEADING, PANEL_STATS } from '@/components/panel-styles'
 import { Pill, PillRow } from '@/components/pill'
 import { Segmented } from '@/components/segmented'
 import { dateFormat } from '@/components/store/receipt-details'
@@ -170,12 +170,13 @@ export function SuppliersPage() {
           title={selected?.name ?? ''}
           footer={
             selected && (
-              <div className="flex items-center justify-end gap-3">
+              // чотири дії в один ряд; на екрані до 375px — без значків
+              <div className={cn(PANEL_ACTIONS, 'max-[374px]:[&_button:not([data-size=icon])_svg]:hidden')}>
                 <ConfirmDeleteButton
                   iconOnly
                   look="panelIcon"
                   label="Видалити постачальника"
-                  className="mr-auto"
+                  className="mr-auto -ml-2"
                   title={`Видалити ${quoted(selected.name)}?`}
                   description={`Картка й записані оплати зникнуть${owes(selected.ledger) ? `, борг ${sums(selected.ledger.debt, currencies, 1)} більше не рахуватиметься` : ''}. Приходи лишаться. Цю дію не можна скасувати.`}
                   errorMessage="Не вдалося видалити постачальника. Спробуйте ще раз."
@@ -183,7 +184,7 @@ export function SuppliersPage() {
                   onDeleted={() => setSelectedId(null)}
                 />
                 <PanelIconButton label="Змінити" icon={Pencil} aria-haspopup="dialog" onClick={() => setDialog({ kind: 'card', supplier: selected })} />
-                <PanelIconButton label="Додати борг" icon={HandCoins} aria-haspopup="dialog" onClick={() => setDialog({ kind: 'money', type: 'debt', supplier: selected })} />
+                <PanelIconButton label="Додати борг" text="Борг" icon={HandCoins} aria-haspopup="dialog" onClick={() => setDialog({ kind: 'money', type: 'debt', supplier: selected })} />
                 <Button type="button" aria-haspopup="dialog" onClick={() => setDialog({ kind: 'money', type: 'pay', supplier: selected })}>
                   <Wallet aria-hidden="true" />
                   Оплатити

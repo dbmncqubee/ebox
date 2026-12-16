@@ -190,7 +190,7 @@ function finish(job, receipt) {
   if (!late && getPrinterSettings(printTillId(place)).receiptOnSale) {
     import('@/lib/receipt-print')
       .then(({ printDocument }) => printDocument({ kind: 'receipt', receipt }, place))
-      .catch((err) => showNotice({ title: 'Чек не надруковано', text: err?.message || 'Перевірте принтер і натисніть «Друкувати».', tone: 'error' }))
+      .catch((err) => showNotice({ title: 'Чек не надруковано', text: err?.message || 'Перевірте принтер і натисніть «Друк».', tone: 'error' }))
   }
 }
 

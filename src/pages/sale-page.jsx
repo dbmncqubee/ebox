@@ -575,7 +575,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
     const record = saveCart({ id: linkedSaved?.id ?? null, networkId: network.id, storeId: store.id, name, phone, pickup, cart: cartState, total: toPayNow })
     clearCart(store.id)
     setPendingSave(null)
-    showNotice({ title: `Кошик відкладено · ${record.number}`, text: `«${record.name}» — у «Відкладених кошиках» (меню ⋯ кошика).` })
+    showNotice({ title: `Кошик відкладено · ${record.number}`, text: wide ? `«${record.name}» — кнопка «Відкладені» вгорі кошика.` : `«${record.name}» — кнопка «Відкладені кошики» внизу каси.` })
   }
   const openSavedList = () => {
     setCard(null)
@@ -987,6 +987,11 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
   )
   // «Повернення» — першим у меню відкритої зміни (власник 2026-12-16: «возврат только в открытой смене»); правило «Оформлювати повернення»
   const onReturn = can(network, store.id, 'refund') ? () => setReturning(true) : null
+  const showDesks = selling || terminalBusy
+  const phoneShift = <ShiftBar network={network} store={store} layout="header" short {...tillSwitch} onReturn={onReturn} />
+  // телефон: смуга «До оплати» — з першим товаром (власник 2026-12-17); порожній кошик, а продавати не можна — вона ж каже чому;
+  // порожній, але є відкладені кошики — тиха кнопка до них (інакше їх нема звідки відкрити)
+  const phoneBar = count > 0 || !selling ? 'pay' : savedHere.waiting.length > 0 ? 'saved' : null
   const productsArea = (
     <>
       <PageHeader title="Каса" description={store.name} />
@@ -1028,7 +1033,8 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
         {!terminalsHere() && <RemoteTerminalButton network={network} store={store} till={pickRegistrar(registrars, shifts)} />}
         {/* лише з відкритою зміною (є каса, зміна моя, ключ КЕП) — інакше повертати нема де */}
         {/* видно завжди (правило «Оформлювати повернення»); без каси чи відкритої зміни — недоступна, причина в підказці */}
-        {!wide && <ShiftBar network={network} store={store} layout="header" short {...tillSwitch} onReturn={onReturn} />}
+        {/* телефон: пошук — на всю ширину, зміна — нижче, в одному ряду зі столами (власник 2026-12-17); столів немає — поруч із пошуком */}
+        {!wide && !showDesks && phoneShift}
         {/* ПК: значок термінала → «Повернення» → зміна (відкрити / касові операції й закриття) (власник 2026-12-03: «поміняй місцями»
             — термінал був праворуч від «Повернення»); «Очистити кошик» — у шапці кошика */}
         {wide && (
@@ -1040,9 +1046,12 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
       <ReceiptJobs jobs={jobsHere(allJobs, store.id).filter((j) => !(wide && showLast && j.id === lastSale.jobId))} onTakeBack={takeBack} />
       {/* робочі столи — під пошуком на всю ширину, гортаються вбік (рішення власника 2026-12-01) */}
       {/* поки йде оплата — столи не перемикаються (інший стіл — інша панель «Оплата», очікування термінала зникло б) */}
-      {(selling || terminalBusy) && (
-        <div inert={terminalBusy || undefined} className={cn(terminalBusy && 'opacity-50')}>
+      {showDesks && (
         <DeskBar
+          compact={!wide}
+          meId={currentUser?.id}
+          trailing={wide ? null : phoneShift}
+          locked={terminalBusy}
           storeId={store.id}
           desks={desks}
           canClear={can(network, store.id, 'cartRemove')}
@@ -1051,7 +1060,6 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
           // кілька продавців — хто продає, вибирають на «пігулці» вибраного столу (власник 2026-12-04; раніше — кнопкою в шапці кошика)
           sellers={manySellers && seller ? { people: sellerPeople, current: sellerId, desks: sellerDesks, meId: currentUser?.id, onChoose: (id) => chooseSeller(store.id, id) } : null}
         />
-        </div>
       )}
       <GroupPills groups={groupList} products={products} value={activeGroup} onChange={setGroupId} />
       <p role="status" className="sr-only">
@@ -1212,7 +1220,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
           actions={
             <>
               {/* ПК: × — закрити чек, далі порожній кошик (телефон і планшет — × самої панелі) */}
-              {showLast && wide && <PanelIconButton label="Закрити чек" icon={X} onClick={() => setLastSale(null)} />}
+              {showLast && wide && <PanelIconButton label="Закрити чек" iconOnly icon={X} onClick={() => setLastSale(null)} />}
               {/* праворуч угорі кошика — значки без тексту (власник 2026-12-04): «Очистити кошик» (видно завжди; порожній кошик чи
                   немає правила «Прибирати товар з кошика» — неактивна) і праворуч від неї «Відкладені кошики» з числом тих, що чекають.
                   Продавець — на «пігулці» вибраного столу; «Відкласти» — кнопкою внизу */}
@@ -1239,14 +1247,14 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
                   <Button
                     type="button"
                     variant="secondary"
-                    size="icon"
-                    className="relative shrink-0"
+                    className="shrink-0 max-sm:has-[>svg]:px-3"
                     aria-label={savedHere.waiting.length ? `Відкладені кошики: ${savedHere.waiting.length}` : 'Відкладені кошики'}
                     onClick={openSavedList}
                   >
                     <Archive aria-hidden="true" />
+                    Відкладені
                     {savedHere.waiting.length > 0 && (
-                      <span aria-hidden="true" className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-gs-accent px-1 text-[0.625rem] leading-none font-semibold text-gs-accent-fg tabular-nums">
+                      <span aria-hidden="true" className="-mr-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-gs-accent px-1.5 text-xs leading-none font-semibold text-gs-accent-fg tabular-nums">
                         {savedHere.waiting.length}
                       </span>
                     )}
@@ -1357,14 +1365,24 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
       {!wide && (
         <>
           {/* місце під нижню смугу кошика */}
-          <div className="h-17" aria-hidden="true" />
+          {phoneBar && <div className="h-17" aria-hidden="true" />}
           {/* тло сторінки під смугами кошика й вкладок: текст товарів не видно між ними */}
-          <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-0 z-10 h-[calc(9.625rem+env(safe-area-inset-bottom))] bg-background" />
+          <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-0 z-10 bg-background" style={{ height: `calc(${phoneBar ? 9.625 : 5.375}rem + env(safe-area-inset-bottom))` }} />
           {/* Нижня смуга «Кошик · N · сума»: від країв екрана й від вкладок унизу — 12px (вкладки 74px з рамкою + 12px від низу + 12px = 98px),
               усередині — 8px з усіх боків, як у вкладок (власник 2026-12-09: «от краев и между елементами одинаковые отступы») */}
+          {phoneBar && (
           <div className="fixed inset-x-0 bottom-[calc(6.125rem+env(safe-area-inset-bottom))] z-20 px-3">
             {/* новий вигляд (рішення власника 2026-12-02 «Все разом»): смуга 56px — кошик → сума жирно, під нею «N товарів · стіл 2 ·
                 знижка …» → праворуч «До оплати →» на світлішому тлі */}
+            {phoneBar === 'saved' ? (
+              <Button type="button" variant="secondary" className="h-14 w-full justify-between rounded-full px-5!" onClick={openSavedList}>
+                <span className="flex items-center gap-2">
+                  <Archive aria-hidden="true" />
+                  Відкладені кошики
+                </span>
+                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-gs-accent px-1.5 text-xs leading-none text-gs-accent-fg tabular-nums">{savedHere.waiting.length}</span>
+              </Button>
+            ) : (
             <Button
               type="button"
               className="h-14 w-full justify-between gap-2 rounded-full px-2 shadow-gs-menu"
@@ -1397,7 +1415,9 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
                 <ChevronRight aria-hidden="true" />
               </span>
             </Button>
+            )}
           </div>
+          )}
         </>
       )}
     </StoreLayout>
@@ -1919,7 +1939,7 @@ function LastSaleBody({ sale, job, onTakeBack, printing, onPrint }) {
         actions={
           <Button type="button" disabled={printing} onClick={onPrint}>
             {printing ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Printer aria-hidden="true" />}
-            Друкувати
+            Друк
           </Button>
         }
       />
@@ -1950,15 +1970,15 @@ function LastSaleFooter({ sale, atTill, printing, onPrint }) {
           />
         </div>
       )}
-    <div className="flex items-center justify-between gap-3">
+    <div className="flex items-center justify-between gap-3 max-[374px]:gap-2">
       <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
         <Switch checked={printSettings.receiptOnSale} onCheckedChange={(checked) => savePrinterSettings({ receiptOnSale: checked }, kasaId)} />
-        Друкувати одразу
+        Друк одразу
       </label>
-      <div className="flex shrink-0 gap-3">
+      <div className="flex shrink-0 gap-2 max-[374px]:[&_button]:has-[>svg]:px-3">
         {/* електронний чек: QR і «надіслати» (Viber, Telegram, пошта, SMS) */}
-        {(receipt ?? sale.draft).publicId && <PanelIconButton label="Електронний чек" icon={QrCode} disabled={!receipt} aria-haspopup="dialog" onClick={() => setSharing(true)} />}
-        <PanelIconButton label="Друкувати" icon={Printer} variant="default" busy={printing} disabled={!receipt} onClick={onPrint} />
+        {(receipt ?? sale.draft).publicId && <PanelIconButton label="Електронний чек" text="Е-чек" icon={QrCode} disabled={!receipt} aria-haspopup="dialog" onClick={() => setSharing(true)} />}
+        <PanelIconButton label="Друк" icon={Printer} variant="default" busy={printing} disabled={!receipt} onClick={onPrint} />
       </div>
       {receipt && <EReceiptDialog receipt={receipt} place={place} phone={sale.phone} open={sharing} onOpenChange={setSharing} />}
     </div>
