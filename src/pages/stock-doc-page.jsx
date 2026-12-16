@@ -327,6 +327,8 @@ export function StockDocPage({ kind = 'stores' }) {
       : !doc.lines.some((l) => l.quantity > 0) || (mode === 'send' && !doc.toId) || (mode === 'request' && !doc.fromId)
   const actionLabel = { send: 'Відправити', request: 'Надіслати запит', approve: 'Відправити', receive: 'Прийняти' }[mode] ?? 'Провести'
   const ActionIcon = mode === 'request' || mode === 'send' || mode === 'approve' ? Send : Check
+  // власна чернетка (не чужий запит і не прийом переміщення) — її можна видалити
+  const isDraft = !transfer || mode === 'send' || mode === 'request'
   const panelTitle =
     {
       send: 'Переміщення · чернетка',
@@ -434,19 +436,6 @@ export function StockDocPage({ kind = 'stores' }) {
           onOpenChange={setPanelOpen}
           title={panelTitle}
           closable={!wide}
-          actions={
-            (!transfer || mode === 'send' || mode === 'request') && (
-            <ConfirmDeleteButton
-              iconOnly
-              label="Видалити чернетку"
-              title={`Видалити чернетку «${type.label}»?`}
-              description="Документ ще не проведено — залишки не змінювались. Цю дію не можна скасувати."
-              errorMessage="Не вдалося видалити чернетку."
-              onDelete={async () => deleteDraft(doc.id)}
-              onDeleted={() => navigate(locationStockPath(network.id, kind, store.id))}
-            />
-            )
-          }
           footer={panelFooter}
         >
           {panelBody}
@@ -454,7 +443,8 @@ export function StockDocPage({ kind = 'stores' }) {
       }
     >
       <PageHeader title={type.label} description={store.name} />
-      {/* що за документ і чи збережено — угорі, і на телефоні, де сам документ закрито (власник 2026-12-16); «‹» — до списку «Облік» */}
+      {/* що за документ і чи збережено — угорі, і на телефоні, де сам документ закрито (власник 2026-12-16); «‹» — до списку «Облік»;
+          праворуч — видалити чернетку (власник 2026-12-17: «кнопку удаление черновиков перемести сюда в правый угол») */}
       <div className="flex min-h-10 items-center gap-2">
         <Button type="button" variant="secondary" size="icon" className="shrink-0" aria-label="Назад до обліку" onClick={() => navigate(locationStockPath(network.id, kind, store.id))}>
           <ChevronLeft aria-hidden="true" />
@@ -462,9 +452,21 @@ export function StockDocPage({ kind = 'stores' }) {
         <div className="flex min-w-0 flex-col">
           <span className="truncate text-base leading-tight font-semibold">{mode ? panelTitle.replace(' · чернетка', '') : type.label}</span>
           <span className="truncate text-xs text-muted-foreground">
-            {[doc.supplier, !transfer || mode === 'send' || mode === 'request' ? 'чернетку збережено' : null].filter(Boolean).join(' · ')}
+            {[doc.supplier, isDraft ? 'чернетку збережено' : null].filter(Boolean).join(' · ')}
           </span>
         </div>
+        {isDraft && (
+          <ConfirmDeleteButton
+            iconOnly
+            className="ml-auto shrink-0"
+            label="Видалити чернетку"
+            title={`Видалити чернетку «${type.label}»?`}
+            description="Документ ще не проведено — залишки не змінювались. Цю дію не можна скасувати."
+            errorMessage="Не вдалося видалити чернетку."
+            onDelete={async () => deleteDraft(doc.id)}
+            onDeleted={() => navigate(locationStockPath(network.id, kind, store.id))}
+          />
+        )}
       </div>
       <div className={cn('flex gap-3 sm:flex-row sm:items-center', doc.type === 'receipt' ? 'items-center' : 'flex-col')}>
         <SearchField
