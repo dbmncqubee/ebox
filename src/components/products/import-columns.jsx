@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Columns3 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { columnLetter } from '@/lib/excel-template'
-import { COLUMNS, FIELD_LABELS } from '@/lib/products-columns'
+import { COLUMNS, FIELD_LABELS, VARIANT_HEADER, variantNameOf } from '@/lib/products-columns'
 import { plural } from '@/lib/plural'
 import { SUMMARY_ROW } from '@/components/summary'
 import { cn } from '@/lib/utils'
@@ -17,6 +17,12 @@ const fieldOptions = (showPurchase) => [
   ...COLUMNS.filter((c) => c.key !== 'id' && (showPurchase || !c.purchase)).map((c) => ({ value: c.key, label: c.header })),
   { value: 'weighed', label: FIELD_LABELS.weighed },
 ]
+
+/** Стовпець «Розмір» з іншої програми можна вибрати характеристикою варіанта — «Варіант: Розмір». */
+const withVariant = (options, column) => {
+  const name = variantNameOf(column.key) ?? column.header.replace(/:/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40)
+  return name ? [...options, { value: `variant:${name}`, label: `${VARIANT_HEADER}${name}` }] : options
+}
 
 /** Підсумок одним рядком: «Файл Checkbox · 7 у полях · 4 не потрібні · 1 перевірте». */
 function summaryOf(columns, source) {
@@ -47,7 +53,7 @@ function ColumnField({ column, options, onChange, disabled }) {
           <SelectValue />
         </SelectTrigger>
         <SelectContent position="popper">
-          {options.map((o) => (
+          {withVariant(options, column).map((o) => (
             <SelectItem key={o.value} value={o.value}>
               {o.label}
             </SelectItem>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { useNavigate } from 'react-router-dom'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, ChevronRight, ImageIcon, List as ListIcon, Loader2, Package, Percent, ReceiptText, ScanBarcode, Tag } from 'lucide-react'
+import { AlertCircle, ChevronRight, ImageIcon, List as ListIcon, Loader2, Package, Percent, ReceiptText, ScanBarcode, Tag, Trash2 } from 'lucide-react'
 import { BarcodeScannerDialog } from '@/components/store/barcode-scanner-dialog'
 import { SUMMARY_ROW, SummaryList } from '@/components/summary'
 import { BarcodesField } from '@/components/products/barcodes-field'
@@ -36,8 +36,10 @@ import {
   BASE_CURRENCY,
   currencyChoices,
   currencySymbol,
+  formatAmount,
   formatRateLine,
   formatUah,
+  kindOf,
   parseDecimal,
   resolveRate,
   toUah,
@@ -46,13 +48,21 @@ import { ProductPhotos } from '@/components/products/product-photos-field'
 import {
   addProduct,
   getProductById,
+  getProductsSnapshot,
   MAX_PRODUCT_PHOTOS,
   ProductError,
+  saveVariants,
   stockAt,
+  stockState,
   UNITS,
   updateProduct,
 } from '@/lib/products'
 import { SpecsTab } from '@/components/products/product-specs'
+import { ForAll, VariantAdd, VariantNav, VariantsSwitch } from '@/components/products/product-variants'
+import { ConfirmDialog } from '@/components/confirm-dialog'
+import { useMediaQuery } from '@/hooks/use-media-query'
+import { plural, VARIANT_FORMS } from '@/lib/plural'
+import { baseName, commonPhotosOf, isVariant, labelOf, namesOf, optionsOf, ownPhotosOf, siblingsOf } from '@/lib/variants'
 import { qtyError, qtyInput, qtyInputMode } from '@/lib/units'
 import { EMPTY_PRODUCT, formToRule, makeProductSchema, productToForm } from '@/lib/product-schema'
 import { groupPath, groupsOf, groupTree, inheritedText } from '@/lib/discounts'
@@ -60,8 +70,10 @@ import { can, ownStockSight } from '@/lib/networks'
 import { prroOf } from '@/lib/prro'
 import { DEFAULT_VAT, VAT_ORDER, VAT_RATES, vatKey } from '@/lib/vat'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { correctStock, recordOpeningStock } from '@/lib/stock-docs'
+import { correctStock, importStock, recordOpeningStock, recordOpeningStocks } from '@/lib/stock-docs'
 import { Hint } from '@/components/ui/tooltip'
+import { qtyFormat } from '@/lib/format'
+import { showNotice } from '@/lib/notices'
 
 /* ---------- общие поля ---------- */
 
@@ -119,8 +131,11 @@ const hasFiscalKasa = (network) => (network?.stores ?? []).some((s) => kasyOf(ne
  * Поля товару. expanded — розкриті розділи (ключі SECTIONS), onToggle(key, touch) — розкрити / згорнути (touch — пальцем).
  * Головне (власник 2026-12-09: «вверх слева штрихкод потом код товара а потом название»): штрихкоди + артикул → назва →
  * ціна продажу + закупівлі. Між рядами — 24px; з sm пари — у ряд через 12px (PAIR). Вікно 768px.
+ * mode — товар з варіантами (власник 2026-12-16): 'common' — вкладка «Загальне»: назва, група й знижка, одиниця, загальні фото;
+ * 'variant' — вкладка варіанта: усе решта. slots варіанта: top — значення характеристик, prices — під цінами,
+ * section(ключ) — унизу розділу («Поставити всім»), bottom — «Видалити варіант»; commonPhotos — скільки загальних фото.
  */
-function ProductFields({ formId, form, network, store, currencies, expanded, onToggle, onClose, quantityLocked = false, quantityPlaceholder = '0', quantityLabel = 'Кількість у магазині', showPurchase = true, specsSlot = null, specsSummary = '' }) {
+function ProductFields({ mode = 'plain', slots = {}, commonPhotos = 0, maxPhotos = MAX_PRODUCT_PHOTOS, formId, form, network, store, currencies, expanded, onToggle, onClose, quantityLocked = false, quantityPlaceholder = '0', quantityLabel = 'Кількість у магазині', showPurchase = true, specsSlot = null, specsSummary = '' }) {
   const rates = useRates()
   const {
     register,
@@ -172,10 +187,10 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
       heading && (stampsByCode(uktzed) ? 'марка на кожну' : 'без марок'),
     ],
     stock: [
-      String(qtyValue ?? '').trim() ? `${String(qtyValue).trim()} ${short} ${quantityLabel === 'Кількість у приході' ? 'у приході' : 'у магазині'}` : UNITS[unit]?.label,
+      String(qtyValue ?? '').trim() ? `${String(qtyValue).trim()} ${short} ${quantityLabel === 'Кількість у приході' ? 'у приході' : 'у магазині'}` : mode === 'plain' ? UNITS[unit]?.label : quantityLocked && quantityPlaceholder ? quantityPlaceholder : 'Не вказано',
       String(minValue ?? '').trim() && `мінімум ${String(minValue).trim()}`,
     ],
-    photos: [photos?.length ? `${photos.length} фото` : 'Немає'],
+    photos: [photos?.length ? `${photos.length} фото` : commonPhotos ? 'Своїх немає — показуємо загальні' : 'Немає'],
     specs: [specsSummary],
     group: [groupId ? (groupPath(groups, groupId) || 'Група') : 'Без групи', discountShort],
   }
@@ -200,7 +215,7 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
           control={control}
           name="codes"
           render={({ field }) => (
-            <BarcodesField fieldProps={fieldProps} value={field.value} onChange={field.onChange} onBlur={field.onBlur} form={form} networkId={network?.id} onScan={() => setScanning(true)} />
+            <BarcodesField fieldProps={fieldProps} value={field.value} onChange={field.onChange} onBlur={field.onBlur} form={form} networkId={network?.id} onScan={() => setScanning(true)} names={mode !== 'variant'} />
           )}
         />
       )}
@@ -218,9 +233,15 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
   const photosField = (
     <FormField
       id={`${formId}-photos`}
-      label="Фото"
-      hideLabel
-      description={`До ${MAX_PRODUCT_PHOTOS} фото: JPG, PNG, WebP або GIF, до 10 МБ`}
+      label={mode === 'common' ? 'Загальні фото' : 'Фото'}
+      hideLabel={mode !== 'common'}
+      description={
+        mode === 'common'
+          ? `Для всіх варіантів; фото одного кольору — у вкладці варіанта. До ${maxPhotos}: JPG, PNG, WebP або GIF, до 10 МБ`
+          : mode === 'variant'
+            ? `Фото саме цього варіанта${commonPhotos ? ', далі показуємо загальні' : ''}. До ${maxPhotos}: JPG, PNG, WebP або GIF, до 10 МБ`
+            : `До ${MAX_PRODUCT_PHOTOS} фото: JPG, PNG, WebP або GIF, до 10 МБ`
+      }
       error={errors.photos?.message}
     >
       {(fieldProps) => (
@@ -232,6 +253,7 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
               fieldProps={fieldProps}
               value={field.value}
               onChange={field.onChange}
+              max={maxPhotos}
               main={mainPhoto}
               onMain={(index) => setValue('mainPhoto', index, { shouldDirty: true })}
             />
@@ -246,12 +268,17 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
         <AddonField>
           {/* точність — за одиницею (lib/units): штуки — лише цифри, кг — до 3 знаків після коми */}
           <AddonInput {...fieldProps} {...register('quantity')} inputMode={qtyInputMode(unit)} filter={(text) => qtyInput(text, unit)} autoComplete="off" placeholder={quantityPlaceholder} disabled={quantityLocked} />
-          <EmbeddedSelect
-            control={control}
-            name="unit"
-            label="Одиниця виміру"
-            options={Object.entries(UNITS).map(([value, unit]) => ({ value, label: unit.short }))}
-          />
+          {mode === 'variant' ? (
+            // одиниця — одна на товар (вкладка «Загальне»)
+            <AddonText>{short}</AddonText>
+          ) : (
+            <EmbeddedSelect
+              control={control}
+              name="unit"
+              label="Одиниця виміру"
+              options={Object.entries(UNITS).map(([value, unit]) => ({ value, label: unit.short }))}
+            />
+          )}
         </AddonField>
       )}
     </FormField>
@@ -280,6 +307,45 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
     group: <GroupAndDiscount formId={formId} form={form} network={network} />,
   }
 
+  const serverError = errors.root?.server && (
+    <Alert variant="destructive">
+      <AlertCircle aria-hidden="true" />
+      <AlertDescription>{errors.root.server.message}</AlertDescription>
+    </Alert>
+  )
+  if (mode === 'common') {
+    return (
+      <div className="flex flex-col gap-6">
+        {serverError}
+        {nameField}
+        <GroupAndDiscount formId={formId} form={form} network={network} />
+        <FormField id={`${formId}-unit`} label="Одиниця виміру" error={errors.unit?.message}>
+          {(fieldProps) => (
+            <Controller
+              control={control}
+              name="unit"
+              render={({ field }) => (
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <SelectTrigger id={fieldProps.id} aria-describedby={fieldProps['aria-describedby']} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent position="popper">
+                    {Object.entries(UNITS).map(([value, u]) => (
+                      <SelectItem key={value} value={value}>
+                        {u.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+          )}
+        </FormField>
+        {photosField}
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <BarcodeScannerDialog
@@ -291,12 +357,8 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
           setScanning(false)
         }}
       />
-      {errors.root?.server && (
-        <Alert variant="destructive">
-          <AlertCircle aria-hidden="true" />
-          <AlertDescription>{errors.root.server.message}</AlertDescription>
-        </Alert>
-      )}
+      {serverError}
+      {slots.top}
 
       {/* Штрихкоди — цифри з упаковки (EAN-13); Артикул — свій код товару в магазині (літери й цифри: «MD905-BL-M»).
           Штрихкоди — перше поле: відкрили вікно — одразу сканують */}
@@ -304,17 +366,20 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
         {barcodesField}
         {text('sku', 'Артикул', { maxLength: 50, spellCheck: false, placeholder: 'Наприклад: MD905-BL-M' })}
       </div>
-      {nameField}
-      <div className={PAIR}>
-        {salePriceField}
-        {purchaseField}
+      {mode === 'plain' && nameField}
+      <div className="flex flex-col gap-3">
+        <div className={PAIR}>
+          {salePriceField}
+          {purchaseField}
+        </div>
+        {slots.prices}
       </div>
       {/* Розділ розкривається під своїм рядком — одним блоком з тлом (власник 2026-12-09: «отступы везде одинаковые должны быть
           как от краев так и между элементами»): усередині всюди 12px — від країв блоку до значка й полів, від назви розділу до
           першого поля, між рядами полів і до низу блоку */}
       <SummaryList label="Розділи товару">
         {Object.entries(SECTIONS)
-          .filter(([key]) => key !== 'specs' || specsSlot)
+          .filter(([key]) => (key !== 'specs' || specsSlot) && (key !== 'group' || mode === 'plain'))
           .map(([key, s]) => {
             const open = expanded.includes(key)
             const bad = s.fields.some((f) => errors[f])
@@ -322,7 +387,7 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
               <div key={key} data-section={key} className={cn('rounded-md', open && 'bg-gs-a100')}>
                 <SectionRow
                   icon={s.icon}
-                  title={s.title}
+                  title={key === 'stock' && mode === 'variant' ? 'Залишок' : s.title}
                   // розкритий — стан не дублюємо: поля й так видно
                   status={open ? null : bad ? 'Є помилка — розкрийте' : status[key].filter(Boolean).join(' · ')}
                   tone={bad ? 'danger' : undefined}
@@ -335,12 +400,14 @@ function ProductFields({ formId, form, network, store, currencies, expanded, onT
                 {open && (
                   <div id={`${formId}-section-${key}`} role="region" aria-labelledby={`${formId}-row-${key}`} data-product-section={key} className="flex min-w-0 flex-col gap-3 px-3 pb-3">
                     {sectionBody[key]}
+                    {slots.section?.(key)}
                   </div>
                 )}
               </div>
             )
           })}
       </SummaryList>
+      {slots.bottom}
     </div>
   )
 }
@@ -724,6 +791,56 @@ function PriceField({ formId, form, name, currencyField, label, currencies, rate
   )
 }
 
+/* ---------- варіанти у вікні товару (lib/variants, components/products/product-variants) ---------- */
+
+// загальне товару (вкладка «Загальне») і те, що новий варіант бере з іншого (штрихкод, артикул, залишок, фото — свої)
+const SHARED_KEYS = ['name', 'groupId', 'discountMode', 'discountValue', 'unit']
+const COMMON_KEYS = [...SHARED_KEYS, 'photos', 'mainPhoto']
+const COPY_KEYS = ['salePrice', 'saleCurrency', 'purchasePrice', 'purchaseCurrency', 'uktzed', 'vat', 'specs']
+const pick = (values, keys) => Object.fromEntries(keys.map((key) => [key, values[key]]))
+const CARD_KEYS = ['codes', 'sku', 'salePrice', 'saleCurrency', 'purchasePrice', 'purchaseCurrency', 'uktzed', 'vat', 'specs', 'photos', 'mainPhoto', 'minStock']
+/** Власні дані варіанта одним рядком — щоб знати, чи змінили їх у вікні (кількість — окремо, документом). */
+const ownData = (options, values) => JSON.stringify([options, pick(values, CARD_KEYS)])
+const toNum = (text) => Number(String(text ?? '').replace(',', '.')) || 0
+const VARIANT_GEN = ['варіанта', 'варіантів', 'варіантів']
+
+/** Що з даних звичайного товару перейде першому варіанту: (підпис) => текст або null. */
+const seedNote = (seed, drafts) => {
+  if (!seed || drafts.length) return null
+  const { codes, sku, quantity } = seed.values
+  const has = [codes?.length > 0 && 'штрихкод', sku?.trim() && 'артикул', String(quantity ?? '').trim() && 'залишок'].filter(Boolean)
+  if (!has.length) return null
+  const text = has.length > 1 ? `${has.slice(0, -1).join(', ')} і ${has.at(-1)}` : has[0]
+  return (label) => `${text.charAt(0).toLocaleUpperCase('uk')}${text.slice(1)} цього товару ${has.length > 1 ? 'перейдуть' : 'перейде'} варіанту «${label}», ціна — усім`
+}
+
+let draftSeq = 0
+/**
+ * Варіант у вікні: values — поля форми його вкладки; id — вже збережений; stock і opened — залишок і поля на момент відкриття
+ * (як openedStock / openedForm звичайного товару); initial — ownData на той момент (немає — записуємо завжди).
+ */
+const makeDraft = (options, values, { id = null, stock = null, opened = null, initial = null } = {}) => ({
+  initial,
+  key: `v${++draftSeq}`,
+  id,
+  options,
+  values,
+  stock,
+  opened: opened ?? { quantity: '', minStock: '', unit: values.unit },
+})
+
+/** Збережений товар з варіантами → { common, drafts, removed } для вікна. */
+function variantsToForm(product, currencies, storeId) {
+  const list = siblingsOf(getProductsSnapshot(), product)
+  const drafts = list.map((p) => {
+    const own = ownPhotosOf(p)
+    const values = { ...productToForm(p, currencies, storeId), name: baseName(p), photos: own, mainPhoto: own.length ? (p.mainPhoto ?? 0) : 0 }
+    return makeDraft(optionsOf(p), values, { id: p.id, stock: stockAt(p, storeId), opened: pick(values, ['quantity', 'minStock', 'unit']), initial: ownData(optionsOf(p), values) })
+  })
+  const common = { ...pick(productToForm(product, currencies, storeId), COMMON_KEYS), name: baseName(product), photos: commonPhotosOf(product), mainPhoto: product.variant.commonMain ?? 0 }
+  return { common, drafts, removed: [] }
+}
+
 /* ---------- одне вікно: «Новий товар» і редагування товару ---------- */
 
 /**
@@ -736,6 +853,9 @@ function PriceField({ formId, form, name, currencyField, label, currencies, rate
  * toDocument — товар створюють із приходу: те саме вікно, але кількість («Кількість у приході»)
  * не стає залишком, а передається в onSaved(product, { quantity }) і йде рядком документа
  * (залишок додасться, коли прихід проведуть, — не двічі).
+ * Товар з варіантами (власник 2026-12-16): перемикач угорі; увімкнено — вікно ширше, поля — у вкладках (product-variants).
+ * product — будь-який із варіантів: відкриваємо його вкладку, openCommon — «Загальне». onSaved(перший, { quantity, all }) —
+ * all: [{ product, quantity }] усіх збережених; onPrintLabel дістає масив варіантів.
  */
 export function ProductDialog({
   network,
@@ -748,6 +868,7 @@ export function ProductDialog({
   onSaved,
   toDocument = false,
   showPurchase = true,
+  openCommon = false,
 }) {
   // Що відкрито — фіксуємо в момент відкриття: поки вікно закривається (зокрема після
   // видалення), заголовок і поля не змінюються
@@ -784,21 +905,48 @@ export function ProductDialog({
   // кількість, мінімум і одиниця на момент відкриття: точність одиниці (штуки — цілі) перевіряємо лише в тому, що змінили, —
   // старий товар з «2,5 шт» зберігається, як був
   const openedForm = useRef({ quantity: '', minStock: '', unit: 'pcs' })
+  // варіанти: null — вимкнено; інакше { common, drafts, removed: [id] }. У формі — поля відкритої вкладки, решта — тут
+  const [variants, setVariants] = useState(null)
+  const [tab, setTab] = useState('all') // 'all' | 'add' | key варіанта
+  const [groupKey, setGroupKey] = useState(null) // groupId збереженого товару з варіантами
+  const [seed, setSeed] = useState(null) // звичайний товар, у якому ввімкнули варіанти: його дані — першому варіанту
+  const [restored, setRestored] = useState(null) // варіанти вимкнули, лишився один: { id, removed }
+  const [touched, setTouched] = useState(false) // змінили в іншій вкладці (isDirty — лише про відкриту)
+  const [badTabs, setBadTabs] = useState([])
+  const [busy, setBusy] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const phone = useMediaQuery('(max-width: 639.98px)')
   // Кожне відкриття — дані товару або порожня форма, головний вигляд
-  const openedId = open ? (product?.id ?? 'new') : null
   useEffect(() => {
-    if (!openedId) return
+    if (!open) return
     setExpanded([])
     const blank = { ...EMPTY_PRODUCT, ...initialValues }
     // невідомий штрихкод з приходу ({ code }) — першим у «Штрихкодах»
     if (!blank.codes?.length && blank.code) blank.codes = [blank.code]
+    setSeed(null)
+    setRestored(null)
+    setTouched(false)
+    setBadTabs([])
+    setBusy(false)
+    if (product && isVariant(product)) {
+      const next = variantsToForm(product, currencies, store.id)
+      const draft = openCommon ? null : next.drafts.find((d) => d.id === product.id)
+      setGroupKey(product.variant.groupId)
+      setVariants(next)
+      setTab(draft?.key ?? 'all')
+      reset(draft?.values ?? { ...EMPTY_PRODUCT, ...next.common })
+      return
+    }
+    setGroupKey(null)
+    setVariants(null)
+    setTab('all')
     const values = product ? productToForm(product, currencies, store.id) : blank
     reset(values)
     openedStock.current = product ? stockAt(product, store.id) : null
     openedForm.current = { quantity: values.quantity ?? '', minStock: values.minStock ?? '', unit: values.unit }
-    // лише в момент відкриття, щоб зміни інших товарів не скидали введене
+    // лише в момент відкриття, щоб зміни інших товарів (чи видалений деінде перший варіант) не скидали введене
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openedId, reset])
+  }, [open, reset])
 
   // розкрили клавішею чи мишею — фокус на першому полі розділу (пальцем — лишається на рядку); згорнули — на його рядку
   const toggleSection = (key, touch = false) => {
@@ -860,7 +1008,280 @@ export function ProductDialog({
   const filledSpecs = specRows.filter((s) => s.name.trim() && s.value.trim())
   const specsSummary = filledSpecs.length ? filledSpecs.map((s) => `${s.name.trim()}: ${s.value.trim()}`).join(' · ') : 'не вказано'
 
+  /* ---------- варіанти ---------- */
+
+  const canAdd = can(network, store.id, 'productsAdd')
+  const exact = ownStockSight(network, store.id) === 'qty'
+  const schema = useMemo(() => makeProductSchema(network.currencies ?? []), [network.currencies])
+  // поля відкритої вкладки — назад у свій варіант (чи в загальне)
+  const stashed = () => {
+    if (tab === 'add') return variants
+    const values = { ...form.getValues() }
+    if (tab === 'all') return { ...variants, common: pick(values, COMMON_KEYS) }
+    return { ...variants, drafts: variants.drafts.map((d) => (d.key === tab ? { ...d, values } : d)) }
+  }
+  const openTab = (next, key) => {
+    const draft = next.drafts.find((d) => d.key === key)
+    reset(draft ? { ...draft.values, ...pick(next.common, SHARED_KEYS) } : { ...EMPTY_PRODUCT, ...next.common })
+    setVariants(next)
+    setTab(key)
+  }
+  const goTab = (key) => {
+    if (key === tab) return
+    if (isDirty) setTouched(true)
+    setBadTabs((list) => list.filter((k) => k !== key))
+    openTab(stashed(), key)
+  }
+  const turnVariants = (on) => {
+    setTouched(true)
+    setExpanded([])
+    if (on) {
+      const values = { ...form.getValues() }
+      setSeed({ id: restored ? restored.id : (shown?.id ?? null), values, stock: openedStock.current, opened: openedForm.current })
+      setRestored(null)
+      openTab({ common: pick(values, COMMON_KEYS), drafts: [], removed: restored?.removed ?? [] }, values.name.trim() ? 'add' : 'all')
+      return
+    }
+    const { common, drafts, removed } = stashed()
+    setVariants(null)
+    setTab('all')
+    if (!drafts.length) {
+      reset({ ...(seed?.values ?? EMPTY_PRODUCT), ...common })
+      if (seed && removed.length) setRestored({ id: seed.id, removed })
+      return
+    }
+    // один варіант — знову звичайний товар: свої фото, далі загальні
+    const [last] = drafts
+    const own = last.values.photos.filter((p) => !common.photos.includes(p))
+    reset({ ...last.values, ...common, photos: [...own, ...common.photos], mainPhoto: own.length ? last.values.mainPhoto : common.mainPhoto })
+    openedStock.current = last.stock
+    openedForm.current = last.opened
+    if (groupKey || removed.length || last.id !== (shown?.id ?? null)) setRestored({ id: last.id, removed })
+  }
+  const createVariants = (combos, copyFrom) => {
+    const source = variants.drafts.find((d) => d.key === copyFrom)?.values ?? seed?.values ?? EMPTY_PRODUCT
+    // звичайний товар стає першим варіантом: його штрихкоди, артикул, залишок (і запис — з історією продажів)
+    const heir = seed && !variants.drafts.length ? seed : null
+    const made = combos.map((options, i) =>
+      heir && i === 0
+        ? makeDraft(options, { ...EMPTY_PRODUCT, ...pick(source, COPY_KEYS), ...pick(heir.values, ['codes', 'sku', 'quantity', 'minStock']) }, heir)
+        : makeDraft(options, { ...EMPTY_PRODUCT, ...pick(source, COPY_KEYS) })
+    )
+    setTouched(true)
+    openTab({ ...variants, drafts: [...variants.drafts, ...made], removed: variants.removed.filter((id) => id !== heir?.id) }, made[0].key)
+  }
+  const removeDraft = () => {
+    const now = stashed()
+    const at = now.drafts.findIndex((d) => d.key === tab)
+    const { id } = now.drafts[at]
+    const drafts = now.drafts.filter((d) => d.key !== tab)
+    setTouched(true)
+    openTab({ ...now, drafts, removed: id && getProductById(id) ? [...now.removed, id] : now.removed }, (drafts[at] ?? drafts[at - 1])?.key ?? 'all')
+  }
+  // значення цього варіанта — решті (keys — лише цим)
+  const spread = (patch, keys = null) => {
+    setTouched(true)
+    setVariants((v) => ({ ...v, drafts: v.drafts.map((d) => (d.key === tab || (keys && !keys.includes(d.key)) ? d : { ...d, values: { ...d.values, ...patch } })) }))
+  }
+  const setOption = (name, value) => {
+    setTouched(true)
+    setVariants((v) => ({
+      ...v,
+      drafts: v.drafts.map((d) => {
+        if (d.key !== tab) return d
+        return { ...d, options: d.options.some((o) => o.name === name) ? d.options.map((o) => (o.name === name ? { name, value } : o)) : [...d.options, { name, value }] }
+      }),
+    }))
+  }
+
+  /** Помилки вкладки key (null — вікно звичайного товару): відкрити її, розкрити розділи, фокус на перше хибне поле. */
+  const showErrors = (next, key, problems) => {
+    if (key && key !== tab) openTab(next, key)
+    for (const { name, message } of problems) setError(name, { type: 'server', message })
+    onInvalid(Object.fromEntries(problems.map((p) => [p.name, true])))
+  }
+  /** Кількість і мінімум варіанта: точність одиниці; залишок змінився, поки вікно відкрите → [{ name, message }]. */
+  const quantityProblems = (draft, unit) => {
+    const out = []
+    for (const name of ['quantity', 'minStock']) {
+      const text = String(draft.values[name] ?? '').trim()
+      const changed = text !== String(draft.opened[name] ?? '').trim() || unit !== draft.opened.unit
+      const problem = text && changed ? qtyError(text, unit) : null
+      if (problem) out.push({ name, message: problem })
+    }
+    if (!out.length && typedQuantity(draft)) {
+      const live = stockAt(getProductById(draft.id), store.id)
+      if (Math.abs(live - draft.stock) > 0.0005) {
+        const text = (n) => String(Math.round(n * 1000) / 1000).replace('.', ',')
+        const was = draft.stock
+        draft.stock = live
+        out.push({ name: 'quantity', message: `Залишок змінився: було ${text(was)}, зараз ${text(live)}. Перевірте кількість і збережіть ще раз.` })
+      }
+    }
+    return out
+  }
+  const typedQuantity = (draft) => Boolean(draft.id && canCorrect && draft.stock != null && Math.abs(toNum(draft.values.quantity) - draft.stock) > 0.0005)
+
+  /** Зберегти варіанти (plain — лишився один, варіанти вимкнено). */
+  const saveAll = async ({ common, drafts, removed }, plain = false) => {
+    // варіант не чіпали — його дані не перезаписуємо: хтось міг змінити їх з іншого пристрою (видалили — і в нас його немає)
+    const untouched = (d) => Boolean(d.id && d.initial && !typedQuantity(d) && ownData(d.options, d.values) === d.initial)
+    // копії: перевірка записує в них свіжий залишок
+    const list = drafts.filter((d) => !untouched(d) || getProductById(d.id)).map((d) => ({ ...d }))
+    if (!list.length) return
+    const next = { common, drafts: list, removed }
+    const bad = []
+    if (!plain) {
+      const check = schema.safeParse({ ...EMPTY_PRODUCT, ...common })
+      if (!check.success) bad.push({ key: 'all', problems: check.error.issues.map((i) => ({ name: String(i.path[0]), message: i.message })) })
+    }
+    for (const d of list) {
+      const problems = quantityProblems(d, common.unit)
+      if (!plain) {
+        if (!d.options.some((o) => o.value.trim())) problems.push({ name: 'root.options', message: 'Впишіть значення варіанта' })
+        const check = schema.safeParse({ ...d.values, ...pick({ ...EMPTY_PRODUCT, name: '-', unit: common.unit }, SHARED_KEYS) })
+        if (!check.success) problems.push(...check.error.issues.map((i) => ({ name: String(i.path[0]), message: i.message })))
+      }
+      if (problems.length) bad.push({ key: d.key, problems })
+    }
+    if (bad.length) {
+      const first = bad.find((b) => b.key === tab) ?? bad[0]
+      setBadTabs(bad.map((b) => b.key).filter((k) => k !== first.key))
+      if (!plain) setVariants(next)
+      showErrors(next, plain ? null : first.key, first.problems)
+      return
+    }
+    setBadTabs([])
+    setBusy(true)
+    let saved
+    try {
+      saved = await saveVariants(network.id, store.id, {
+        variantGroupId: groupKey,
+        common: { ...common, discount: formToRule(common) },
+        items: list.map((d) => ({
+          id: d.id ?? undefined,
+          options: d.options,
+          keep: untouched(d),
+          card: {
+            ...pick(d.values, ['codes', 'sku', 'salePrice', 'saleCurrency', 'uktzed', 'vat', 'specs', 'photos', 'mainPhoto', 'minStock']),
+            ...(showPurchase ? pick(d.values, ['purchasePrice', 'purchaseCurrency']) : {}),
+            // з приходу — кількість іде рядками документа
+            quantity: toDocument ? '' : d.values.quantity,
+          },
+        })),
+        removeIds: removed.filter((id) => getProductById(id)),
+        plain,
+      })
+    } catch (error) {
+      const known = { options: 'root.options', photos: 'photos', codes: 'codes' }
+      const key = error?.item !== undefined ? list[error.item].key : error?.field === 'name' ? 'all' : tab
+      setBusy(false)
+      showErrors(next, plain ? null : key, [{ name: known[error?.field] ?? (EMPTY_PRODUCT[error?.field] !== undefined ? error.field : 'root.server'), message: error?.message || 'Не вдалося зберегти товар. Спробуйте ще раз.' }])
+      return
+    }
+    // товар уже записано: помилка залишку — сповіщенням, а не другим «Зберегти» (нові варіанти записались би двічі)
+    const all = saved.map((p, i) => ({ product: p, quantity: list[i].id ? 0 : toNum(list[i].values.quantity) }))
+    try {
+      const changes = list.map((d) => typedQuantity(d) && { productId: d.id, quantity: toNum(d.values.quantity) }).filter(Boolean)
+      if (changes.length) importStock(network.id, store.id, changes, 'Зміна кількості в картці товару')
+      if (!toDocument) recordOpeningStocks(network.id, store.id, all)
+    } catch (error) {
+      showNotice({ title: 'Товар збережено, а залишок — ні', text: error?.message || 'Перевірте кількість варіантів', tone: 'error' })
+    }
+    setBusy(false)
+    close()
+    onSaved?.(saved[0], { quantity: all[0].quantity, all })
+    if (getPrinterSettings().labelOnSave) onPrintLabel?.(plain ? saved[0] : saved)
+  }
+
+  // поля відкритої вкладки — для підписів вкладок і «Поставити всім»
+  const LIVE = ['salePrice', 'saleCurrency', 'purchasePrice', 'purchaseCurrency', 'quantity', 'minStock', 'photos', 'mainPhoto', 'uktzed', 'vat', 'specs', 'unit']
+  const liveValues = useWatch({ control: form.control, name: LIVE })
+  const live = Object.fromEntries(LIVE.map((key, i) => [key, liveValues[i]]))
+  const drafts = (variants?.drafts ?? []).map((d) => (d.key === tab ? { ...d, values: { ...d.values, ...live } } : d))
+  const current = drafts.find((d) => d.key === tab) ?? null
+  const commonPhotos = tab === 'all' && variants ? { photos: live.photos ?? [], mainPhoto: live.mainPhoto } : variants?.common
+  const unitShort = UNITS[(tab === 'all' ? live.unit : variants?.common.unit) ?? 'pcs']?.short ?? ''
+  const names = drafts.length ? namesOf(drafts.map((d) => ({ variant: { groupId: '-', common: [], options: d.options } }))) : []
+  const draftLabel = (d) => labelOf(d.options.map((o) => ({ ...o, value: o.value.trim() }))) || 'Без назви'
+  const money = (value, code) => (String(value ?? '').trim() ? formatAmount(parseDecimal(value), code || BASE_CURRENCY, kindOf(currencies, code)) : '')
+  const tabItems = drafts.map((d) => {
+    const qty = toNum(d.values.quantity)
+    const own = d.values.photos?.length > 0
+    return {
+      key: d.key,
+      label: draftLabel(d),
+      sub: [money(d.values.salePrice, d.values.saleCurrency) || 'без ціни', (exact || !d.id) && (qty > 0 ? `${qtyFormat.format(qty)} ${unitShort}` : 'немає')].filter(Boolean).join(' · '),
+      state: toDocument || (!exact && d.id) ? 'ok' : stockState(qty, toNum(d.values.minStock)),
+      photos: own ? d.values.photos : (commonPhotos?.photos ?? []),
+      mainPhoto: own ? d.values.mainPhoto : commonPhotos?.mainPhoto,
+      bad: badTabs.includes(d.key),
+    }
+  })
+  const total = drafts.reduce((sum, d) => sum + toNum(d.values.quantity), 0)
+
+  /** «Поставити всім 490,00 ₴» — коли в інших варіантів інша ціна. */
+  const priceForAll = (name, currencyName, title) => {
+    const mine = money(live[name], live[currencyName])
+    const other = drafts.filter((d) => d.key !== tab && money(d.values[name], d.values[currencyName]) !== mine)
+    if (!mine || !other.length) return null
+    const prices = new Set(other.map((d) => money(d.values[name], d.values[currencyName])))
+    const [only] = prices
+    const text = prices.size > 1 ? `${title} в інших варіантів — різна` : only ? `У ${plural(other.length, VARIANT_GEN)} ${title.toLocaleLowerCase('uk')} ${only}` : `У ${plural(other.length, VARIANT_GEN)} ${title.toLocaleLowerCase('uk')} не вказана`
+    return <ForAll text={text} button={`Поставити всім ${mine}`} onClick={() => spread({ [name]: live[name], [currencyName]: live[currencyName] })} />
+  }
+  const sectionForAll = (key) => {
+    const others = drafts.filter((d) => d.key !== tab)
+    if (key === 'photos') {
+      // фото одного кольору — однакові: решті варіантів з тим самим першим значенням
+      const value = current.options[0]?.value.trim()
+      const same = value && live.photos?.length ? others.filter((d) => d.options[0]?.value.trim() === value && JSON.stringify(d.values.photos) !== JSON.stringify(live.photos)) : []
+      return same.length > 0 && names.length > 1 ? <ForAll button={`Поставити всім «${value}»`} onClick={() => spread({ photos: live.photos, mainPhoto: live.mainPhoto }, same.map((d) => d.key))} /> : null
+    }
+    const text = {
+      vat: (v) => v.vat,
+      tax: (v) => String(v.uktzed ?? '').replace(/\D/g, ''),
+      specs: (v) => JSON.stringify((v.specs ?? []).filter((s) => s.name.trim() && s.value.trim()).map((s) => [s.group?.trim() ?? '', s.name.trim(), s.value.trim()])),
+    }[key]
+    if (!text || others.every((d) => text(d.values) === text(live))) return null
+    // ставка ПДВ залежить від коду — разом з ним
+    const patch = key === 'vat' ? { vat: live.vat } : key === 'tax' ? { uktzed: live.uktzed, vat: live.vat } : { specs: (live.specs ?? []).map((s) => ({ ...s })) }
+    return <ForAll button="Поставити всім варіантам" onClick={() => spread(patch)} />
+  }
+  const optionError = form.formState.errors.root?.options?.message
+  const slots = current && {
+    top: (
+      <div className="grid gap-6 sm:grid-cols-2 sm:gap-x-3">
+        {names.map((name, i) => (
+          <FormField key={name} id={`${formId}-option-${i}`} label={name} error={i === 0 ? optionError : undefined}>
+            {(f) => <Input {...f} value={current.options.find((o) => o.name.toLocaleLowerCase('uk') === name.toLocaleLowerCase('uk'))?.value ?? ''} maxLength={60} autoComplete="off" onChange={(event) => setOption(name, event.target.value)} />}
+          </FormField>
+        ))}
+      </div>
+    ),
+    prices: (
+      <>
+        {priceForAll('salePrice', 'saleCurrency', 'Ціна')}
+        {showPurchase && priceForAll('purchasePrice', 'purchaseCurrency', 'Закупівля')}
+      </>
+    ),
+    section: sectionForAll,
+    bottom: (!current.id || !getProductById(current.id) || can(network, store.id, 'productsDelete')) && (
+      <div className="flex justify-end">
+        <Button type="button" variant="danger" onClick={() => (current.id && getProductById(current.id) ? setDeleting(true) : removeDraft())}>
+          <Trash2 aria-hidden="true" />
+          Видалити варіант
+        </Button>
+      </div>
+    ),
+  }
+
   const onSubmit = async (values) => {
+    if (restored) {
+      // варіанти вимкнули: лишився один — знову звичайний товар
+      await saveAll({ common: { ...pick(values, COMMON_KEYS), photos: [], mainPhoto: 0 }, drafts: [makeDraft([], values, { id: restored.id, stock: openedStock.current, opened: openedForm.current })], removed: restored.removed }, true)
+      return
+    }
     let saved
     let quantity = 0
     // штуки — лише цілі, кг — до 3 знаків після коми (lib/units); підказка під полем
@@ -922,10 +1343,35 @@ export function ProductDialog({
     if (getPrinterSettings().labelOnSave) onPrintLabel?.(saved)
   }
 
+  const saving = isSubmitting || busy
+  const fields = (mode, extra = {}) => (
+    <ProductFields
+      // вкладка — свої поля: розкрита камера, підказки й ставка за кодом не переходять з варіанта на варіант
+      key={variants ? tab : 'plain'}
+      mode={mode}
+      formId={formId}
+      form={form}
+      network={network}
+      store={store}
+      currencies={currencies}
+      expanded={expanded}
+      onToggle={toggleSection}
+      onClose={close}
+      quantityLocked={!isNew && !canCorrect}
+      quantityPlaceholder={quantityPlaceholder}
+      showPurchase={showPurchase}
+      quantityLabel={toDocument ? 'Кількість у приході' : undefined}
+      specsSlot={fullWindow ? <SpecsTab networkId={network.id} rows={specRows} onChange={setSpecs} /> : null}
+      specsSummary={specsSummary}
+      {...extra}
+    />
+  )
+
   return (
-    <Dialog open={open} onOpenChange={(value) => !isSubmitting && onOpenChange(value)}>
+    <Dialog open={open} onOpenChange={(value) => !saving && onOpenChange(value)}>
       <DialogContent
-        className="sm:max-w-3xl"
+        // з варіантами — ширше й сталої висоти: вкладки різної довжини, а вікно не стрибає
+        className={variants ? 'sm:h-[min(48rem,calc(100dvh-1.5rem))] sm:max-w-5xl' : 'sm:max-w-3xl'}
         // Esc у розкритому розділі (фокус у його полях чи на його рядку) — згорнути розділ, а не закрити вікно з усім введеним
         onEscapeKeyDown={(event) => {
           const key = document.activeElement?.closest?.('[data-section]')?.dataset.section
@@ -941,25 +1387,60 @@ export function ProductDialog({
         <form
           id={formId}
           noValidate
-          onSubmit={handleSubmit(onSubmit, onInvalid)}
+          className="flex flex-col gap-6"
+          onSubmit={
+            variants
+              ? (event) => {
+                  event.preventDefault()
+                  if (!saving && variants.drafts.length) saveAll(stashed())
+                }
+              : handleSubmit(onSubmit, onInvalid)
+          }
         >
-          <ProductFields
-            formId={formId}
-            form={form}
-            network={network}
-            store={store}
-            currencies={currencies}
-            expanded={expanded}
-            onToggle={toggleSection}
-            onClose={close}
-            quantityLocked={!isNew && !canCorrect}
-            quantityPlaceholder={quantityPlaceholder}
-            showPurchase={showPurchase}
-            quantityLabel={toDocument ? 'Кількість у приході' : undefined}
-            specsSlot={fullWindow ? <SpecsTab networkId={network.id} rows={specRows} onChange={setSpecs} /> : null}
-            specsSummary={specsSummary}
-          />
+          {(variants || canAdd) && (
+            <VariantsSwitch
+              on={Boolean(variants)}
+              onChange={turnVariants}
+              disabled={Boolean(variants) && variants.drafts.length > 1}
+              note={variants?.drafts.length > 1 ? 'У кожного варіанта — свої дані. Вимкнути можна, коли лишиться один варіант' : undefined}
+            />
+          )}
+          {variants ? (
+            <div className={phone ? 'flex flex-col gap-6' : 'grid grid-cols-[15rem_minmax(0,1fr)] gap-3'}>
+              <VariantNav
+                phone={phone}
+                items={tabItems}
+                tab={tab}
+                onTab={goTab}
+                canAdd={canAdd}
+                panelId={`${formId}-panel`}
+                allSub={drafts.length ? [plural(drafts.length, VARIANT_FORMS), exact && `${qtyFormat.format(total)} ${unitShort}`].filter(Boolean).join(' · ') : 'Назва, група, фото'}
+              />
+              <div id={`${formId}-panel`} role="tabpanel" className="flex min-w-0 flex-col gap-6">
+                {tab === 'all' && fields('common', { maxPhotos: MAX_PRODUCT_PHOTOS - Math.max(0, ...drafts.map((d) => d.values.photos?.length ?? 0)) })}
+                {tab === 'add' && <VariantAdd names={names} existing={drafts.map((d) => ({ key: d.key, label: draftLabel(d), options: d.options }))} firstNote={seedNote(seed, drafts)} onCreate={createVariants} />}
+                {current &&
+                  fields('variant', {
+                    slots,
+                    commonPhotos: variants.common.photos.length,
+                    maxPhotos: MAX_PRODUCT_PHOTOS - variants.common.photos.length,
+                    quantityLocked: Boolean(current.id) && !canCorrect,
+                    quantityPlaceholder: current.id ? quantityPlaceholder : '0',
+                  })}
+              </div>
+            </div>
+          ) : (
+            fields('plain')
+          )}
         </form>
+        <ConfirmDialog
+          open={deleting}
+          onOpenChange={setDeleting}
+          title={`Видалити варіант «${current ? draftLabel(current) : ''}»?`}
+          description="Зникне з усіх магазинів і складів разом із залишком, коли збережете товар. У чеках і документах лишиться."
+          confirmLabel="Видалити"
+          onConfirm={removeDraft}
+        />
 
         {/*
           Перемикач «Друкувати етикетку» ліворуч, «Зберегти» / «Додати» праворуч — в один ряд і на телефоні
@@ -980,10 +1461,10 @@ export function ProductDialog({
             type="submit"
             form={formId}
             className="max-sm:flex-1"
-            disabled={isSubmitting || (!isNew && !isDirty)}
+            disabled={saving || (variants ? !variants.drafts.length : false) || (!isNew && !isDirty && !touched)}
           >
-            {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
-            {isSubmitting
+            {saving && <Loader2 className="animate-spin" aria-hidden="true" />}
+            {saving
               ? isNew
                 ? 'Додаємо…'
                 : 'Зберігаємо…'

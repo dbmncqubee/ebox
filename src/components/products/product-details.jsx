@@ -1,9 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 
 import { ProductPhoto } from '@/components/product-photo'
 import { ProductSupply } from '@/components/products/product-supply'
 import { StockPlaces } from '@/components/products/stock-elsewhere'
 import { ProductPhotosDialog } from '@/components/products/product-photos-dialog'
+import { ProductThumb } from '@/components/product-thumb'
+import { groupPriceText, groupState } from '@/components/products/variant-row'
+import { StockBadge } from '@/components/stock-badge'
+import { optionLabel, optionsOf } from '@/lib/variants'
 import { SpecsList } from '@/components/products/product-specs'
 import { dateFormat, timeFormat } from '@/components/store/receipt-details'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
@@ -69,10 +73,12 @@ function Price({ value, code, currencies, rates, huge = false, rounding = null }
  * блоку немає зовсім) → ціна продажу і кількість «Тут» → закупівля, артикул, код, одиниця → залишки
  * в усіх магазинах і складах мережі, які бачить користувач. Блоки через 24px (gap-4).
  */
-/* places — «Уся мережа» на сторінці «Товари»: «Усього» замість «Тут», без мінімуму й руху (вони — окремої точки). */
-export function ProductDetails({ network, store, places = null, product, showPurchase = true }) {
+/* places — «Уся мережа» на сторінці «Товари»: «Усього» замість «Тут», без мінімуму й руху (вони — окремої точки).
+   group — товар з варіантами (lib/variants): загальні фото, ціна «від», залишок разом і варіанти рядками (onSelect — картка варіанта). */
+export function ProductDetails({ network, store, places = null, product: one, group = null, onSelect, showPurchase = true }) {
   const rates = useRates()
   const currencies = network.currencies ?? []
+  const product = useMemo(() => (group ? { ...one, ...group.face } : one), [one, group])
   const photos = product.photos ?? []
   const main = Math.min(product.mainPhoto ?? 0, Math.max(photos.length - 1, 0))
   const [shownIndex, setShownIndex] = useState(main)
@@ -82,9 +88,12 @@ export function ProductDetails({ network, store, places = null, product, showPur
   // залишок очима людини: де їй видно лише «є / немає» — без чисел (lib/rules stockMode)
   const sv = useStockView(network)
   const hereId = places ? null : store.id
-  const here = places ? round3(places.reduce((acc, x) => acc + sv.qty(product, x.item.id), 0)) : sv.qty(product, store.id)
-  const hereState = stockState(here, places || !sv.exactAt(store.id) ? 0 : minStockAt(product, store.id))
-  const supplyOf = useMemo(() => [product], [product])
+  const qtyOf = (p) => (places ? round3(places.reduce((acc, x) => acc + sv.qty(p, x.item.id), 0)) : sv.qty(p, store.id))
+  const stateOf = (p) => stockState(qtyOf(p), places || !sv.exactAt(store.id) ? 0 : minStockAt(p, store.id))
+  const here = group ? round3(group.variants.reduce((acc, p) => acc + qtyOf(p), 0)) : qtyOf(product)
+  const hereState = group ? groupState(group.variants, stateOf) : stateOf(product)
+  const uahOf = (p) => (p.salePrice == null || p.salePrice === '' ? null : roundPrice(!p.saleCurrency || p.saleCurrency === BASE_CURRENCY ? Number(p.salePrice) : toUah(p.salePrice, resolveRate(currencies, p.saleCurrency, rates)), roundingOf(network)))
+  const supplyOf = useMemo(() => group?.variants ?? [product], [group, product])
   // стрілки ← / → — попереднє / наступне фото цього товару, поки панель відкрита (рішення власника 2026-11-21);
   // у полях, меню й відкритих вікнах стрілки працюють як завжди; закрита панель (inert) не слухає
   const photosRef = useRef(null)
@@ -154,7 +163,11 @@ export function ProductDetails({ network, store, places = null, product, showPur
       <div className={PANEL_STATS}>
         <div className="flex min-w-0 flex-col gap-1.5">
           <span className="text-small text-muted-foreground">Ціна продажу</span>
-          <Price value={product.salePrice} code={product.saleCurrency} currencies={currencies} rates={rates} rounding={roundingOf(network)} huge />
+          {group ? (
+            <span className="text-2xl leading-none font-semibold tracking-tight tabular-nums">{groupPriceText(group.variants, uahOf)}</span>
+          ) : (
+            <Price value={product.salePrice} code={product.saleCurrency} currencies={currencies} rates={rates} rounding={roundingOf(network)} huge />
+          )}
         </div>
         <div className="flex min-w-0 flex-col items-end gap-1.5 text-right">
           <span className="text-small text-muted-foreground">{places ? 'Усього' : 'Тут'}</span>
@@ -167,7 +180,15 @@ export function ProductDetails({ network, store, places = null, product, showPur
       {/* Дані: назва → значення, без ліній (власник 2026-12-10, варіант C) */}
       <dl className={PANEL_DL}>
         {/* ціна закупівлі — лише з правилом «Бачити ціну закупівлі» */}
-        {showPurchase && (
+        {/* варіант — чим відрізняється: Колір · Чорний, Розмір · M */}
+        {!group &&
+          optionsOf(product).map((o) => (
+            <Fragment key={o.name}>
+              <dt className="text-muted-foreground">{o.name}</dt>
+              <dd className="break-words">{o.value}</dd>
+            </Fragment>
+          ))}
+        {showPurchase && !group && (
           <>
             <dt className="text-muted-foreground">Закупівля</dt>
             <dd>
@@ -175,13 +196,13 @@ export function ProductDetails({ network, store, places = null, product, showPur
             </dd>
           </>
         )}
-        {product.sku && (
+        {!group && product.sku && (
           <>
             <dt className="text-muted-foreground">Артикул</dt>
             <dd className="font-mono break-all">{product.sku}</dd>
           </>
         )}
-        {product.code && (
+        {!group && product.code && (
           <>
             <dt className="text-muted-foreground">Штрихкод</dt>
             <dd className="font-mono break-all">{product.code}</dd>
@@ -199,7 +220,7 @@ export function ProductDetails({ network, store, places = null, product, showPur
         <dt className="text-muted-foreground">Знижка</dt>
         <dd>{discountText(network, product)}</dd>
         {/* ставка ПДВ — лише в мережі-платника ПДВ */}
-        {isVatPayerNetwork(network) && (
+        {!group && isVatPayerNetwork(network) && (
           <>
             <dt className="text-muted-foreground">ПДВ</dt>
             <dd>
@@ -207,7 +228,7 @@ export function ProductDetails({ network, store, places = null, product, showPur
             </dd>
           </>
         )}
-        {!places && sv.exactAt(store.id) && minStockAt(product, store.id) > 0 && (
+        {!group && !places && sv.exactAt(store.id) && minStockAt(product, store.id) > 0 && (
           <>
             <dt className="text-muted-foreground">Мін. залишок</dt>
             <dd>
@@ -218,7 +239,34 @@ export function ProductDetails({ network, store, places = null, product, showPur
       </dl>
 
       {/* характеристики: Бренд · Bosch… (вкладка «Характеристики» вікна товару) */}
-      <SpecsList product={product} headingClass={PANEL_HEADING} />
+      {!group && <SpecsList product={product} headingClass={PANEL_HEADING} />}
+
+      {group && (
+        <section className="flex flex-col gap-3">
+          <h3 className={PANEL_HEADING}>Варіанти</h3>
+          <ListBox as="ul">
+            {group.variants.map((p) => {
+              const uah = uahOf(p)
+              return (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    onClick={() => onSelect?.(p.id)}
+                    className="flex min-h-14 w-full items-center gap-3 rounded-md px-3 py-2 text-left outline-none transition-colors hover:bg-gs-a100 focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
+                  >
+                    <ProductThumb product={p} name={optionLabel(p)} />
+                    <span className="min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]">{optionLabel(p)}</span>
+                    <span className="flex shrink-0 flex-col items-end gap-0.5 text-xs">
+                      <span className="text-sm tabular-nums">{uah == null ? '—' : formatUah(uah)}</span>
+                      <StockBadge state={stateOf(p)} text={sv.text(qtyOf(p), p.unit, hereId)} />
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ListBox>
+        </section>
+      )}
 
 
       {/* Залишки по точках: кількість або «є / немає», працівнику — «Попросити» (рішення власника 2026-11-25) */}
@@ -226,7 +274,7 @@ export function ProductDetails({ network, store, places = null, product, showPur
 
       <ProductSupply network={network} products={supplyOf} showPurchase={showPurchase} />
 
-      {!places && <ProductMovements store={store} product={product} />}
+      {!places && !group && <ProductMovements store={store} product={product} />}
 
       <ProductPhotosDialog product={viewing ? { ...product, mainPhoto: current } : undefined} open={viewing} onOpenChange={setViewing} />
     </>

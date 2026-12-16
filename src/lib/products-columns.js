@@ -109,6 +109,7 @@ export const COLUMNS = [
     ],
   },
   // шлях групи «Напої / Пиво» (lib/discounts); яких груп немає — створюються
+  // (після «Назви» — ще стовпці варіантів «Варіант: Колір», «Варіант: Розмір»…: будь-яка характеристика, variantColumn нижче)
   {
     key: 'group',
     header: 'Група',
@@ -344,7 +345,27 @@ export const COLUMNS = [
     ],
     photo: true,
   },
+  // спільні фото товару з варіантами (у «Фото» — свої фото варіанта)
+  {
+    key: 'commonPhotos',
+    header: 'Загальне фото',
+    aliases: ['загальні фото', 'общее фото', 'общие фото'],
+    photo: true,
+    variant: true,
+  },
 ]
+
+/** Стовпець варіанта: «Варіант: Колір» → поле «variant:Колір»; інакше null. */
+const VARIANT_KEY = 'variant:'
+export const VARIANT_HEADER = 'Варіант: '
+const variantKeyOf = (raw) => {
+  const m = String(raw ?? '')
+    .trim()
+    .match(/^вар[іи]ант\s*:\s*(\S.*)$/iu)
+  return m ? `${VARIANT_KEY}${m[1].trim().replace(/\s+/g, ' ').slice(0, 40)}` : null
+}
+/** «variant:Колір» → «Колір»; звичайне поле — null. */
+export const variantNameOf = (key) => (key?.startsWith(VARIANT_KEY) ? key.slice(VARIANT_KEY.length) : null)
 
 /**
  * Поля, яких немає у вивантаженні, але є в інших програмах: «Ваговий товар» (Checkbox, Poster: так / ні) — одиниця «кг»,
@@ -370,6 +391,8 @@ export const FIELD_LABELS = {
   ...Object.fromEntries(COLUMNS.map((c) => [c.key, c.header])),
   weighed: 'Ваговий (так — кг)',
 }
+
+export const fieldLabel = (key) => (variantNameOf(key) ? `${VARIANT_HEADER}${variantNameOf(key)}` : FIELD_LABELS[key])
 
 /**
  * «Код» без уточнення — двозначний: у Checkbox, 1С/BAS, Prom («Код_товару»), Poster це код товару в тій програмі
@@ -457,6 +480,8 @@ const exactKey = new Map(COLUMNS.flatMap((c) => [[cleanHeader(c.header).text, c.
 export function headerKey(raw) {
   const { text, lang } = cleanHeader(raw)
   if (!text) return { key: null, sure: true, lang }
+  const variant = variantKeyOf(raw)
+  if (variant) return { key: variant, sure: true, lang: null }
   if (CODE_LIKE.has(text)) return { key: 'code', sure: false, ambiguous: true, lang }
   if (WEIGHED.has(text)) return { key: 'weighed', sure: true, lang }
   if (EXTRA_CODES.has(text)) return { key: 'code', sure: true, extra: true, lang }
@@ -628,7 +653,7 @@ export function detectColumns(rows, { override = null } = {}) {
   }
   for (const c of columns) {
     if (c.key && byKey.get(c.key) !== c) {
-      c.note = `поле «${FIELD_LABELS[c.key]}» вже бере стовпець «${byKey.get(c.key).header}»`
+      c.note = `поле «${fieldLabel(c.key)}» вже бере стовпець «${byKey.get(c.key).header}»`
       c.key = null
       c.sure = true
     }

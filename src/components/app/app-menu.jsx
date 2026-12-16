@@ -27,6 +27,7 @@ import { useNotifications, useSettingsDots, useVisibleNotifications } from '@/ho
 import { canSeeJournal, useJournalUnread } from '@/lib/journal'
 import { lockDevice, useLock } from '@/lib/lock'
 import { useWhatsNewUnseen } from '@/lib/whats-new'
+import { baseName, isVariant, optionLabel } from '@/lib/variants'
 import { isStaffAccount, leaveNetwork } from '@/lib/members'
 import { canSeePoints, placesWith } from '@/lib/menu'
 import { canSeeCustomers, customerName, phoneLabel } from '@/lib/customers'
@@ -181,7 +182,9 @@ function useMenuSearch(input) {
       const { network, places } = seen.get(p.networkId)
       const place = places.find((x) => Number(p.stock?.[x.item.id]) > 0) ?? places[0]
       const to = soloOf(network) ? locationProductsPath(network.id, place.kind, place.item.id) : networkProductsPath(network.id, `${place.kind}:${place.item.id}`)
-      return { key: p.id, to, label: p.name, sub: [p.sku, many ? network.name : ''].filter(Boolean).join(' · '), icon: Package, match: () => false }
+      // варіант — спершу чим відрізняється: довга назва обрізається, а «Чорний, M» має бути видно
+      const label = isVariant(p) ? `${optionLabel(p)} · ${baseName(p)}` : p.name
+      return { key: p.id, to, label, sub: [p.sku, many ? network.name : ''].filter(Boolean).join(' · '), icon: Package, match: () => false }
     })
   // дії: «Додати товар», «Нова акція» — сторінка відкриває вікно сама (?new=…, hooks/use-url-action)
   const withParam = (to, key, value) => `${to}${to.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(value)}`

@@ -398,7 +398,7 @@ async function runExcelImport({ network, store, items, skipped, newCurrencies, c
   importWatcher = watcher
   const task = startTask({ kind: EXCEL_TASK, title: 'Завантаження з Excel', detail: 'Готуємо…' })
   const total = items.length
-  const photoTotal = items.reduce((sum, i) => sum + (i.photoSources?.length ?? 0), 0)
+  let photoTotal = items.reduce((sum, i) => sum + (i.photoSources?.length ?? 0), 0)
   let rowsDone = 0
   let photosDone = 0
   let shownAt = 0
@@ -436,16 +436,20 @@ async function runExcelImport({ network, store, items, skipped, newCurrencies, c
     // 1) товари — частинами по PRODUCTS_PART без фото (фото товару, що вже є, поки лишаються старі): за секунди всі товари вже
     //    в «Товари», а програма між частинами відповідає (кожна частина — один запис, а не 100 рядків — один запис)
     const idOfRow = new Map()
+    const groupOfRow = new Map() // рядок → товар з варіантами (lib/variants)
     for (let from = 0; from < items.length; from += PRODUCTS_PART) {
       const part = items.slice(from, from + PRODUCTS_PART).map((i) => {
-        const { photoSources: _sources, existing: _existing, ...item } = withGroup(i)
+        const { photoSources: _sources, commonSources: _common, existing: _existing, ...item } = withGroup(i)
         return item
       })
       const result = await importProducts(network.id, store.id, part)
       added.push(...result.added)
       updated.push(...result.updated)
       failed.push(...result.errors)
-      for (const r of [...result.added, ...result.updated]) idOfRow.set(r.row, r.product.id)
+      for (const r of [...result.added, ...result.updated]) {
+        idOfRow.set(r.row, r.product.id)
+        if (r.product.variant) groupOfRow.set(r.row, r.product.variant.groupId)
+      }
       rowsDone += part.length
       show(true)
       await new Promise((resolve) => setTimeout(resolve, 0))
@@ -454,6 +458,14 @@ async function runExcelImport({ network, store, items, skipped, newCurrencies, c
     //    окремими файлами «ph:…»), потоки не чекають кінця частини; готові фото дописуються в товари пачками — раз на
     //    PHOTOS_FLUSH_MS чи PHOTOS_FLUSH_PRODUCTS товарів, тож таблиця не перемальовується на кожен товар
     const jobs = items.flatMap((item) => (idOfRow.has(item.row) ? (item.photoSources ?? []).map((source, n) => ({ row: item.row, n, source })) : []))
+    // загальні фото — раз на товар (стовпець «Загальне фото» однаковий у всіх його варіантів)
+    for (const item of items) {
+      const key = item.commonSources?.length && groupOfRow.has(item.row) ? `variants:${groupOfRow.get(item.row)}` : null
+      if (!key || idOfRow.has(key)) continue
+      idOfRow.set(key, key)
+      item.commonSources.forEach((source, n) => jobs.push({ row: key, at: item.row, n, source }))
+      photoTotal += item.commonSources.length
+    }
     const refs = new Map() // рядок → фото
     const left = new Map() // рядок → скільки фото ще готуються
     for (const job of jobs) left.set(job.row, (left.get(job.row) ?? 0) + 1)
@@ -477,7 +489,7 @@ async function runExcelImport({ network, store, items, skipped, newCurrencies, c
           list[job.n] = await storePhoto(blob, hash)
           refs.set(job.row, list)
         } catch (err) {
-          photoProblems.push(`Рядок ${job.row}: ${err?.message || `не вдалося прочитати фото «${job.source.name}»`}`)
+          photoProblems.push(`Рядок ${job.at ?? job.row}: ${err?.message || `не вдалося прочитати фото «${job.source.name}»`}`)
         } finally {
           photosDone++
           left.set(job.row, left.get(job.row) - 1)

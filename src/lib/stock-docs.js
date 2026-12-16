@@ -878,8 +878,9 @@ export function correctStock(networkId, storeId, productId, quantity) {
  * Кількість з імпорту Excel: ОДНА проведена інвентаризація «Імпорт з Excel» на всі товари, у яких
  * кількість у цій точці відрізняється (факт = з файлу, облік = що було). Правила точки
  * «Інвентаризація» і «Проводити документи». changes — [{ productId, quantity }]. Нічого не змінилось — null.
+ * reason — звідки: кілька варіантів, змінених у вікні товару, — теж одним документом.
  */
-export function importStock(networkId, storeId, changes) {
+export function importStock(networkId, storeId, changes, reason = 'Імпорт з Excel') {
   const user = requireEdit(networkId, storeId, 'inventory')
   requireEdit(networkId, storeId, 'stockPost')
   const byId = new Map(getProductsSnapshot().map((p) => [p.id, p]))
@@ -910,7 +911,7 @@ export function importStock(networkId, storeId, changes) {
     authorName: formatShortName(user),
     supplier: '',
     invoice: '',
-    reason: 'Імпорт з Excel',
+    reason,
     mode: 'partial',
     lines,
   }

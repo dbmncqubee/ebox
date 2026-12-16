@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ImagePlus, Loader2, Star, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -11,13 +11,21 @@ import { MAX_PRODUCT_PHOTOS } from '@/lib/products'
  * Фото товару: плитки-квадрати 3 в ряд (з sm — 4), між ними 8px (gap-2).
  * На плитці: «×» (прибрати) і «★» (зробити головним; у головного — зафарбована й не
  * натискається) — кнопки 40px, від краю 4px.
- * Остання плитка — «Додати фото» (кілька файлів за раз).
+ * Остання плитка — «Додати фото» (кілька файлів за раз). max — менше, коли частину місць займають загальні фото товару.
  */
-export function ProductPhotos({ fieldProps, value = [], onChange, main = 0, onMain }) {
+export function ProductPhotos({ fieldProps, value = [], onChange, main = 0, onMain, max = MAX_PRODUCT_PHOTOS }) {
   const inputRef = useRef(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const left = MAX_PRODUCT_PHOTOS - value.length
+  const left = Math.max(0, max - value.length)
+  // поки фото оброблялось, відкрили вкладку іншого варіанта — туди його не додаємо
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
 
   const onFiles = async (event) => {
     const files = Array.from(event.target.files ?? [])
@@ -39,6 +47,7 @@ export function ProductPhotos({ fieldProps, value = [], onChange, main = 0, onMa
     if (files.length > left) {
       problems.push(`Можна додати ще лише ${left} фото — решту пропущено.`)
     }
+    if (!alive.current) return
     onChange([...value, ...added])
     setError(problems.join(' '))
     setBusy(false)

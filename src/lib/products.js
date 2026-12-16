@@ -28,6 +28,7 @@ import { normalizeRule } from '@/lib/discounts'
 import { UNITS } from '@/lib/units'
 import { isLegacyPhoto, isPhoto, isPhotoRef, storePhoto, storePhotos } from '@/lib/photos'
 import { parsedOf, rememberParsed, stringifyList } from '@/lib/json-cache'
+import { baseName, isVariant, isVariantData, joinPhotos, labelOf, MAX_VARIANTS, normalizeOptions, optionsKey, optionsOf, ownPhotosOf, variantName } from '@/lib/variants'
 
 
 /** Сколько фото можно добавить к товару. */
@@ -56,11 +57,11 @@ function readRaw() {
 }
 
 /**
- * Старі товари (один магазин: storeId + quantity) → товар мережі із залишком у цьому магазині. Товарів з варіантами більше
- * немає (власник 2026-12-06: «удали вообще вариантные товары… только обычные будут»): колишній варіант — звичайний товар
- * зі своєю назвою («Футболка S»), артикулом, ціною й залишком; зв’язок product.variant відкидаємо.
+ * Старі товари (один магазин: storeId + quantity) → товар мережі із залишком у цьому магазині. Варіанти старого вигляду
+ * (до 2026-12-06) — звичайні товари зі своєю назвою, артикулом, ціною й залишком: їхній зв’язок product.variant відкидаємо;
+ * нові (lib/variants, власник 2026-12-16) — лишаються.
  */
-const isCurrent = (product) => Boolean(product.stock) && !product.variant
+const isCurrent = (product) => Boolean(product.stock) && (!product.variant || isVariantData(product.variant))
 function migrate(product) {
   if (isCurrent(product)) return product
   const { storeId, quantity, variant: _variant, ...rest } = product
@@ -397,11 +398,128 @@ export async function updateProduct(productId, storeId, data) {
 }
 
 /**
+ * Зберегти товар з варіантами ОДНИМ записом (усе або нічого; lib/variants). Загальне — однакове в усіх варіантах.
+ *   common — { name (без характеристик), unit, groupId, discount, photos, mainPhoto };
+ *   items  — варіанти за порядком: [{ id? (без нього — новий), options: [{ name, value }], card: { codes, sku, uktzed, ціни, vat,
+ *            photos (свої), mainPhoto, specs, minStock, quantity (лише в нового — залишок у цій точці) } }];
+ *            keep: true замість card — варіант у вікні не чіпали: свої дані лишаються такими, як зараз у каталозі (хтось міг
+ *            змінити їх з іншого пристрою, поки вікно було відкрите), нове — лише загальне;
+ *   variantGroupId — немає — новий товар з варіантами (зокрема звичайний товар, у якому щойно ввімкнули варіанти);
+ *   removeIds — прибрані варіанти (правило «Видаляти товари»);
+ *   plain — варіанти вимкнули: лишився один, і він знову звичайний товар.
+ * Немає правила «Бачити ціну закупівлі» — purchasePrice не передають, вона лишається як була.
+ * Помилка варіанта — ProductError з item (номер у items). → [товар] за порядком items
+ */
+export async function saveVariants(networkId, storeId, { variantGroupId = null, common, items, removeIds = [], plain = false }) {
+  if (!items.length) throw new ProductError('Додайте хоча б один варіант', { code: 'INVALID', field: 'variants' })
+  if (items.length > MAX_VARIANTS) throw new ProductError(`В одному товарі — до ${MAX_VARIANTS} варіантів`, { code: 'INVALID', field: 'variants' })
+  if (removeIds.length) requireRule(networkId, storeId, 'productsDelete')
+  if (items.some((x) => x.id)) requireRule(networkId, storeId, 'productsEdit')
+  if (items.some((x) => !x.id)) requireRule(networkId, storeId, 'productsAdd')
+  const commonPhotos = (await storePhotos(common.photos ?? [])).filter(isPhoto)
+  const ownPhotos = []
+  for (const item of items) ownPhotos.push((await storePhotos(item.card?.photos ?? [])).filter(isPhoto))
+  // усе, що нижче, — без очікувань: між читанням і записом каталог не зміниться
+  const all = readAll()
+  const byId = new Map(all.map((p) => [p.id, p]))
+  const gone = new Set(removeIds)
+  const mine = new Set([...items.map((x) => x.id).filter(Boolean), ...gone])
+  const others = all.filter((p) => p.networkId === networkId && !mine.has(p.id))
+  const groupKey = variantGroupId ?? newId()
+  const commonMain = Math.min(Math.max(0, Math.trunc(Number(common.mainPhoto) || 0)), Math.max(commonPhotos.length - 1, 0))
+  const base = common.name.trim()
+  const now = new Date().toISOString()
+  const seen = new Map()
+  const saved = []
+  items.forEach((item, pos) => {
+    try {
+      const current = item.id ? byId.get(item.id) : null
+      if (item.id && (!current || current.networkId !== networkId)) throw new ProductError('Цей варіант уже видалили на іншому пристрої. Приберіть його й збережіть ще раз', { code: 'NOT_FOUND' })
+      const keep = Boolean(item.keep && current && isVariant(current) && !plain)
+      const options = keep ? optionsOf(current) : normalizeOptions(item.options)
+      if (!plain) {
+        if (!options.length) throw new ProductError('Впишіть значення варіанта', { code: 'INVALID', field: 'options' })
+        const key = optionsKey(options)
+        if (seen.has(key)) throw new ProductError(`Варіант «${labelOf(options)}» уже є`, { code: 'INVALID', field: 'options' })
+        seen.set(key, pos)
+      }
+      const variant = { groupId: groupKey, base, options, pos, common: commonPhotos, commonMain }
+      const own = keep ? ownPhotosOf(current) : ownPhotos[pos]
+      const photos = joinPhotos(own, (keep ? current.mainPhoto : item.card.mainPhoto) ?? 0, commonPhotos, commonMain)
+      if (photos.photos.length > MAX_PRODUCT_PHOTOS) {
+        throw new ProductError(`Не більше ${MAX_PRODUCT_PHOTOS} фото разом із загальними (їх ${commonPhotos.length})`, { code: 'INVALID', field: 'photos' })
+      }
+      if (keep) {
+        saved.push({ ...current, name: variantName(base, options), unit: UNITS[common.unit] ? common.unit : 'pcs', groupId: typeof common.groupId === 'string' ? common.groupId : '', discount: normalizeRule(common.discount), ...photos, variant })
+        return
+      }
+      const hidden = item.card.purchasePrice === undefined
+      const card = cleanCard(networkId, {
+        ...item.card,
+        ...(hidden ? { purchasePrice: current?.purchasePrice == null ? '' : String(current.purchasePrice), purchaseCurrency: current?.purchaseCurrency } : {}),
+        unit: common.unit,
+        groupId: common.groupId,
+        discount: common.discount,
+        ...photos,
+        name: plain ? base : variantName(base, options),
+      })
+      assertUnique([...others, ...saved], networkId, card)
+      const { variant: _was, ...rest } = current ?? { id: newId(), networkId }
+      saved.push({
+        ...rest,
+        ...card,
+        stock: current ? current.stock : { [storeId]: toNumber(item.card.quantity, 'quantity') },
+        minStock: item.card.minStock !== undefined ? withMinStock(current?.minStock, storeId, item.card.minStock) : (current?.minStock ?? {}),
+        createdAt: current?.createdAt ?? now,
+        ...(plain ? {} : { variant }),
+      })
+    } catch (error) {
+      error.item = pos
+      throw error
+    }
+  })
+  const next = new Map(saved.map((p) => [p.id, p]))
+  const added = saved.filter((p) => !byId.has(p.id))
+  // варіант, який тим часом додали з іншого пристрою (у вікні його не було), — загальне теж нове
+  const sibling = (p) => !plain && isVariant(p) && p.variant.groupId === groupKey && p.networkId === networkId
+  writeAll([...all.filter((p) => !gone.has(p.id)).map((p) => next.get(p.id) ?? (sibling(p) ? withCommon(p, saved[0]) : p)), ...added])
+  return saved
+}
+
+/** Загальне товару (назва, одиниця, група, знижка, загальні фото) — як у варіанта from; нічого не змінилось — той самий об’єкт. */
+function withCommon(product, from) {
+  const { base, common, commonMain } = from.variant
+  const v = product.variant
+  const same =
+    v.base === base && product.unit === from.unit && product.groupId === from.groupId && JSON.stringify(product.discount) === JSON.stringify(from.discount) && v.commonMain === commonMain && v.common.length === common.length && v.common.every((p, i) => p === common[i])
+  if (same) return product
+  const own = ownPhotosOf(product)
+  return {
+    ...product,
+    name: variantName(base, optionsOf(product)),
+    unit: from.unit,
+    groupId: from.groupId,
+    discount: from.discount,
+    ...joinPhotos(own.slice(0, MAX_PRODUCT_PHOTOS - common.length), own.length ? (product.mainPhoto ?? 0) : 0, common, commonMain),
+    variant: { ...v, base, common, commonMain },
+  }
+}
+
+/** Товари ids і всі варіанти тих самих товарів (група товару, назва — спільні для варіантів). */
+function withSiblings(all, ids) {
+  const set = new Set(ids)
+  const groups = new Set(all.filter((p) => set.has(p.id) && isVariant(p)).map((p) => p.variant.groupId))
+  if (groups.size) for (const p of all) if (isVariant(p) && groups.has(p.variant.groupId)) set.add(p.id)
+  return set
+}
+
+/**
  * Імпорт товарів з Excel (lib/products-excel.js) — одним записом. items:
  *   [{ row, id?, card: { name, sku, code, addCodes?, unit, purchasePrice?, purchaseCurrency?, salePrice, saleCurrency, uktzed? }, minStock? }]
  * Існуючий товар — за ID, інакше за штрихкодом (головним чи додатковим), інакше за артикулом (правило «Змінювати товари»);
  * немає — новий (правило «Додавати товари»). Порожня ціна (немає стовпця, порожня клітинка, немає правила
- * «Бачити ціну закупівлі») — у товару, що вже є, лишається як була. addCodes — до додаткових штрихкодів. Фото — лише якщо у файлі є фото товару (card.photos, уже «ph:…»). Кількість — окремо (stock-docs).
+ * «Бачити ціну закупівлі») — у товару, що вже є, лишається як була. variant: { base, options } — рядок варіанта (стовпці «Варіант: …»):
+ * рядки з тією самою назвою — один товар (той, що вже є в мережі, або новий); назва, група й одиниця — спільні для всіх його варіантів. addCodes — до додаткових штрихкодів. Фото — лише якщо у файлі є фото товару (card.photos, уже «ph:…»). Кількість — окремо (stock-docs).
  * → { added: [товар], updated: [товар], errors: [{ row, message }] }
  */
 export async function importProducts(networkId, storeId, items) {
@@ -453,6 +571,25 @@ export async function importProducts(networkId, storeId, items) {
       }
     }
   }
+  // товари з варіантами: назва без характеристик → товар (groupId); товар → його варіанти; поєднання значень → варіант
+  const groupOfBase = new Map()
+  const members = new Map()
+  const combo = new Map()
+  const join = (p) => {
+    const { groupId } = p.variant
+    if (!members.has(groupId)) members.set(groupId, new Map())
+    members.get(groupId).set(p.id, p)
+    combo.set(`${groupId}|${optionsKey(optionsOf(p))}`, p.id)
+    if (!groupOfBase.has(lower(baseName(p)))) groupOfBase.set(lower(baseName(p)), groupId)
+  }
+  const leave = (p) => combo.get(`${p.variant.groupId}|${optionsKey(optionsOf(p))}`) === p.id && combo.delete(`${p.variant.groupId}|${optionsKey(optionsOf(p))}`)
+  for (const p of all) if (p.networkId === networkId && isVariant(p)) join(p)
+  // рядок з ID варіанта каже, який це товар, — і для нових рядків з такою самою (можливо, новою) назвою
+  for (const item of items) {
+    const p = item.variant && item.id ? byId.get(item.id) : null
+    if (p && isVariant(p)) groupOfBase.set(lower(item.variant.base), p.variant.groupId)
+  }
+  const changedGroups = new Map() // товар → варіант з файлу, з якого беремо загальне
   // порожня ціна в товару, що вже є, — як була (а не 0)
   const kept = (value, was) => (value === undefined || value === null || value === '' ? String(was ?? '') : value)
   for (const item of items) {
@@ -461,7 +598,8 @@ export async function importProducts(networkId, storeId, items) {
       const current =
         (item.id && byId.get(item.id)) ||
         (fromFile.code && byCode.get(lower(fromFile.code))) ||
-        onlyBySku(fromFile.sku) ||
+        // варіант за артикулом не шукаємо: артикул буває один на всі варіанти товару
+        (!item.variant && onlyBySku(fromFile.sku)) ||
         null
       if (current && !canEditHere) throw new ProductError('Немає правила «Змінювати товари»', { code: 'FORBIDDEN' })
       if (!current && !canAddHere) throw new ProductError('Немає правила «Додавати товари»', { code: 'FORBIDDEN' })
@@ -488,6 +626,27 @@ export async function importProducts(networkId, storeId, items) {
         photos: item.card.photos ?? current?.photos ?? [],
         mainPhoto: item.card.photos ? 0 : (current?.mainPhoto ?? 0),
       }
+      let variant = null
+      if (item.variant) {
+        const options = normalizeOptions(item.variant.options)
+        const base = item.variant.base.trim()
+        const groupId = (current && isVariant(current) ? current.variant.groupId : groupOfBase.get(lower(base))) ?? newId()
+        const taken = combo.get(`${groupId}|${optionsKey(options)}`)
+        if (taken && taken !== current?.id) throw new ProductError(`Варіант «${labelOf(options)}» цього товару вже є`, { code: 'INVALID', field: 'options' })
+        const mates = members.get(groupId)
+        const first = mates?.values().next().value ?? null
+        variant = {
+          groupId,
+          base: !current && first ? baseName(first) : base,
+          options,
+          pos: current?.variant?.pos ?? Math.max(-1, ...[...(mates?.values() ?? [])].map((p) => p.variant.pos ?? 0)) + 1,
+          common: first?.variant.common ?? [],
+          commonMain: first?.variant.commonMain ?? 0,
+        }
+        data.name = variantName(variant.base, options)
+        // новий варіант товару, що вже є, — загальне від товару
+        if (!current && first) Object.assign(data, { unit: first.unit, groupId: first.groupId, discount: first.discount, photos: variant.common, mainPhoto: variant.commonMain })
+      } else if (current && isVariant(current)) data.name = current.name
       const card = cleanCard(networkId, data)
       assertFree(card, current?.id)
       if (current) {
@@ -495,10 +654,16 @@ export async function importProducts(networkId, storeId, items) {
           ...current,
           ...card,
           minStock: item.minStock !== undefined ? withMinStock(current.minStock, storeId, item.minStock) : current.minStock,
+          ...(variant ? { variant } : {}),
         }
         all[at.get(current.id)] = next
         unindex(current)
         index(next)
+        if (isVariant(current)) leave(current)
+        if (isVariant(next)) {
+          join(next)
+          if (!changedGroups.has(next.variant.groupId)) changedGroups.set(next.variant.groupId, next)
+        }
         updated.push({ row: item.row, product: next })
       } else {
         const created = {
@@ -508,14 +673,23 @@ export async function importProducts(networkId, storeId, items) {
           stock: { [storeId]: 0 },
           minStock: withMinStock({}, storeId, item.minStock),
           createdAt: new Date().toISOString(),
+          ...(variant ? { variant } : {}),
         }
         at.set(created.id, all.length)
         all.push(created)
         index(created)
+        if (variant) join(created)
         added.push({ row: item.row, product: created })
       }
     } catch (err) {
       errors.push({ row: item.row, message: err?.message || 'Не вдалося зберегти рядок' })
+    }
+  }
+  // назву, групу чи одиницю товару у файлі змінили — однаково в усіх його варіантах, і в тих, яких у файлі немає
+  for (const [groupId, from] of changedGroups) {
+    for (const id of members.get(groupId).keys()) {
+      const i = at.get(id)
+      if (id !== from.id) all[i] = withCommon(all[i], from)
     }
   }
   if (added.length || updated.length) writeAll(all)
@@ -524,16 +698,21 @@ export async function importProducts(networkId, storeId, items) {
 
 /**
  * Фото з Excel — до вже збережених товарів (components/products/products-excel: спершу товари, фото — у фоні слідом).
- * photosById: Map id товару → ['ph:…'] — замість старих фото товару, як і в importProducts. Одним записом на всю пачку.
+ * photosById: Map id товару → ['ph:…'] — замість старих фото товару (у варіанта — замість своїх, загальні лишаються);
+ * ключ «variants:<groupId>» — загальні фото товару з варіантами. Одним записом на всю пачку.
  */
 export function setImportedPhotos(networkId, storeId, photosById) {
   if (!hasRule(networkId, storeId, 'productsAdd') && !hasRule(networkId, storeId, 'productsEdit')) return 0
   let changed = 0
   const next = readAll().map((p) => {
     const photos = p.networkId === networkId ? photosById.get(p.id) : null
-    if (!photos?.length) return p
+    const common = p.networkId === networkId && isVariant(p) ? photosById.get(`variants:${p.variant.groupId}`) : null
+    if (!photos?.length && !common?.length) return p
     changed++
-    return { ...p, photos, mainPhoto: 0 }
+    if (!isVariant(p)) return { ...p, photos, mainPhoto: 0 }
+    const variant = common?.length ? { ...p.variant, common: common.slice(0, MAX_PRODUCT_PHOTOS), commonMain: 0 } : p.variant
+    const own = (photos?.length ? photos : ownPhotosOf(p)).filter((x) => !variant.common.includes(x)).slice(0, MAX_PRODUCT_PHOTOS - variant.common.length)
+    return { ...p, ...joinPhotos(own, 0, variant.common, variant.commonMain ?? 0), variant }
   })
   if (changed) writeAll(next)
   return changed
@@ -582,7 +761,8 @@ export function moveProductsToGroup(networkId, groupIds, targetId) {
  */
 export async function setProductsGroup(networkId, storeId, ids, groupId) {
   requireRule(networkId, storeId, 'productsEdit')
-  const set = new Set(ids)
+  // група — одна на товар: перенесли один варіант — переносяться всі
+  const set = withSiblings(readAll(), ids)
   writeAll(readAll().map((p) => (p.networkId === networkId && set.has(p.id) ? { ...p, groupId: groupId ?? '' } : p)))
 }
 

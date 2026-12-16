@@ -283,7 +283,7 @@ function PromoForm({ network, promo, preset = null, onClose }) {
             <>
               {productIds.map((id) => (
                 <div key={id} className="flex items-center gap-3 text-sm">
-                  <span className="min-w-0 flex-1 truncate">{byId.get(id)?.name ?? 'Товар (видалено)'}</span>
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{byId.get(id)?.name ?? 'Товар (видалено)'}</span>
                   <Button type="button" variant="bare" size="icon" className={FIELD_BUTTON} aria-label="Прибрати товар" onClick={() => setProductIds(productIds.filter((x) => x !== id))}>
                     <X aria-hidden="true" />
                   </Button>
@@ -303,7 +303,7 @@ function PromoForm({ network, promo, preset = null, onClose }) {
                         }}
                       >
                         <Plus className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                        <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{p.name}</span>
                         {p.sku && <span className="text-xs text-muted-foreground">{p.sku}</span>}
                       </button>
                     </li>

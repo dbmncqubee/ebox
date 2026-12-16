@@ -16,9 +16,9 @@ import { cn } from '@/lib/utils'
  * Enter не надсилає); руками — Enter, кома чи вихід з поля; вставили «a, b; c» — три коди. Backspace у порожньому полі прибирає
  * останній. Плашки не переносяться на другий рядок (усі поля — 40px): довгий список гортається вбік, новий код видно.
  * На сенсорних пристроях праворуч — камера. Під полем — як товар називають інші мережі (BarcodeNames), за кодом, що вписують,
- * чи першим.
+ * чи першим; у варіанта (names={false}) — ні: назва там одна на весь товар.
  */
-export function BarcodesField({ fieldProps, value = [], onChange, onBlur, form, networkId, onScan }) {
+export function BarcodesField({ fieldProps, value = [], onChange, onBlur, form, networkId, onScan, names = true }) {
   const [draft, setDraft] = useState('')
   const inputRef = useRef(null)
   const stripRef = useRef(null)
@@ -132,6 +132,7 @@ export function BarcodesField({ fieldProps, value = [], onChange, onBlur, form, 
       )}
     </div>
   )
+  if (!names) return field
   return (
     <BarcodeNames form={form} networkId={networkId} inputId={fieldProps.id} code={lookup}>
       {field}

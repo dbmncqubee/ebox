@@ -605,9 +605,10 @@ export function StockDocPage({ kind = 'stores' }) {
         initialValues={unknownCode ? { code: unknownCode } : undefined}
         toDocument
         onPrintLabel={setPrintFor}
-        onSaved={(product, { quantity }) => {
-          // створений товар — одразу в прихід із кількістю з вікна (не вказали — 1)
-          setLines([...doc.lines, lineFromProduct(product, quantity > 0 ? quantity : 1)])
+        onSaved={(product, { quantity, all = [{ product, quantity }] }) => {
+          // створений товар — одразу в прихід із кількістю з вікна (не вказали — 1); з варіантами — ті, де вказали кількість
+          const filled = all.filter((x) => x.quantity > 0)
+          setLines([...doc.lines, ...(filled.length ? filled : all).map((x) => lineFromProduct(x.product, x.quantity > 0 ? x.quantity : 1))])
           setUnknownCode(null)
           setQuery('')
         }}

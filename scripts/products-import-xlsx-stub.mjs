@@ -17,10 +17,15 @@ export async function readSheetRows(file) {
   const csv = /\.csv$/i.test(file.name)
   return sheetRows(XLSX, csv ? { csv: await csvText(file) } : { buffer: await file.arrayBuffer() })
 }
-export const writeXlsx = async () => new Uint8Array()
 // останнє «вивантаження» — щоб перевірка бачила рядки таблиці
-export const saved = { table: null }
+export const saved = { table: null, file: null }
+export const writeXlsx = async (table) => {
+  saved.table = table
+  return new Uint8Array()
+}
 export const saveXlsx = async (table) => {
   saved.table = table
 }
-export const download = () => {}
+export const download = (file) => {
+  saved.file = file
+}

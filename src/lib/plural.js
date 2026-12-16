@@ -14,3 +14,4 @@ export function plural(count, [one, few, many]) {
 export const STORE_FORMS = ['магазин', 'магазини', 'магазинів']
 export const WAREHOUSE_FORMS = ['склад', 'склади', 'складів']
 export const PRODUCT_FORMS = ['товар', 'товари', 'товарів']
+export const VARIANT_FORMS = ['варіант', 'варіанти', 'варіантів']
