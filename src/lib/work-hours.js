@@ -172,6 +172,12 @@ export function clockIn(timeZone, date = new Date()) {
 
 export const DAY_OFF = ['off', 'vacation', 'sick']
 
+/*
+ * «Тимчасово не працює» (власник 2026-12-16: «сюда нужна кнопка типо временно не работаем»): staffAccess[id].away =
+ * [{ from: 'YYYY-MM-DD', to: 'YYYY-MM-DD' | null (дати повернення немає), except?: [дати] }] — періоди ПОВЕРХ графіка: тиждень і
+ * записи на дати лишаються й діють знову, коли період скінчився. except — дні, які власник усередині періоду задав окремо.
+ */
+
 const pad = (n) => String(n).padStart(2, '0')
 /** «2026-12-13» ↔ дата (UTC, без часових поясів). */
 export const keyOf = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`
@@ -186,6 +192,48 @@ export const addDays = (key, n) => {
 /** День тижня дати: 0 = понеділок. */
 export const weekdayOfKey = (key) => (new Date(utcOf(key)).getUTCDay() + 6) % 7
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const awayList = (list) => (Array.isArray(list) ? list.filter((p) => DATE_RE.test(p?.from ?? '') && (p.to == null || (DATE_RE.test(p.to) && p.to >= p.from))) : [])
+
+/** Період «Тимчасово не працює», що діє на дату: { from, to | null } або null. */
+export function awayOn(network, userId, key) {
+  return awayList(network?.staffAccess?.[userId]?.away).find((p) => p.from <= key && (p.to == null || key <= p.to) && !p.except?.includes?.(key)) ?? null
+}
+
+/** Період без днів від key і далі; увесь після key — null. */
+const cutAway = (p, key) => {
+  if (p.from >= key) return null
+  const { except, ...rest } = p
+  const left = (except ?? []).filter((k) => k < key)
+  return { ...rest, to: p.to != null && p.to < key ? p.to : addDays(key, -1), ...(left.length ? { except: left } : {}) }
+}
+
+/** Періоди впритул один за одним — один період: інакше «до 19 грудня», а людина й 20-го не працює. */
+const joinAway = (list) =>
+  list.reduce((out, p) => {
+    const last = out[out.length - 1]
+    if (!last || last.to == null || addDays(last.to, 1) < p.from) return [...out, p]
+    const except = [...new Set([...(last.except ?? []), ...(p.except ?? [])])].sort()
+    return [...out.slice(0, -1), { from: last.from, to: p.to ?? null, ...(except.length ? { except } : {}) }]
+  }, [])
+
+/** Додати період: новий важливіший — той, що з ним перетинається, діє лише до його початку; давно минулі (до oldest) — забуваємо.
+ * instead — початок періоду, який змінюють (новий — замість нього цілком). */
+export function putAway(list, { from, to = null, instead = null }, oldest = '') {
+  const kept = awayList(list).filter((p) => p.from !== instead).map((p) => ((p.to == null || p.to >= from) && (to == null || p.from <= to) ? cutAway(p, from) : p))
+  return joinAway([...kept.filter((p) => p && (p.to == null || p.to >= oldest)), { from, to }].sort((a, b) => (a.from < b.from ? -1 : 1)))
+}
+
+/** «Знову працює» з дати key: період, що діє на неї, закінчується напередодні. */
+export const endAway = (list, key) => awayList(list).map((p) => (p.from <= key && (p.to == null || key <= p.to) ? cutAway(p, key) : p)).filter(Boolean)
+
+/** Ці дати власник задав окремо — період «Тимчасово не працює» на них не діє. */
+export const exceptAway = (list, keys) =>
+  awayList(list).map((p) => {
+    const inside = keys.filter((k) => p.from <= k && (p.to == null || k <= p.to))
+    return inside.length ? { ...p, except: [...new Set([...(p.except ?? []), ...inside])].sort() } : p
+  })
+
 /** Запис дня з даних → чистий: { off } | { shifts } | null (немає чи зіпсований). */
 export function cleanDay(day) {
   if (!day || typeof day !== 'object') return null
@@ -198,12 +246,14 @@ export function cleanDay(day) {
 const allPlaces = (network) => [...(network?.stores ?? []), ...(network?.warehouses ?? [])]
 
 /**
- * День людини на дату: { kind: 'work' | 'off' | 'vacation' | 'sick', shifts: [{ at, from, to, allDay? }], dated } —
+ * День людини на дату: { kind: 'work' | 'off' | 'vacation' | 'sick' | 'away', shifts: [{ at, from, to, allDay? }], dated } —
  * dated: так задано саме на цю дату (інакше — звичайний тиждень). placeIds — точки людини (порожньо — усі точки мережі).
- * Точка без обмежень (цілодобово) — зміна allDay 00:00–00:00.
+ * Точка без обмежень (цілодобово) — зміна allDay 00:00–00:00. away — «Тимчасово не працює», until — по який день (null — без дати).
  */
 export function staffDayOf(network, userId, placeIds, key) {
   const access = network?.staffAccess?.[userId]
+  const away = awayOn(network, userId, key)
+  if (away) return { kind: 'away', shifts: [], dated: true, until: away.to ?? null }
   const dated = cleanDay(access?.dates?.[key])
   if (dated?.off) return { kind: dated.off, shifts: [], dated: true }
   if (dated?.shifts) return { kind: 'work', shifts: [...dated.shifts].sort((a, b) => toMinutes(a.from) - toMinutes(b.from)), dated: true }
@@ -232,7 +282,7 @@ export function shiftMinutes(s) {
 /** Чи є на ці дати записи — тоді сервер перевіряє за датами (інакше — як раніше, за тижнем). */
 export const hasDatesAround = (network, userId, key) => {
   const dates = network?.staffAccess?.[userId]?.dates
-  return Boolean(dates && [-1, 0, 1].some((n) => dates[addDays(key, n)]))
+  return [-1, 0, 1].some((n) => dates?.[addDays(key, n)] || awayOn(network, userId, addDays(key, n)))
 }
 
 /**

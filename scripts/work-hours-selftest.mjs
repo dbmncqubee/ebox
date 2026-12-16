@@ -2,7 +2,7 @@
 //   node scripts/work-hours-selftest.mjs
 import assert from 'node:assert/strict'
 
-import { addDays, clockIn, hasDatesAround, isOpenAny, isOpenOn, nextShiftStart, pointHoursOf, staffDayOf, staffSchedules, weekdayOfKey } from '../src/lib/work-hours.js'
+import { endAway, exceptAway, putAway, addDays, clockIn, hasDatesAround, isOpenAny, isOpenOn, nextShiftStart, pointHoursOf, staffDayOf, staffSchedules, weekdayOfKey } from '../src/lib/work-hours.js'
 
 const week = (from, to) => ({ days: Array.from({ length: 7 }, () => ({ from, to })) })
 const network = {
@@ -85,4 +85,26 @@ const night = { ...network, staffAccess: { u: { dates: { [SUN]: { shifts: [{ at:
 assert.ok(isOpenOn(night, 'u', ['a'], 'a', now('2026-12-14', '05:00')))
 assert.equal(nextShiftStart(dated, 'u', ['a', 'b'], now(SUN, '13:00')), 'у вівторок з 09:00', 'пн — відпустка')
 assert.equal(nextShiftStart(dated, 'u', ['a'], now('2026-12-14', '12:00')), 'завтра з 09:00')
+// «Тимчасово не працює» — поверх графіка: тиждень і дати лишаються, після періоду діють знову
+const paused = (away, dates) => ({ ...network, staffAccess: { u: { away, dates } } })
+const pause = putAway([], { from: '2026-12-16', to: null })
+assert.equal(staffDayOf(paused(pause), 'u', ['a'], '2026-12-15').kind, 'work')
+assert.deepEqual(staffDayOf(paused(pause), 'u', ['a'], '2027-06-01'), { kind: 'away', shifts: [], dated: true, until: null })
+assert.ok(hasDatesAround(paused(pause), 'u', '2026-12-15') && !hasDatesAround(paused(pause), 'u', '2026-12-14'))
+assert.ok(!isOpenOn(paused(pause), 'u', ['c'], 'c', now('2026-12-17', '12:00')), 'і в цілодобовому — ні')
+assert.equal(nextShiftStart(paused(pause), 'u', ['a'], now('2026-12-16', '12:00')), null)
+assert.deepEqual(endAway(pause, '2026-12-21'), [{ from: '2026-12-16', to: '2026-12-20' }], 'знову працює з 21-го')
+assert.deepEqual(endAway(pause, '2026-12-16'), [], 'повернули того самого дня — періоду немає')
+const short = putAway(pause, { from: '2026-12-18', to: '2026-12-19' })
+assert.deepEqual(short, [{ from: '2026-12-16', to: '2026-12-19' }], 'новий кінець — замість старого, впритул — один період')
+assert.deepEqual(putAway(short, { from: '2026-12-20', to: null }), [{ from: '2026-12-16', to: null }], 'подовжили — один період')
+assert.deepEqual(endAway(putAway(short, { from: '2026-12-20', to: null }), '2026-12-18'), [{ from: '2026-12-16', to: '2026-12-17' }], 'повернувся 18-го — і 20-го працює')
+assert.deepEqual(putAway(pause, { from: '2026-12-20', to: null, instead: '2026-12-16' }), [{ from: '2026-12-20', to: null }], 'змінили початок — раніші дні знову робочі')
+assert.equal(putAway(short, { from: '2027-01-11', to: null }).length, 2, 'окремі періоди — обидва')
+assert.equal(putAway(short, { from: '2027-01-11', to: null }, '2026-12-25').length, 1, 'давно минулі — забуто')
+const ownDay = { '2026-12-17': { shifts: [{ at: 'a', from: '10:00', to: '14:00' }] } }
+assert.equal(staffDayOf(paused(pause, ownDay), 'u', ['a'], '2026-12-17').kind, 'away', 'запис на дату — чекає')
+assert.equal(staffDayOf(paused(exceptAway(pause, ['2026-12-17']), ownDay), 'u', ['a'], '2026-12-17').shifts[0].from, '10:00', 'день, заданий окремо, діє')
+assert.equal(staffDayOf(paused('зіпсовано'), 'u', ['a'], '2026-12-16').kind, 'work')
+console.log('✓ «Тимчасово не працює»: без дати й з датою, повернення, окремі дні')
 console.log('✓ графік за датами: вихідний, відпустка, два магазини за день, нічна зміна')

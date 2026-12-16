@@ -322,6 +322,7 @@ function Info({ label, value }) {
 function memberHoursText(network, userId) {
   const day = staffDayOf(network, userId, workPlacesOf(network, userId), clockIn('Europe/Kyiv').date)
   const all = [...(network.stores ?? []), ...(network.warehouses ?? [])]
+  if (day.kind === 'away') return 'Тимчасово не працює'
   if (day.kind !== 'work') return `Сьогодні ${{ off: 'вихідний', vacation: 'відпустка', sick: 'лікарняний' }[day.kind]}`
   return `Сьогодні ${day.shifts.map((x) => `${x.allDay ? 'цілодобово' : `${x.from}–${x.to}`} ${all.find((p) => p.id === x.at)?.name ?? ''}`.trim()).join(', ')}`
 }

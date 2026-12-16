@@ -61,7 +61,7 @@ DO $$ BEGIN
     ALTER TABLE shift_prefs DROP COLUMN team, DROP COLUMN team_at, DROP COLUMN empty;
   END IF;
 END $$;
--- що надіслано (дзвіночок — останні дні). state: tomorrow — work/off/vacation, staff — чий графік змінено. tomorrow чи team з порожнім title — увечері сказати було нічого, але цей день уже розглянуто
+-- що надіслано (дзвіночок — останні дні). state: tomorrow — work/off/vacation/away, staff — чий графік змінено. tomorrow чи team з порожнім title — увечері сказати було нічого, але цей день уже розглянуто
 CREATE TABLE IF NOT EXISTS shift_notices (
   id         text PRIMARY KEY,
   user_id    text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -91,7 +91,7 @@ CREATE INDEX IF NOT EXISTS shift_seen_pending ON shift_seen(network_id) WHERE pe
 /* ---------- графік людини ---------- */
 
 /**
- * День людини, яким ми його ЗНАЄМО: { kind: 'work' | 'off' | 'vacation' | 'sick' | 'unknown', shifts }. Зміна відома, якщо її
+ * День людини, яким ми його ЗНАЄМО: { kind: 'work' | 'off' | 'vacation' | 'sick' | 'away' | 'unknown', shifts }. Зміна відома, якщо її
  * задано на дату, у людини свій графік у цій точці або точка має вихідні (тобто це справжній розклад, а не «відчинено щодня»).
  */
 export function knownDay(network, userId, placeIds, key) {
@@ -125,7 +125,7 @@ const dateText = (key) => `${Number(key.slice(8))} ${MONTHS_OF[Number(key.slice(
 const longDay = (key) => `${DAY_FULL[weekdayOfKey(key)].toLocaleLowerCase('uk')}, ${dateText(key)}`
 const shortDay = (key) => `${DAY_SHORT[weekdayOfKey(key)]}, ${dateText(key)}`
 
-const TITLES = { work: 'на роботу', off: 'вихідний', vacation: 'відпустка' }
+const TITLES = { work: 'на роботу', off: 'вихідний', vacation: 'відпустка', away: 'ви не працюєте' }
 export const titleOf = (state) => `Завтра ${TITLES[state]}`
 
 /** Мережі, де людина працює (не власник, не призупинена). */
@@ -144,7 +144,7 @@ export function tomorrowNotice(networks, userId, today) {
   if (works.length) {
     return { state: 'work', title: titleOf('work'), body: shiftsText(works.flatMap((d) => named(d.network, d.shifts))), networkId: works[0].network.id }
   }
-  const free = next.find((d) => d.kind === 'vacation') ?? next.find((d) => d.kind === 'off')
+  const free = next.find((d) => d.kind === 'vacation') ?? next.find((d) => d.kind === 'away') ?? next.find((d) => d.kind === 'off')
   if (!free || next.some((d) => d.kind === 'unknown' || d.kind === 'sick') || !on(today).some((d) => d.kind === 'work')) return null
   let body = ''
   for (let i = 2; i <= 62 && !body; i += 1) {
@@ -192,7 +192,7 @@ export function staffNotice(network, changes, names) {
   return { title: `Графік змінено: ${changes.length} ${changes.length < 5 ? 'людини' : 'людей'}`, body: changes.map((c) => `${name(c)} — ${c.text}`).join('\n'), networkId: network.id, person: null, day }
 }
 
-/** Графік людини на AHEAD днів: { 'YYYY-MM-DD': 'off' | 'vacation' | 'sick' | 'unknown' | '09:00-18:00@точка|…' }. */
+/** Графік людини на AHEAD днів: { 'YYYY-MM-DD': 'off' | 'vacation' | 'sick' | 'away' | 'unknown' | '09:00-18:00@точка|…' }. */
 export function scheduleOf(network, userId, today) {
   const placeIds = placesOf(network, userId)
   const days = {}
@@ -208,7 +208,7 @@ export function scheduleOf(network, userId, today) {
 export const changedDays = (before, after, today) =>
   Object.keys(after).filter((key) => key >= today && key in before && before[key] !== after[key] && after[key] !== 'unknown').sort()
 
-const DAY_STATE = { off: 'вихідний', vacation: 'відпустка', sick: 'лікарняний' }
+const DAY_STATE = { off: 'вихідний', vacation: 'відпустка', sick: 'лікарняний', away: 'тимчасова перерва' }
 const parseDay = (text) => (text in DAY_STATE || text === 'unknown' ? [] : text.split('|').map((s) => ({ from: s.slice(0, 5), to: s.slice(6, 11), at: s.slice(12) })))
 const pluralDays = (n) => (n % 10 === 1 && n % 100 !== 11 ? 'день' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'дні' : 'днів')
 
@@ -220,7 +220,7 @@ export function changeText(network, before, after, keys) {
     const was = before[key]
     // назва точки — коли працює не там, де мав (або мав вихідний)
     const names = !(after[key] in DAY_STATE) && places(was) !== places(after[key])
-    const old = full && was !== 'unknown' ? ` замість ${was in DAY_STATE ? { off: 'вихідного', vacation: 'відпустки', sick: 'лікарняного' }[was] : say(was, names)}` : ''
+    const old = full && was !== 'unknown' ? ` замість ${was in DAY_STATE ? { off: 'вихідного', vacation: 'відпустки', sick: 'лікарняного', away: 'тимчасової перерви' }[was] : say(was, names)}` : ''
     return `${shortDay(key)}: ${say(after[key], names)}${old}`
   }
   if (keys.length === 1) return one(keys[0], true)

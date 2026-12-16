@@ -19,7 +19,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 
 import { grantedRules, normalizeRules, rolesOf, workplaceRules } from '../src/lib/rules.js'
-import { clockIn, hasDatesAround, isOpenAny, isOpenOn, nextOpening, nextShiftStart, staffSchedules } from '../src/lib/work-hours.js'
+import { awayOn, clockIn, hasDatesAround, isOpenAny, isOpenOn, nextOpening, nextShiftStart, staffSchedules } from '../src/lib/work-hours.js'
 import { ApiError, createSession, hashPassword, toAccount, validatePassword } from './auth.js'
 import { loadNetwork, pool } from './db.js'
 import { overLimit } from './login-guard.js'
@@ -494,7 +494,15 @@ export async function restrictionsOf(user) {
     }
     const hours = hoursState(data, user.id, clock)
     if (hours.all) {
-      const next = data.staffAccess?.[user.id]?.dates
+      // «Тимчасово не працює» (власник 2026-12-16) — так і кажемо, з останнім днем, якщо він є (початок тексту читає
+      // плашка src/components/out-of-hours.jsx)
+      const away = awayOn(data, user.id, clock.date)
+      if (away) {
+        const until = away.to ? ` до ${Number(away.to.slice(8))}.${away.to.slice(5, 7)}${away.to.slice(0, 4) === clock.date.slice(0, 4) ? '' : `.${away.to.slice(0, 4)}`}` : ''
+        result[id] = { code: 'OUT_OF_HOURS', message: `Зараз неробочий час. Ви тимчасово не працюєте${until}.` }
+        continue
+      }
+      const next = data.staffAccess?.[user.id]?.dates || data.staffAccess?.[user.id]?.away
         ? nextShiftStart(data, user.id, placesOf(data, user.id), clock)
         : nextOpening(schedulesOf(data, user.id).filter(Boolean), clock.weekday, clock.minutes)
       result[id] = { code: 'OUT_OF_HOURS', message: next ? `Зараз неробочий час. Робота — ${next}.` : 'Зараз неробочий час.' }

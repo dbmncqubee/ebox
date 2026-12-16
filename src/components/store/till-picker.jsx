@@ -112,7 +112,7 @@ function useTills(network, storeId) {
   const all = others.length ? [...registrars.map((r) => ({ ...r, storeName: hereName })), ...others] : registrars
   const held = all.length > 1 && cardHeld(network, storeId) ? 'Спершу проведіть чек або поверніть гроші на картку — тоді можна змінити касу' : null
   // своя зміна відкрита — з магазину не виходять (як у меню мережі), каси цього магазину вибрати можна
-  const away = others.length > 0 && workplace.locked ? LOCK_TEXT[workplace.locked](workplace) : null
+  const away = others.length > 0 && workplace.locked ? LOCK_TEXT[workplace.locked](workplace, 'касу') : null
   const locked = (r) => Boolean(held || (away && r.storeId !== storeId)) && r.id !== current?.id
   const chosen = all.find((r) => r.id === picked && !locked(r)) ?? current
   const { start, busy, error } = useStartWork(network)
@@ -156,7 +156,9 @@ function TillCards({ tills, value, onChange, instant = false, describedBy }) {
 export function TillPicker({ network, storeId, onDone }) {
   const { currentUser } = useAuth()
   const tills = useTills(network, storeId)
-  const { chosen, current, lock } = tills
+  const { chosen, lock } = tills
+  const current = tills.all.find((r) => r.id === tills.current?.id) ?? null
+  const others = Boolean(current?.storeName)
   const id = useId()
   const heading = useRef(null)
   const switching = Boolean(onDone)
@@ -167,7 +169,7 @@ export function TillPicker({ network, storeId, onDone }) {
   useEffect(() => {
     if (switching) heading.current?.focus()
   }, [switching])
-  const note = lock ?? (switching && current && chosen?.id !== current.id && tills.shifts[current.id] ? `Зміна на касі «${current.name}» лишиться відкритою` : null)
+  const note = lock ?? (switching && current && chosen?.id !== current.id && tills.shifts[current.id] ? `Зміна на касі «${others ? `${current.storeName} · ` : ''}${current.name}» лишиться відкритою` : null)
   return (
     <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-3 py-8">
       <div className="flex flex-col items-center gap-1 pb-3 text-center">

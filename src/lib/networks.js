@@ -34,7 +34,7 @@ import { grantedRules, allRulesFor, normalizeRules, onlyHaveHere, viewOnlyRules 
 import { storeSellerIds } from '@/lib/sellers'
 import { moveStock } from '@/lib/stock-move'
 import { plural, PRODUCT_FORMS } from '@/lib/plural'
-import { addDays, cleanDay, daysOf, staffSchedules, todayIn } from '@/lib/work-hours'
+import { addDays, cleanDay, daysOf, endAway, exceptAway, putAway, staffSchedules, todayIn } from '@/lib/work-hours'
 import { newId } from '@/lib/utils'
 
 const NETWORKS_KEY = 'ebox.mock.networks'
@@ -740,7 +740,23 @@ export function setMemberDates(networkId, userId, byKey) {
   return updateOwnNetwork(networkId, (network) => {
     const dates = Object.fromEntries(Object.entries(network.staffAccess?.[userId]?.dates ?? {}).filter(([key]) => key >= oldest && !(key in byKey)))
     for (const [key, day] of entries) if (day) dates[key] = cleanDay(day)
-    return patchStaffAccess(network, userId, { dates: Object.keys(dates).length ? dates : undefined })
+    // дні всередині «Тимчасово не працює», задані окремо, — діють як задано
+    const away = exceptAway(network.staffAccess?.[userId]?.away, Object.keys(byKey ?? {}))
+    return patchStaffAccess(network, userId, { dates: Object.keys(dates).length ? dates : undefined, away: away.length ? away : undefined })
+  })
+}
+
+/** «Тимчасово не працює» з from по to (null — без дати повернення): графік лишається й діє знову після періоду. */
+export function setMemberAway(networkId, userId, period) {
+  const oldest = addDays(todayIn('Europe/Kyiv'), -62)
+  return updateOwnNetwork(networkId, (network) => patchStaffAccess(network, userId, { away: putAway(network.staffAccess?.[userId]?.away, period, oldest) }))
+}
+
+/** «Знову працює» з дня key — за своїм графіком. */
+export function endMemberAway(networkId, userId, key) {
+  return updateOwnNetwork(networkId, (network) => {
+    const away = endAway(network.staffAccess?.[userId]?.away, key)
+    return patchStaffAccess(network, userId, { away: away.length ? away : undefined })
   })
 }
 

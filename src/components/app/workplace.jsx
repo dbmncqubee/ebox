@@ -126,7 +126,7 @@ export function workplaceStatus(workplace) {
 
 /** Чому магазин не змінити (замок). */
 export const LOCK_TEXT = {
-  shift: ({ lockedTill }) => `Спершу закрийте зміну${lockedTill ? ` на касі «${lockedTill}»` : ''} — тоді можна змінити магазин`,
+  shift: ({ lockedTill }, what = 'магазин') => `Спершу закрийте зміну${lockedTill ? ` на касі «${lockedTill}»` : ''} — тоді можна змінити ${what}`,
 }
 
 /** «Моє робоче місце» в шторці телефона: магазини картками; відкрита зміна — решта з замком. */

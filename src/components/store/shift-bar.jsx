@@ -63,7 +63,7 @@ function openedLabel(iso) {
 // inline — у рядок зліва (у вікні «Повернення»), а не праворуч від пошуку.
 // layout: 'bar' — рядок; 'center' — по центру кошика, поки продавати не можна; 'header' — кнопка зміни
 // з меню в шапці кошика; 'status' — лише офлайн режим над товарами кошика (сторінка «Каса»)
-// onSwitchTill — «Змінити касу» (store/till-picker.jsx), коли кас у магазині кілька; switchDisabled — йде оплата, касу не міняють
+// onSwitchTill — «Змінити касу» (store/till-picker.jsx), коли кас більше однієї; switchDisabled — йде оплата, касу не міняють
 export function ShiftBar({ network, store, inline = false, layout = 'bar', afterTerminal = null, onSwitchTill, switchDisabled = false }) {
   const shifts = useShifts()
   const { currentUser } = useAuth()
@@ -82,9 +82,9 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
   useSyncExternalStore(subscribeDeviceTerminals, getDeviceTerminalsSnapshot, getDeviceTerminalsSnapshot)
   useSyncExternalStore(subscribeTillChoice, getTillChoiceSnapshot, getTillChoiceSnapshot)
   const registrar = pickRegistrar(registrars, shifts)
-  const canSwitch = Boolean(onSwitchTill) && registrars.length > 1
-  // продавати тут не можна: вийти можна й на касу іншого свого магазину, коли в цьому лише одна (till-picker useTills)
-  const canLeave = canSwitch || (Boolean(onSwitchTill) && tillsElsewhere(network, store.id).length > 0)
+  // «Змінити касу» — завжди, коли кас більше однієї: у цьому магазині чи в інших, де людина продає (till-picker useTills), і коли
+  // зміну відкрито, і коли каса не підключена до ДПС (власник 2026-12-16: «кнопку в любом случае нужно показывать»)
+  const canSwitch = Boolean(onSwitchTill) && (registrars.length > 1 || tillsElsewhere(network, store.id).length > 0)
   const shift = registrar ? shifts[registrar.id] : null
   const isMine = isMyShift(shift, { cashierId: myCashierId, mineIds: cash.mineIds })
   // чеки підписує ключ касира на сервері
@@ -127,7 +127,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
               <Link to={pointSettingsPath(network.id, 'stores', store.id)}>Підключити касу</Link>
             </Button>
           )}
-          {canLeave && <SwitchTillButton disabled={switchDisabled} onClick={onSwitchTill} />}
+          {canSwitch && <SwitchTillButton disabled={switchDisabled} onClick={onSwitchTill} />}
         </CenterState>
       )
     }
@@ -156,7 +156,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
             </Button>
           )}
           {/* не тупик: інша каса цього чи іншого свого магазину */}
-          {canLeave && <SwitchTillButton disabled={switchDisabled} onClick={onSwitchTill} />}
+          {canSwitch && <SwitchTillButton disabled={switchDisabled} onClick={onSwitchTill} />}
         </CenterState>
       )
     }
@@ -450,7 +450,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
     return (
       <CenterState icon={Receipt} title={title} text={text}>
         {action}
-        {canLeave && !cash.loading && <SwitchTillButton disabled={switchDisabled} onClick={onSwitchTill} />}
+        {canSwitch && !cash.loading && <SwitchTillButton disabled={switchDisabled} onClick={onSwitchTill} />}
         {notices}
         {fiscalStatus}
         {/* закрити чужу зміну — вікно тут; Z-звіт своєї зміни — у вигляді 'header' */}
@@ -507,7 +507,7 @@ function AutoOpenButton({ busy, error, onOpen }) {
 }
 
 /**
- * Те саме, коли кас у магазині кілька (власник 2026-12-16: «если касс больше чем 1 и смена закрыта то она не сразу открывается а
+ * Те саме, коли кас кілька — тут чи в інших своїх магазинах (власник 2026-12-16: «если касс больше чем 1 и смена закрыта то она не сразу открывается а
  * показывается выпадающий список и там кнопку открыть смену или смену кассу»): «Зміна закрита» ⌄ → каса й режим → дві дії.
  */
 function ClosedShiftMenu({ registrar, busy, error, onOpen, onSwitch, switchDisabled }) {
