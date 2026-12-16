@@ -80,7 +80,8 @@ export function ProductsExcelButton({ excel }) {
  * («Завантажити з Excel», «Шаблон») користуються тим самим вибором файлу й вікном перевірки.
  * → { busy, canImport, onExport, onTemplate, pickFile, elements } (elements — прихований вибір файлу й вікно; рендерити один раз)
  */
-export function useProductsExcel({ network, store, products, showPurchase }) {
+// products — увесь каталог мережі (за ним файл знаходить товари, що вже є); exported — що вивантажувати (товари точки)
+export function useProductsExcel({ network, store, products, exported = products, showPurchase }) {
   const inputRef = useRef(null)
   const [busy, setBusy] = useState(false)
   const [preview, setPreview] = useState(null) // { items, errors, total, fileName }
@@ -90,7 +91,7 @@ export function useProductsExcel({ network, store, products, showPurchase }) {
   const onExport = async () => {
     setBusy(true)
     try {
-      const { count, photos, missing } = await exportProductsXlsx({ network, store, products, showPurchase, vatPayer: isVatPayerNetwork(network) })
+      const { count, photos, missing } = await exportProductsXlsx({ network, store, products: exported, showPurchase, vatPayer: isVatPayerNetwork(network) })
       showNotice({
         title: `Вивантажено ${plural(count, PRODUCT_FORMS)}${photos ? ` і ${photos} фото` : ''}`,
         text: [

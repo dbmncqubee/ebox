@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 
 import { ownStockSight } from '@/lib/networks'
-import { minStockAt, stockAt, stockState, UNITS } from '@/lib/products'
+import { isPlacedAt, minStockAt, stockAt, stockState, UNITS } from '@/lib/products'
 import { getHaveSnapshot, haveAt, subscribeHave } from '@/lib/stock-have'
 import { qtyFormat as amount } from '@/lib/format'
 
@@ -11,7 +11,8 @@ import { qtyFormat as amount } from '@/lib/format'
  * у точці, де власник поставив працівнику «Лише є чи немає», сервер чисел не віддає — є лише позначка (lib/stock-have).
  * { exactAt(точка), qty(товар, точка), text(товар | число, одиниця, точка) }:
  *   qty — число для перевірок (кошик, «немає тут», сортування): у режимі «є / немає» — Infinity (є) або 0 (немає);
- *   text — що показати: «12 шт» або «є» / «немає».
+ *   text — що показати: «12 шт» або «є» / «немає»;
+ *   placed(товар, точка) — чи це товар цієї точки (lib/products isPlacedAt).
  */
 export function useStockView(network) {
   const have = useSyncExternalStore(subscribeHave, getHaveSnapshot)
@@ -28,7 +29,8 @@ export function useStockView(network) {
       const short = UNITS[unit ?? (typeof value === 'object' ? value?.unit : null)]?.short ?? ''
       return `${amount.format(n)} ${short}`.trim()
     }
-    return { exactAt, qty, text }
+    const placed = (product, locationId) => isPlacedAt(product, locationId) || (!exactAt(locationId) && have[network.id]?.[`${product.id}|${locationId}`] !== undefined)
+    return { exactAt, qty, text, placed }
   }, [network, have])
 }
 

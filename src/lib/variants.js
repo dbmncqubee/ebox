@@ -152,7 +152,7 @@ export function variantRows(entries, open, searching = false) {
     }
     const shown = searching || open.has(x.group.groupId)
     out.push({ ...x, open: shown })
-    if (shown) x.matches.forEach((p) => out.push({ child: p, group: x.group }))
+    if (shown) x.matches.forEach((p, i) => out.push({ child: p, group: x.group, last: i === x.matches.length - 1 }))
   }
   return out
 }

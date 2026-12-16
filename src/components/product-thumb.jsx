@@ -33,7 +33,8 @@ export function ProductThumb({ product, name, className }) {
   return (
     <span
       className={cn(
-        'relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-gs-line bg-gs-a100 text-xs font-semibold text-muted-foreground',
+        // grid, не flex: у стовпці «Товар» flex притискає вміст ліворуч (index.css), а літери — завжди посередині
+        'relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-md border border-gs-line bg-gs-a100 text-xs font-semibold text-muted-foreground',
         className
       )}
     >

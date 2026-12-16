@@ -107,7 +107,7 @@ import { getPublicProfile } from '@/lib/auth'
 import { cn, newId } from '@/lib/utils'
 import { StockBadge } from '@/components/stock-badge'
 import { mainPhotoOf, ProductThumb } from '@/components/product-thumb'
-import { countText, groupPriceText, groupState, RowChevron, useVariantList, useVariantRows } from '@/components/products/variant-row'
+import { blockCard, blockRow, countText, groupPriceText, groupState, RowChevron, useVariantList, useVariantRows } from '@/components/products/variant-row'
 import { optionLabel, rowFace, rowKey } from '@/lib/variants'
 import { plural } from '@/lib/plural'
 import { ProductDetails } from '@/components/products/product-details'
@@ -1461,6 +1461,7 @@ function SaleList({ rows, onToggle, total, stockHere, currencies, priceUah, inCa
                   <SaleRow
                     key={key}
                     child={Boolean(row.child)}
+                    block={blockRow(row)}
                     rowRef={virtual.virtualizer.measureElement}
                     index={index}
                     product={product}
@@ -1530,7 +1531,7 @@ const measured = (product) => measuredUnit(product?.unit)
  * Рядок товару в таблиці каси (окремий компонент, memo): додали в кошик, змінилась ціна одного товару — перемальовується
  * лише цей рядок, а не всі видимі. uah — ціна в гривнях, taken — скільки вже в кошику; onAdd / onAsk — сталі функції.
  */
-const SaleRow = memo(function SaleRow({ rowRef, index, product, child = false, uah, taken, canAdd, stockHere, elsewhere, currencies, showForeign, onAdd, onAsk, onOpen, selected = false }) {
+const SaleRow = memo(function SaleRow({ rowRef, index, product, child = false, block = '', uah, taken, canAdd, stockHere, elsewhere, currencies, showForeign, onAdd, onAsk, onOpen, selected = false }) {
   const foreign = showForeign && product.saleCurrency && product.saleCurrency !== BASE_CURRENCY
   const here = stockHere.qty(product)
   const { full, ask, other } = addState({ product, here, taken, canAdd, elsewhere, zero: stockHere.zero })
@@ -1553,15 +1554,14 @@ const SaleRow = memo(function SaleRow({ rowRef, index, product, child = false, u
           open()
         }
       }}
-      className="cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
+      className={cn('cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue', block)}
     >
       <TableCell data-align="start" className="min-w-56 whitespace-normal">
-        <span className={cn('flex items-center gap-3', child && 'pl-13', here === 0 && taken === 0 && !other && !stockHere.zero && 'opacity-55')}>
+        <span className={cn('flex items-center gap-3', here === 0 && taken === 0 && !other && !stockHere.zero && 'opacity-55')}>
           <ProductThumb product={product} />
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className="line-clamp-2 font-medium">{child ? optionLabel(product) : product.name}</span>
-            {/* у варіанта місця менше (відступ) — довгий «Арт. · код» переноситься, а не розсуває таблицю */}
-            {sub && <span className={cn('text-xs text-muted-foreground', child ? '[overflow-wrap:anywhere]' : 'truncate')}>{sub}</span>}
+            {sub && <span className="truncate text-xs text-muted-foreground">{sub}</span>}
             {other && <span className="text-xs text-gs-green-fg">{other.note}</span>}
           </span>
         </span>
@@ -1620,7 +1620,7 @@ function SaleGroupRow({ rowRef, index, entry, priceUah, inCart, canAdd, stockHer
           toggle()
         }
       }}
-      className="cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
+      className={cn('cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue', blockRow(entry))}
     >
       <TableCell data-align="start" className="min-w-56 whitespace-normal">
         <span className={cn('flex items-center gap-3', stock.state === 'out' && !taken && !stockHere.zero && 'opacity-55')}>
@@ -1770,13 +1770,13 @@ const SaleTile = memo(function SaleTile({ product, child = false, stockHere, uah
   const dim = here === 0 && taken === 0 && !other && !stockHere.zero
   // смуга — картка товару (рішення власника 2026-12-03); у кошик — лише «+» праворуч
   return (
-    <div className={cn('flex min-h-16 w-full items-center gap-3 overflow-hidden rounded-md pr-3', taken > 0 && 'bg-gs-accent/10')}>
+    <div className={cn('flex min-h-16 w-full items-center gap-3 overflow-hidden pr-3', !child && 'rounded-md', taken > 0 && 'bg-gs-accent/10')}>
     <button
       type="button"
       aria-haspopup="dialog"
       aria-label={`Картка товару «${product.name}»`}
       onClick={() => onOpen({ id: product.id })}
-      className={cn('flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2.5 text-left outline-none transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue active:bg-gs-a100', child ? 'pl-9' : 'pl-3')}
+      className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2.5 pl-3 text-left outline-none transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue active:bg-gs-a100"
     >
       <ProductThumb product={product} className={dim ? 'opacity-55' : undefined} />
       <span className={cn('flex min-w-0 flex-1 flex-col gap-0.5', dim && 'opacity-55')}>
@@ -1859,12 +1859,14 @@ function SaleTiles({ rows, onToggle, total, stockHere, priceUah, inCart, onAdd, 
         const row = rows[index]
         const product = row.child ?? row
         return (
-          <li key={key} ref={virtual.virtualizer.measureElement} data-index={index} className="pb-3">
-            {row.group && !row.child ? (
-              <SaleGroupTile entry={row} priceUah={priceUah} inCart={inCart} canAdd={canAdd} stockHere={stockHere} onToggle={onToggle} />
-            ) : (
-              <SaleTile product={product} child={Boolean(row.child)} uah={priceUah(product)} taken={inCart(product.id)} {...tile} />
-            )}
+          <li key={key} ref={virtual.virtualizer.measureElement} data-index={index} className={blockCard(row).li}>
+            <div className={blockCard(row).box}>
+              {row.group && !row.child ? (
+                <SaleGroupTile entry={row} priceUah={priceUah} inCart={inCart} canAdd={canAdd} stockHere={stockHere} onToggle={onToggle} />
+              ) : (
+                <SaleTile product={product} child={Boolean(row.child)} uah={priceUah(product)} taken={inCart(product.id)} {...tile} />
+              )}
+            </div>
           </li>
         )
       })}

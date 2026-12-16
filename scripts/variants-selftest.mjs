@@ -309,6 +309,17 @@ await ok('30 × 30 × 30 × 30 значень — рахуємо, скільки
   assert.equal(V.combineCount([{ name: 'а', values: [] }]), 0)
 })
 
+await ok('«Товари» точки — лише її товари: доданий тут, розпроданий (0), з мінімумом; варіанти — разом; без точки — окремо', () => {
+  const v = (id, extra) => ({ id, variant: { groupId: 'g', base: 'Футболка', common: [], options: [{ name: 'Колір', value: id }] }, ...extra })
+  const list = [{ id: 'added', placedAt: { a: true } }, { id: 'sold', stock: { a: 0 } }, { id: 'min', minStock: { a: 2 } }, { id: 'other', stock: { b: 5 } }, { id: 'old' }, v('v1', { stock: { a: 1 } }), v('v2', {})]
+  const ids = (x) => x.map((p) => p.id)
+  assert.deepEqual(ids(P.productsAt(list, 'a')), ['added', 'sold', 'min', 'v1', 'v2'])
+  assert.deepEqual(ids(P.productsAt(list, 'b')), ['other'])
+  assert.deepEqual(ids(P.unplacedProducts(list, ['a', 'b'])), ['old'])
+  // магазин «b» видалили — його товар без точки
+  assert.deepEqual(ids(P.unplacedProducts(list, ['a'])), ['other', 'old'])
+})
+
 console.log(`\nУсе гаразд: ${passed}`)
 // канал розбору файлів (lib/products-excel) тримає процес
 process.exit(0)

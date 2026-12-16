@@ -31,6 +31,34 @@ export function useVariantList(products) {
 export const useVariantRows = (products, { groups, open }, searching) =>
   useMemo(() => variantRows(collapseVariants(products, groups), open, searching), [products, groups, open, searching])
 
+/*
+ * Розгорнутий товар і його варіанти — ОДИН блок (власник 2026-12-16: «отступов вариантов не должно быть … в таблице нужно 1 блоком»):
+ * спільне м’яке тло з заокругленими зовнішніми кутами, рядки впритул, без відступу ліворуч. part: 'start' — сам товар, 'mid' —
+ * варіант, 'end' — останній варіант, null — звичайний рядок.
+ */
+const blockPart = (x) => (x.child ? (x.last ? 'end' : 'mid') : x.group && x.open ? 'start' : null)
+// тон блока; у темній темі — трохи сильніший (інакше блока не видно), тож і рядок під мишкою в ньому світліший
+const BLOCK = '[--table-block:color-mix(in_srgb,var(--background)_97%,var(--gs-gray-1000))] dark:[--table-block:color-mix(in_srgb,var(--background)_95%,var(--gs-gray-1000))] dark:[--table-row-hover:color-mix(in_srgb,var(--background)_91%,var(--gs-gray-1000))]'
+// кути — 12px усередині прозорої рамки 6px (ui/table.jsx); у першого рядка таблиці рамка згори 12px
+const ROW_PART = {
+  start: '[&>td]:border-b-0 [&>td:first-child]:[border-radius:12px_0_0_0/18px_0_0_0] [&>td:last-child]:[border-radius:0_12px_0_0/0_18px_0_0] first:[&>td:first-child]:[border-radius:12px_0_0_0/24px_0_0_0] first:[&>td:last-child]:[border-radius:0_12px_0_0/0_24px_0_0]',
+  mid: '[&>td]:border-y-0 [&>td:first-child]:rounded-none [&>td:last-child]:rounded-none',
+  end: '[&>td]:border-t-0 [&>td:first-child]:[border-radius:0_0_0_12px/0_0_0_18px] [&>td:last-child]:[border-radius:0_0_12px_0/0_0_18px_0]',
+}
+/** Класи рядка таблиці (TableRow). */
+export const blockRow = (x) => {
+  const part = blockPart(x)
+  return part ? `${BLOCK} [&>td]:bg-(--table-block) ${ROW_PART[part]}` : ''
+}
+/** Класи рядка списку на телефоні: li (відступ 12px лише після блока) і його вмісту. */
+export const blockCard = (x) => {
+  const part = blockPart(x)
+  return {
+    li: part === 'start' || part === 'mid' ? '' : 'pb-3',
+    box: part ? cn('overflow-hidden bg-(--table-block)', BLOCK, part === 'start' && 'rounded-t-md', part === 'end' && 'rounded-b-md') : '',
+  }
+}
+
 /** «6 варіантів» — а коли шукали й знайшлись не всі, «2 з 6 варіантів». */
 export const countText = ({ group, matches }) =>
   matches.length < group.variants.length ? `${matches.length} з ${group.variants.length} варіантів` : plural(group.variants.length, VARIANT_FORMS)

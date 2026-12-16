@@ -54,7 +54,7 @@ const OUTBOX_KEY = 'ebox.sync.outbox'
 const LOOSE_RECEIPTS_KEY = 'ebox.sync.looseReceipts'
 const LOOSE_MAX_MS = 2 * 24 * 60 * 60 * 1000 // чек без своєї зміни чекає її не довше (зміна — до 24 год)
 const STOCK_KEY = 'ebox.sync.stock' // залишки із сервера: { "товар|точка": кількість }
-const HAVE_KEY = 'ebox.sync.have' // «є / немає» в точках, де кількості не видно: { мережа: { "товар|точка": 1 } } (lib/stock-have)
+const HAVE_KEY = 'ebox.sync.have' // «є / немає» в точках, де кількості не видно: { мережа: { "товар|точка": 1 | 0 } } (lib/stock-have)
 const cursorKey = (userId) => `ebox.sync.cursor.${userId}`
 const scopesKey = (userId) => `ebox.sync.scopes.${userId}`
 const accessKey = (userId) => `ebox.sync.access.${userId}` // { мережа: відбиток того, що видно }
@@ -929,8 +929,8 @@ function applyHave(have, gone) {
   for (const h of have) {
     const net = (all[h.networkId] ??= {})
     const key = `${h.productId}|${h.locationId}`
-    if (h.have) net[key] = 1
-    else delete net[key]
+    // 0 — товар тут буває, але скінчився: у списку магазину він лишається з «немає»
+    net[key] = h.have ? 1 : 0
   }
   const value = JSON.stringify(all)
   if (rawGet(HAVE_KEY) === value) return

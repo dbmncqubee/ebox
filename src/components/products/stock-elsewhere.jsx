@@ -3,7 +3,7 @@ import { Check, Loader2, Send, Store, Warehouse } from 'lucide-react'
 
 import { FormField } from '@/components/form-field'
 import { ListBox } from '@/components/list-box'
-import { PANEL_HEADING } from '@/components/panel-styles'
+import { PANEL_HEADING, PANEL_LIST } from '@/components/panel-styles'
 import { QuantityStepper } from '@/components/quantity-stepper'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -38,7 +38,7 @@ export function StockPlaces({ network, store, places = null, products, unit }) {
   return (
     <section className="flex flex-col gap-3">
       <h3 className={PANEL_HEADING}>{owner ? 'Залишки' : 'В інших точках'}</h3>
-      <ListBox as="ul">
+      <ListBox as="ul" className={PANEL_LIST}>
         {rows.map((point) => {
           const Icon = point.kind === 'stores' ? Store : Warehouse
           const available = point.here ? [] : products.filter((p) => elsewhere.has(p, point))

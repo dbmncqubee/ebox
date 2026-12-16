@@ -173,6 +173,41 @@ export function stockAt(product, locationId) {
 }
 
 /**
+ * Чи є товар у цій точці (власник 2026-12-16: «когда мы выбираем конкретный магазин … нужно отображать товар именно выбора а не
+ * всегда весь»): тут його додали чи завантажили з Excel (placedAt), тут є чи був залишок (запис залишку лишається й нулем —
+ * розпродане видно як «Немає») або задано мінімум. Лише залишку мало: без руху сервер записів залишку не тримає.
+ */
+export function isPlacedAt(product, locationId) {
+  return Boolean(product?.placedAt?.[locationId] || product?.stock?.[locationId] !== undefined || product?.minStock?.[locationId] > 0)
+}
+
+/** Товари точки; у товару з варіантами — усі варіанти, якщо тут є хоч один. Усі тут — той самий масив. */
+export function productsAt(products, locationId, has = isPlacedAt) {
+  const groups = new Set()
+  for (const p of products) if (isVariant(p) && has(p, locationId)) groups.add(p.variant.groupId)
+  const list = products.filter((p) => (isVariant(p) ? groups.has(p.variant.groupId) : has(p, locationId)))
+  return list.length === products.length ? products : list
+}
+
+/**
+ * Товари мережі, які не належать жодній з її точок (locationIds): додані з нульовою кількістю ще до того, як товар став пам’ятати
+ * свій магазин (placedAt), або їхній магазин видалено. Видно в «Уся мережа»; у магазин — placeProducts.
+ */
+export function unplacedProducts(products, locationIds) {
+  const placed = productsAt(products, null, (p) => locationIds.some((id) => isPlacedAt(p, id)))
+  if (placed === products) return []
+  const ids = new Set(placed.map((p) => p.id))
+  return products.filter((p) => !ids.has(p.id))
+}
+
+/** «Додати в магазин»: товари каталогу тепер і в цій точці (кількість не міняється). Одним записом. */
+export function placeProducts(networkId, storeId, ids) {
+  requireRule(networkId, storeId, 'productsEdit')
+  const set = new Set(ids)
+  writeAll(readAll().map((p) => (p.networkId === networkId && set.has(p.id) ? { ...p, placedAt: { ...p.placedAt, [storeId]: true } } : p)))
+}
+
+/**
  * Мінімальний залишок товару в точці (свій у кожного магазину / складу, як і кількість):
  * product.minStock = { [locationId]: число }; 0 / немає — не задано.
  */
@@ -343,7 +378,7 @@ function assertUnique(products, networkId, product, exceptId) {
     const value = code.toLocaleLowerCase('uk')
     const taken = products.find((p) => p.networkId === networkId && p.id !== exceptId && lowerCodesOf(p).includes(value))
     if (taken) {
-      throw new ProductError(mine.length > 1 ? `Штрихкод ${code} уже є в товарі «${taken.name}»` : 'Товар з таким штрихкодом уже є', {
+      throw new ProductError(`Штрихкод ${code} уже є в товарі «${taken.name}»`, {
         code: 'CODE_TAKEN',
         field: 'codes',
       })
@@ -363,6 +398,7 @@ export async function addProduct(networkId, storeId, data) {
     id: newId(),
     networkId,
     ...card,
+    placedAt: { [storeId]: true },
     stock: { [storeId]: toNumber(data.quantity, 'quantity') },
     minStock: withMinStock({}, storeId, data.minStock),
     createdAt: new Date().toISOString(),
@@ -468,6 +504,7 @@ export async function saveVariants(networkId, storeId, { variantGroupId = null, 
       saved.push({
         ...rest,
         ...card,
+        ...(current ? {} : { placedAt: { [storeId]: true } }),
         stock: current ? current.stock : { [storeId]: toNumber(item.card.quantity, 'quantity') },
         minStock: item.card.minStock !== undefined ? withMinStock(current?.minStock, storeId, item.card.minStock) : (current?.minStock ?? {}),
         createdAt: current?.createdAt ?? now,
@@ -567,7 +604,7 @@ export async function importProducts(networkId, storeId, items) {
     for (const code of [card.code, ...(card.altCodes ?? [])]) {
       const hit = code && byCode.get(lower(code))
       if (hit && hit.id !== exceptId) {
-        throw new ProductError(code === card.code ? 'Товар з таким штрихкодом уже є' : `Штрихкод ${code} уже є в товарі «${hit.name}»`, { code: 'CODE_TAKEN', field: 'code' })
+        throw new ProductError(`Штрихкод ${code} уже є в товарі «${hit.name}»`, { code: 'CODE_TAKEN', field: 'code' })
       }
     }
   }
@@ -653,6 +690,8 @@ export async function importProducts(networkId, storeId, items) {
         const next = {
           ...current,
           ...card,
+          // таблицю завантажили в цю точку — її товари тепер і тут
+          placedAt: { ...current.placedAt, [storeId]: true },
           minStock: item.minStock !== undefined ? withMinStock(current.minStock, storeId, item.minStock) : current.minStock,
           ...(variant ? { variant } : {}),
         }
@@ -670,6 +709,7 @@ export async function importProducts(networkId, storeId, items) {
           id: newId(),
           networkId,
           ...card,
+          placedAt: { [storeId]: true },
           stock: { [storeId]: 0 },
           minStock: withMinStock({}, storeId, item.minStock),
           createdAt: new Date().toISOString(),

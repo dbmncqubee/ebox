@@ -29,7 +29,7 @@ const HERE_TONE = { ok: '', low: 'text-gs-amber-fg', out: 'text-destructive' }
 const hereText = (state, text) => (state === 'out' ? 'Немає' : text === 'є' ? 'Є' : text)
 import { effectiveRule, groupPath, groupsOf } from '@/lib/discounts'
 import { ListBox } from '@/components/list-box'
-import { PANEL_DL, PANEL_HEADING, PANEL_STATS } from '@/components/panel-styles'
+import { PANEL_DL, PANEL_HEADING, PANEL_LIST, PANEL_STATS } from '@/components/panel-styles'
 import { qtyFormat } from '@/lib/format'
 
 /** Знижка на касі для товару: «до 5%», «до 10,00 ₴ за од.», «заборонено», «без обмежень». */
@@ -244,7 +244,7 @@ export function ProductDetails({ network, store, places = null, product: one, gr
       {group && (
         <section className="flex flex-col gap-3">
           <h3 className={PANEL_HEADING}>Варіанти</h3>
-          <ListBox as="ul">
+          <ListBox as="ul" className={PANEL_LIST}>
             {group.variants.map((p) => {
               const uah = uahOf(p)
               return (
@@ -342,7 +342,7 @@ function ProductMovements({ store, product }) {
   return (
     <section className="flex flex-col gap-3">
       <h3 className={PANEL_HEADING}>Рух товару</h3>
-      <ListBox as="ul">
+      <ListBox as="ul" className={PANEL_LIST}>
         {moves.map((move) => (
           <li key={move.id} className="flex min-h-11 items-center justify-between gap-2 px-3 py-2.5">
             <span className="flex min-w-0 flex-col gap-1">

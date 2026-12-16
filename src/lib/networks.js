@@ -650,10 +650,11 @@ export async function createNetworkFor(networkId, kind, locationId, name) {
   const left = []
   for (const p of products) {
     if (p.networkId !== networkId) left.push(p)
-    else if (p.stock && locationId in p.stock) {
-      const { [locationId]: qty, ...stock } = p.stock
-      left.push({ ...p, stock })
-      copies.push({ ...p, id: newId(), networkId: network.id, stock: { [locationId]: qty } })
+    else if ((p.stock && locationId in p.stock) || p.placedAt?.[locationId]) {
+      const { [locationId]: qty = 0, ...stock } = p.stock ?? {}
+      const { [locationId]: _here, ...placedAt } = p.placedAt ?? {}
+      left.push({ ...p, stock, placedAt })
+      copies.push({ ...p, id: newId(), networkId: network.id, stock: { [locationId]: qty }, placedAt: { [locationId]: true } })
     } else if (!p.stock && p.storeId === locationId) {
       // старий товар одного магазину — переходить цілком
       copies.push({ ...p, id: newId(), networkId: network.id })

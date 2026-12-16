@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { PackagePlus, Truck } from 'lucide-react'
 
 import { IconBox, ListBox } from '@/components/list-box'
-import { PANEL_HEADING } from '@/components/panel-styles'
+import { PANEL_HEADING, PANEL_LIST } from '@/components/panel-styles'
 import { dateFormat } from '@/components/store/receipt-details'
 import { useStockDocs } from '@/hooks/use-stock-docs'
 import { formatAmount, kindOf } from '@/lib/currencies'
@@ -53,7 +53,7 @@ export function ProductSupply({ network, products, showPurchase = true }) {
   return (
     <section className="flex flex-col gap-3">
       <h3 className={PANEL_HEADING}>Закупівлі</h3>
-      <ListBox as="ul">
+      <ListBox as="ul" className={PANEL_LIST}>
         {rows.map(({ key, doc, line, order, quantity, at, place }) => (
           <li key={key}>
             <button type="button" className="flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left outline-none hover:bg-gs-a100 focus-visible:bg-gs-a100" onClick={() => open(doc)}>

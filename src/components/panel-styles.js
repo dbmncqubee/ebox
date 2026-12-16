@@ -10,5 +10,11 @@ export const PANEL_DL =
 /** Головні числа панелі (ціна і «Тут», сума чека): у ряд, лінія під ними. */
 export const PANEL_STATS = 'flex items-end justify-between gap-3 pb-3 shadow-[inset_0_-1px_0_var(--gs-line)]'
 
+/**
+ * Список рядків у панелі (ListBox className): вміст — рівно від краю панелі, як і всі її рядки (власник 2026-12-16: «отступов … не
+ * должно быть … в правой панели, они должны быть как везде»); тло наведення заходить на 8px за край вмісту.
+ */
+export const PANEL_LIST = 'p-0 [&>li:has(>button)]:-mx-2'
+
 /** Назва розділу панелі («Залишки», «Рух товару»): 13px, сіра. */
 export const PANEL_HEADING = 'text-small font-medium text-muted-foreground'
