@@ -49,8 +49,6 @@ export function menuOf(network, saleStoreId = null) {
     sellStores(network).length > 0 && {
       key: 'sale',
       to: solo ? salePath(id, item.id) : saleStoreId ? salePath(id, saleStoreId) : networkSalePath(id),
-      // кас кілька — натиснули «Каса», і вікно «На якій касі працюєте?» (store/till-picker.jsx; власник 2026-12-16)
-      state: { askTill: true },
       label: 'Каса',
       icon: ShoppingCart,
       match: (p) => at('/networks/:networkId/stores/:itemId/sale')(p) || at('/networks/:networkId/sale')(p),

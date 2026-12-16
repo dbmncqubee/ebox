@@ -1,11 +1,9 @@
-import { useEffect, useId, useState, useSyncExternalStore } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useLocation } from 'react-router-dom'
 
 import { PhoneSheet } from '@/components/app/phone-sheet'
 import { ChoiceCards } from '@/components/choice-cards'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { useSidebar } from '@/components/ui/sidebar'
 import { useAuth } from '@/hooks/use-auth'
 import { useCartDesks } from '@/hooks/use-cart'
 import { useShifts } from '@/hooks/use-shifts'
@@ -58,27 +56,15 @@ export function useAsksTill(network, storeId) {
 }
 
 /**
- * «Каса» в меню — і вибір каси, коли в магазині їх кілька (власник 2026-12-16: «на кнопке касса тоже при нажатие тоже будет
- * выбор»): пункт меню несе state.askTill (lib/menu.js), як і вибір магазину в меню мережі. asks — початок роботи: там уже питає
- * TillPicker; ready — відкрито касу робочого місця (інакше спершу магазин, питання чекає). → [відкрито, setOpen]
+ * «Змінити касу» в меню зміни (store/shift-bar.jsx; власник 2026-12-16: «на пк … как полноценное окно», «на телефоне оставь как было
+ * красивое окно с низу»): ПК — TillPicker на всю сторінку, телефон — TillSheet. Пішли будь-куди (і ще раз «Каса») — вибір закрито.
+ * → [відкрито, setOpen]
  */
-export function useTillClick(network, storeId, { asks, ready }) {
-  const [open, setOpen] = useState(false)
-  const location = useLocation()
-  const navigate = useNavigate()
-  const clicked = Boolean(location.state?.askTill)
-  const several = Boolean(network) && kasyOf(network, storeId).length > 1
-  useEffect(() => {
-    if (!clicked || !ready) return
-    setOpen(several && !asks)
-    // натиснули раз — питаємо раз: оновлення сторінки й «Назад» вікна не відкривають
-    navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null })
-  }, [clicked, ready, several, asks, navigate, location.pathname, location.search])
-  // вікно було відкрите, а робота почалась наново (новий день, зміну закрили) — питає вже сторінка, вдруге не питаємо
-  useEffect(() => {
-    if (asks) setOpen(false)
-  }, [asks])
-  return [open, setOpen]
+export function useTillSwitch() {
+  const { key } = useLocation()
+  const [at, setAt] = useState(null)
+  const setOpen = useCallback((open) => setAt(open ? key : null), [key])
+  return [at === key, setOpen]
 }
 
 /** Що з касою — рядком під назвою: чия зміна відкрита, чому продавати не можна. */
@@ -129,58 +115,59 @@ function TillCards({ tills, value, onChange, instant = false, describedBy }) {
   )
 }
 
-/** Сторінка «Каса» на початку роботи: каси магазину картками, як «Де ви сьогодні працюєте?» → «Почати роботу». */
-export function TillPicker({ network, storeId }) {
+/**
+ * Вибір каси на всю сторінку, картками, як «Де ви сьогодні працюєте?»: початок роботи → «Почати роботу»; «Змінити касу» на ПК
+ * (onDone) → «Перейти» (без «Скасувати»: поточна каса вже вибрана). Зміна на попередній касі лишається відкритою.
+ */
+export function TillPicker({ network, storeId, onDone }) {
   const { currentUser } = useAuth()
   const tills = useTills(network, storeId)
+  const { chosen, current, lock } = tills
   const id = useId()
+  const heading = useRef(null)
+  const switching = Boolean(onDone)
   useEffect(() => {
     document.title = 'Каса — EBox'
   }, [])
+  // меню зміни, з якого прийшли, вже немає — фокус на заголовок (без рамки: на картці вона виглядала другою обводкою)
+  useEffect(() => {
+    if (switching) heading.current?.focus()
+  }, [switching])
+  const note = lock ?? (switching && current && chosen?.id !== current.id && tills.shifts[current.id] ? `Зміна на касі «${current.name}» лишиться відкритою` : null)
   return (
     <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-3 py-8">
       <div className="flex flex-col items-center gap-1 pb-3 text-center">
-        <h1 className="text-2xl leading-tight font-semibold tracking-tight">На якій касі працюєте?</h1>
+        <h1 ref={heading} tabIndex={-1} className="text-2xl leading-tight font-semibold tracking-tight outline-none">На якій касі працюєте?</h1>
         <p className="text-sm text-muted-foreground">
           {currentUser ? `${formatShortName(currentUser)} · ` : ''}
           {dayFormat.format(new Date())}
         </p>
       </div>
-      <TillCards tills={tills} value={tills.chosen?.id ?? null} onChange={tills.setPicked} describedBy={tills.lock ? id : undefined} />
-      {tills.lock && (
-        <p id={id} className="text-xs text-muted-foreground">
-          {tills.lock}
-        </p>
-      )}
-      <Button type="button" disabled={!tills.chosen} onClick={() => chooseTill(storeId, tills.chosen.id)}>
-        Почати роботу
+      <TillCards tills={tills} value={chosen?.id ?? null} onChange={tills.setPicked} describedBy={lock ? id : undefined} />
+      <Button
+        type="button"
+        disabled={!chosen}
+        onClick={() => {
+          chooseTill(storeId, chosen.id)
+          onDone?.()
+        }}
+      >
+        {switching ? 'Перейти' : 'Почати роботу'}
       </Button>
+      {/* місце під рядок є завжди: картки й кнопки не стрибають, коли він з’являється */}
+      <p id={id} role="status" className="min-h-4 text-center text-xs text-muted-foreground">
+        {note}
+      </p>
     </div>
   )
 }
 
-/**
- * Натиснули «Каса» в меню: ПК — вікно з «Перейти», телефон — шторка, де каса міняється одразу (власник 2026-12-16). Зміна на
- * попередній касі лишається відкритою.
- */
-export function TillDialog({ open, onOpenChange, network, storeId }) {
-  const { isMobile } = useSidebar()
-  const close = () => onOpenChange(false)
-  if (isMobile)
-    return (
-      <PhoneSheet open={open} onOpenChange={onOpenChange} title="На якій касі працюєте?" description="Каси цього магазину">
-        <TillSheetBody network={network} storeId={storeId} onClose={close} />
-      </PhoneSheet>
-    )
+/** «Змінити касу» на телефоні й планшеті: шторка знизу, каса міняється одразу. */
+export function TillSheet({ open, onOpenChange, network, storeId }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>На якій касі працюєте?</DialogTitle>
-        </DialogHeader>
-        <TillDialogBody network={network} storeId={storeId} onClose={close} />
-      </DialogContent>
-    </Dialog>
+    <PhoneSheet open={open} onOpenChange={onOpenChange} title="На якій касі працюєте?" description="Каси цього магазину">
+      <TillSheetBody network={network} storeId={storeId} onClose={() => onOpenChange(false)} />
+    </PhoneSheet>
   )
 }
 
@@ -208,35 +195,5 @@ function TillSheetBody({ network, storeId, onClose }) {
         </p>
       )}
     </div>
-  )
-}
-
-function TillDialogBody({ network, storeId, onClose }) {
-  const tills = useTills(network, storeId)
-  const { chosen, lock } = tills
-  const id = useId()
-  // каса, з якої йдемо, — щоб вікно, поки закривається, не стрибало
-  const [from] = useState(tills.current)
-  const note = lock ?? (from && chosen?.id !== from.id && tills.shifts[from.id] ? `Зміна на касі «${from.name}» лишиться відкритою` : null)
-  return (
-    <>
-      <TillCards tills={tills} value={chosen?.id ?? null} onChange={tills.setPicked} describedBy={lock ? id : undefined} />
-      {/* порожній рядок лишається (читач екрана почує появу), а відступ за ним — ні */}
-      <p id={id} role="status" className="text-xs text-muted-foreground empty:-mt-3">
-        {note}
-      </p>
-      <DialogFooter>
-        <Button
-          type="button"
-          disabled={!chosen}
-          onClick={() => {
-            chooseTill(storeId, chosen.id)
-            onClose()
-          }}
-        >
-          Перейти
-        </Button>
-      </DialogFooter>
-    </>
   )
 }

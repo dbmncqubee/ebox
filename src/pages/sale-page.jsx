@@ -1,5 +1,5 @@
 import { PageHeader } from '@/components/page'
-import { memo, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Activity, memo, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { WorkplacePicker } from '@/components/app/workplace'
 import { useVirtualList, useVirtualRows, VirtualGap, VirtualSpacer } from '@/components/virtual-rows'
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
@@ -53,14 +53,15 @@ import { PanelIconButton } from '@/components/panel-icon-button'
 import { tillInfoFor } from '@/lib/till-info'
 import { ShiftBar } from '@/components/store/shift-bar'
 import { RemoteTerminalButton } from '@/components/store/terminal-button'
-import { TillDialog, TillPicker, useAsksTill, useTillClick } from '@/components/store/till-picker'
+import { TillPicker, TillSheet, useAsksTill, useTillSwitch } from '@/components/store/till-picker'
 import { terminalsHere } from '@/lib/terminal'
 import { getTillChoiceSnapshot, subscribeTillChoice } from '@/lib/till-choice'
 import { printTillId, useTillPrinter } from '@/lib/till-print'
 import { ReturnDialog } from '@/components/store/return-dialog'
 import { SearchField } from '@/components/store/store-header'
 import { useAuth } from '@/hooks/use-auth'
-import { useMediaQuery, useWideScreen } from '@/hooks/use-media-query'
+import { useSidebar } from '@/components/ui/sidebar'
+import { useWideScreen } from '@/hooks/use-media-query'
 import { useNetwork } from '@/hooks/use-networks'
 import { useNetworkProducts } from '@/hooks/use-products'
 import { useElsewhere } from '@/hooks/use-elsewhere'
@@ -130,32 +131,51 @@ const NO_CURRENCIES = []
 export function SalePage() {
   const { networkId, itemId } = useParams()
   const network = useNetwork(networkId)
-  const { search, state } = useLocation()
+  const { search } = useLocation()
   const workplace = useWorkplace(network)
   const asksTill = useAsksTill(network, itemId)
-  const [tillOpen, setTillOpen] = useTillClick(network, itemId, {
-    asks: asksTill,
-    ready: Boolean(network && itemId) && (!usesWorkplace(network) || workplace.storeId === itemId),
-  })
+  const [switching, setSwitching] = useTillSwitch()
+  // поки вибирали, настав новий день чи зміну закрили — питає вже початок роботи, вдруге не питаємо
+  useEffect(() => {
+    if (asksTill) setSwitching(false)
+  }, [asksTill, setSwitching])
   if (!network) return <NotFound title="Магазин не знайдено" />
   // мережа: каса — лише в робочому місці людини (lib/workplace); ще не вибрано — «Де ви сьогодні працюєте?»
   if (usesWorkplace(network)) {
     if (!workplace.storeId) return <WorkplacePicker network={network} />
-    if (workplace.storeId !== itemId) return <Navigate to={`${salePath(network.id, workplace.storeId)}${search}`} state={state} replace />
+    if (workplace.storeId !== itemId) return <Navigate to={`${salePath(network.id, workplace.storeId)}${search}`} replace />
   }
   // кас кілька, зміну не відкрито — спершу «На якій касі працюєте?» (власник 2026-12-16)
   if (asksTill && canSellIn(network, itemId)) return <TillPicker key={itemId} network={network} storeId={itemId} />
-  return <StoreSale key={itemId} networkId={networkId} itemId={itemId} tillOpen={tillOpen} onTillOpen={setTillOpen} />
+  return <SaleOrTill key={itemId} network={network} storeId={itemId} switching={switching} onSwitching={setSwitching} />
 }
 
-// tillOpen — натиснули «Каса» в меню, а кас у магазині кілька: вікно вибору каси
-function StoreSale({ networkId, itemId, tillOpen, onTillOpen }) {
+/**
+ * Каса і «Змінити касу» (власник 2026-12-16): ПК — вибір на всю сторінку, телефон — шторка над касою (у StoreSale). Каса під
+ * вибором лише прихована (Activity: стан цілий, а сканер і клавіші вимкнено) — повернулись до тих самих кошика, оплати й пошуку.
+ */
+function SaleOrTill({ network, storeId, switching, onSwitching }) {
+  const { isMobile } = useSidebar()
+  const picking = switching && !isMobile
+  // закрили касу (будь-як: кнопкою, вкладкою внизу, «Назад») — продавцем знову той, хто ввійшов (рішення власника 2026-12-01)
+  useEffect(() => () => resetSeller(storeId), [storeId])
+  return (
+    <>
+      {picking && <TillPicker network={network} storeId={storeId} onDone={() => onSwitching(false)} />}
+      <Activity mode={picking ? 'hidden' : 'visible'}>
+        <StoreSale networkId={network.id} itemId={storeId} switching={switching} onSwitching={onSwitching} />
+      </Activity>
+    </>
+  )
+}
+
+// switching — натиснули «Змінити касу» (onSwitching)
+function StoreSale({ networkId, itemId, switching, onSwitching }) {
   const network = useNetwork(networkId)
   const store = network?.stores.find((s) => s.id === itemId)
   const products = useNetworkProducts(networkId)
   const rates = useRates()
   const wide = useWideScreen()
-  const phone = !useMediaQuery('(min-width: 640px)')
   // ліва панель на касі прихована (вона на весь екран) — меню кнопкою біля пошуку; телефон — як завжди
   const [query, setQuery] = useState('')
   // група товарів («пігулки» над списком): null — усі; id — група разом із підгрупами
@@ -226,8 +246,6 @@ function StoreSale({ networkId, itemId, tillOpen, onTillOpen }) {
   useEffect(() => {
     if (store) document.title = `Каса · ${store.name} — EBox`
   }, [store])
-  // закрили касу (будь-як: кнопкою, вкладкою внизу, «Назад») — продавцем знову той, хто ввійшов (рішення власника 2026-12-01)
-  useEffect(() => () => resetSeller(itemId), [itemId])
 
   // пошук — відкладено (useDeferredValue): каса відповідає одразу, список 20 000 товарів фільтрується за нею
   const searchQuery = useDeferredValue(query)
@@ -441,10 +459,11 @@ function StoreSale({ networkId, itemId, tillOpen, onTillOpen }) {
   // чек саме проводиться (і готівкою) — касу не міняють
   const [paying, setPaying] = useState(false)
   const payBusy = terminalBusy || paying
-  // «Каса» натиснули під час оплати — вибір каси не вискочить і після неї
+  const tillSwitch = { onSwitchTill: () => onSwitching(true), switchDisabled: payBusy }
+  // почалась оплата — вибір каси закрито і не вискочить після неї
   useEffect(() => {
-    if (tillOpen && payBusy) onTillOpen(false)
-  }, [payBusy, tillOpen, onTillOpen])
+    if (switching && payBusy) onSwitching(false)
+  }, [payBusy, switching, onSwitching])
   // оплата йде (термінал чекає картку, чек проводиться) — панель «Оплата» лишається, навіть якщо на мить пропав зв’язок
   // із сервером (selling) — інакше панель зникала разом з очікуванням термінала (власник 2026-12-10)
   const payStep = (selling || terminalBusy) && lines.length > 0 && payDesk != null && payDesk === desks.active
@@ -977,7 +996,7 @@ function StoreSale({ networkId, itemId, tillOpen, onTillOpen }) {
             — термінал був праворуч від «Повернення»); «Очистити кошик» — у шапці кошика */}
         {wide && (
           <div className="flex shrink-0 items-center gap-3 lg:ml-auto">
-            <ShiftBar network={network} store={store} layout="header" afterTerminal={refundButton} />
+            <ShiftBar network={network} store={store} layout="header" afterTerminal={refundButton} {...tillSwitch} />
           </div>
         )}
       </div>
@@ -1147,16 +1166,13 @@ function StoreSale({ networkId, itemId, tillOpen, onTillOpen }) {
           backLabel={saveStep && payStep ? 'Назад до оплати' : 'Назад до кошика'}
           closable={false}
           locked={terminalBusy}
-          // телефон: зміна — рядком під назвою (у шапці поруч зі значками й × вона не вміщається, 2026-12-04)
+          // телефон і планшет: зміна — рядком під назвою (у шапці поруч зі значками й × вона не вміщається, 2026-12-04)
           // (з проведеним чеком — лише чек, без рядка зміни: власник 2026-12-05)
-          subheader={phone && !showLast ? <ShiftBar network={network} store={store} layout="header" /> : undefined}
+          subheader={!wide && !showLast ? <ShiftBar network={network} store={store} layout="header" {...tillSwitch} /> : undefined}
           actions={
             <>
               {/* ПК: × — закрити чек, далі порожній кошик (телефон і планшет — × самої панелі) */}
               {showLast && wide && <PanelIconButton label="Закрити чек" icon={X} onClick={() => setLastSale(null)} />}
-              {/* планшет: стан термінала й кнопка зміни — тут; ПК — праворуч від «Повернення» (рішення власника 2026-12-01);
-                  телефон — рядком під назвою. ShiftBar тримає й вікна Z-звіту — тож він завжди рівно в одному місці */}
-              {!wide && !phone && <ShiftBar network={network} store={store} layout="header" />}
               {/* праворуч угорі кошика — значки без тексту (власник 2026-12-04): «Очистити кошик» (видно завжди; порожній кошик чи
                   немає правила «Прибирати товар з кошика» — неактивна) і праворуч від неї «Відкладені кошики» з числом тих, що чекають.
                   Продавець — на «пігулці» вибраного столу; «Відкласти» — кнопкою внизу */}
@@ -1236,14 +1252,14 @@ function StoreSale({ networkId, itemId, tillOpen, onTillOpen }) {
               {cartContent}
             </>
           ) : (
-            <ShiftBar network={network} store={store} layout="center" />
+            <ShiftBar network={network} store={store} layout="center" {...tillSwitch} />
           )}
         </SidePanel>
       )}
     >
       {productsArea}
-      {/* натиснули «Каса» в меню — каси цього магазину (власник 2026-12-16); йде оплата — касу не міняють */}
-      <TillDialog open={tillOpen && !payBusy} onOpenChange={onTillOpen} network={network} storeId={store.id} />
+      {/* «Змінити касу» на телефоні (власник 2026-12-16); йде оплата — касу не міняють */}
+      <TillSheet open={switching && !payBusy} onOpenChange={onSwitching} network={network} storeId={store.id} />
       <ConfirmDialog
         open={clearing && !heldCard}
         onOpenChange={setClearing}

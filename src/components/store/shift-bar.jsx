@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertCircle, ArrowDownToLine, ArrowUpFromLine, ChevronDown, FileText, Loader2, Lock, Receipt, WifiOff } from 'lucide-react'
+import { AlertCircle, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, ChevronDown, FileText, Loader2, Lock, LockOpen, Receipt, WifiOff } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -22,6 +22,7 @@ import { formatUah } from '@/lib/currencies'
 import { can, canNetwork } from '@/lib/networks'
 import { pointSettingsPath } from '@/lib/routes'
 import { noDpsParts } from '@/lib/kasy-core'
+import { showNotice } from '@/lib/notices'
 import { receiptPlace, REGISTRAR_MODES, registrarsHere } from '@/lib/prro'
 import { terminalsHere } from '@/lib/terminal'
 import { askTill, chooseTill, getTillChoiceSnapshot, subscribeTillChoice } from '@/lib/till-choice'
@@ -61,7 +62,8 @@ function openedLabel(iso) {
 // inline — у рядок зліва (у вікні «Повернення»), а не праворуч від пошуку.
 // layout: 'bar' — рядок; 'center' — по центру кошика, поки продавати не можна; 'header' — кнопка зміни
 // з меню в шапці кошика; 'status' — лише офлайн режим над товарами кошика (сторінка «Каса»)
-export function ShiftBar({ network, store, inline = false, layout = 'bar', afterTerminal = null }) {
+// onSwitchTill — «Змінити касу» (store/till-picker.jsx), коли кас у магазині кілька; switchDisabled — йде оплата, касу не міняють
+export function ShiftBar({ network, store, inline = false, layout = 'bar', afterTerminal = null, onSwitchTill, switchDisabled = false }) {
   const shifts = useShifts()
   const { currentUser } = useAuth()
   // «Продавець» у меню зміни — хто продає зараз (хазяїн вибраного столу, lib/sellers), а не обов’язково той, хто ввійшов
@@ -79,14 +81,15 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
   useSyncExternalStore(subscribeDeviceTerminals, getDeviceTerminalsSnapshot, getDeviceTerminalsSnapshot)
   useSyncExternalStore(subscribeTillChoice, getTillChoiceSnapshot, getTillChoiceSnapshot)
   const registrar = pickRegistrar(registrars, shifts)
+  const canSwitch = Boolean(onSwitchTill) && registrars.length > 1
   const shift = registrar ? shifts[registrar.id] : null
   const isMine = isMyShift(shift, { cashierId: myCashierId, mineIds: cash.mineIds })
   // чеки підписує ключ касира на сервері
   const keyReady = Boolean(cash.cashier?.hasKey)
-  // ДПС ще пам’ятає касу за попереднім пристроєм — перенести туди явною кнопкою
-  const [moveAsk, setMoveAsk] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  // помилка відкриття — з касою, на якій сталася: змінили касу — чужої помилки не видно
+  const [failed, setFailed] = useState(null)
+  const error = failed && failed.till === registrar?.id ? failed.text : ''
   const [closing, setClosing] = useState(false)
   // службове внесення ('in') / видача ('out') — вікно суми
   const [serviceType, setServiceType] = useState(null)
@@ -149,11 +152,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
             </Button>
           )}
           {/* кас кілька — не тупик: повернутись до вибору каси */}
-          {registrars.length > 1 && (
-            <Button type="button" variant="secondary" onClick={() => askTill(store.id)}>
-              Вибрати іншу касу
-            </Button>
-          )}
+          {canSwitch && <SwitchTillButton disabled={switchDisabled} onClick={onSwitchTill} />}
         </CenterState>
       )
     }
@@ -167,13 +166,14 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
 
   const onOpen = async ({ moveDevice = false } = {}) => {
     setBusy(true)
-    setError('')
-    setMoveAsk(false)
+    setFailed(null)
     try {
       await openShift({ networkId: network.id, storeId: store.id, registrarId: registrar.id, moveDevice })
     } catch (err) {
-      setError(err?.message || 'Не вдалося відкрити зміну. Спробуйте ще раз.')
-      setMoveAsk(err?.code === 'DPS_OTHER_DEVICE')
+      const text = err?.message || 'Не вдалося відкрити зміну. Спробуйте ще раз.'
+      setFailed({ till: registrar.id, text, move: err?.code === 'DPS_OTHER_DEVICE' })
+      // меню «Зміна закрита» вже закрилось — причину каже сповіщення
+      if (layout === 'header' && canSwitch) showNotice({ title: 'Зміну не відкрито', text, tone: 'error' })
     } finally {
       setBusy(false)
     }
@@ -202,11 +202,11 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
   const shiftMenu = selling && (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        {/* пункти меню (ширина як у кнопки) — в один рядок: у рядку зміни 208px, у шапці кошика 192px */}
+        {/* ширина меню — як у кнопки: 208px, щоб «Службове внесення» було в один рядок */}
         <Button
           type="button"
           variant="secondary"
-          className={cn('justify-between', layout === 'header' ? 'min-w-48' : 'min-w-52')}
+          className="min-w-52 justify-between"
           aria-label={`Зміна відкрита: №${shiftNumberOf(shift)}, ${openedLabel(shift.openedAt)}, ${registrar.name}, ${REGISTRAR_MODES[mode].toLowerCase()} — касові операції`}
         >
           <span className="flex min-w-0 items-center gap-2">
@@ -256,6 +256,12 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
           Службова видача
         </DropdownMenuItem>
         <DropdownMenuSeparator />
+        {canSwitch && (
+          <DropdownMenuItem disabled={switchDisabled} onSelect={onSwitchTill}>
+            <ArrowLeftRight aria-hidden="true" />
+            Змінити касу
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => setClosing(true)}>
           <Lock aria-hidden="true" />
           Закрити зміну
@@ -333,7 +339,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
         </p>
       )}
       {/* ДПС пам’ятає касу за іншим пристроєм (там зміну вже закрито, чеки надіслано) — перенести явно */}
-      {moveAsk && (
+      {error && failed.move && (
         <Button type="button" variant="secondary" className={cn(layout === 'bar' && 'self-start sm:self-end')} disabled={busy} onClick={() => onOpen({ moveDevice: true })}>
           Перенести касу на сервер EBox і відкрити зміну
         </Button>
@@ -404,7 +410,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
           <KasaTerminalButton network={network} store={store} terminal={terminal} kasaId={registrar.id} status={terminalStatus.status} onCheck={terminalStatus.recheck} />
         )}
         {afterTerminal}
-        {autoOpen && <AutoOpenButton busy={busy} error={error} onOpen={() => onOpen()} />}
+        {autoOpen && (canSwitch ? <ClosedShiftMenu registrar={registrar} busy={busy} error={error} onOpen={() => onOpen()} onSwitch={onSwitchTill} switchDisabled={switchDisabled} /> : <AutoOpenButton busy={busy} error={error} onOpen={() => onOpen()} />)}
         {shiftMenu}
         {dialogs}
       </>
@@ -441,6 +447,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
     return (
       <CenterState icon={Receipt} title={title} text={text}>
         {action}
+        {canSwitch && !cash.loading && <SwitchTillButton disabled={switchDisabled} onClick={onSwitchTill} />}
         {notices}
         {fiscalStatus}
         {/* закрити чужу зміну — вікно тут; Z-звіт своєї зміни — у вигляді 'header' */}
@@ -495,6 +502,54 @@ function AutoOpenButton({ busy, error, onOpen }) {
     </Hint>
   )
 }
+
+/**
+ * Те саме, коли кас у магазині кілька (власник 2026-12-16: «если касс больше чем 1 и смена закрыта то она не сразу открывается а
+ * показывается выпадающий список и там кнопку открыть смену или смену кассу»): «Зміна закрита» ⌄ → каса й режим → дві дії.
+ */
+function ClosedShiftMenu({ registrar, busy, error, onOpen, onSwitch, switchDisabled }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="secondary" className="min-w-52 justify-between" disabled={busy} aria-label={`Зміна закрита: ${registrar.name} — відкрити зміну або змінити касу${error ? `. ${error}` : ''}`}>
+          <span className="flex min-w-0 items-center gap-2">
+            {busy ? (
+              <Loader2 className="animate-spin" aria-hidden="true" />
+            ) : (
+              <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', error ? 'bg-destructive' : 'bg-muted-foreground/60')} />
+            )}
+            <span className="truncate">{busy ? 'Відкриваємо…' : 'Зміна закрита'}</span>
+          </span>
+          <ChevronDown aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="bottom" align="end" className="w-(--radix-dropdown-menu-trigger-width) rounded-md">
+        <DropdownMenuLabel className="h-auto flex-col items-stretch gap-1 py-2">
+          <span className="truncate text-sm font-medium">{registrar.name}</span>
+          <span className="text-xs font-normal break-words text-muted-foreground">{REGISTRAR_MODES[registrar.mode]} · зміну не відкрито</span>
+          {error && <span className="text-xs font-normal break-words text-destructive">{error}</span>}
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={onOpen}>
+          <LockOpen aria-hidden="true" />
+          Відкрити зміну
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={switchDisabled} onSelect={onSwitch}>
+          <ArrowLeftRight aria-hidden="true" />
+          Змінити касу
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** «Змінити касу», коли на цій продавати не можна (чужа зміна, немає ключа, каса без ДПС) — не тупик. */
+const SwitchTillButton = ({ disabled, onClick }) => (
+  <Button type="button" variant="secondary" disabled={disabled} onClick={onClick}>
+    <ArrowLeftRight aria-hidden="true" />
+    Змінити касу
+  </Button>
+)
 
 /**
  * Стан зміни по центру кошика (поки продавати не можна): коло 48px з іконкою → назва (жирна) і

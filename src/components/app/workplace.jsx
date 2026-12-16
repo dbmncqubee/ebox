@@ -77,9 +77,9 @@ export function WorkplacePicker({ network }) {
   const { currentUser } = useAuth()
   const navigate = useNavigate()
   const workplace = useWorkplace(network)
-  const { search, state } = useLocation() // «Повернути» з «Чеків» (?return=…) — лишається після вибору; без нього далі — каса, якщо їх кілька
+  const { search } = useLocation() // «Повернути» з «Чеків» (?return=…) — лишається після вибору
   const [picked, setPicked] = useState(null)
-  const { start, busy, error } = useStartWork(network, (storeId) => navigate(`${salePath(network.id, storeId)}${search}`, { replace: true, state: search ? state : { askTill: true } }))
+  const { start, busy, error } = useStartWork(network, (storeId) => navigate(`${salePath(network.id, storeId)}${search}`, { replace: true }))
   const stores = workplace.stores
   const chosen = stores.find((s) => s.id === picked) ?? null
   return (
@@ -133,8 +133,7 @@ export function WorkplaceList({ network, onNavigate }) {
   const navigate = useNavigate()
   const open = (storeId) => {
     onNavigate?.()
-    // вибрали магазин — далі каса, якщо їх у ньому кілька (store/till-picker.jsx)
-    navigate(salePath(network.id, storeId), { state: { askTill: true } })
+    navigate(salePath(network.id, storeId))
   }
   const { start, error } = useStartWork(network, open)
   const shown = workplace.stores
