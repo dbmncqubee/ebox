@@ -18,6 +18,7 @@ import { createJournal } from './journal.js'
 import { apart, findReceipts, receiptById, RECEIPTS, receiptsOfShifts, shiftHeaders } from './receipts.js'
 import { checkPhotoCount, droppedPhotos, dropUnused, markUsed, photoIds } from './photos.js'
 import { applyMoves, checkDocQty, countNow, currentStock, docMoves, guardMoves } from './stock.js'
+import { applyPaths, validPaths } from '../src/lib/record-paths.js'
 import { normalizeRules } from '../src/lib/rules.js'
 
 // savedCarts — відкладені кошики (замовлення / бронь, власник 2026-12-03): видно й змінюють ті, хто продає в їхньому магазині (server/access.js)
@@ -194,8 +195,42 @@ export async function pull({ user }, url) {
   return result
 }
 
+/**
+ * Читання одним знімком бази: номери змін (seq) беруть під спільним замком записів, тож у знімку немає «дірок» — усе з меншим номером
+ * уже є. Раніше записи й залишки читались двома окремими запитами: чек, записаний між ними, давав залишок з більшим номером, курсор
+ * перескакував сам чек (чи документ, чи ціну) — і пристрій його не отримував (аудит 2026-12-13).
+ */
+async function inSnapshot(read) {
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
+    const result = await read(client)
+    await client.query('COMMIT')
+    return result
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {})
+    throw error
+  } finally {
+    client.release()
+  }
+}
+
 async function pullPage(user, since, only, legacy) {
-  const { nets, scopes } = await scopesOf(pool, user.id)
+  const { nets, scopes, access, page, more, stock, cursor, users } = await inSnapshot((db) => readPage(db, user, since, only))
+  return {
+    scopes,
+    access: Object.fromEntries(nets.map((n) => [n.id, access(n.id).stamp])),
+    records: await viewRows(page, access, legacy),
+    stock: stock.filter((s) => seesStock(access(s.network_id), s.location_id)).map((s) => ({ productId: s.product_id, locationId: s.location_id, networkId: s.network_id, qty: s.qty, seq: Number(s.seq) })),
+    have: stock.filter((s) => seesHave(access(s.network_id), s.location_id)).map((s) => ({ productId: s.product_id, locationId: s.location_id, networkId: s.network_id, have: Number(s.qty) > 0 })),
+    users,
+    next: cursor,
+    more,
+  }
+}
+
+async function readPage(db, user, since, only) {
+  const { nets, scopes } = await scopesOf(db, user.id)
   if (only && !scopes.includes(only)) throw new ApiError(403, 'Немає доступу до цих даних')
   const access = accessMap(nets, user.id)
   const wanted = only ? [only] : scopes
@@ -206,12 +241,11 @@ async function pullPage(user, since, only, legacy) {
     if (n.data?.ownerId) people.add(n.data.ownerId)
     for (const m of n.data?.memberIds ?? []) people.add(m)
   }
-  // хтось із них змінив профіль (ім’я, фото) після since — номер його зміни. Читаємо ДО записів: номер людини береться під тим самим
-  // замком, що й записи (peopleChanged), тож усі записи з меншими номерами вже в базі й прийдуть цим же запитом
-  const peopleSeq = since > 0 ? Number((await pool.query('SELECT max(seq) AS s FROM users WHERE id = ANY($1) AND seq > $2', [[...people], since])).rows[0]?.s ?? 0) : 0
+  // хтось із них змінив профіль (ім’я, фото) після since — номер його зміни (береться під тим самим замком, що й записи — peopleChanged)
+  const peopleSeq = since > 0 ? Number((await db.query('SELECT max(seq) AS s FROM users WHERE id = ANY($1) AND seq > $2', [[...people], since])).rows[0]?.s ?? 0) : 0
 
   const limit = since === 0 ? FIRST_PAGE : PAGE
-  const { rows } = await pool.query(
+  const { rows } = await db.query(
     `SELECT collection, id, data, deleted, seq FROM records
      WHERE scopes && $1 AND seq > $2 AND collection = ANY($3) ORDER BY seq LIMIT ${limit + 1}`,
     [wanted, since, [...COLLECTIONS]]
@@ -224,7 +258,7 @@ async function pullPage(user, since, only, legacy) {
   // ще є сторінки записів — залишки лише до останнього запису сторінки (решта прийде з наступною сторінкою);
   // інакше курсор перескочив би записи, яких пристрій ще не отримав
   const stock = (
-    await pool.query(
+    await db.query(
       `SELECT product_id, location_id, network_id, qty::float8 AS qty, seq FROM stock
        WHERE network_id = ANY($1) AND seq > $2${more ? ' AND seq <= $3' : ''}`,
       more ? [netIds, since, next] : [netIds, since]
@@ -236,18 +270,9 @@ async function pullPage(user, since, only, legacy) {
   // нічого нового (звичайний запасний опит) — людей не перечитуємо: пристрій тримає їх з попередніх відповідей;
   // хтось змінив ім’я чи фото — люди приходять і без змін записів
   const quiet = since > 0 && !page.length && !stock.length && !peopleSeq
-  const users = quiet ? [] : (await pool.query('SELECT * FROM users WHERE id = ANY($1)', [[...people]])).rows.map(toPublic)
+  const users = quiet ? [] : (await db.query('SELECT * FROM users WHERE id = ANY($1)', [[...people]])).rows.map(toPublic)
 
-  return {
-    scopes,
-    access: Object.fromEntries(nets.map((n) => [n.id, access(n.id).stamp])),
-    records: await viewRows(page, access, legacy),
-    stock: stock.filter((s) => seesStock(access(s.network_id), s.location_id)).map((s) => ({ productId: s.product_id, locationId: s.location_id, networkId: s.network_id, qty: s.qty, seq: Number(s.seq) })),
-    have: stock.filter((s) => seesHave(access(s.network_id), s.location_id)).map((s) => ({ productId: s.product_id, locationId: s.location_id, networkId: s.network_id, have: Number(s.qty) > 0 })),
-    users,
-    next: cursor,
-    more,
-  }
+  return { nets, scopes, access, page, more, stock, cursor, users }
 }
 
 /* ---------- push ---------- */
@@ -504,19 +529,38 @@ async function checkOpening(client, data) {
   if (rows.length) throw forbidden('«Початковий залишок» — лише для нового товару')
 }
 
+// чеки старої версії каси не знали свого відкладеного кошика (немає поля savedCartId) — такі приймаємо ще до цієї дати
+const CARTLESS_UNTIL = '2027-02-01'
+
 /**
- * Оплата відкладеного кошика (paid, payments) — лише чеком, який справді пробила серверна каса цієї мережі, і на ту саму суму
- * (аудит 2026-12-08): інакше продавець міг би записати кошику вигадану оплату й «видати» товар без грошей.
+ * Оплата відкладеного кошика (paid, payments, видача за чеком) — лише чеком, який справді пробила серверна каса цієї мережі, на ту саму
+ * суму (аудит 2026-12-08) і САМЕ ЗА ЦИМ кошиком (власник 2026-12-16: «чтобы её можно было продать если конкретно её выбрать а не
+ * сделать одинаковый набор товар в обычной корзине»): чек звичайного продажу з такими самими товарами чужий кошик не оплачує.
  */
 async function checkCartPayments(client, old, data) {
   const fresh = []
-  if (data.paid && !old?.paid) fresh.push(data.paid)
+  if (data.paid && !old?.paid) fresh.push({ receiptId: data.paid.receiptId, amount: data.paid.amount })
   if (Array.isArray(data.payments)) fresh.push(...data.payments.slice((old?.payments ?? []).length))
+  const issuedNow = data.status === 'issued' && old?.status !== 'issued'
+  if (issuedNow) {
+    // видати неоплачений — лише разом із чеком цього кошика
+    if (data.receiptId) fresh.push({ receiptId: data.receiptId })
+    else if (!data.paid) throw forbidden('Спершу оплатіть відкладений кошик')
+    // усі гроші за оплачений уже повернули — товар без нової оплати не видаємо
+    if (data.paid) {
+      const back = await findReceipts({ type: 'return', refundOf: { receiptId: String(data.paid.receiptId) } }, { networkId: data.networkId, db: client })
+      const sum = back.reduce((acc, { receipt }) => acc + (Number(receipt.total) || 0), 0)
+      if (back.length && sum >= Number(data.paid.amount) - 0.005) throw forbidden('Чек оплати цього кошика повернуто — видати його не можна')
+    }
+  }
+  const wrong = () => forbidden('Оплату відкладеного кошика записує лише чек каси')
   for (const p of fresh) {
     const receiptId = String(p?.receiptId ?? '')
-    const r = (await receiptById(data.networkId, receiptId, client))?.receipt
-    if (!receiptId || !r || r.type === 'return' || Math.abs(Number(r.total) - Number(p.amount)) > 0.005) {
-      throw forbidden('Оплату відкладеного кошика записує лише чек каси')
+    const r = receiptId ? (await receiptById(data.networkId, receiptId, client))?.receipt : null
+    if (!r || r.type === 'return' || (p.amount !== undefined && Math.abs(Number(r.total) - Number(p.amount)) > 0.005)) throw wrong()
+    const cartId = r.savedCartId ?? r.partPay?.savedCartId
+    if (cartId ? String(cartId) !== String(data.id) : 'savedCartId' in r || String(r.createdAt ?? '') >= CARTLESS_UNTIL) {
+      throw forbidden('Цей чек — за іншим кошиком. Відкрийте відкладений кошик і оплатіть саме його.')
     }
   }
 }
@@ -561,7 +605,7 @@ function upsertProducts(client, list, userId) {
 
 /** Дія прибирає з товару фото (їх ще й стирати з сервера, dropUnused) — такий товар пишемо сам, не пачкою. */
 const losesPhotos = (existing, op) =>
-  Boolean(existing && !existing.deleted && op.data && typeof op.data === 'object' && droppedPhotos(existing.data, mergeFields(existing.data, op.data, op.fields, 'products')).length)
+  Boolean(existing && !existing.deleted && op.data && typeof op.data === 'object' && droppedPhotos(existing.data, mergeFields(existing.data, op.data, op.fields, 'products', op.paths)).length)
 
 /**
  * Акаунти працівників видаленої мережі — геть (аудит 2026-12-13), як «Звільнити» (server/members.js deleteStaffAccount), але в
@@ -640,7 +684,7 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
   // пристрій прислав, які поля змінив, — лише вони беруться з нього, решта лишається як у базі (дві людини правлять різні
   // поля того самого запису одночасно — не затирають одна одну); запису ще немає — береться цілком
   // id у даних — лише id запису (усі перевірки нижче — вже з правильним); чернетка документа обліку — рядки обох (draftLines)
-  let data = withOwnId(collection, id, old ? mergeFields(old, op.data, op.fields, collection) : op.data)
+  let data = withOwnId(collection, id, old ? mergeFields(old, op.data, op.fields, collection, op.paths) : op.data)
   const scopes = scopesFor(collection, id, data)
 
   if (collection === 'networks') {
@@ -730,14 +774,16 @@ const BAD_FIELDS = new Set(['__proto__', 'constructor', 'prototype'])
  * Запис бази + змінені поля з пристрою (поля, якого немає в даних пристрою, — прибрати). fields неправильні — запис цілком, як раніше.
  * Чернетка документа обліку (stockDocs) — ще й рядки обох: draftLines.
  */
-export function mergeFields(old, data, fields, collection = null) {
-  const merged = changedOnly(old, data, fields)
+export function mergeFields(old, data, fields, collection = null, paths = null) {
+  const merged = changedOnly(old, data, fields, collection, paths)
   return collection === 'stockDocs' ? draftLines(old, data, merged) : merged
 }
 
-function changedOnly(old, data, fields) {
+// paths (мережа) — що саме змінено всередині поля: застарілий пристрій не затирає прав і кас, змінених деінде (src/lib/record-paths.js)
+function changedOnly(old, data, fields, collection, paths) {
   if (!Array.isArray(fields) || !fields.length || fields.length > MAX_FIELDS) return data
   if (!fields.every((k) => typeof k === 'string' && FIELD_RE.test(k) && !BAD_FIELDS.has(k))) return data
+  if (collection === 'networks' && validPaths(paths, fields)) return applyPaths(old, data, paths)
   const merged = { ...old }
   for (const k of fields) {
     if (Object.hasOwn(data, k)) merged[k] = data[k]

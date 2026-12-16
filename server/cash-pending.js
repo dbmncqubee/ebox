@@ -64,5 +64,32 @@ export async function pendingFor(registrarId) {
   return rows.map(row)
 }
 
+/**
+ * Повернення за чеком продажу, що вже пішли в ДПС (є локальний номер), а в базу ще не записані, — будь-якої каси мережі: інша каса
+ * мусить їх рахувати, інакше той самий товар повернуть двічі (аудит 2026-12-13).
+ */
+export async function pendingReturnsOf(networkId, saleId) {
+  const { rows } = await pool.query(
+    "SELECT * FROM cash_pending WHERE kind = 'receipt' AND network_id = $1 AND local_num IS NOT NULL AND body->'receipt'->>'type' = 'return' AND body->'receipt'->'refundOf'->>'receiptId' = $2",
+    [String(networkId), String(saleId)]
+  )
+  return rows.map(row)
+}
+
+/** Продажі за відкладеним кошиком, що вже пішли в ДПС, а в базу ще не записані (будь-яка каса мережі): другого такого не проводимо. */
+export async function pendingCartSales(networkId, cartId) {
+  const { rows } = await pool.query(
+    "SELECT * FROM cash_pending WHERE kind = 'receipt' AND network_id = $1 AND local_num IS NOT NULL AND body->'receipt'->>'type' = 'sale' AND body->'receipt'->>'savedCartId' = $2",
+    [String(networkId), String(cartId)]
+  )
+  return rows.map(row)
+}
+
+/** Каси з чернетками, старшими за ageMs: відповідь загубилась, а каса відтоді мовчить (server/cash.js settleForgotten). */
+export async function forgottenTills(ageMs) {
+  const { rows } = await pool.query("SELECT DISTINCT registrar_id, network_id FROM cash_pending WHERE kind IN ('receipt', 'service') AND created_at < now() - $1 * interval '1 millisecond'", [ageMs])
+  return rows.map((r) => ({ registrarId: r.registrar_id, networkId: r.network_id }))
+}
+
 /** onLocal для fiscalEngine().register: номер (і офлайн — фіскальний номер) у чернетку до ДПС. */
 export const onLocalFor = (kind, id) => (info) => sent(kind, id, info)

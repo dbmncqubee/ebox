@@ -42,7 +42,7 @@ import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { CustomerField, formatBonus, useCartCustomer } from '@/components/store/customer-field'
 import { useCart, useCartDesks } from '@/hooks/use-cart'
 import { chooseSeller, clearCart, getCartSnapshot, openSavedOnDesk, resetSeller, setCartCustomer, setCartDiscount, setCartLines } from '@/lib/carts'
-import { addSavedPayment, cancelSavedCart, issueSavedCart, partOf, saveCart, savedCartsOf, useAllSavedCarts } from '@/lib/saved-carts'
+import { cancelSavedCart, issueSavedCart, partOf, saveCart, savedCartsOf, useAllSavedCarts } from '@/lib/saved-carts'
 import { pickupLabel, SaveCartForm, SavedCartActions, SavedCartsBody } from '@/components/store/saved-carts'
 import { DeskBar } from '@/components/store/desk-bar'
 import { sellersHere } from '@/lib/sellers'
@@ -93,17 +93,18 @@ import { getProductById, UNITS } from '@/lib/products'
 import { fitQty, floorQty, measuredUnit, qtyWithUnit } from '@/lib/units'
 import { receiptPlace, registrarsHere } from '@/lib/prro'
 import { deviceTerminalFor } from '@/lib/device-terminals'
-import { attemptFor, attemptKey, cardFor, cardOfCart, dropAttempt, finishAttempt, forgetCard, rememberCard } from '@/lib/pay-attempts'
+import { attemptFor, attemptKey, cardFor, cardOfCart, dropAttempt, forgetCard, rememberCard } from '@/lib/pay-attempts'
 import { clearPendingPayment, isRemote, pendingPayment, recoverPending, remoteTerminalFor } from '@/lib/terminal-remote'
 import { NOT_PAID, PAID_MANUALLY, useTerminalPay } from '@/components/store/terminal-pay'
 import { networkPath, productsPath, salePath } from '@/lib/routes'
 import { usesWorkplace, useWorkplace } from '@/lib/workplace'
-import { networkEvents, openShift, payReceipt, quoteSale, returnsByReceipt, roundCash } from '@/lib/shifts'
+import { addReceiptJob, cartsInJobs, jobsHere, soldInJobs, takeBackJob, useReadyReceipt, useReceiptJobs } from '@/lib/receipt-jobs'
+import { networkEvents, openShift, quoteSale, returnsByReceipt, roundCash, saleDraft } from '@/lib/shifts'
 import { linesGross, roundingOf, roundOffOf, roundPrice } from '@/lib/rounding'
 import { autoOpenRegistrar, myShiftOf, pickRegistrar, useCashStatus, useServerOnline } from '@/lib/cash'
 import { noDpsParts } from '@/lib/kasy-core'
 import { getPublicProfile } from '@/lib/auth'
-import { cn } from '@/lib/utils'
+import { cn, newId } from '@/lib/utils'
 import { StockBadge } from '@/components/stock-badge'
 import { mainPhotoOf, ProductThumb } from '@/components/product-thumb'
 import { plural } from '@/lib/plural'
@@ -210,14 +211,24 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
     addRef.current?.(productId, n)
   }, [])
   // проведений чек: після оплати — у кошику (рішення власника 2026-11-17: без вікна, решта великим), вікно — за «Відкрити чек»
-  const [lastSale, setLastSale] = useState(null) // { receipt, place }
+  // чек іде в ДПС у фоні (lib/receipt-jobs): поки його немає, receipt — null, draft — сума й решта для касира
+  const [lastSaleJob, setLastSale] = useState(null) // { jobId, draft, place, phone }
+  const readyReceipt = useReadyReceipt(lastSaleJob?.jobId ?? null)
+  const lastSale = useMemo(() => lastSaleJob && { ...lastSaleJob, receipt: readyReceipt }, [lastSaleJob, readyReceipt])
+  const allJobs = useReceiptJobs()
   const [receiptDoc, setReceiptDoc] = useState(null)
 
   const [receiptOpen, setReceiptOpen] = useState(false)
   const [lastPrinting, setLastPrinting] = useState(false)
   const [clearing, setClearing] = useState(false)
-  // схвалена банком картка без чека для цього кошика (lib/pay-attempts) — перевіряємо, коли питаємо «Очистити кошик?»
-  const heldCard = clearing ? cardOfCart(cartState.nonce) : null
+  // схвалена банком картка без чека для цього кошика (lib/pay-attempts): кошик не очищаємо, не відкладаємо й стіл не закриваємо —
+  // інакше гроші загубились би (аудит 2026-12-13). → true — зупинились і показали, що робити
+  const [heldCard, setHeldCard] = useState(null) // { amount }
+  const holdCard = () => {
+    const card = cardOfCart(getCartSnapshot(itemId).nonce)
+    if (card) setHeldCard(card)
+    return Boolean(card)
+  }
   // відкладені кошики (власник 2026-12-03, варіант «К»): вікно «Відкласти кошик», панель «Відкладені кошики» (null | 'list' | id) на
   // місці кошика, і «оплатити й відкласти» — після чека кошик цього столу відкладається оплаченим ({ desk, name, phone, pickup })
   const allSaved = useAllSavedCarts()
@@ -411,6 +422,10 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
     )
   // почали наступний чек — попередній з кошика зникає
   if (lastSale && lines.length > 0) setLastSale(null)
+  // чек панелі: у дорозі чи з відмовою — job; готовий — lastSale.receipt
+  const lastJob = lastSale && !lastSale.receipt ? (allJobs.find((j) => j.id === lastSale.jobId) ?? null) : null
+  // товар повернули в кошик — панелі чека більше немає
+  if (lastSale && !lastSale.receipt && !lastJob) setLastSale(null)
   // кошик порожній після оплати — у панелі лише проведений чек (без «Кошика», значків, «Разом» і «Провести оплату»)
   const showLast = Boolean(selling && lines.length === 0 && lastSale)
   // «Друкувати» після продажу: увімкнено «Друкувати одразу» — одразу на принтер, без вікна, з принтером і шириною
@@ -418,7 +433,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
   const lastPrint = {
     busy: lastPrinting,
     print: () => {
-      if (!lastSale) return
+      if (!lastSale?.receipt) return
       const doc = { kind: 'receipt', receipt: lastSale.receipt }
       // телефон і сайт, комп’ютер каси на зв’язку — вибирати нічого, одразу на її принтер (власник 2026-12-16)
       if (!getPrinterSettings(printTillId(lastSale.place)).receiptOnSale && !atTill?.checking && !atTill?.printer) {
@@ -437,7 +452,10 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
   const toPayNow = Math.round((total - discountTotal) * 100) / 100
 
   // Відкладені кошики магазину; кошик столу, відкритий з відкладеного (cartState.saved), і «оплатити й відкласти» цього столу
-  const savedHere = savedCartsOf(allSaved, store.id)
+  // ті, що вже продаються чеком у дорозі, не показуємо: відкрили б на іншому столі — гроші взяли б двічі
+  const soldCarts = cartsInJobs(allJobs)
+  const openSaved = soldCarts.size ? allSaved.filter((c) => !soldCarts.has(c.id)) : allSaved
+  const savedHere = savedCartsOf(openSaved, store.id)
   const linkedSaved = cartState.saved?.id ? (allSaved.find((c) => c.id === cartState.saved.id) ?? null) : null
   // передоплата (власник 2026-12-04): які чеки вже повернули — внесене за ними не рахуємо (лише коли є кошики з передоплатою)
   // і оплачені повністю: їх чек теж могли повернути — тоді «Видати» немає, лише «Скасувати»
@@ -509,21 +527,23 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
       phone: draft.phone,
       pickup: draft.pickup,
       mode: draft.payment,
-      // передоплата: id запису — одразу (чек передоплати посилається на кошик, partPay.savedCartId)
-      ...(draft.payment === 'part' ? { amount: draft.amount ?? 0, id: prev?.id ?? linkedSaved?.id ?? crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}` } : {}),
+      // id запису — одразу: чек посилається на свій відкладений кошик (partPay.savedCartId / savedCartId)
+      id: linkedSaved?.id ?? (prev?.desk === desks.active ? prev.id : null) ?? newId(),
+      ...(draft.payment === 'part' ? { amount: draft.amount ?? 0 } : {}),
     }))
   }
   const onSaveCart = ({ name, phone, pickup, payment, amount, method, buyer }) => {
     // клієнт із вікна — і в кошик («Номер телефону» на «Оплаті»): новий — з ім’ям і прізвищем
     if (buyer) setCustomerDraft((current) => ({ ...current, phone: buyer.phone, firstName: buyer.firstName, lastName: buyer.lastName }))
     if (payment === 'full' || payment === 'part') {
-      // передоплата: id запису — одразу (чек передоплати посилається на кошик, partPay.savedCartId)
-      const id = linkedSaved?.id ?? crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
+      // id запису — одразу: чек посилається на свій відкладений кошик (partPay.savedCartId / savedCartId)
+      const id = linkedSaved?.id ?? newId()
       // новий клієнт буде створений під час оплати (як звичайний покупець кошика)
-      setPendingSave({ desk: desks.active, name, phone, pickup, mode: payment, method, methodKey: Date.now(), ...(payment === 'part' ? { amount, id } : {}) })
+      setPendingSave({ desk: desks.active, name, phone, pickup, mode: payment, method, methodKey: Date.now(), id, ...(payment === 'part' ? { amount } : {}) })
       setPayDesk(desks.active) // одразу «Оплата» зі способом оплати з вікна: «Прийняти передоплату» / «Оплатити й відкласти»
       return
     }
+    if (holdCard()) return
     // без оплати — новий клієнт створюється одразу, щоб у «Відкладених кошиках» було видно ім’я
     if (buyer?.isNew && buyer.firstName) {
       try {
@@ -551,7 +571,12 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
   // немає тут — видно, де є, і можна попросити (правила «Бачити залишки в інших точках», «Просити товар в інших точок»)
   const elsewhere = useElsewhere(network, store.id)
   // залишок цього магазину: кількість або лише «є / немає» (правило працівника, lib/rules stockMode)
-  const stockView = useStockHere(network, store.id)
+  const stockBase = useStockHere(network, store.id)
+  // продане чеками, що ще йдуть у ДПС, на полиці вже немає (залишок із сервера — ще старий)
+  const stockView = useMemo(() => {
+    const sold = soldInJobs(allJobs, store.id)
+    return sold.size ? { ...stockBase, qty: (product) => Math.max(0, Math.round((stockBase.qty(product) - (sold.get(product.id) ?? 0)) * 1000) / 1000) } : stockBase
+  }, [stockBase, allJobs, store.id])
   // «Продавати товар, якого немає (залишок 0)» (налаштування магазину, власник 2026-12-05): у кошик — без меж залишку; залишок
   // не йде в мінус — списується лише те, що є (рахує сервер, server/stock.js). cap — скільки можна в кошик; zero — налаштування.
   const zero = sellsAtZero(network, store.id)
@@ -636,7 +661,9 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
   const removeStamp = (key, code) =>
     setCart((prev) => prev.map((l) => (lineKey(l) === key ? withStamps(l, (l.stamps ?? []).filter((s) => s !== code)) : l)))
   // key — рядок кошика (lineKey)
-  const setQuantity = (key, quantity) =>
+  const setQuantity = (key, quantity) => {
+    // останній товар кошика, за який уже сплачено карткою, не прибираємо (holdCard)
+    if (quantity <= 0 && lines.length <= 1 && holdCard()) return
     setCart((prev) =>
       quantity <= 0
         ? prev.filter((l) => lineKey(l) !== key)
@@ -651,6 +678,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
             return l.stamps?.length ? withStamps({ ...l, quantity: next }, l.stamps.slice(0, Math.ceil(next))) : { ...l, quantity: next }
           })
     )
+  }
 
   const inCart = (id) => cartQty.get(id) ?? 0
   // чи ще щось додасться в кошик: штучного — ціла одиниця, вагового — будь-яка решта (0,75 кг)
@@ -736,9 +764,16 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
       </Link>
     </Button>
   )
+  // чек, якого не провели, — товар назад у кошик (lib/receipt-jobs takeBackJob)
+  const takeBack = (id) => {
+    if (!takeBackJob(id)) return
+    setCard(null)
+    setSavedView(null)
+    if (!wide) setCartOpen(true)
+  }
   const cartContent =
     showLast ? (
-      <LastSaleBody sale={lastSale} printing={lastPrint.busy} onPrint={lastPrint.print} />
+      <LastSaleBody sale={lastSale} job={lastJob} onTakeBack={takeBack} printing={lastPrint.busy} onPrint={lastPrint.print} />
     ) : (
     <>
       {/* стіл з відкладеного кошика: який (номер, назва, клієнт, коли забрати); оплатили — кошик виданий.
@@ -774,6 +809,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
             className="shrink-0"
             aria-label={`Закрити ${linkedSaved.number} на цьому столі — кошик лишиться у відкладених`}
             onClick={() => {
+              if (holdCard()) return
               setPayDesk(null)
               clearCart(store.id)
             }}
@@ -892,49 +928,31 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
               }
             : null
       }
-      onPaid={(receipt, registrarId, phone) => {
-        // «Оплатити й відкласти» — кошик відкладено оплаченим (при видачі лише «Видати»); оплатили кошик, відкритий з відкладеного, — він виданий
-        if (savingHere?.mode === 'part') {
-          // прийняли передоплату — кошик відкладено з нею (склад — з чека передоплати)
-          try {
-            const record = saveCart({ id: savingHere.id, networkId: network.id, storeId: store.id, name: savingHere.name, phone: savingHere.phone, pickup: savingHere.pickup, cart: cartState, total: receipt.partPay?.order ?? receipt.total, prepay: receipt })
-            showNotice({ title: `Передоплату прийнято · ${record.number}`, text: `«${record.name}»: залишок ${formatUah(Math.round((record.order.total - receipt.total) * 100) / 100)} — доплатять при видачі.` })
-          } catch (err) {
-            showNotice({ title: 'Чек передоплати проведено, але кошик не відкладено', text: err?.message || 'Спробуйте ще раз.' })
-          }
-          setPendingSave(null)
-        } else if (linkedPart) {
-          try {
-            addSavedPayment(linkedSaved.id, receipt)
-            if (receipt.partPay?.kind !== 'final') showNotice({ title: `Внесено ${formatUah(receipt.total)} · ${linkedSaved.number}`, text: `Залишок ${formatUah(Math.round((linkedPart.left - receipt.total) * 100) / 100)}.` })
-          } catch {
-            // запис зник (видалили на іншому пристрої) — чек уже проведено
-          }
-        } else if (savingHere) {
-          try {
-            const paid = { receiptId: receipt.id, number: receipt.number ?? null, ...(receipt.fiscalNumber ? { fiscalNumber: receipt.fiscalNumber } : {}), amount: receipt.total, at: receipt.createdAt ?? new Date().toISOString() }
-            const record = saveCart({ id: linkedSaved?.id ?? null, networkId: network.id, storeId: store.id, name: savingHere.name, phone: savingHere.phone, pickup: savingHere.pickup, cart: cartState, total: receipt.total, paid })
-            showNotice({ title: `Кошик відкладено оплаченим · ${record.number}`, text: `«${record.name}»: при видачі — «Видати» у «Відкладених кошиках».` })
-          } catch (err) {
-            showNotice({ title: 'Чек проведено, але кошик не відкладено', text: err?.message || 'Спробуйте ще раз.' })
-          }
-          setPendingSave(null)
-        } else if (linkedSaved?.status === 'waiting') {
-          try {
-            issueSavedCart(linkedSaved.id, receipt.id)
-          } catch {
-            // запис зник (видалили на іншому пристрої) — чек уже проведено, нічого більше не треба
-          }
-        }
+      savedCartId={savingHere?.mode === 'full' ? savingHere.id : linkedSaved?.status === 'waiting' && !linkedPart ? linkedSaved.id : null}
+      onSold={(sale) => {
+        // продаж прийнято: чек іде в ДПС у фоні (lib/receipt-jobs), кошик вільний одразу (власник 2026-12-16)
+        const save = savingHere && { id: savingHere.id, name: savingHere.name, phone: savingHere.phone, pickup: savingHere.pickup }
+        addReceiptJob({
+          ...sale,
+          networkId: network.id,
+          storeId: store.id,
+          nonce: cartState.nonce ?? null,
+          cart: cartState,
+          // що буде з відкладеним кошиком, коли чек готовий: «Прийняти передоплату», доплата, «Оплатити й відкласти», видача
+          after:
+            savingHere?.mode === 'part'
+              ? { kind: 'prepay', save }
+              : linkedPart
+                ? { kind: 'part', savedId: linkedSaved.id, left: linkedPart.left }
+                : savingHere
+                  ? { kind: 'paid', save }
+                  : linkedSaved?.status === 'waiting'
+                    ? { kind: 'issue', savedId: linkedSaved.id }
+                    : null,
+        })
+        if (savingHere) setPendingSave(null)
         clearCart(store.id)
-        const place = receiptPlace(network, store.id, registrarId)
-        setLastSale({ receipt, place, phone })
-        // «Друкувати одразу» — чек на принтер без вікна
-        if (getPrinterSettings(printTillId(place)).receiptOnSale) {
-          printDocument({ kind: 'receipt', receipt }, place).catch((err) =>
-            showNotice({ title: 'Чек не надруковано', text: err?.message || 'Перевірте принтер і натисніть «Друкувати».', tone: 'error' })
-          )
-        }
+        setLastSale({ jobId: sale.receipt.id, draft: sale.receipt, place: receiptPlace(network, store.id, sale.registrarId), phone: sale.phone })
       }}
     />
   )
@@ -1000,6 +1018,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
           </div>
         )}
       </div>
+      <ReceiptJobs jobs={jobsHere(allJobs, store.id).filter((j) => !(wide && showLast && j.id === lastSale.jobId))} onTakeBack={takeBack} />
       {/* робочі столи — під пошуком на всю ширину, гортаються вбік (рішення власника 2026-12-01) */}
       {/* поки йде оплата — столи не перемикаються (інший стіл — інша панель «Оплата», очікування термінала зникло б) */}
       {(selling || terminalBusy) && (
@@ -1008,6 +1027,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
           storeId={store.id}
           desks={desks}
           canClear={can(network, store.id, 'cartRemove')}
+          onHeld={setHeldCard}
           sellerOf={personOf}
           // кілька продавців — хто продає, вибирають на «пігулці» вибраного столу (власник 2026-12-04; раніше — кнопкою в шапці кошика)
           sellers={manySellers && seller ? { people: sellerPeople, current: sellerId, desks: sellerDesks, meId: currentUser?.id, onChoose: (id) => chooseSeller(store.id, id) } : null}
@@ -1071,7 +1091,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
     )
   }
   // «Відкладені кошики» — та сама права панель, що й картка товару (поверх кошика на ПК, своя панель на телефоні)
-  const savedCurrent = savedView && savedView !== 'list' ? (allSaved.find((c) => c.id === savedView) ?? null) : null
+  const savedCurrent = savedView && savedView !== 'list' ? (openSaved.find((c) => c.id === savedView) ?? null) : null
   const savedPanel = savedView && (
     <SidePanel
       open
@@ -1121,7 +1141,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
         ) : undefined
       }
     >
-      <SavedCartsBody network={network} store={store} list={allSaved} customers={customers} productById={productById} view={savedView} onView={setSavedView} returned={returnedIds} />
+      <SavedCartsBody network={network} store={store} list={openSaved} customers={customers} productById={productById} view={savedView} onView={setSavedView} returned={returnedIds} />
     </SidePanel>
   )
   const cardPanel = cardProduct && (
@@ -1161,7 +1181,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
             // телефон / планшет: закрили панель з проведеним чеком — наступного разу знову кошик
             if (!open && showLast) setLastSale(null)
           }}
-          title={showLast ? titleOf({ kind: 'receipt', receipt: lastSale.receipt }) : saveStep ? (linkedSaved ? `Відкласти знову ${linkedSaved.number ?? ''}`.trim() : 'Відкласти кошик') : payStep ? 'Оплата' : 'Кошик'}
+          title={showLast ? (lastSale.receipt ? titleOf({ kind: 'receipt', receipt: lastSale.receipt }) : lastJob?.state === 'refused' ? 'Чек не проведено' : 'Оплачено') : saveStep ? (linkedSaved ? `Відкласти знову ${linkedSaved.number ?? ''}`.trim() : 'Відкласти кошик') : payStep ? 'Оплата' : 'Кошик'}
           onBack={terminalBusy ? undefined : saveStep ? closeSave : payStep ? () => setPayDesk(null) : undefined}
           backLabel={saveStep && payStep ? 'Назад до оплати' : 'Назад до кошика'}
           closable={false}
@@ -1187,7 +1207,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
                       aria-label="Очистити кошик"
                       aria-haspopup="dialog"
                       disabled={lines.length === 0 || !can(network, store.id, 'cartRemove')}
-                      onClick={() => setClearing(true)}
+                      onClick={() => holdCard() || setClearing(true)}
                     >
                       <Trash2 aria-hidden="true" />
                     </Button>
@@ -1261,7 +1281,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
       {/* «Змінити касу» на телефоні (власник 2026-12-16); йде оплата — касу не міняють */}
       <TillSheet open={switching && !payBusy} onOpenChange={onSwitching} network={network} storeId={store.id} />
       <ConfirmDialog
-        open={clearing && !heldCard}
+        open={clearing}
         onOpenChange={setClearing}
         title="Очистити кошик?"
         description={`Товарів: ${amount.format(count)} · разом ${formatUah(Math.round((total - discountTotal) * 100) / 100)}`}
@@ -1270,12 +1290,15 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
       />
       {/* банк схвалив оплату, а чека немає — кошик не очищаємо (інакше той самий набір — новий кошик, і картку спишуть удруге) */}
       <ConfirmDialog
-        open={clearing && Boolean(heldCard)}
-        onOpenChange={setClearing}
+        open={Boolean(heldCard)}
+        onOpenChange={(open) => !open && setHeldCard(null)}
         title={`Карткою вже сплачено ${formatUah(heldCard?.amount ?? 0)}`}
-        description="Чек ще не проведено. Перейдіть до оплати й натисніть «Провести чек» або «Повернути на картку» — тоді кошик можна очистити."
+        description="Чек ще не проведено. Перейдіть до оплати й натисніть «Провести чек» або «Повернути на картку» — тоді кошик можна очистити чи відкласти."
         confirmLabel="До оплати"
-        onConfirm={() => setPayDesk(desks.active)}
+        onConfirm={() => {
+          setPayDesk(desks.active)
+          if (!wide) setCartOpen(true)
+        }}
       />
       <DiscountDialog
         open={Boolean(discountFor) && (discountFor === 'receipt' || Boolean(discountLine))}
@@ -1585,7 +1608,7 @@ function openShiftOnce({ networkId, storeId, registrarId }) {
 
 /**
  * Очікування в панелі «Оплата» — як стан термінала (той самий вигляд, посередині, без інших полів): «Відкриваємо зміну» →
- * «Перевіряємо чек» → термінал → «Проводимо чек». Без кнопок — просто чекаємо.
+ * «Перевіряємо чек» → термінал. Без кнопок — просто чекаємо.
  */
 function PayWaiting({ title, amount, text }) {
   return (
@@ -1603,6 +1626,55 @@ function PayWaiting({ title, amount, text }) {
         </p>
       </div>
     </section>
+  )
+}
+
+const REFUSED_HINT = 'Виправте й проведіть ще раз.'
+
+/** Чек ще йде в ДПС (власник 2026-12-16): касир уже бачить суму й решту і може пробивати наступного; відмовили — чому й що робити. */
+function PendingReceipt({ job, total, fiscal, onTakeBack }) {
+  if (job?.state !== 'refused') {
+    return <PayWaiting title={fiscal ? 'Реєструємо чек у ДПС' : 'Проводимо чек'} amount={total} text={job?.tries ? `${job.error ?? 'Немає відповіді.'} Чек збережено — надішлемо його самі.` : 'Можна пробивати наступного покупця — чек з’явиться тут і в «Чеках».'} />
+  }
+  return (
+    <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 py-6 text-center">
+      <span className="text-3xl leading-tight font-bold tracking-tight tabular-nums">{formatUah(total)}</span>
+      <p className="text-sm text-destructive">{job.error}</p>
+      <p className="text-sm text-muted-foreground">
+        {job.card ? 'Карткою вже сплачено — вдруге її не списуватимемо. ' : ''}
+        {REFUSED_HINT}
+      </p>
+      <Button type="button" className="w-full" onClick={() => onTakeBack(job.id)}>
+        <Undo2 aria-hidden="true" />
+        Повернути в кошик
+      </Button>
+    </div>
+  )
+}
+
+/** Чеки, з якими щось не так: ДПС чи сервер відмовили або зв’язку немає вже кілька спроб. Звичайні (секунда-дві) не показуємо. */
+function ReceiptJobs({ jobs, onTakeBack }) {
+  const shown = jobs.filter((j) => j.state === 'refused' || j.tries > 2)
+  if (!shown.length) return null
+  return (
+    <ul aria-label="Чеки, які ще не проведено" className="flex flex-col gap-3">
+      {shown.map((j) => (
+        <li key={j.id} role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-gs-line p-3">
+          <span className="min-w-0 flex-1 basis-60 text-sm">
+            <span className={cn('block font-medium', j.state === 'refused' ? 'text-destructive' : 'text-gs-amber-fg')}>
+              {j.state === 'refused' ? 'Чек не проведено' : isFiscalMode(j.receipt.mode) ? 'Чек ще не в ДПС' : 'Чек ще не проведено'} · {formatUah(j.receipt.total)}
+            </span>
+            <span className="block text-muted-foreground">{j.state === 'refused' ? `${j.error} ${REFUSED_HINT}` : `${j.error ?? 'Немає відповіді.'} Чек збережено — надішлемо його самі.`}</span>
+          </span>
+          {j.state === 'refused' && (
+            <Button type="button" variant="outline" className="ml-auto" onClick={() => onTakeBack(j.id)}>
+              <Undo2 aria-hidden="true" />
+              Повернути в кошик
+            </Button>
+          )}
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -1690,9 +1762,9 @@ function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd
  * шапка «Чек №…» → × (новий кошик); «Решта» великим (лише коли є) → чек як надруковано (натиснули — на весь екран);
  * низ — «Друкувати одразу» ліворуч, праворуч іконки «Електронний чек» і «Друкувати». Перший товар — і чека вже немає.
  */
-function LastSaleBody({ sale, printing, onPrint }) {
-  const { receipt, place } = sale
-  const change = receipt.payments?.change ?? 0
+function LastSaleBody({ sale, job, onTakeBack, printing, onPrint }) {
+  const { receipt, draft, place } = sale
+  const change = (receipt ?? draft).payments?.change ?? 0
   return (
     <>
       {change > 0 && (
@@ -1701,6 +1773,9 @@ function LastSaleBody({ sale, printing, onPrint }) {
           <span className="text-2xl leading-none font-semibold tracking-tight tabular-nums">{formatUah(change)}</span>
         </div>
       )}
+      {!receipt ? (
+        <PendingReceipt job={job} total={draft.total} fiscal={isFiscalMode(draft.mode)} onTakeBack={onTakeBack} />
+      ) : (
       <ReceiptPreview
         key={receipt.id}
         doc={{ kind: 'receipt', receipt }}
@@ -1712,6 +1787,7 @@ function LastSaleBody({ sale, printing, onPrint }) {
           </Button>
         }
       />
+      )}
     </>
   )
 }
@@ -1745,10 +1821,10 @@ function LastSaleFooter({ sale, atTill, printing, onPrint }) {
       </label>
       <div className="flex shrink-0 gap-3">
         {/* електронний чек: QR і «надіслати» (Viber, Telegram, пошта, SMS) */}
-        {receipt.publicId && <PanelIconButton label="Електронний чек" icon={QrCode} aria-haspopup="dialog" onClick={() => setSharing(true)} />}
-        <PanelIconButton label="Друкувати" icon={Printer} variant="default" busy={printing} onClick={onPrint} />
+        {(receipt ?? sale.draft).publicId && <PanelIconButton label="Електронний чек" icon={QrCode} disabled={!receipt} aria-haspopup="dialog" onClick={() => setSharing(true)} />}
+        <PanelIconButton label="Друкувати" icon={Printer} variant="default" busy={printing} disabled={!receipt} onClick={onPrint} />
       </div>
-      <EReceiptDialog receipt={receipt} place={place} phone={sale.phone} open={sharing} onOpenChange={setSharing} />
+      {receipt && <EReceiptDialog receipt={receipt} place={place} phone={sale.phone} open={sharing} onOpenChange={setSharing} />}
     </div>
     </div>
   )
@@ -2103,7 +2179,7 @@ const PAY_METHODS = [
  * після схвалення банку, з даними оплати. Термінал схвалив, а чек не провівся — оплата пам’ятається (paidCard):
  * повторне «Провести чек» карткою вдруге не списує; можна й «Повернути гроші на картку».
  */
-function CartFooter({ network, store, lines, cartNonce = null, total, discount = 0, buyerDiscount = 0, promoDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, sellerId = null, costOf: costUah = () => null, savingAs = null, onCancelSaving, presetMethod = null, onSave, saveLabel = 'Відкласти', part = null, onChangePart, step = 'cart', onStep, onBeforePay = null, onTerminal, onPaying }) {
+function CartFooter({ network, store, lines, cartNonce = null, total, discount = 0, buyerDiscount = 0, promoDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onSold, savedCartId = null, sellerId = null, costOf: costUah = () => null, savingAs = null, onCancelSaving, presetMethod = null, onSave, saveLabel = 'Відкласти', part = null, onChangePart, step = 'cart', onStep, onBeforePay = null, onTerminal, onPaying }) {
   const cartCustomer = useCartCustomer(network, customerDraft)
   // часткова сплата (власник 2026-12-04): prepay — передоплата з вікна «Відкласти кошик» (сума там); final / next — стіл кошика з
   // передоплатою: склад і знижки — з чека передоплати, до сплати — залишок (або частина, «Внести ще…»); фіскалізація — як у передоплати
@@ -2150,7 +2226,7 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
   // банківський термінал каси: оплата, схвалена банком, але ще без чека — { amount, info }
   // стан термінала — прямо в панелі «Оплата», без вікна (власник 2026-12-05)
   const terminalPay = useTerminalPay({ inline: true, keep: 'sale' })
-  // оплата йде (зміна відкривається, чек перевіряється чи проводиться) — у панелі лише очікування: 'shift' | 'quote' | 'receipt'
+  // оплата йде (зміна відкривається, чек перевіряється) — у панелі лише очікування: 'shift' | 'quote'
   const [waiting, setWaiting] = useState(null)
   const panelBusy = terminalPay.active || waiting != null
   // шапка панелі ховає «‹ Назад», поки термінал працює чи йде оплата
@@ -2233,7 +2309,8 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
     p: part ? [partKind, toPay, part.savedCartId ?? null, ordered?.prepayReceiptId ?? null, ordered?.paid ?? 0] : null,
   })
   useEffect(() => {
-    const saved = lines.length ? cardFor(payKey) : null
+    // і тоді, коли склад, знижку чи бонуси після оплати змінили: картка — за міткою кошика
+    const saved = lines.length ? (cardFor(payKey) ?? cardOfCart(cartNonce)) : null
     if (saved) setPaidCard((current) => (current?.nonce === cartNonce ? current : { ...saved, nonce: cartNonce }))
   }, [payKey, lines.length, cartNonce])
   // кошик очистили, не оплативши, — спробу забуваємо (схвалену картку без чека — ні: lib/pay-attempts dropAttempt)
@@ -2329,11 +2406,7 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
     setPaying(true)
     setError('')
     // очікування в панелі: з’явилось раз — лишається до кінця оплати (поля не блимають між кроками)
-    let shown = false
-    const wait = (stage) => {
-      shown = true
-      setWaiting(stage)
-    }
+    const wait = setWaiting
     // порядок (рішення власника 2026-11-16): зміна закрита — СПЕРШУ відкриваємо її (не відкрилась — картку не списуємо),
     // ПОТІМ запит на термінал (картка / частина карткою), і в самому кінці — чек
     if (!myShift && autoRegistrar) {
@@ -2350,7 +2423,8 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
     }
     // термінал (якщо в каси він є): чек проводимо лише зі схваленою оплатою
     let card = ownCard && Math.abs(ownCard.amount - cardAmount) <= 0.001 ? ownCard.info : null
-    let manually = false
+    // info: null — суму провели на терміналі вручну (чек тоді відмовили): вдруге на термінал не йдемо
+    let manually = Boolean(ownCard && !ownCard.info && Math.abs(ownCard.amount - cardAmount) <= 0.001)
     // телефон: минула оплата обірвалась — спершу дізнатися, чи вона пройшла (другого списання не буде)
     const unfinished = isRemote(cashTerminal) && cardAmount > 0 && !card ? pendingPayment({ networkId: network.id, storeId: store.id }) : null
     if (unfinished) {
@@ -2385,10 +2459,11 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
         card = result
       }
     }
-    if (terminal && cardAmount > 0 && !card && !manually && !ordered) {
-      wait('quote')
+    // ціни, знижки й залишок сервер звіряє ще з повним кошиком: відмову видно тут, а не після того, як покупець пішов
+    if (!ordered && !card && !manually) {
+      if (terminal && cardAmount > 0) wait('quote')
       try {
-        quote.current = await quoteSale({ networkId: network.id, storeId: store.id, registrarId: saleRegistrarId, lines: receiptLines(), customerId: cartCustomer.customer?.id ?? null, bonusPay: spend })
+        quote.current = await quoteSale({ networkId: network.id, storeId: store.id, registrarId: saleRegistrarId, lines: receiptLines(), customerId: cartCustomer.customer?.id ?? null, bonusPay: spend, savedCartId })
       } catch (err) {
         // чек не пройде — картку не чіпаємо; свіжі ціни вже підтягуються
         setError(err?.message || 'Не вдалося перевірити чек. Спробуйте ще раз.')
@@ -2409,8 +2484,6 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
         rememberCard(key, { amount: cardAmount, info: card })
       }
     }
-    // після термінала (чи вже показаного очікування) — «Проводимо чек» у панелі; готівка без очікування — «Проводимо…» на кнопці
-    if (shown || card || manually) wait('receipt')
     try {
       // новий покупець — створюємо перед оплатою (бонуси за чек — уже йому)
       const customerId = ordered
@@ -2420,7 +2493,7 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
         : cartCustomer.isNew && canCreateCustomer
           ? createCustomer(network.id, customerDraft, store.id).id
           : null
-      const receipt = await payReceipt({
+      const { receipt, needs } = saleDraft({
         attempt: attemptFor(key),
         customerId,
         networkId: network.id,
@@ -2430,7 +2503,7 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
         cash: !needMethod || method === 'card' ? null : (cashNumber ?? cashDue),
         bonusPay: spend,
         card,
-        quote: quote.current,
+        savedCartId,
         lines: receiptLines(),
         // продавець столу (lib/sellers): чек — від його імені
         sellerId,
@@ -2446,16 +2519,20 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
             }
           : {}),
       })
+      // схвалена картка — і в спробі цього кошика: відмовлять у чеку — товар повернеться в кошик разом з нею
+      const held = receipt.payments.card > 0 && (card || manually) ? { amount: receipt.payments.card, info: card } : null
+      if (held) rememberCard(key, held)
+      // номер, введений у кошику, — для е-чека SMS (навіть якщо покупця не створено)
+      onSold({ receipt, needs, quote: quote.current, card: held, key, registrarId: saleRegistrarId, phone: phoneDigits(customerDraft?.phone) })
+      // id спроби лишається, поки чек не готовий (його закриє lib/receipt-jobs)
+      lastPayKey.current = null
       setPartText('')
       setReceived('')
       setBonusText('')
       // оплата іншого кошика без чека (якщо є) — лишається для «Повернути … на картку»
       setPaidCard((current) => (current && current.nonce !== cartNonce ? current : null))
-      finishAttempt(key)
       if ((pendingPayment({ networkId: network.id, storeId: store.id })?.nonce ?? cartNonce) === cartNonce) clearPendingPayment()
       quote.current = null
-      // номер, введений у кошику, — для е-чека SMS (навіть якщо покупця не створено)
-      onPaid(receipt, saleRegistrarId, phoneDigits(customerDraft?.phone))
     } catch (err) {
       const reason = err?.message || 'Не вдалося провести оплату. Спробуйте ще раз.'
       setError(
@@ -2475,7 +2552,7 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
     setError('')
     try {
       // гроші вже списано, чека немає — повертаємо на термінал (телефон: сервер звіряє з оплатою за RRN)
-      const back = await terminalPay.run(cashTerminal, 'refund', { amount: paidCard.amount, rrn: paidCard.info.rrn, ref: { purchaseRrn: paidCard.info.rrn, networkId: network.id, storeId: store.id } })
+      const back = await terminalPay.run(cashTerminal, 'refund', { amount: paidCard.amount, rrn: paidCard.info?.rrn, ref: { purchaseRrn: paidCard.info?.rrn, networkId: network.id, storeId: store.id } })
       if (back) {
         setPaidCard(null)
         forgetCard(payKey)
@@ -2612,11 +2689,10 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
   if (waiting) {
     const cardFlow = Boolean(terminal) && cardAmount > 0 && !ownCard
     // до термінала — сума на термінал; чек — уся сума
-    const amount = !needMethod ? 0 : cardFlow && waiting !== 'receipt' ? cardAmount : method === 'cash' ? cashDue : toPay
+    const amount = !needMethod ? 0 : cardFlow ? cardAmount : method === 'cash' ? cashDue : toPay
     const view = {
       shift: { title: 'Відкриваємо зміну', text: `${isFiscalMode(saleMode) ? 'Податкова відкриває зміну' : 'Зміна відкривається'} — зазвичай кілька секунд. Потім ${cardFlow ? 'сума піде на термінал' : 'проведемо чек'}.` },
       quote: { title: 'Перевіряємо чек', text: 'Звіряємо ціни й знижки з EBox — потім сума піде на термінал.' },
-      receipt: { title: 'Проводимо чек', text: fiscalReceipt ? 'Реєструємо чек у податковій…' : 'Зберігаємо чек…' },
     }[waiting]
     return <PayWaiting {...view} amount={amount} />
   }

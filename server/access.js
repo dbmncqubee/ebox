@@ -646,6 +646,13 @@ function keepPaused(old = {}, next = {}) {
   return out
 }
 
+/** Права людей прибирає лише сервер (разом з людиною): пристрій, що ще не бачив щойно прийнятого працівника, його прав не стирає. */
+function keepMembers(old, data) {
+  const next = { ...(data.memberPermissions ?? {}) }
+  for (const id of old.memberIds ?? []) if (!(id in next) && old.memberPermissions?.[id]) next[id] = old.memberPermissions[id]
+  return next
+}
+
 /** Приховане, якого в записі з пристрою немає (partial), лишаємо, як на сервері. */
 function restoreHidden(collection, old, data) {
   if (!data.partial || !old) return data
@@ -715,7 +722,7 @@ export function guardPut(access, collection, old, data) {
   if (access.owner && collection === 'networks' && old) data = { ...data, memberIds: old.memberIds ?? [], fops: undefined, sellers: undefined }
   // «Призупинити» / «Відновити» — лише сервер (server/members.js setMemberStatus, відповідь на запит): застарілий запис мережі з
   // пристрою власника не знімає й не ставить паузу (аудит 2026-12-04)
-  if (access.owner && collection === 'networks' && old) data = { ...data, staffAccess: keepPaused(old.staffAccess, data.staffAccess) }
+  if (access.owner && collection === 'networks' && old) data = { ...data, staffAccess: keepPaused(old.staffAccess, data.staffAccess), memberPermissions: keepMembers(old, data) }
   if (access.owner && collection === 'networks' && !old) data = { ...data, fops: undefined, sellers: undefined }
   if (collection === 'stockDocs') {
     data = sealStockDoc(access, old, data)

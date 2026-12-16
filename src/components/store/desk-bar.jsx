@@ -7,7 +7,8 @@ import { Hint } from '@/components/ui/tooltip'
 import { PILL, PILL_OFF, PILL_ON } from '@/components/pill'
 import { Button } from '@/components/ui/button'
 import { formatShortName } from '@/lib/user-name'
-import { addDesk, removeDesk, setActiveDesk } from '@/lib/carts'
+import { addDesk, getCartSnapshot, removeDesk, setActiveDesk } from '@/lib/carts'
+import { cardOfCart } from '@/lib/pay-attempts'
 import { cn } from '@/lib/utils'
 
 const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
@@ -19,10 +20,11 @@ const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
  * На столі — чий він (рішення власника 2026-12-01, lib/sellers): «Стіл N · Прізвище І. · к-сть» (без фото); вибрали стіл — продає його хазяїн.
  *   desks — { active, desks: [{ desk, number, count, seller }] } (hooks/use-cart useCartDesks);
  *   sellerOf — (id) → профіль продавця столу.
+ *   onHeld(card) — стіл не закрито: за його кошик сплачено карткою, а чека ще немає (сторінка показує, що робити);
  *   sellers — { people, current, desks, meId, onChoose } (кілька продавців): вибраний стіл — «Стіл N · Прізвище І. ⌄», натиснули —
  *   список «Хто продає на цій касі» (власник 2026-12-04: кнопку продавця з шапки кошика прибрати, функцію лишити).
  */
-export function DeskBar({ storeId, desks, canClear, sellerOf = null, sellers = null }) {
+export function DeskBar({ storeId, desks, canClear, sellerOf = null, sellers = null, onHeld }) {
   const [closing, setClosing] = useState(null) // { desk, number, count }
   const many = desks.desks.length > 1
   const rowRef = useRef(null)
@@ -30,7 +32,15 @@ export function DeskBar({ storeId, desks, canClear, sellerOf = null, sellers = n
   useEffect(() => {
     rowRef.current?.querySelector('[aria-checked="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [desks.active, desks.desks.length])
-  const close = (d) => (d.count > 0 ? setClosing(d) : removeDesk(storeId, d.desk))
+  const close = (d) => {
+    // за кошик столу вже сплачено карткою, а чека немає — не закриваємо: гроші загубились би
+    const card = cardOfCart(getCartSnapshot(storeId, d.desk).nonce)
+    if (card) {
+      setActiveDesk(storeId, d.desk)
+      onHeld(card)
+    } else if (d.count > 0) setClosing(d)
+    else removeDesk(storeId, d.desk)
+  }
   return (
     <div className="flex min-w-0 items-center gap-3">
       <div

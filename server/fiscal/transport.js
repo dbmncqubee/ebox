@@ -14,6 +14,8 @@ import { xmlValue } from '../../src/lib/fiscal/xml.js'
 
 export const DPS_BASE = process.env.DPS_FS_BASE || 'https://fs.tax.gov.ua:8643/fs'
 const TIMEOUT_MS = 20_000
+// «чи жива ДПС» — коротко: каса в офлайні не чекає на мовчазний сервер (документи в цей час не йдуть)
+const ALIVE_TIMEOUT_MS = 6_000
 
 // ДПС не приймає паралельних запитів одним ключом: «Наразі триває обробка іншого запиту» (напр., звіт читає Z-звіти
 // тим самим ключем). Такий документ ДПС НЕ обробила — надіслати ще раз безпечно: до 6 повторів з паузою 0,5…3 с.
@@ -30,14 +32,14 @@ async function retryBusy(fn) {
 }
 
 export function createTransport({ sign, base = DPS_BASE }) {
-  async function post(path, body, contentType) {
+  async function post(path, body, contentType, timeout = TIMEOUT_MS) {
     let response
     try {
       response = await fetch(`${base}${path}`, {
         method: 'POST',
         headers: { 'Content-Type': contentType },
         body,
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeout),
       })
     } catch {
       throw new FiscalError(UNREACHABLE_TEXT, { code: 'UNREACHABLE', sent: true })
@@ -91,10 +93,10 @@ export function createTransport({ sign, base = DPS_BASE }) {
 
   /** Команда (/cmd). signed — підписати КЕП без позначки часу. null — немає даних (204). */
   const command = (body, opts) => retryBusy(() => commandOnce(body, opts))
-  async function commandOnce(body, { signed = true } = {}) {
+  async function commandOnce(body, { signed = true, timeout } = {}) {
     const bytes = new TextEncoder().encode(JSON.stringify({ UID: randomUUID(), ...body }))
     const payload = signed ? await signBytes(bytes, { timestamp: false }) : bytes
-    const response = await post('/cmd?resultAsJson=true', payload, signed ? 'application/octet-stream' : 'application/json')
+    const response = await post('/cmd?resultAsJson=true', payload, signed ? 'application/octet-stream' : 'application/json', timeout)
     if (response.status === 204) return null
     const text = await response.text()
     if (!response.ok) {
@@ -114,7 +116,7 @@ export function createTransport({ sign, base = DPS_BASE }) {
 
   async function serverAlive() {
     try {
-      await command({ Command: 'ServerState' }, { signed: false })
+      await command({ Command: 'ServerState' }, { signed: false, timeout: ALIVE_TIMEOUT_MS })
       return true
     } catch (error) {
       if (error.code === 'UNREACHABLE') return false

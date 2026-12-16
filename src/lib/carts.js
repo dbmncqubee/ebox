@@ -325,6 +325,16 @@ export function openSavedOnDesk(storeId, { lines, customer, discount, saved }) {
   return true
 }
 
+/**
+ * Повернути кошик, чек якого не провели (lib/receipt-jobs): як був — товар, покупець, знижка, відкладений кошик і та сама мітка, тож
+ * схвалена банком картка лишається за ним. Вибраний стіл зайнятий — на новий. → false — не вийшло.
+ */
+export function restoreCart(storeId, { lines, customer, discount, saved, nonce }) {
+  if (getCartSnapshot(storeId).lines.length > 0 && addDesk(storeId) == null) return false
+  update(storeId, () => ({ lines, customer: { ...EMPTY_CUSTOMER, ...customer }, discount: discount ?? null, saved: saved ?? null, nonce }))
+  return getCartSnapshot(storeId).nonce === nonce
+}
+
 let deskCache = { key: null, value: null }
 /**
  * Столи магазину для перемикача: { active, seller, desks: [{ desk, number, count, seller }] }; seller — продавець столу (вибраного — хто продає зараз); number — номер на екрані (за порядком), count — кількість позицій

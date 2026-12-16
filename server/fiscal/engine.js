@@ -325,9 +325,15 @@ export function createFiscalEngine({ store, onEvent = () => {}, resolveContext =
 
   /* ---------- повернення в онлайн ---------- */
 
-  /** 103 → пакети → нова сесія → онлайн. → 'online' | 'offline' (ще немає зв’язку) | 'idle'. */
-  function syncOffline(ctx) {
+  const silentAt = new Map() // registrarId → коли ДПС востаннє не відповіла на перевірку зв’язку
+
+  /**
+   * 103 → пакети → нова сесія → онлайн. → 'online' | 'offline' (ще немає зв’язку) | 'idle'.
+   * quietMs — ДПС не відповіла менш ніж стільки тому: не питаємо знову (чек на касі не чекає), одразу 'offline'.
+   */
+  function syncOffline(ctx, { quietMs = 0 } = {}) {
     known.set(ctx.registrarId, ctx)
+    if (quietMs > 0 && Date.now() - (silentAt.get(ctx.registrarId) ?? 0) < quietMs) return Promise.resolve('offline')
     return queue(ctx.registrarId, async () => {
       if (!(await load(ctx)).offline) return 'idle'
       // документ, записаний перед перезапуском, — теж у пакет (catchUpDocs)
@@ -335,7 +341,11 @@ export function createFiscalEngine({ store, onEvent = () => {}, resolveContext =
       let stage = 'state' // 'package' — ДПС відповіла помилкою на сам пакет
       let withEnd = false // пакет, що йде зараз, — з 103
       try {
-        if (!(await ctx.transport.serverAlive())) return 'offline'
+        if (!(await ctx.transport.serverAlive())) {
+          silentAt.set(ctx.registrarId, Date.now())
+          return 'offline'
+        }
+        silentAt.delete(ctx.registrarId)
         await refreshState(ctx, { withSession: true })
         let o = (await load(ctx)).offline
 

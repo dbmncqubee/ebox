@@ -7,6 +7,7 @@ import { startSync } from '@/lib/sync'
 import { startPhotoMigration } from '@/lib/photo-migrate'
 import { startTerminalHost } from '@/lib/terminal-host'
 import { startDeviceTerminals } from '@/lib/device-terminals'
+import { startReceiptJobs } from '@/lib/receipt-jobs'
 // програма для Windows: оновлення інтерфейсу й F5 / Ctrl+R (як у браузері) — одразу під час запуску
 import '@/lib/desktop-update'
 // ширина смуги прокрутки цього пристрою → --scrollbar (рівні поля у вікнах, components/ui/dialog)
@@ -49,6 +50,8 @@ startPhotoMigration()
 startTerminalHost()
 // програма для Windows: термінали цього комп’ютера — перенести ті, що раніше налаштовували в касах (lib/device-terminals.js)
 startDeviceTerminals()
+// чеки, що не встигли дійти до ДПС (обрив, програму закрили), — надіслати (lib/receipt-jobs.js)
+startReceiptJobs()
 
 // Последняя страховка: вместо пустого белого экрана — сообщение и кнопка.
 // Обычно до сюда ошибки не доходят — их ловят обработчики внутри каркаса.

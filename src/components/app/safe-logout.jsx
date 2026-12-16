@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { getCurrentUser, logout } from '@/lib/auth'
 import { plural } from '@/lib/plural'
+import { settleReceiptJobs } from '@/lib/receipt-jobs'
 import { dropOutboxOf, flushBeforeLogout } from '@/lib/sync'
 
 /** «Є 3 незбережені зміни — вони пропадуть. Вийти?» */
@@ -18,7 +19,7 @@ const unsavedTitle = (count) =>
  * onDone(next) — після виходу (next — профіль, що лишився, або null).
  */
 export function useSafeLogout(onDone) {
-  const [ask, setAsk] = useState(null) // { userId, count }
+  const [ask, setAsk] = useState(null) // { userId, count, receipts }
 
   const finish = async (userId, dropUnsent = false) => {
     // тим часом перемкнулись на інший профіль — не виходимо з нього
@@ -29,9 +30,11 @@ export function useSafeLogout(onDone) {
   }
 
   const requestLogout = async (userId) => {
+    // чеки, що ще йдуть у ДПС (lib/receipt-jobs), — без входу їх не надіслати
+    const receipts = (await settleReceiptJobs({ userId, timeout: 8000 })).length
     const count = await flushBeforeLogout(userId)
-    if (count) {
-      setAsk({ userId, count })
+    if (count || receipts) {
+      setAsk({ userId, count, receipts })
       return false
     }
     await finish(userId)
@@ -42,8 +45,8 @@ export function useSafeLogout(onDone) {
     <ConfirmDialog
       open={Boolean(ask)}
       onOpenChange={(open) => !open && setAsk(null)}
-      title={ask ? unsavedTitle(ask.count) : ''}
-      description="Немає зв’язку з сервером — їх не вдалося надіслати."
+      title={ask?.receipts ? `Не проведено: ${plural(ask.receipts, ['чек', 'чеки', 'чеків'])}. Вийти?` : ask ? unsavedTitle(ask.count) : ''}
+      description={ask?.receipts ? 'Чеків ще немає в ДПС. Вони лишаться на цьому пристрої й підуть, коли ви знову ввійдете.' : 'Немає зв’язку з сервером — їх не вдалося надіслати.'}
       confirmLabel="Вийти"
       confirmVariant="destructive"
       onConfirm={() => finish(ask?.userId, true)}

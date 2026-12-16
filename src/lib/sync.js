@@ -30,6 +30,7 @@ import { terminalHostId } from '@/lib/terminal'
 import { cachePhotos, loadPendingPhotos, setPhotosOnline, setPhotoToken, uploadPendingPhotos } from '@/lib/photos'
 import { parsedOf, rememberParsed, stringifyList } from '@/lib/json-cache'
 import { apartShift, attachReceipts } from '@/lib/shift-receipts'
+import { diffPaths, joinPaths } from '@/lib/record-paths'
 
 const COLLECTIONS = [
   { name: 'networks', key: 'ebox.mock.networks', shape: 'list' },
@@ -210,9 +211,10 @@ function enqueue(userId, ops) {
       const queued = puts.get(putKey(userId, op.collection, op.id))
       if (queued) {
         const fields = mergeFields(queued.fields, op.fields)
-        if (fields !== queued.fields) {
-          const { fields: _f, ...rest } = queued
-          const merged = fields ? { ...rest, fields } : rest
+        const paths = fields ? joinPaths(queued.paths, op.paths) : undefined
+        if (fields !== queued.fields || queued.paths) {
+          const { fields: _f, paths: _p, ...rest } = queued
+          const merged = fields ? { ...rest, fields, ...(paths ? { paths } : {}) } : rest
           box[box.indexOf(queued)] = merged
           puts.set(putKey(userId, op.collection, op.id), merged)
         }
@@ -352,7 +354,9 @@ function currentMap(collection) {
 
 function putOp(collection, id, old, record) {
   const fields = changedFields(collection, old, record)
-  return fields ? { type: 'put', collection: collection.name, id, fields } : { type: 'put', collection: collection.name, id }
+  // мережа: ще й що саме змінено всередині поля — щоб не затерти чужих змін у правах і касах (lib/record-paths)
+  const paths = fields && collection.name === 'networks' ? diffPaths(old, record, fields) : undefined
+  return fields ? { type: 'put', collection: collection.name, id, fields, ...(paths ? { paths } : {}) } : { type: 'put', collection: collection.name, id }
 }
 
 /** Що змінилось у колекції → дії в чергу (від імені активного профілю). */
@@ -573,7 +577,7 @@ async function pushFor(userId, token, between = null) {
       let wire
       if (o.type === 'put') {
         const data = currentData(o.collection, o.id, maps)
-        wire = data ? { opId: o.opId, type: 'put', collection: o.collection, id: o.id, data, ...(o.fields ? { fields: o.fields } : {}), ...(o.history ? { history: true } : {}) } : { opId: o.opId, type: 'delete', collection: o.collection, id: o.id }
+        wire = data ? { opId: o.opId, type: 'put', collection: o.collection, id: o.id, data, ...(o.fields ? { fields: o.fields } : {}), ...(o.paths ? { paths: o.paths } : {}), ...(o.history ? { history: true } : {}) } : { opId: o.opId, type: 'delete', collection: o.collection, id: o.id }
       } else if (o.type === 'delete') {
         wire = { opId: o.opId, type: 'delete', collection: o.collection, id: o.id }
       } else {

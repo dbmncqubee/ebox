@@ -86,7 +86,7 @@ export function cardFor(key) {
 }
 
 /**
- * Схвалена банком оплата без чека для кошика з цією міткою (lib/carts nonce) — будь-яким складом кошика → { amount } | null.
+ * Схвалена банком оплата без чека для кошика з цією міткою (lib/carts nonce) — будь-яким складом кошика → { amount, info } | null.
  * Такий кошик не очищаємо: інакше той самий набір наступного разу буде новим кошиком і картку спишуть удруге.
  */
 export function cardOfCart(nonce) {
@@ -94,21 +94,36 @@ export function cardOfCart(nonce) {
   const now = Date.now()
   for (const [key, saved] of Object.entries(readAll())) {
     if (!saved?.card || now - (saved.card.at ?? 0) >= CARD_TTL) continue
-    try {
-      if (JSON.parse(key)?.k === nonce) return { amount: saved.card.amount }
-    } catch {
-      // ключ старого вигляду — не цей кошик
-    }
+    if (nonceOf(key) === nonce) return { amount: saved.card.amount, info: saved.card.info ?? null }
   }
   return null
 }
 
-/** Гроші повернули на картку (чек не проводимо) — картку забуваємо, id лишається. */
+const nonceOf = (key) => {
+  try {
+    return JSON.parse(key)?.k ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Гроші повернули на картку (чек не проводимо) — картку кошика забуваємо (яким би складом він не був), id лишається. */
 export function forgetCard(key) {
-  const all = readAll()
-  if (!all[key]?.card) return
-  const { card: _card, ...rest } = all[key]
-  writeAll({ ...all, [key]: rest })
+  const nonce = nonceOf(key)
+  writeAll(
+    Object.fromEntries(
+      Object.entries(readAll()).map(([k, a]) => {
+        if (!a?.card || (k !== key && (!nonce || nonceOf(k) !== nonce))) return [k, a]
+        const { card: _card, ...rest } = a
+        return [k, rest]
+      })
+    )
+  )
+}
+
+/** Чек кошика пройшов — усі його спроби закрито (склад могли міняти між спробами). */
+export function finishCart(nonce, key) {
+  writeAll(Object.fromEntries(Object.entries(readAll()).filter(([k]) => k !== key && (!nonce || nonceOf(k) !== nonce))))
 }
 
 /** Чек пройшов — спробу закрито: наступна покупка з тим самим кошиком — новий чек. */

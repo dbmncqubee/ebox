@@ -43,7 +43,7 @@ import { paymentParts, refundSplitOf } from '../src/lib/refund-core.js'
 import { UNITS } from '../src/lib/units.js'
 import { underLocks } from './locks.js'
 import { apart, findReceipts, lastNumberOf, receiptById, receiptEntry, RECEIPTS, shiftHeaders, shiftReceipts, shiftSummary, withReceipts } from './receipts.js'
-import { answered, drop as dropPending, hold as holdPending, onLocalFor, pendingFor, pendingOf } from './cash-pending.js'
+import { answered, drop as dropPending, forgottenTills, hold as holdPending, onLocalFor, pendingFor, pendingCartSales, pendingOf, pendingReturnsOf } from './cash-pending.js'
 
 const round2 = (v) => Math.round(Number(v) * 100) / 100
 const round3 = (v) => Math.round((Number(v) || 0) * 1000) / 1000
@@ -66,6 +66,8 @@ function fiscalEngine() {
     })
     // фоново: каси в офлайні — передати документи, щойно ДПС відповідає
     setInterval(() => engine.tick().catch(() => {}), 60_000).unref()
+    // і чеки, які ДПС прийняла, а запис чи відповідь загубились: дописати самим, не чекаючи наступної дії каси
+    setInterval(() => settleForgotten().catch((error) => console.error('[cash] чернетки', error.message)), 60_000).unref()
   }
   return engine
 }
@@ -86,7 +88,7 @@ function inQueue(registrarId, action) {
  * («залишок є», «ще не повернуто», «бонусів досить») і запис чека — під одним замком, і він тримається й через ДПС: інакше обидва
  * пройдуть перевірку, поки перший чек ще в податковій. Другий чекає першого й бачить уже новий залишок — і отримує відмову,
  * а не мінус. Ключі: stock:<мережа>:<магазин> (продаж, коли «Продавати товар, якого немає» вимкнено), sale:<мережа>:<чек продажу>
- * (повернення), customer:<мережа>:<покупець> (списання бонусів).
+ * (повернення), customer:<мережа>:<покупець> (списання бонусів), cart:<мережа>:<відкладений кошик>.
  * Замки — у пам’яті сервера, як і inQueue (нумерація чеків теж розрахована на одну копію сервера). Транзакційний замок Postgres
  * (pg_advisory_xact_lock / FOR UPDATE) тут не підходить: між перевіркою й записом — виклик ДПС (секунди), а запис відкриває свою
  * транзакцію (server/sync.js writeServer, під pg_advisory_xact_lock(4242)) — тримати другу транзакцію весь цей час означало б
@@ -359,6 +361,7 @@ async function finishPending(network, p, result) {
     await dropPending('service', p.id)
     return { op, shift: updated, records }
   }
+  // unstocked — Map (returnedOf): у чернетці лежить парами, бо JSON із Map робить порожній об’єкт, і повернення не дописувалось
   const { storeId, userId, delta, unstocked } = p.body
   const receipt = { ...p.body.receipt, ...fiscalFields(result), createdAt: result.at ?? p.body.receipt.createdAt, fiscalSum: fiscalSumOf(p.body.receipt) }
   if (await receiptById(network.id, receipt.id)) {
@@ -366,7 +369,7 @@ async function finishPending(network, p, result) {
     return null
   }
   const original = receipt.type === 'return' ? await findSale(network.id, receipt.refundOf?.receiptId) : null
-  return writeReceipt(network, userId, storeId, shift, receipt, { delta, original, unstocked, pendingId: p.id })
+  return writeReceipt(network, userId, storeId, shift, receipt, { delta, original, unstocked: new Map(Array.isArray(unstocked) ? unstocked : []), pendingId: p.id })
 }
 
 /**
@@ -388,6 +391,30 @@ async function settlePending(network, registrarId, ctx, { strict = false, except
       console.error('[cash] чернетка', p.kind, p.id, error.message)
     }
   }
+}
+
+/** Чернетки однієї каси — у її черзі (як і кожна дія каси). Зміни вже немає чи ДПС мовчить — лишаються до наступного разу. */
+function settleTill(networkId, registrarId) {
+  return inQueue(registrarId, async () => {
+    const network = await loadNetwork(networkId)
+    const shift = await openShiftOf(registrarId, network.id)
+    if (!shift?.fiscal) return
+    await settlePending(network, registrarId, contextFor(network, shift.storeId, shiftPrro(shift), shift.mode, await cashierForShift(network, shift)))
+  })
+}
+
+const FORGOTTEN_MS = 45_000
+// «ДПС не відповідає» — не питаємо знову з кожним чеком раніше за цей час (перевірки ставлять 0)
+const OFFLINE_QUIET_MS = Number(process.env.DPS_OFFLINE_QUIET_MS ?? 60_000)
+let settling = null
+/** Фонова перевірка щохвилини: чернетки, до яких ніхто не повернувся (пристрій вимкнули, касу не чіпають). */
+export function settleForgotten(ageMs = FORGOTTEN_MS) {
+  settling ??= (async () => {
+    for (const { networkId, registrarId } of await forgottenTills(ageMs)) {
+      await settleTill(networkId, registrarId).catch((error) => console.error('[cash] чернетки каси', registrarId, error.message))
+    }
+  })().finally(() => (settling = null))
+  return settling
 }
 
 /* ---------- зміни (записи синхронізації) ---------- */
@@ -871,6 +898,7 @@ const refundWayText = ({ cash, card }) => (card > 0 && cash > 0 ? `на карт
 async function checkReturn(network, draft, original) {
   if (!original) throw new ApiError(404, 'Чек продажу не знайдено в цій мережі', { code: 'NOT_FOUND' })
   const back = await returnedOf(network.id, original.id)
+  await refuseReturnInFlight(network, draft, original)
   const asked = new Map() // позиція → скільки повертають цим чеком (усі рядки разом)
   for (const l of draft.lines ?? []) {
     const sold = original.lines?.[l.lineIndex]
@@ -893,6 +921,43 @@ async function checkReturn(network, draft, original) {
     throw new ApiError(409, `Повернення — тим самим способом, що й оплата: ${refundWayText(way)}. Оновіть сторінку й спробуйте ще раз.`, { code: 'REFUND_WAY' })
   }
   return back
+}
+
+/**
+ * Повернення за цим самим чеком уже пішло в ДПС (з будь-якої каси), а чи записалось — ще не відомо: друге не проводимо, доки не
+ * з’ясуємо — інакше той самий товар і гроші повернули б двічі через іншу касу (аудит 2026-12-13). З’ясовуємо одразу у фоні (чекати
+ * чергу тієї каси тут не можна: дві каси чекали б одна одну), тож повтор за кілька секунд уже бачить відповідь.
+ */
+async function refuseReturnInFlight(network, draft, original) {
+  const inFlight = (await pendingReturnsOf(network.id, original.id)).filter((p) => p.id !== String(draft.id ?? ''))
+  if (!inFlight.length) return
+  for (const registrarId of new Set(inFlight.map((p) => p.registrarId))) settleTill(network.id, registrarId).catch((error) => console.error('[cash] чернетка повернення', registrarId, error.message))
+  throw new ApiError(409, 'Повернення за цим чеком уже відправлено в ДПС — перевіряємо, чи воно пройшло. Спробуйте ще раз за хвилину.', { code: 'RETURN_PENDING' })
+}
+
+/**
+ * Відкладений кошик, за який цей продаж (draft.savedCartId; «оплатити й відкласти» — кошика в базі ще немає). Уже виданий, скасований
+ * чи оплачений іншим чеком (з іншого пристрою) — відмова до ДПС. → id | null (звичайний продаж).
+ */
+async function savedCartOf(network, storeId, draft) {
+  const id = typeof draft.savedCartId === 'string' && draft.savedCartId ? draft.savedCartId.slice(0, 64) : null
+  if (!id) return null
+  const done = () => new ApiError(409, 'Відкладений кошик уже оплачено, видано чи скасовано — оновіть «Відкладені кошики»', { code: 'CART_DONE' })
+  const { rows } = await pool.query("SELECT data FROM records WHERE collection = 'savedCarts' AND id = $1 AND NOT deleted", [id])
+  const cart = rows[0]?.data
+  if (cart) {
+    if (cart.networkId !== network.id || cart.storeId !== storeId) throw new ApiError(409, 'Цей відкладений кошик — з іншого магазину', { code: 'CART_STORE' })
+    if (cart.status !== 'waiting' || cart.paid || cart.order) throw done()
+  }
+  // чек за цим кошиком уже пішов у ДПС, а в базі його ще немає (запис упав) — спершу з’ясувати, чим скінчилось
+  const inFlight = (await pendingCartSales(network.id, id)).filter((p) => p.id !== String(draft.id ?? ''))
+  if (inFlight.length) {
+    for (const registrarId of new Set(inFlight.map((p) => p.registrarId))) settleTill(network.id, registrarId).catch((error) => console.error('[cash] чернетка кошика', registrarId, error.message))
+    throw new ApiError(503, 'Чек за цим відкладеним кошиком уже відправлено в ДПС — перевіряємо, чи він пройшов. Спробуйте ще раз за хвилину.', { code: 'DPS_PENDING' })
+  }
+  const sold = (await findReceipts({ type: 'sale', savedCartId: id }, { networkId: network.id })).map((x) => x.receipt).filter((r) => r.id !== draft.id)
+  for (const r of sold) if (!(await findReceipts({ type: 'return', refundOf: { receiptId: r.id } }, { networkId: network.id, limit: 1 })).length) throw done()
+  return id
 }
 
 /** Частка чека, яку повертають: сума позицій зі знижками → { net, share }. */
@@ -1182,6 +1247,8 @@ export async function checkReceiptDraft(who, body) {
   refuseBadExcise(draft, products)
   checkSale(network, user, storeId, draft, customer, products, await ratesFor(network, products))
   bonusOf(network, draft, null, customer)
+  // відкладений кошик уже оплатили чи видали з іншого пристрою — теж до термінала
+  await savedCartOf(network, storeId, draft)
   // залишку немає — ще до термінала (остаточно, під замком магазину, перевіряє сам чек)
   await refuseShortStock(network, storeId, draft, products)
   return { quote: makeQuote({ userId: user.id, networkId: network.id, storeId, draft }) }
@@ -1248,6 +1315,13 @@ export async function addReceipt(who, body) {
   const seller = draft?.type === 'sale' ? await sellerOf(network, user, storeId, draft.sellerId) : user
   // черга каси, а всередині — замки між касами (залишок магазину, чек продажу, покупець): перевірка й запис — одне ціле
   return inQueue(registrarId, () => underLocks(lockKeys(network, storeId, draft), async () => {
+    // відповідь на чек загубилась, а зміну тим часом закрили (інший пристрій, північ): чек уже є — віддаємо його, а не «немає зміни»
+    // (інакше каса вирішила б, що чека немає, і товар продали б удруге; чек у фоні, src/lib/receipt-jobs.js)
+    if (draft?.type === 'sale' && draft.id && !(await openShiftOf(registrarId, network.id))) {
+      await requireSeller(network, user, storeId, registrarId)
+      const closed = await sameReceipt(network.id, storeId, { receipts: [] }, { type: 'sale', id: draft.id })
+      if (closed && !saleDiffers(closed, draft)) return seenBy(network, user, { receipt: closed, records: [], stock: await currentStock(pool, network.id, receiptPlaces(closed, storeId)) })
+    }
     const { cashier, shift: opened } = await requireShiftSeller(network, user, storeId, registrarId)
     let shift = opened
     const shiftCtx = shift.fiscal ? contextFor(network, storeId, shiftPrro(shift), shift.mode, cashier) : null
@@ -1259,7 +1333,7 @@ export async function addReceipt(who, body) {
       const settled = await settleFiscal(shiftCtx, own)
       if (settled.state === 'unknown') throw new ApiError(503, PENDING_UNKNOWN, { code: 'DPS_PENDING' })
       if (settled.state === 'done') {
-        const done = await finishPending(network, own, settled.result)
+        const done = await afterDps(() => finishPending(network, own, settled.result))
         if (done) return seenBy(network, user, { receipt: done.receipt, shift: done.updated, records: recordsFor(network, user, done.written), stock: done.stock })
       }
     }
@@ -1292,6 +1366,8 @@ export async function addReceipt(who, body) {
     if (stampsLater) draft.lines = draft.lines.map(({ stamps: _m, stampsAnyway: _a, ...l }) => l)
     // повернення частини замовлення: гроші — від усього внесеного за замовлення (остаточний чек) або від самої частини
     const payer = draft.type === 'return' && original?.partPay ? await checkPartReturn(network, draft, original) : original
+    // продаж за відкладеним кошиком — саме цим чеком (власник 2026-12-16): удруге той самий кошик не продаємо
+    const savedCartId = draft.type === 'sale' && !part ? await savedCartOf(network, storeId, draft) : null
     const customer = await findCustomer(pool, network.id, draft.customer?.id)
     // згода, яку дали перед терміналом: картку вже списано — чек проходить за тими цінами
     const agreed = draft.type === 'sale' && validQuote(body?.quote, { userId: user.id, networkId: network.id, storeId, draft })
@@ -1334,14 +1410,18 @@ export async function addReceipt(who, body) {
       createdAt: new Date().toISOString(),
       // частка замовлення — лише з сервера: продаж — checkPart, повернення — як у чеку продажу
       partPay: part ? part.partPay : draft.type === 'return' && original?.partPay ? { ...original.partPay } : undefined,
+      // за яким відкладеним кошиком чек (null — звичайний продаж): інший кошик ним не оплатити (server/sync.js checkCartPayments).
+      // Старий пристрій поля не присилає — його й немає
+      savedCartId: draft.type === 'sale' && !part && 'savedCartId' in draft ? savedCartId : undefined,
       // повернення старого продажу без ДПС не йшло в ДПС — не входить у Z-звіт
       ...(shift.fiscal && !fiscalize ? { nofiscal: true } : {}),
     }
     const ctx = fiscalize ? shiftCtx : null
     if (ctx) {
-      await fiscalEngine().syncOffline(ctx).catch(() => {})
+      // каса в офлайні: ДПС щойно не відповідала — чек не чекає нової спроби зв’язку (раніше до 20 с на кожен); повертає в онлайн tick
+      await fiscalEngine().syncOffline(ctx, { quietMs: OFFLINE_QUIET_MS }).catch(() => {})
       // чернетка ДО ДПС: упаде запис після ДПС — повтор і наступна дія каси дописують чек з неї (server/cash-pending.js)
-      const body = { receipt, storeId, userId: user.id, shiftId: shift.id, delta: money.delta, unstocked: returned?.unstocked ?? null }
+      const body = { receipt, storeId, userId: user.id, shiftId: shift.id, delta: money.delta, unstocked: returned?.unstocked ? [...returned.unstocked] : null }
       await holdPending({ kind: 'receipt', id: receipt.id, registrarId, networkId: network.id, body })
       let result
       try {
@@ -1355,9 +1435,20 @@ export async function addReceipt(who, body) {
       // fiscalSum — рівно CHECKTOTAL/SUM, що пішла в ДПС (QR чека: sm), createdAt — мить документа (ORDERDATE / ORDERTIME)
       Object.assign(receipt, fiscalFields(result), { createdAt: result.at, fiscalSum: fiscalSumOf(receipt) })
     }
-    const done = await writeReceipt(network, user.id, storeId, shift, receipt, { delta: money.delta, original, unstocked: returned?.unstocked, pendingId: ctx ? receipt.id : null })
+    const write = () => writeReceipt(network, user.id, storeId, shift, receipt, { delta: money.delta, original, unstocked: returned?.unstocked, pendingId: ctx ? receipt.id : null })
+    const done = await (ctx ? afterDps(write) : write())
     return seenBy(network, user, { receipt: done.receipt, shift: done.updated, records: recordsFor(network, user, done.written), stock: done.stock })
   }))
+}
+
+/** Чек уже в ДПС, а запис у базу відмовив: це не «чека немає» — каса повторює той самий чек, а він допишеться з чернетки. */
+async function afterDps(write) {
+  try {
+    return await write()
+  } catch (error) {
+    if (error instanceof ApiError && error.status < 500) throw new ApiError(503, `Чек уже в ДПС, але ще не записаний: ${error.message}`, { code: 'DPS_PENDING' })
+    throw error
+  }
 }
 
 /**
@@ -1414,6 +1505,9 @@ function lockKeys(network, storeId, draft) {
   if (movesStock(draft) && !sellsAtZero(network, storeId)) keys.push(`stock:${network.id}:${storeId}`)
   if (draft?.type === 'return' && typeof draft.refundOf?.receiptId === 'string') keys.push(`sale:${network.id}:${draft.refundOf.receiptId}`)
   if (draft?.type === 'sale' && Number(draft.bonus?.spent) > 0 && draft.customer?.id) keys.push(`customer:${network.id}:${String(draft.customer.id)}`)
+  // той самий відкладений кошик з двох кас — по черзі: друга побачить, що його вже оплачено
+  const cartId = draft?.type === 'sale' ? (draft.savedCartId ?? draft.partPay?.savedCartId) : null
+  if (typeof cartId === 'string' && cartId) keys.push(`cart:${network.id}:${cartId}`)
   return keys
 }
 

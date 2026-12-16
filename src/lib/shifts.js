@@ -16,6 +16,7 @@
 import { getCurrentUser, getPublicProfile, subscribe as subscribeAuth } from '@/lib/auth'
 import { cashApi, isServerShift } from '@/lib/cash'
 import { bonusFor, bonusProgramOf } from '@/lib/bonuses'
+import { formatUah } from '@/lib/currencies'
 import { autoPart, groupsOf, lineCap, memberLimitOf } from '@/lib/discounts'
 import { flushRecords, syncNow } from '@/lib/sync'
 import { customerDiscountOf, customerName, getCustomer } from '@/lib/customers'
@@ -139,15 +140,15 @@ async function viaServer(action) {
 /** Сервер не прийняв ціну чи знижку (її щойно змінили) — підтягнути свіжі товари й правила, щоб кошик одразу був правильний. */
 function refreshOnRefusal(error) {
   // NO_STOCK — останнє вже продав інший касир; TOO_MANY / REFUND_WAY — повернення з іншої каси, якого тут ще не видно
-  if (['PRICE', 'PRODUCT', 'DISCOUNT_LIMIT', 'FORBIDDEN', 'BAD_BONUS', 'NO_STOCK', 'TOO_MANY', 'REFUND_WAY'].includes(error?.code)) syncNow()?.catch?.(() => {})
+  if (['PRICE', 'PRODUCT', 'DISCOUNT_LIMIT', 'FORBIDDEN', 'BAD_BONUS', 'NO_STOCK', 'TOO_MANY', 'REFUND_WAY', 'CART_DONE', 'RETURN_PENDING'].includes(error?.code)) syncNow()?.catch?.(() => {})
   throw error
 }
 
 /**
- * Перед оплатою карткою: чи пройде чек із цими цінами, знижками й бонусами (сервер звіряє з картками товарів). → quote для payReceipt:
+ * Перед оплатою карткою: чи пройде чек із цими цінами, знижками й бонусами (сервер звіряє з картками товарів). → quote для чека:
  * картку списано — чек пройде, навіть якщо ціну тим часом змінили. Власнику й старій зміні на пристрої не потрібно — null.
  */
-export async function quoteSale({ networkId, storeId, registrarId, lines, customerId = null, bonusPay = 0 }) {
+export async function quoteSale({ networkId, storeId, registrarId, lines, customerId = null, bonusPay = 0, savedCartId = null }) {
   const shift = getShiftsSnapshot()[registrarId]
   if (!isServerShift(shift)) return null
   const network = getNetworksSnapshot().find((n) => n.id === networkId)
@@ -166,6 +167,7 @@ export async function quoteSale({ networkId, storeId, registrarId, lines, custom
     customerDiscount: buyer,
     ...(promo > 0 ? { promoDiscount: promo } : {}),
     ...(customer ? { customer: { id: customer.id }, bonus: { spent } } : {}),
+    savedCartId,
   }
   await flushRecords([...lines.map((l) => ['products', l.productId]), ...(customer ? [['customers', customer.id]] : [])]).catch(() => {})
   const { quote } = await viaServer(() => cashApi('check', { networkId, storeId, registrarId, receipt })).catch(refreshOnRefusal)
@@ -199,6 +201,18 @@ export async function openShift({ networkId, storeId, registrarId, moveDevice = 
 export async function closeShift(registrarId, { auto = false } = {}) {
   const shift = getShiftsSnapshot()[registrarId]
   if (!isServerShift(shift)) return
+  // чеки, що ще йдуть у ДПС (lib/receipt-jobs), мають увійти в цей Z-звіт. Автозакриття чекає лише тих, що в дорозі
+  const left = await (await import('@/lib/receipt-jobs')).settleReceiptJobs({ registrarId })
+  const blocking = auto ? left.filter((j) => j.state === 'queue') : left
+  if (blocking.length) {
+    const refused = blocking.find((j) => j.state === 'refused')
+    throw new ShiftError(
+      refused
+        ? `Чек на ${formatUah(refused.receipt.total)} не проведено — поверніть товар у кошик на сторінці «Каса» і проведіть його ще раз, тоді закривайте зміну.`
+        : 'Ще не всі чеки зареєстровано в ДПС — зачекайте трохи й спробуйте ще раз.',
+      { code: 'RECEIPTS_LEFT' }
+    )
+  }
   const { shift: closed } = await viaServer(() => cashApi('close', { networkId: shift.networkId, storeId: shift.storeId, registrarId, auto }))
   return closed ?? undefined
 }
@@ -287,7 +301,8 @@ function sellerFields(sellerId) {
 }
 
 /**
- * Провести оплату: чек на відкритій зміні цієї каси (лише свого касира).
+ * Чернетка чека продажу на відкритій зміні цієї каси: перевірки й суми. Проводить її lib/receipt-jobs (у фоні).
+ * → { receipt, needs — записи, що мають дійти на сервер раніше за чек }.
  * Способи: 'cash' — готівка (cash — скільки дав покупець, решта рахується);
  *          'card' — картка; 'mixed' — спершу готівка (cash), решта карткою.
  * @param {{ networkId, storeId, registrarId, method: 'cash'|'card'|'mixed', cash?: number,
@@ -302,9 +317,10 @@ function sellerFields(sellerId) {
  *     { kind: 'prepay' — передоплата (amount), 'next' — ще частина (amount), 'final' — остаточний розрахунок (решта),
  *       paid — уже внесено, savedCartId, prepayReceiptId (для next / final), order — знімок замовлення з чека передоплати
  *       (для next / final: ті самі позиції, ціни й знижки — склад після передоплати не змінюють) }.
+ *   savedCartId — відкладений кошик, який продають цим чеком цілком (null — звичайний продаж): лише такий чек його й оплачує.
  *     Чек: total — гроші цієї частини, partPay { kind, order (уся сума замовлення), paid, … }; товар списується лише остаточним чеком.
  */
-export async function payReceipt({ networkId, storeId, registrarId, method, cash = null, lines, customerId = null, bonusPay = 0, card = null, quote = null, sellerId = null, part = null, attempt = null }) {
+export function saleDraft({ networkId, storeId, registrarId, method, cash = null, lines, customerId = null, bonusPay = 0, card = null, sellerId = null, part = null, attempt = null, savedCartId = null }) {
   requireSeller(networkId, storeId)
   // чи це мій касир, перевіряє сервер (продають усі, хто від імені касира зміни)
   const shift = requireShift(registrarId, storeId)
@@ -437,7 +453,7 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
     createdAt: new Date().toISOString(),
     ...(vatPayer ? { vatPayer: true } : {}),
     ...(card ? { card } : {}),
-    ...(partPay ? { partPay } : {}),
+    ...(partPay ? { partPay } : { savedCartId }),
   }
   // знижка чека = знижки на касі (manualDiscount) + списані бонуси; subtotal — сума без знижок (часткова сплата — завжди: від неї
   // рахують частку повернення, refundAmount)
@@ -455,9 +471,7 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
   }
   // каса на сервері: номер, ДПС (онлайн / офлайн), запис у зміну, залишки й бонуси — там; новий покупець — спершу на сервер.
   // На робочій касі кожен чек — фіскальний (власник 2026-12-12: галочку «Фіскалізувати чек» прибрано, для перевірок — тестовий режим)
-  await flushRecords([...lines.map((l) => ['products', l.productId]), ...(customer ? [['customers', customer.id]] : [])]).catch(() => {})
-  const saved = await viaServer(() => cashApi('receipt', { networkId, storeId, registrarId, receipt, ...(quote ? { quote } : {}) })).catch(refreshOnRefusal)
-  return saved.receipt
+  return { receipt, needs: [...lines.map((l) => ['products', l.productId]), ...(customer ? [['customers', customer.id]] : [])] }
 }
 
 /**

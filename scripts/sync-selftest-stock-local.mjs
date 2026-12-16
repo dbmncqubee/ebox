@@ -175,6 +175,30 @@ try {
   check('переміщення 2 шт надіслано', passes(await push(put('stockDocs', trU))))
   check('«прийнято» 1,5 шт — відмова', fails(await push(put('stockDocs', { ...trU, status: 'received', receivedAt: now, lines: [line('p1', 2, { received: 1.5 })] }))))
   check('«прийнято» 1 шт — приймається', passes(await push(put('stockDocs', { ...trU, status: 'received', receivedAt: now, lines: [line('p1', 2, { received: 1 })] }))))
+  // синхронізація під навантаженням (аудит 2026-12-13): документ і залишок пишуться, поки інший пристрій читає — курсор не
+  // перескакує жодного запису (раніше записи й залишки читались двома запитами, і записане між ними губилось)
+  {
+    const COUNT = 60
+    const got = new Set()
+    let since = (await pull()).next
+    let writing = true
+    const writer = (async () => {
+      for (let i = 0; i < COUNT; i++) await push(put('stockDocs', doc({ id: `gap${i}`, storeId: 's1', type: 'receipt', status: 'posted', number: `ПН-${900 + i}`, seq: 900 + i, postedAt: now, lines: [line('p1', 1)] })))
+      writing = false
+    })()
+    const read = async () => {
+      const r = await api(`/api/sync?since=${since}`, owner.token)
+      for (const x of r.records) got.add(x.id)
+      since = r.next
+      return r.records.length
+    }
+    while (writing) await Promise.all([read()])
+    await writer
+    while (await read());
+    const lost = Array.from({ length: COUNT }, (_, i) => `gap${i}`).filter((x) => !got.has(x))
+    check('читання під час запису: жоден документ не пропущено', lost.length === 0, lost)
+  }
+
   // старі документи (давні, з першого входу власника) з «1,5 шт» не ламаються: провести їх можна, рядки ті самі
   const legacy = unitDoc('u6', [line('p1', 1.5)], { status: 'draft', postedAt: null })
   check('давня чернетка з 1,5 шт (history) записалась', passes(await push({ ...put('stockDocs', legacy), history: true })))

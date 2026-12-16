@@ -65,27 +65,31 @@ export function autoOpenRegistrar(registrars, shifts, cash, { online }) {
 }
 
 export class CashError extends Error {
-  constructor(message, { code = 'UNKNOWN' } = {}) {
+  constructor(message, { code = 'UNKNOWN', status = 0 } = {}) {
     super(message)
     this.name = 'CashError'
     this.code = code
+    // відповідь сервера (0 — не дійшло): 4xx — відмова, решту можна повторити (lib/receipt-jobs)
+    this.status = status
   }
 }
 
-/** Запит до каси на сервері від імені активного профілю. */
-export async function cashApi(path, body) {
-  const user = getAuthSnapshot().currentUser
-  const token = user ? getAccountToken(user.id) : null
+/** Запит до каси на сервері від імені активного профілю (userId — профілю, що продав: чек у фоні, lib/receipt-jobs). */
+export async function cashApi(path, body, { userId = null, timeout } = {}) {
+  const me = getAuthSnapshot().currentUser?.id ?? null
+  const who = userId ?? me
+  const token = who ? getAccountToken(who) : null
   if (!token) throw new CashError('Увійдіть в акаунт EBox — каса працює через сервер', { code: 'UNAUTHORIZED' })
   try {
-    const data = await apiFetch(`/api/cash/${path}`, { token, ...(body !== undefined ? { body } : {}) })
-    if (data?.records?.length || data?.stock?.length) applyServerRecords(data.records, data.stock)
+    const data = await apiFetch(`/api/cash/${path}`, { token, timeout, ...(body !== undefined ? { body } : {}) })
+    // записи іншого профілю в дані активного не кладемо — прийдуть синхронізацією
+    if (who === me && (data?.records?.length || data?.stock?.length)) applyServerRecords(data.records, data.stock)
     return data
   } catch (error) {
     if (error?.code === 'OFFLINE') {
       throw new CashError('Немає зв’язку з EBox — з цього пристрою зараз продавати не можна. Перевірте інтернет.', { code: 'OFFLINE' })
     }
-    throw new CashError(error?.message || 'Каса на сервері не відповіла', { code: error?.code || 'SERVER' })
+    throw new CashError(error?.message || 'Каса на сервері не відповіла', { code: error?.code || 'SERVER', status: error?.status ?? 0 })
   }
 }
 

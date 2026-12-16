@@ -775,6 +775,53 @@ try {
   assert.deepEqual(race.map((r) => r.status).sort(), ['fulfilled', 'rejected'], JSON.stringify(race.map((r) => r.reason?.message)))
   assert.equal(race.find((r) => r.status === 'rejected').reason.code, 'TOO_MANY')
   ok('повернення того самого чека одночасно з двох кас — лише одне, друге — TOO_MANY')
+  // повернення пішло в ДПС з однієї каси, а запис упав (аудит 2026-12-13) — інша каса того самого товару вдруге не поверне
+  {
+    const rfSale = (await at2(owner, base, pick('rf-s', 'pk', 'Кава', 1, 100, { cash: 100, card: 0 }))).receipt
+    const rfBack = (id) => backOf(id, rfSale, 100, { cash: 100, card: 0 })
+    await db.query("INSERT INTO test_fail (what) VALUES ('receipts:rf-r1')")
+    await assert.rejects(at2(owner, base, rfBack('rf-r1')))
+    await db.query('DELETE FROM test_fail')
+    await assert.rejects(at2(seller, base2, rfBack('rf-r2')), (e) => e.code === 'RETURN_PENDING')
+    // відмова сама запустила дописування першого повернення — далі воно вже в базі
+    for (let i = 0; i < 40 && !(await db.query("SELECT 1 FROM records WHERE collection = 'receipts' AND id = 'rf-r1'")).rows.length; i++) await new Promise((r) => setTimeout(r, 100))
+    await assert.rejects(at2(seller, base2, rfBack('rf-r3')), (e) => e.code === 'TOO_MANY')
+    const backs = (await db.query("SELECT id, data->>'fiscalNumber' AS fn FROM records WHERE collection = 'receipts' AND data->'refundOf'->>'receiptId' = 'rf-s'")).rows
+    assert.deepEqual([backs.map((r) => r.id), Boolean(backs[0].fn)], [['rf-r1'], true])
+    ok('повернення прийняла ДПС, а запис упав: інша каса — RETURN_PENDING, перше дописано саме, друге — TOO_MANY')
+  }
+  // відкладений кошик (власник 2026-12-16): чек — саме за ним; той самий набір у звичайному кошику його не оплачує
+  {
+    const cart = (id, x = {}) => ({ id, networkId, storeId: 's1', number: 'ВК-1', name: 'Замовлення', phone: '0671234567', lines: [{ productId: 'pk', quantity: 1 }], total: 100, status: 'waiting', paid: null, ...x })
+    const pushCart = (data) => api(seller.token, 'POST', '/api/sync/push', { ops: [{ opId: `op-cart-${Math.random()}`, type: 'put', collection: 'savedCarts', id: data.id, data }] })
+    const coffee = (id, x) => pick(id, 'pk', 'Кава', 1, 100, { cash: 100, card: 0 }, x)
+    assert.equal((await pushCart(cart('vk-a'))).rejected.length, 0)
+    const plain = (await at2(seller, base, coffee('vk-plain', { savedCartId: null }))).receipt
+    assert.equal(plain.savedCartId, null)
+    assert.equal((await pushCart(cart('vk-a', { status: 'issued', receiptId: 'vk-plain' }))).rejected[0]?.code, 'FORBIDDEN')
+    assert.equal((await pushCart(cart('vk-a', { paid: { receiptId: 'vk-plain', amount: 100, at: plain.createdAt } }))).rejected[0]?.code, 'FORBIDDEN')
+    assert.equal((await pushCart(cart('vk-a', { status: 'issued' }))).rejected[0]?.code, 'FORBIDDEN')
+    ok('відкладений кошик: чек звичайного продажу з тим самим товаром його не оплачує; видати без оплати — ні')
+    // продали саме його з двох кас одночасно — один чек
+    const both = await Promise.allSettled([at2(owner, base, coffee('vk-1', { savedCartId: 'vk-a' })), at2(seller, base2, coffee('vk-2', { savedCartId: 'vk-a' }))])
+    assert.deepEqual(both.map((r) => r.status).sort(), ['fulfilled', 'rejected'])
+    assert.equal(both.find((r) => r.status === 'rejected').reason.code, 'CART_DONE')
+    const own = both.find((r) => r.status === 'fulfilled').value.receipt
+    assert.equal(own.savedCartId, 'vk-a')
+    assert.equal((await pushCart(cart('vk-b', { status: 'issued', receiptId: own.id }))).rejected[0]?.code, 'FORBIDDEN')
+    assert.equal((await pushCart(cart('vk-a', { status: 'issued', receiptId: own.id }))).rejected.length, 0)
+    await assert.rejects(at2(owner, base, coffee('vk-3', { savedCartId: 'vk-a' })), (e) => e.code === 'CART_DONE')
+    ok('відкладений кошик продають саме його чеком: з двох кас одночасно — один раз, виданий удруге — CART_DONE')
+    // ДПС чек за кошиком прийняла, а запис упав: інша каса другого не проводить
+    assert.equal((await pushCart(cart('vk-c'))).rejected.length, 0)
+    await db.query("INSERT INTO test_fail (what) VALUES ('receipts:vk-c1')")
+    await assert.rejects(at2(owner, base, coffee('vk-c1', { savedCartId: 'vk-c' })))
+    await db.query('DELETE FROM test_fail')
+    await assert.rejects(at2(seller, base2, coffee('vk-c2', { savedCartId: 'vk-c' })), (e) => e.code === 'DPS_PENDING')
+    for (let i = 0; i < 40 && !(await db.query("SELECT 1 FROM records WHERE collection = 'receipts' AND id = 'vk-c1'")).rows.length; i++) await new Promise((r) => setTimeout(r, 100))
+    await assert.rejects(at2(seller, base2, coffee('vk-c2', { savedCartId: 'vk-c' })), (e) => e.code === 'CART_DONE')
+    ok('чек за відкладеним кошиком у ДПС, а запис упав: інша каса — DPS_PENDING, далі CART_DONE')
+  }
   // бонуси одного покупця одночасно з двох кас — списуються один раз
   const who2 = { id: 'c-race', name: 'Гонка', phone: '0679998877' }
   const bonusSale = (rid) => ({ ...pick(rid, 'pb', 'Бонусний', 1, 50, { cash: 30, card: 0 }), total: 30, subtotal: 50, discount: 20, customer: who2, bonus: { accrued: 0, spent: 20 } })
@@ -917,6 +964,11 @@ try {
   assert.ok((closed.shift.service ?? []).every((op) => op.byName), 'хто провів службовий чек — записано')
   const after = await api(seller.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s1`)
   assert.equal(after.registers[0].shift, null)
+  // відповідь на чек загубилась, а зміну вже закрили: повтор віддає той самий чек, а не «немає зміни»; чека немає — NO_SHIFT
+  const afterClose = await api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(11, 1), id: 'crash-1' } })
+  assert.ok(afterClose.receipt.id === 'crash-1' && afterClose.receipt.fiscalNumber)
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(11, 1), id: 'never-sent' } }), (e) => e.code === 'NO_SHIFT')
+  ok('повтор чека після закриття зміни — той самий чек, а не відмова')
   const pulled = await api(seller.token, 'GET', '/api/sync?since=0')
   assert.ok(pulled.records.some((r) => r.collection === 'shiftsHistory' && r.id === closed.shift.id))
   ok(`зміну закрито: Z-звіт ${closed.shift.fiscal.zFiscalNumber}; історія дійшла до пристрою продавця синхронізацією`)

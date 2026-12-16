@@ -299,6 +299,26 @@ try {
   n = { ...n, memberPermissions: { ...n.memberPermissions, [id(guest)]: n.memberPermissions[oldGuest] } }
   await push(owner, put('networks', n))
   await push(owner, put('networks', { ...n, memberPermissions: { ...n.memberPermissions, [id(keeper)]: { v: 2, network: {}, locations: n.memberPermissions[id(keeper)].locations } } }))
+  // пристрій власника давно не оновлювався (аудит 2026-12-13): змінює лише те, що змінив, — не права й каси, змінені деінде
+  {
+    const stale = find(await pull(owner), 'networks', 'n1')
+    const until = '2026-12-16T22:00:00.000Z'
+    await db.query("UPDATE records SET data = jsonb_set(jsonb_set(data, '{staffAccess}', $1::jsonb), '{prro}', $2::jsonb) WHERE collection = 'networks' AND id = 'n1'", [
+      JSON.stringify({ ...stale.staffAccess, [id(keeper)]: { ...(stale.staffAccess?.[id(keeper)] ?? {}), allowUntil: until } }),
+      JSON.stringify({ source: 'dps', units: [{ id: 'go1', storeId: null, name: 'ГО', registrars: [{ id: 'r1', mode: 'production' }, { id: 'r-new', mode: 'test' }] }] }),
+    ])
+    const mine = { ...stale, staffAccess: { ...stale.staffAccess, [id(seller)]: { hoursAt: { s1: { days: [1] } } } }, prro: { source: 'dps', units: [{ id: 'go1', storeId: 's1', name: 'ГО', registrars: [{ id: 'r1', mode: 'production' }] }] } }
+    const paths = [['staffAccess', id(seller), 'hoursAt'], ['prro', 'units', '#go1', 'storeId']]
+    check('застарілий пристрій власника: зміна прийнята', passes(await push(owner, { ...put('networks', mine), fields: ['staffAccess', 'prro'], paths })))
+    const now1 = find(await pull(owner), 'networks', 'n1')
+    check('…його графік записано, а дозвіл іншому, даний з іншого пристрою, лишився', now1.staffAccess[id(seller)].hoursAt.s1.days[0] === 1 && now1.staffAccess[id(keeper)].allowUntil === until, now1.staffAccess)
+    check('…каса, що прийшла з ДПС, не зникла, а магазин прив’язано', now1.prro.units[0].storeId === 's1' && now1.prro.units[0].registrars.length === 2, now1.prro)
+    // стара версія програми (без paths): прав працівника, якого ще не бачила, не стирає
+    const { [id(keeper)]: _gone, ...known } = now1.memberPermissions
+    await push(owner, { ...put('networks', { ...now1, memberPermissions: known }), fields: ['memberPermissions'] })
+    check('…права щойно прийнятого працівника не стерто й старою версією', Boolean(find(await pull(owner), 'networks', 'n1').memberPermissions[id(keeper)]))
+    await db.query("UPDATE records SET data = data - 'prro' WHERE collection = 'networks' AND id = 'n1'")
+  }
   // назва точки, видалення точки
   const before = find(await pull(admin), 'networks', 'n1')
   await push(admin, put('networks', { ...before, stores: before.stores.map((s) => ({ ...s, name: `${s.name}!` })) }))
