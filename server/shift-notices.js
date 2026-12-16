@@ -1,19 +1,22 @@
 /**
- * Сповіщення працівнику про зміни (власник 2026-12-16: «пуш уведомления для работников чтобы они понимали когда им на работу когда
+ * Сповіщення про зміни (власник 2026-12-16: «пуш уведомления для работников чтобы они понимали когда им на работу когда
  * выходной предуприждать за день»; вибрав варіант A «Спокійний»):
  *   tomorrow — увечері (типово о 19:00 за Києвом, час людина вибирає сама): «Завтра на роботу» або — лише перед ПЕРШИМ вихідним —
  *              «Завтра вихідний» з датою наступної зміни. Довга відпустка — одне повідомлення, а не щовечора;
- *   changed  — власник змінив графік: за 2 хвилини після останньої зміни (власник править кілька днів поспіль — одне повідомлення).
- *   team     — ВЛАСНИКУ, лише якщо сам увімкнув (власник 2026-12-16: «настройка уведомлений у каждого пользователя свое по желанию»,
- *              варіант B): увечері — хто завтра працює, і який магазин завтра без людей. Без листів — пуш, програма й дзвіночок.
+ *   changed  — графік людини змінили: одразу (за 20 секунд після останньої правки — кілька днів поспіль ідуть одним повідомленням).
+ * Налаштування — однакові в усіх (власник 2026-12-16: «не у владельца а абсолютно у всех пользователей просто чтобы он мог настроить
+ * себе напоминания»): «Нагадувати про завтра» з часом і «Зміни в графіку». Власник мережі сам не в графіку, тож йому — про його людей:
+ *   team     — увечері: хто завтра працює, о котрій і де;
+ *   staff    — чий графік змінено.
+ * Власнику — лише коли сам зберіг налаштування (є рядок у shift_prefs) і без листів: пуш, програма й дзвіночок.
  * Куди: пуш на кожен пристрій, де людина його ввімкнула (server/push.js); не ввімкнула ніде — лист на пошту; і завжди — у дзвіночок.
  *
  * Мовчимо, коли графік невідомий: точка цілодобова або відчинена щодня, а своїх годин у людини немає — EBox не знає, коли саме
  * вона працює (known). Призупинених і власника не турбуємо.
  *
  * Графік — той самий, що в «Графіку» (src/lib/work-hours.js staffDayOf). Зміни шукаємо порівнянням із тим, що людина вже знає
- * (shift_seen — дні на 5 тижнів уперед), тож не важливо, звідки графік змінили. Раз на хвилину: мережі, змінені з минулого разу,
- * і ті, де зміна чекає своїх 2 хвилин; усі — після запуску й раз на добу (вікно днів зсувається).
+ * (shift_seen — дні на 5 тижнів уперед), тож не важливо, звідки графік змінили. Раз на 10 секунд: мережі, змінені з минулого разу,
+ * і ті, де зміна ще чекає; усі — після запуску й раз на добу (вікно днів зсувається).
  */
 import { createHash, randomUUID } from 'node:crypto'
 
@@ -24,33 +27,41 @@ import { placesOf } from './members.js'
 import { enqueueMail, mailMode } from './outbox.js'
 import { sendPush } from './push.js'
 import { announceScopes } from './sync.js'
-import { addDays, clockIn, DAY_FULL, DAY_SHORT, daysOf, staffDayOf, pointHoursOf, staffSchedules, toMinutes, weekdayOfKey } from '../src/lib/work-hours.js'
+import { addDays, clockIn, DAY_FULL, DAY_SHORT, daysOf, staffDayOf, staffSchedules, toMinutes, weekdayOfKey } from '../src/lib/work-hours.js'
 import { formatShortName } from '../src/lib/user-name.js'
 
 const TZ = 'Europe/Kyiv'
 const AHEAD = 35 // на скільки днів уперед пам’ятаємо графік людини
-const SETTLE_MS = Number(process.env.SHIFT_SETTLE_MS) || 2 * 60_000 // власник закінчив правити (SHIFT_SETTLE_MS — лише для перевірок)
+const SETTLE_MS = Number(process.env.SHIFT_SETTLE_MS) || 20_000 // власник закінчив правити (SHIFT_SETTLE_MS — лише для перевірок)
+const TICK_MS = Number(process.env.SHIFT_TICK_MS) || 10_000
+const EVENING_MS = Number(process.env.SHIFT_TICK_MS) || 60_000
 const LATE_MIN = 120 // сервер не працював о 19:00 — надіслати ще протягом двох годин, пізніше вже ні
 const MONTHS_OF = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня']
 
-// team / empty: null — власник ще не вибирав (нічого не надсилаємо)
-export const DEFAULT_PREFS = { evening: true, at: '19:00', changes: true, mail: true, team: null, teamAt: '19:00', empty: null }
+export const DEFAULT_PREFS = { evening: true, at: '19:00', changes: true, mail: true }
 
 export const SHIFT_NOTICES_SCHEMA = `
 -- сповіщення про зміни (server/shift-notices.js): налаштування людини
 CREATE TABLE IF NOT EXISTS shift_prefs (
   user_id text PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  evening boolean NOT NULL DEFAULT true,
   at      text NOT NULL DEFAULT '19:00',
   changes boolean NOT NULL DEFAULT true,
   mail    boolean NOT NULL DEFAULT true
 );
 ALTER TABLE shift_prefs ADD COLUMN IF NOT EXISTS evening boolean NOT NULL DEFAULT true;
-ALTER TABLE shift_prefs ADD COLUMN IF NOT EXISTS team boolean;
-ALTER TABLE shift_prefs ADD COLUMN IF NOT EXISTS team_at text NOT NULL DEFAULT '19:00';
-ALTER TABLE shift_prefs ADD COLUMN IF NOT EXISTS empty boolean;
 -- перші години 2026-12-16 «не нагадувати» було порожнім часом
 UPDATE shift_prefs SET evening = false, at = '19:00' WHERE at = '';
--- що надіслано (дзвіночок — останні дні). tomorrow чи team з порожнім title — увечері сказати було нічого, але цей день уже розглянуто
+-- а у власника були свої перемикачі (team, team_at, empty): перенести вибір у спільні. Хто ще й працює в чужій мережі — лишається, як був
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'shift_prefs' AND column_name = 'team') THEN
+    UPDATE shift_prefs p SET evening = COALESCE(p.team, false), at = p.team_at, changes = COALESCE(p.team, false)
+      WHERE (p.team IS NOT NULL OR p.empty IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM records r WHERE r.collection = 'networks' AND NOT r.deleted AND r.data->'memberIds' @> to_jsonb(p.user_id));
+    ALTER TABLE shift_prefs DROP COLUMN team, DROP COLUMN team_at, DROP COLUMN empty;
+  END IF;
+END $$;
+-- що надіслано (дзвіночок — останні дні). state: tomorrow — work/off/vacation, staff — чий графік змінено. tomorrow чи team з порожнім title — увечері сказати було нічого, але цей день уже розглянуто
 CREATE TABLE IF NOT EXISTS shift_notices (
   id         text PRIMARY KEY,
   user_id    text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -149,32 +160,13 @@ export function tomorrowNotice(networks, userId, today) {
 /** Працівники мережі, крім призупинених. */
 const activeStaff = (network) => (network.memberIds ?? []).filter((id) => id !== network.ownerId && !network.staffAccess?.[id]?.paused)
 
-/**
- * Магазини, де того дня нікому працювати: відчинено, працівники в магазину є, але зміни там немає ні в кого. Точка, де EBox не знає
- * точних годин людини (зміна «весь день»), — не порожня: краще промовчати, ніж налякати даремно.
- */
-function emptyStores(network, key) {
-  const staff = activeStaff(network).map((id) => {
-    const placeIds = placesOf(network, id)
-    return { placeIds, at: new Set(staffDayOf(network, id, placeIds, key).shifts.map((s) => s.at)) }
-  })
-  return (network.stores ?? []).filter((store) => {
-    const { days } = pointHoursOf(network, store)
-    return (!days || days[weekdayOfKey(key)]) && staff.some((p) => p.placeIds.includes(store.id)) && !staff.some((p) => p.at.has(store.id))
-  })
-}
-
-/**
- * Власнику про завтра: { title, body, networkId } або null — нікого не знаємо чи всі магазини зачинено.
- * team — список «Центр: Лисенко О. 09:00–18:00, …»; empty — попередити про магазин без людей. names — id → «Лисенко О.».
- */
-export function teamNotice(networks, ownerId, today, names, { team, empty }) {
+/** Власнику про завтра: { title, body: «Центр: Лисенко О. 09:00–18:00, …», networkId } або null — нікого не знаємо. names — id → «Лисенко О.». */
+export function teamNotice(networks, ownerId, today, names) {
   const tomorrow = addDays(today, 1)
-  const mine = networks.filter((n) => n.ownerId === ownerId)
   const people = new Set()
-  const places = new Map() // точка → [[з котрої, текст]]
+  const places = new Map() // точка → { name, list: [[з котрої, текст]] }
   let first = null
-  for (const network of team ? mine : []) {
+  for (const network of networks.filter((n) => n.ownerId === ownerId)) {
     for (const id of activeStaff(network)) {
       const day = knownDay(network, id, placesOf(network, id), tomorrow)
       if (day.kind !== 'work') continue
@@ -187,10 +179,17 @@ export function teamNotice(networks, ownerId, today, names, { team, empty }) {
       }
     }
   }
-  const list = [...places.values()].map((p) => [p.name, p.list.sort((a, b) => a[0] - b[0]).map(([, text]) => text).join(', ')].filter(Boolean).join(': ')).join('\n')
-  const alone = empty ? mine.flatMap((network) => emptyStores(network, tomorrow).map((store) => ({ network, store }))) : []
-  if (alone.length) return { title: `Завтра нікому працювати: ${alone.map((a) => a.store.name).join(', ')}`, body: list || 'У графіку немає жодної зміни', networkId: alone[0].network.id }
-  return people.size ? { title: `Завтра працюють: ${people.size}`, body: list, networkId: first.id } : null
+  if (!people.size) return null
+  const body = [...places.values()].map((p) => [p.name, p.list.sort((a, b) => a[0] - b[0]).map(([, text]) => text).join(', ')].filter(Boolean).join(': ')).join('\n')
+  return { title: `Завтра працюють: ${people.size}`, body, networkId: first.id }
+}
+
+/** Власнику про змінений графік людей: changes — [{ userId, day, text }]. Одна людина — відкриває її графік на тому дні. */
+export function staffNotice(network, changes, names) {
+  const name = (c) => names.get(c.userId) ?? '—'
+  const day = changes.map((c) => c.day).sort()[0]
+  if (changes.length === 1) return { title: `Графік змінено: ${name(changes[0])}`, body: changes[0].text, networkId: network.id, person: changes[0].userId, day }
+  return { title: `Графік змінено: ${changes.length} ${changes.length < 5 ? 'людини' : 'людей'}`, body: changes.map((c) => `${name(c)} — ${c.text}`).join('\n'), networkId: network.id, person: null, day }
 }
 
 /** Графік людини на AHEAD днів: { 'YYYY-MM-DD': 'off' | 'vacation' | 'sick' | 'unknown' | '09:00-18:00@точка|…' }. */
@@ -231,31 +230,30 @@ export function changeText(network, before, after, keys) {
 
 /* ---------- надсилання ---------- */
 
-const prefsOf = (row) => ({
-  evening: row?.evening ?? DEFAULT_PREFS.evening,
-  at: row?.at ?? DEFAULT_PREFS.at,
-  changes: row?.changes ?? DEFAULT_PREFS.changes,
-  mail: row?.mail ?? DEFAULT_PREFS.mail,
-  team: row?.team ?? DEFAULT_PREFS.team,
-  teamAt: row?.team_at ?? DEFAULT_PREFS.teamAt,
-  empty: row?.empty ?? DEFAULT_PREFS.empty,
-})
+const prefsOf = (row) => ({ evening: row?.evening ?? DEFAULT_PREFS.evening, at: row?.at ?? DEFAULT_PREFS.at, changes: row?.changes ?? DEFAULT_PREFS.changes, mail: row?.mail ?? DEFAULT_PREFS.mail })
 
 /** Скільки мс лишилось до кінця дня за Києвом: «Завтра…», доставлене вже завтра, збрехало б. */
 const untilMidnight = () => Math.max(60_000, (24 * 60 - clockIn(TZ).minutes) * 60_000)
 
+const aboutChange = (kind) => kind === 'changed' || kind === 'staff'
+
 async function deliver({ userId, email, prefs, notice, kind, day }) {
-  const url = `/#/networks/${notice.networkId}/schedule${kind === 'changed' ? `?day=${day}` : ''}`
-  const ttlMs = kind === 'changed' ? 24 * 60 * 60_000 : untilMidnight()
+  const url = `/#/networks/${notice.networkId}/schedule${notice.person ? `/people/${notice.person}` : ''}${kind === 'changed' || notice.person ? `?day=${day}` : ''}`
+  const ttlMs = aboutChange(kind) ? 24 * 60 * 60_000 : untilMidnight()
   // дзвіночок на відкритих пристроях — одразу («живий» канал)
   await announceScopes([`user:${userId}`])
-  const sent = await sendPush(userId, { title: notice.title, body: notice.body, url, tag: `shift-${kind}` }, { ttl: Math.round(ttlMs / 1000) })
-  if (sent || kind === 'team' || !prefs.mail || !email || mailMode() === 'off') return
+  // пуш має межу 4 КБ: довгий список обрізаємо, повний — у дзвіночку
+  const body = notice.body.length > 900 ? `${notice.body.slice(0, 900)}…` : notice.body
+  const sent = await sendPush(userId, { title: notice.title, body, url, tag: `shift-${kind}` }, { ttl: Math.round(ttlMs / 1000) })
+  if (sent || kind === 'team' || kind === 'staff' || !prefs.mail || !email || mailMode() === 'off') return
   await enqueueMail({ to: email, kind: 'shift', ...shiftLetter({ title: notice.title, text: notice.body, path: url }), dropAfterMs: ttlMs })
 }
 
 const loadNetworks = async (ids) =>
   ids.length ? (await pool.query("SELECT id, data FROM records WHERE collection = 'networks' AND NOT deleted AND id = ANY($1)", [ids])).rows.map((r) => ({ ...r.data, id: r.id })) : []
+
+/** id → «Лисенко О.» */
+const namesOf = async (ids) => new Map((await pool.query('SELECT * FROM users WHERE id = ANY($1)', [ids])).rows.map((u) => [u.id, formatShortName(toAccount(u))]))
 
 /** Настав вибраний час (і ще дві години після нього — якщо сервер саме тоді не працював). */
 function isDue(time, minutes) {
@@ -263,29 +261,26 @@ function isDue(time, minutes) {
   return at != null && minutes >= at && minutes <= at + LATE_MIN
 }
 
-/** Власникам, що ввімкнули: хто завтра працює, де нікому. */
+/** Власникам, що ввімкнули: хто завтра працює. */
 export async function sendTeam(now = clockIn(TZ)) {
   const tomorrow = addDays(now.date, 1)
   const { rows } = await pool.query(
     `SELECT p.*, array_agg(r.id) AS networks FROM shift_prefs p JOIN records r ON r.collection = 'networks' AND NOT r.deleted AND r.data->>'ownerId' = p.user_id
-      WHERE (p.team OR p.empty) AND NOT EXISTS (SELECT 1 FROM shift_notices n WHERE n.user_id = p.user_id AND n.kind = 'team' AND n.day = $1)
+      WHERE p.evening AND NOT EXISTS (SELECT 1 FROM shift_notices n WHERE n.user_id = p.user_id AND n.kind = 'team' AND n.day = $1)
       GROUP BY p.user_id`,
     [tomorrow]
   )
   let count = 0
-  for (const row of rows.filter((r) => isDue(prefsOf(r).teamAt, now.minutes))) {
+  for (const row of rows.filter((r) => isDue(prefsOf(r).at, now.minutes))) {
     try {
       const networks = await loadNetworks(row.networks)
-      const people = await pool.query('SELECT * FROM users WHERE id = ANY($1)', [[...new Set(networks.flatMap((n) => n.memberIds ?? []))]])
-      const notice = teamNotice(networks, row.user_id, now.date, new Map(people.rows.map((u) => [u.id, formatShortName(toAccount(u))])), prefsOf(row))
+      const notice = teamNotice(networks, row.user_id, now.date, await namesOf([...new Set(networks.flatMap((n) => n.memberIds ?? []))]))
       const claim = await pool.query(
         `INSERT INTO shift_notices (id, user_id, network_id, kind, day, title, body) VALUES ($1, $2, $3, 'team', $4, $5, $6) ON CONFLICT DO NOTHING`,
         [randomUUID(), row.user_id, notice?.networkId ?? null, tomorrow, notice?.title ?? '', notice?.body ?? '']
       )
       if (!claim.rowCount || !notice) continue
-      // пуш має межу 4 КБ: довгий список обрізаємо, повний — у дзвіночку
-      const body = notice.body.length > 900 ? `${notice.body.slice(0, 900)}…` : notice.body
-      await deliver({ userId: row.user_id, prefs: prefsOf(row), notice: { ...notice, body }, kind: 'team', day: tomorrow })
+      await deliver({ userId: row.user_id, prefs: prefsOf(row), notice, kind: 'team', day: tomorrow })
       count += 1
     } catch (err) {
       console.error('Сповіщення про зміни: власнику', err.message)
@@ -346,11 +341,21 @@ export async function sendChanges(today = clockIn(TZ).date) {
   for (const { id, data } of touched) {
     const network = { ...data, id }
     const seen = new Map((await pool.query('SELECT *, pending_at <= now() - make_interval(secs => $2) AS settled FROM shift_seen WHERE network_id = $1', [id, SETTLE_MS / 1000])).rows.map((r) => [r.user_id, r]))
+    const changes = []
     for (const userId of network.memberIds) {
       try {
-        if (await checkPerson(network, userId, seen.get(userId), today)) count += 1
+        const change = await checkPerson(network, userId, seen.get(userId), today)
+        if (change) changes.push(change)
       } catch (err) {
         if (err.code !== '23503') console.error('Сповіщення про зміни: графік', err.message) // 23503 — акаунта вже немає
+      }
+    }
+    count += changes.length
+    if (changes.length) {
+      try {
+        await tellOwner(network, changes)
+      } catch (err) {
+        console.error('Сповіщення про зміни: власнику', err.message)
       }
     }
     // людину звільнили — її графік у цій мережі більше не пам’ятаємо
@@ -362,6 +367,16 @@ export async function sendChanges(today = clockIn(TZ).date) {
   return count
 }
 
+/** Власник увімкнув «Зміни в графіку» — чий графік змінено (одне повідомлення на всіх, кого правили разом). */
+async function tellOwner(network, changes) {
+  const row = (await pool.query('SELECT * FROM shift_prefs WHERE user_id = $1 AND changes', [network.ownerId])).rows[0]
+  if (!row) return
+  const notice = staffNotice(network, changes, await namesOf(changes.map((c) => c.userId)))
+  await pool.query(`INSERT INTO shift_notices (id, user_id, network_id, kind, day, state, title, body) VALUES ($1, $2, $3, 'staff', $4, $5, $6, $7)`, [randomUUID(), network.ownerId, network.id, notice.day, notice.person, notice.title, notice.body])
+  await deliver({ userId: network.ownerId, prefs: prefsOf(row), notice, kind: 'staff', day: notice.day })
+}
+
+/** Графік людини змінився й правки закінчено → сказати їй (якщо не вимкнула) і повернути { userId, day, text }. */
 async function checkPerson(network, userId, row, today) {
   const days = scheduleOf(network, userId, today)
   const json = JSON.stringify(days)
@@ -382,20 +397,26 @@ async function checkPerson(network, userId, row, today) {
   const done = await pool.query('UPDATE shift_seen SET days = $3, pending = NULL, pending_at = NULL WHERE user_id = $1 AND network_id = $2 AND pending = $4', [userId, network.id, json, hash])
   if (!done.rowCount) return
   const person = (await pool.query('SELECT CASE WHEN u.email_verified_at IS NULL THEN NULL ELSE u.email END AS email, p.* FROM users u LEFT JOIN shift_prefs p ON p.user_id = u.id WHERE u.id = $1', [userId])).rows[0]
+  if (!person) return
   const prefs = prefsOf(person)
-  if (!person || !prefs.changes) return
-  const notice = { title: 'Графік змінено', body: changeText(network, row.days, days, keys), networkId: network.id }
+  const change = { userId, day: keys[0], text: changeText(network, row.days, days, keys) }
+  if (!prefs.changes) return change
+  const notice = { title: 'Графік змінено', body: change.text, networkId: network.id }
   await pool.query(`INSERT INTO shift_notices (id, user_id, network_id, kind, day, title, body) VALUES ($1, $2, $3, 'changed', $4, $5, $6)`, [randomUUID(), userId, network.id, keys[0], notice.title, notice.body])
   await deliver({ userId, email: person.email, prefs, notice, kind: 'changed', day: keys[0] })
-  return true
+  return change
 }
 
 let running = false
+let eveningAt = 0
 export async function tick() {
   if (running || !pool) return
   running = true
   try {
     await sendChanges()
+    // вечірні — раз на хвилину: частіше немає сенсу
+    if (Date.now() - eveningAt < EVENING_MS) return
+    eveningAt = Date.now()
     await sendEvening()
     await sendTeam()
   } catch (err) {
@@ -405,24 +426,22 @@ export async function tick() {
   }
 }
 
-/** Після підготовки бази: раз на хвилину (SHIFT_TICK_MS — лише для перевірок). */
+/** Після підготовки бази: раз на 10 секунд (SHIFT_TICK_MS — лише для перевірок). */
 export function startShiftNotices() {
-  const every = Number(process.env.SHIFT_TICK_MS) || 60_000
-  setTimeout(tick, Math.min(every, 15_000)).unref?.()
-  setInterval(tick, every).unref?.()
+  setInterval(tick, TICK_MS).unref?.()
 }
 
 /* ---------- API ---------- */
 
 /**
- * GET /api/shift-notices → { notices: [{ id, kind, networkId, day, title, body, createdAt }] } — дзвіночок працівника: про завтра (а
+ * GET /api/shift-notices → { notices: [{ id, kind, networkId, day, title, body, createdAt, person }] } — дзвіночок: про завтра (а
  * вранці — вже «Сьогодні…») і зміни графіка за останні 3 дні.
  */
 export async function notices({ user }) {
   const today = clockIn(TZ).date
   const { rows } = await pool.query(
     `SELECT *, day::text AS day_text FROM shift_notices WHERE user_id = $1 AND title <> ''
-        AND ((kind IN ('tomorrow', 'team') AND day >= $2) OR (kind = 'changed' AND created_at > now() - interval '3 days')) ORDER BY created_at DESC LIMIT 20`,
+        AND ((kind IN ('tomorrow', 'team') AND day >= $2) OR (kind IN ('changed', 'staff') AND created_at > now() - interval '3 days')) ORDER BY created_at DESC LIMIT 20`,
     [user.id, today]
   )
   return {
@@ -431,21 +450,26 @@ export async function notices({ user }) {
       kind: r.kind,
       networkId: r.network_id,
       day: r.day_text,
-      title: r.kind !== 'changed' && r.day_text === today ? r.title.replace(/^Завтра/, 'Сьогодні') : r.title,
+      ...(r.kind === 'staff' && r.state ? { person: r.state } : {}),
+      title: !aboutChange(r.kind) && r.day_text === today ? r.title.replace(/^Завтра/, 'Сьогодні') : r.title,
       body: r.body,
       createdAt: new Date(r.created_at).toISOString(),
     })),
   }
 }
 
+/** Налаштування людини. chosen — уже зберігала; власнику без чужих мереж доти все вимкнено. */
 export async function readPrefs(user) {
-  const prefs = prefsOf((await pool.query('SELECT * FROM shift_prefs WHERE user_id = $1', [user.id])).rows[0])
-  return { ...prefs, mailReady: mailMode() !== 'off' }
+  const row = (await pool.query('SELECT * FROM shift_prefs WHERE user_id = $1', [user.id])).rows[0]
+  const common = { mailReady: mailMode() !== 'off', chosen: Boolean(row) }
+  if (row) return { ...prefsOf(row), ...common }
+  const { rows } = await pool.query("SELECT 1 FROM records WHERE collection = 'networks' AND NOT deleted AND data->'memberIds' @> to_jsonb($1::text) LIMIT 1", [user.id])
+  return { ...DEFAULT_PREFS, ...(rows.length ? {} : { evening: false, changes: false }), ...common }
 }
 
 const isTime = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
 
-/** POST /api/shift-notices/prefs { evening?, at?, changes?, mail?, team?, teamAt?, empty? } → налаштування; зіпсоване — лишається, як було. */
+/** POST /api/shift-notices/prefs { evening?, at?, changes?, mail? } → налаштування; зіпсоване — лишається, як було. */
 export async function savePrefs({ user }, body) {
   const now = await readPrefs(user)
   const flag = (key) => (typeof body?.[key] === 'boolean' ? body[key] : now[key])
@@ -455,15 +479,11 @@ export async function savePrefs({ user }, body) {
     at: isTime(body?.at) ? body.at : now.at,
     changes: flag('changes'),
     mail: flag('mail'),
-    team: flag('team'),
-    teamAt: isTime(body?.teamAt) ? body.teamAt : now.teamAt,
-    empty: flag('empty'),
   }
   await pool.query(
-    `INSERT INTO shift_prefs (user_id, evening, at, changes, mail, team, team_at, empty) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-     ON CONFLICT (user_id) DO UPDATE SET evening = EXCLUDED.evening, at = EXCLUDED.at, changes = EXCLUDED.changes, mail = EXCLUDED.mail,
-       team = EXCLUDED.team, team_at = EXCLUDED.team_at, empty = EXCLUDED.empty`,
-    [user.id, next.evening, next.at, next.changes, next.mail, next.team, next.teamAt, next.empty]
+    `INSERT INTO shift_prefs (user_id, evening, at, changes, mail) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (user_id) DO UPDATE SET evening = EXCLUDED.evening, at = EXCLUDED.at, changes = EXCLUDED.changes, mail = EXCLUDED.mail`,
+    [user.id, next.evening, next.at, next.changes, next.mail]
   )
-  return { ...next, mailReady: now.mailReady }
+  return { ...next, mailReady: now.mailReady, chosen: true }
 }

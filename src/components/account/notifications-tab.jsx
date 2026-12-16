@@ -37,9 +37,9 @@ function TimeSelect({ id, value, onChange }) {
 }
 
 /**
- * Вкладка «Сповіщення» — у кожного своя, за бажанням (власник 2026-12-16). Перший перемикач — про ЦЕЙ пристрій (браузер питає дозвіл),
- * решта — про акаунт: працівнику — його зміни й лист, якщо сповіщень не ввімкнув (варіант A); власнику — хто завтра працює і де
- * нікому (варіант B). Час — рівно під своїм перемикачем; вимкнули — поле сховалось («если переключатель выключить то поле скроетя»).
+ * Вкладка «Сповіщення» — однакова в усіх, кожен налаштовує собі (власник 2026-12-16: «не у владельца а абсолютно у всех пользователей
+ * просто чтобы он мог настроить себе напоминания»). Перший перемикач — про ЦЕЙ пристрій (браузер питає дозвіл), решта — про акаунт.
+ * Працівнику приходить про його зміни (і лист, якщо сповіщень не ввімкнув), власнику — про його людей. Час — рівно під своїм перемикачем; вимкнули — поле сховалось («если переключатель выключить то поле скроетя»).
  */
 export function NotificationsTab() {
   const networks = useNetworks()
@@ -76,8 +76,8 @@ export function NotificationsTab() {
     try {
       if (on) await enablePush(state.key)
       else await disablePush()
-      // власник увімкнув уперше — одразу обидва: інакше пристрій увімкнено, а приходити нема чому
-      const first = on && owner && state.team == null && state.empty == null ? await saveShiftSettings({ team: true, empty: true }) : {}
+      // увімкнули вперше — одразу обидва: інакше пристрій увімкнено, а приходити нема чому
+      const first = on && !state.chosen ? await saveShiftSettings({ evening: true, changes: true }) : {}
       setState((s) => ({ ...s, ...first, on }))
     } catch (err) {
       setError(err.message)
@@ -145,24 +145,18 @@ export function NotificationsTab() {
                     </ol>
                   </SettingRow>
                 )}
-                {employee && (
-                  <>
-                    <SwitchRow id="shift-evening" label="Нагадувати про завтра" description="Перед робочим днем і перед першим вихідним" checked={state.evening} onChange={(evening) => save({ evening })}>
-                      {state.evening && <TimeSelect id="shift-at" value={state.at} onChange={(at) => save({ at })} />}
-                    </SwitchRow>
-                    <SwitchRow id="shift-changes" label="Зміни в графіку" description="Одразу, коли власник змінив" checked={state.changes} onChange={(changes) => save({ changes })} />
-                    {state.mailReady && (
-                      <SwitchRow id="shift-mail" label="Лист на пошту" description="Лише коли сповіщення не ввімкнено на жодному телефоні чи в браузері" checked={state.mail} onChange={(mail) => save({ mail })} />
-                    )}
-                  </>
-                )}
-                {owner && (
-                  <>
-                    <SwitchRow id="shift-team" label="Хто завтра працює" description="Щовечора: люди, години й магазини" checked={Boolean(state.team)} onChange={(team) => save({ team })}>
-                      {state.team && <TimeSelect id="shift-team-at" value={state.teamAt} onChange={(teamAt) => save({ teamAt })} />}
-                    </SwitchRow>
-                    <SwitchRow id="shift-empty" label="Завтра нікому працювати" description="Коли у відчиненому магазині немає жодної зміни" checked={Boolean(state.empty)} onChange={(empty) => save({ empty })} />
-                  </>
+                <SwitchRow
+                  id="shift-evening"
+                  label="Нагадувати про завтра"
+                  description={owner ? (employee ? 'Увечері: ваша зміна і хто ще працює' : 'Увечері: хто працює, о котрій і де') : 'Увечері перед робочим днем і перед першим вихідним'}
+                  checked={state.evening}
+                  onChange={(evening) => save({ evening })}
+                >
+                  {state.evening && <TimeSelect id="shift-at" value={state.at} onChange={(at) => save({ at })} />}
+                </SwitchRow>
+                <SwitchRow id="shift-changes" label="Зміни в графіку" description="Одразу, коли графік змінили" checked={state.changes} onChange={(changes) => save({ changes })} />
+                {employee && state.mailReady && (
+                  <SwitchRow id="shift-mail" label="Лист на пошту" description="Лише коли сповіщення не ввімкнено на жодному телефоні чи в браузері" checked={state.mail} onChange={(mail) => save({ mail })} />
                 )}
               </FormBox>
             ),

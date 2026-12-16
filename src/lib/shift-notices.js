@@ -1,6 +1,6 @@
 /**
  * Сповіщення про зміни в дзвіночку (server/shift-notices.js, власник 2026-12-16): працівнику — «Завтра на роботу», «Завтра вихідний»,
- * «Графік змінено»; власнику, якщо ввімкнув, — «Завтра працюють: 3», «Завтра нікому працювати». Програма для Windows ще й показує їх сповіщенням Windows (пушів у програмі немає).
+ * «Графік змінено»; власнику, якщо ввімкнув, — «Завтра працюють: 3», «Графік змінено: Лисенко О.». Програма для Windows ще й показує їх сповіщенням Windows (пушів у програмі немає).
  */
 import { useSyncExternalStore } from 'react'
 
@@ -14,7 +14,11 @@ import { onNoticeChange } from '@/lib/sync'
 
 /** Працівник чужої мережі: йому — про його зміни. */
 export const worksForOthers = (networks) => networks.some((n) => n.access && !n.access.isOwner)
-export const shiftNoticePath = (n) => `${schedulePath(n.networkId)}${n.kind === 'team' ? '' : `?day=${n.day}`}`
+/** Працівнику — його день; власнику про одну людину — її графік на тому дні, інакше весь «Графік». */
+export const shiftNoticePath = (n) => {
+  if (n.person) return `${schedulePath(n.networkId, 'people', n.person)}?day=${n.day}`
+  return n.kind === 'team' || n.kind === 'staff' ? schedulePath(n.networkId) : `${schedulePath(n.networkId)}?day=${n.day}`
+}
 
 /* ---------- сповіщення Windows (лише програма): увімкнено, доки людина не вимкне на цьому комп’ютері ---------- */
 
