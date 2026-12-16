@@ -43,7 +43,6 @@ const PAGE_LOADERS = {
   ForgotPage: () => import('@/pages/password-reset-pages'),
   ResetPage: () => import('@/pages/password-reset-pages'),
   EmailUndoPage: () => import('@/pages/password-reset-pages'),
-  PairPage: () => import('@/pages/pair-page'),
 }
 /*
  * Сторінки — без lazy/Suspense (власник 2026-12-06: «F5 очень долго»). lazy спершу показує порожнє місце, а коли файл
@@ -108,7 +107,6 @@ const RegisterPage = page('RegisterPage')
 const ForgotPage = page('ForgotPage')
 const ResetPage = page('ResetPage')
 const EmailUndoPage = page('EmailUndoPage')
-const PairPage = page('PairPage')
 // головна для гостя сайту — окремим файлом і без фонового довантаження (тим, хто ввійшов, не потрібна)
 const LandingPage = lazy(() => import('@/pages/landing-page').then((m) => ({ default: m.LandingPage })))
 // договір-оферта й політика конфіденційності — без входу, окремим файлом
@@ -270,8 +268,6 @@ export default function App() {
         <Route path="/forgot" element={<ForgotPage />} />
         <Route path="/reset/:token" element={<ResetPage />} />
         <Route path="/email-undo/:token" element={<EmailUndoPage />} />
-        {/* QR на комп’ютері каси → телефон підключено до її термінала (власник 2026-12-10) */}
-        <Route path="/pair/:code" element={<PairPage />} />
         {/* електронний чек для покупця — без входу, за секретним посиланням (lib/ereceipt) */}
         <Route path="/r/:publicId" element={<ReceiptPublicPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

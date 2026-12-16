@@ -4,8 +4,8 @@ import { useSearchParams } from 'react-router-dom'
 import { ALL_PLACES } from '@/components/networks/place-select'
 
 /**
- * Вибір точки на сторінці мережі («Чеки», «Облік»): з адреси (?at=…) → вибране раніше на цьому пристрої → fallback (робоче місце
- * працівника, власнику — уся мережа). places — [{ key, kind, item }]; одна точка — вона, без вибору.
+ * Вибір точки на сторінці мережі («Чеки», «Облік»): з адреси (?at=…) → вибране раніше на цьому пристрої → fallback (робоче місце,
+ * немає його — уся мережа; у «Чеках» власнику — завжди уся мережа). places — [{ key, kind, item }]; одна точка — вона, без вибору.
  * → { all, place (null — уся мережа), places (вибрані), value, choose }
  */
 export function usePlaceChoice(storageKey, places, fallback = ALL_PLACES) {

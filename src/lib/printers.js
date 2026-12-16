@@ -1,7 +1,9 @@
 /**
  * Принтери цього пристрою: для етикеток, для чеків і для документів A4 (накладні, акти, звіти) — свій принтер.
  * Розмір і вигляд етикетки задає шаблон мережі (налаштування мережі → «Друк»).
- * Налаштування зберігаються на пристрої (принтери підключені до комп’ютера, а не до акаунта).
+ * Налаштування зберігаються на пристрої (принтери підключені до комп’ютера, а не до акаунта). Принтер чеків, ширина стрічки й
+ * «Друкувати одразу» — окремо для кожної каси (tills: { [id каси]: … }; власник 2026-12-16: «у каждой кассы свои настройки»);
+ * у касі ще не вибирали — спільні для комп’ютера (так було до 2026-12-16).
  *
  * Лише програма EBox для комп’ютера (Electron) бачить системні принтери й друкує напряму:
  * вона надає window.ebox.printers.list() і window.ebox.printers.print({ html, silent, deviceName, pageSize })
@@ -33,9 +35,19 @@ const DEFAULTS = {
   receiptOnSale: false,
 }
 
+const TILL_KEYS = ['receiptPrinter', 'receiptWidth', 'receiptOnSale']
+
 const listeners = new Set()
 let cachedRaw
 let cached = DEFAULTS
+let cachedTills = {} // id каси → лише те, що вибрали саме для неї
+const merged = new Map() // id каси → готові налаштування (той самий об’єкт, поки нічого не змінили)
+
+const tillSettings = (data) => ({
+  ...(typeof data?.receiptPrinter === 'string' ? { receiptPrinter: data.receiptPrinter } : {}),
+  ...(RECEIPT_WIDTHS.some((w) => w.value === data?.receiptWidth) ? { receiptWidth: data.receiptWidth } : {}),
+  ...(typeof data?.receiptOnSale === 'boolean' ? { receiptOnSale: data.receiptOnSale } : {}),
+})
 
 function readRaw() {
   try {
@@ -45,10 +57,12 @@ function readRaw() {
   }
 }
 
-export function getPrinterSettings() {
+/** Налаштування друку цього пристрою; kasaId — для цієї каси. */
+export function getPrinterSettings(kasaId = null) {
   const raw = readRaw()
   if (raw !== cachedRaw) {
     cachedRaw = raw
+    merged.clear()
     try {
       const data = raw ? JSON.parse(raw) : {}
       cached = {
@@ -59,15 +73,27 @@ export function getPrinterSettings() {
         labelOnSave: data.labelOnSave === true,
         receiptOnSale: data.receiptOnSale === true,
       }
+      cachedTills = Object.fromEntries(Object.entries(data.tills ?? {}).map(([id, till]) => [id, tillSettings(till)]))
     } catch {
       cached = DEFAULTS
+      cachedTills = {}
     }
   }
-  return cached
+  if (!kasaId || !cachedTills[kasaId]) return cached
+  if (!merged.has(kasaId)) merged.set(kasaId, { ...cached, ...cachedTills[kasaId] })
+  return merged.get(kasaId)
 }
 
-export function savePrinterSettings(patch) {
-  const next = { ...getPrinterSettings(), ...patch }
+/** Для цієї каси на цьому комп’ютері вибрали свій принтер чеків. */
+export const hasTillPrinter = (kasaId) => Boolean(getPrinterSettings() && cachedTills[kasaId]?.receiptPrinter)
+
+/** Зберегти; kasaId — принтер чеків, ширину стрічки й «Друкувати одразу» лише для цієї каси. */
+export function savePrinterSettings(patch, kasaId = null) {
+  const shared = getPrinterSettings()
+  const forTill = kasaId && Object.keys(patch).every((key) => TILL_KEYS.includes(key))
+  const next = forTill
+    ? { ...shared, tills: { ...cachedTills, [kasaId]: { ...cachedTills[kasaId], ...patch } } }
+    : { ...shared, ...patch, tills: cachedTills }
   try {
     localStorage.setItem(KEY, JSON.stringify(next))
   } catch {
@@ -106,6 +132,15 @@ export async function listPrinters() {
   if (!canChoosePrinter()) return []
   const list = await window.ebox.printers.list()
   return Array.isArray(list) ? list.filter((p) => p && typeof p.name === 'string') : []
+}
+
+/** Принтер чеків каси на цьому комп’ютері: { name, state: 'ok' | 'missing' (вибраного немає в системі) | 'none' }. */
+export async function receiptPrinterHere(kasaId) {
+  const list = await listPrinters().catch(() => [])
+  const chosen = getPrinterSettings(kasaId).receiptPrinter
+  const found = chosen ? list.find((p) => p.name === chosen) : (list.find((p) => p.isDefault) ?? null)
+  if (found) return { name: found.displayName || found.name, state: 'ok' }
+  return chosen ? { name: chosen, state: 'missing' } : { name: '', state: 'none' }
 }
 
 /**

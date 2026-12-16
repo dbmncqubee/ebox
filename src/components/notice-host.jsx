@@ -10,12 +10,13 @@ import { cn } from '@/lib/utils'
  * рамка, тінь, край → вміст 12px з усіх боків (як у картках); ✓ у зеленому колі 40px (як усі кнопки) → назва й пояснення → × 40px
  * праворуч. Один рядок тексту — по центру висоти кола й «×»; два рядки — коло й «×» по центру тексту; з кнопкою дії — згори
  * (власник 2026-12-03: «іконку вирівняй по центру, з усіх боків однакові відступи, висота як у всіх кнопок, текст теж по центру»).
+ * z-60 — поверх вікон (z-50): інакше «Чек не надруковано» ховалось за вікном чека на телефоні.
  * Для диктора — role="status" (читається одразу).
  */
 export function NoticeHost() {
   const notice = useSyncExternalStore(subscribeNotices, getNotice)
   return (
-    <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex justify-center">
+    <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-4 z-60 flex justify-center">
       {notice && (
         <div
           key={notice.id}

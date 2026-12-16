@@ -1,8 +1,8 @@
 import { PageHeader } from '@/components/page'
-import { memo, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { WorkplacePicker } from '@/components/app/workplace'
 import { useVirtualList, useVirtualRows, VirtualGap, VirtualSpacer } from '@/components/virtual-rows'
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
-import { WorkplacePicker } from '@/components/app/workplace'
 import { hasProductSku, productsByBarcode } from '@/lib/barcode'
 import {
   Archive,
@@ -48,12 +48,15 @@ import { DeskBar } from '@/components/store/desk-bar'
 import { sellersHere } from '@/lib/sellers'
 import { allocateDiscounts, autoPart, groupsOf, lineCap, memberLimitOf, withDescendants } from '@/lib/discounts'
 import { DiscountDialog } from '@/components/store/discount-dialog'
-import { ReceiptDialog, ReceiptPreview, titleOf } from '@/components/store/receipt-dialog'
+import { ReceiptDialog, ReceiptPreview, TillPrinterText, titleOf } from '@/components/store/receipt-dialog'
 import { PanelIconButton } from '@/components/panel-icon-button'
 import { tillInfoFor } from '@/lib/till-info'
 import { ShiftBar } from '@/components/store/shift-bar'
 import { RemoteTerminalButton } from '@/components/store/terminal-button'
+import { TillDialog, TillPicker, useAsksTill, useTillClick } from '@/components/store/till-picker'
 import { terminalsHere } from '@/lib/terminal'
+import { getTillChoiceSnapshot, subscribeTillChoice } from '@/lib/till-choice'
+import { printTillId, useTillPrinter } from '@/lib/till-print'
 import { ReturnDialog } from '@/components/store/return-dialog'
 import { SearchField } from '@/components/store/store-header'
 import { useAuth } from '@/hooks/use-auth'
@@ -127,18 +130,26 @@ const NO_CURRENCIES = []
 export function SalePage() {
   const { networkId, itemId } = useParams()
   const network = useNetwork(networkId)
-  const { search } = useLocation()
+  const { search, state } = useLocation()
   const workplace = useWorkplace(network)
+  const asksTill = useAsksTill(network, itemId)
+  const [tillOpen, setTillOpen] = useTillClick(network, itemId, {
+    asks: asksTill,
+    ready: Boolean(network && itemId) && (!usesWorkplace(network) || workplace.storeId === itemId),
+  })
   if (!network) return <NotFound title="Магазин не знайдено" />
   // мережа: каса — лише в робочому місці людини (lib/workplace); ще не вибрано — «Де ви сьогодні працюєте?»
   if (usesWorkplace(network)) {
     if (!workplace.storeId) return <WorkplacePicker network={network} />
-    if (workplace.storeId !== itemId) return <Navigate to={`${salePath(network.id, workplace.storeId)}${search}`} replace />
+    if (workplace.storeId !== itemId) return <Navigate to={`${salePath(network.id, workplace.storeId)}${search}`} state={state} replace />
   }
-  return <StoreSale key={itemId} networkId={networkId} itemId={itemId} />
+  // кас кілька, зміну не відкрито — спершу «На якій касі працюєте?» (власник 2026-12-16)
+  if (asksTill && canSellIn(network, itemId)) return <TillPicker key={itemId} network={network} storeId={itemId} />
+  return <StoreSale key={itemId} networkId={networkId} itemId={itemId} tillOpen={tillOpen} onTillOpen={setTillOpen} />
 }
 
-function StoreSale({ networkId, itemId }) {
+// tillOpen — натиснули «Каса» в меню, а кас у магазині кілька: вікно вибору каси
+function StoreSale({ networkId, itemId, tillOpen, onTillOpen }) {
   const network = useNetwork(networkId)
   const store = network?.stores.find((s) => s.id === itemId)
   const products = useNetworkProducts(networkId)
@@ -242,6 +253,10 @@ function StoreSale({ networkId, itemId }) {
   // «+1 у кошик» для рядків і плиток — та сама функція (рядки memo не перемальовуються), всередині — свіжа add
   const addRef = useRef(null)
 
+  // каса, вибрана на початку роботи (lib/till-choice): продаж, термінал і принтер — її
+  useSyncExternalStore(subscribeTillChoice, getTillChoiceSnapshot, getTillChoiceSnapshot)
+  // телефон і сайт: принтер каси — для щойно проведеного чека
+  const atTill = useTillPrinter(lastSale?.place ?? null)
   const cash = useCashStatus(network?.id, store?.id, shifts)
   const serverOnline = useServerOnline(cash)
   const customers = useCustomers()
@@ -387,13 +402,15 @@ function StoreSale({ networkId, itemId }) {
     print: () => {
       if (!lastSale) return
       const doc = { kind: 'receipt', receipt: lastSale.receipt }
-      if (!getPrinterSettings().receiptOnSale) {
+      // телефон і сайт, комп’ютер каси на зв’язку — вибирати нічого, одразу на її принтер (власник 2026-12-16)
+      if (!getPrinterSettings(printTillId(lastSale.place)).receiptOnSale && !atTill?.checking && !atTill?.printer) {
         setReceiptDoc({ doc, place: lastSale.place })
         setReceiptOpen(true)
         return
       }
       setLastPrinting(true)
       printDocument(doc, lastSale.place)
+        .then((done) => done?.tillName && showNotice({ title: 'Чек надруковано', text: `${done.tillName} · ${done.printerName || 'принтер чеків'}` }))
         .catch((err) => showNotice({ title: 'Чек не надруковано', text: err?.message || 'Перевірте принтер і спробуйте ще раз.', tone: 'error' }))
         .finally(() => setLastPrinting(false))
     },
@@ -421,6 +438,13 @@ function StoreSale({ networkId, itemId }) {
   const [payDesk, setPayDesk] = useState(null)
   // термінал каси проводить картку (його стан — у панелі «Оплата») — «‹ Назад» у шапці сховано, поки не закінчиться
   const [terminalBusy, setTerminalBusy] = useState(false)
+  // чек саме проводиться (і готівкою) — касу не міняють
+  const [paying, setPaying] = useState(false)
+  const payBusy = terminalBusy || paying
+  // «Каса» натиснули під час оплати — вибір каси не вискочить і після неї
+  useEffect(() => {
+    if (tillOpen && payBusy) onTillOpen(false)
+  }, [payBusy, tillOpen, onTillOpen])
   // оплата йде (термінал чекає картку, чек проводиться) — панель «Оплата» лишається, навіть якщо на мить пропав зв’язок
   // із сервером (selling) — інакше панель зникала разом з очікуванням термінала (власник 2026-12-10)
   const payStep = (selling || terminalBusy) && lines.length > 0 && payDesk != null && payDesk === desks.active
@@ -832,6 +856,7 @@ function StoreSale({ networkId, itemId }) {
         setPayDesk(step === 'pay' ? desks.active : null)
       }}
       onTerminal={setTerminalBusy}
+      onPaying={setPaying}
       part={
         savingHere?.mode === 'part'
           ? { kind: 'prepay', amount: savingHere.amount, savedCartId: savingHere.id }
@@ -886,7 +911,7 @@ function StoreSale({ networkId, itemId }) {
         const place = receiptPlace(network, store.id, registrarId)
         setLastSale({ receipt, place, phone })
         // «Друкувати одразу» — чек на принтер без вікна
-        if (getPrinterSettings().receiptOnSale) {
+        if (getPrinterSettings(printTillId(place)).receiptOnSale) {
           printDocument({ kind: 'receipt', receipt }, place).catch((err) =>
             showNotice({ title: 'Чек не надруковано', text: err?.message || 'Перевірте принтер і натисніть «Друкувати».', tone: 'error' })
           )
@@ -943,9 +968,8 @@ function StoreSale({ networkId, itemId }) {
           // телефон і планшет (плитки) — на всю ширину, як сітка товарів; ПК (таблиця) — до 384px
           className={wide ? 'flex min-w-64 flex-1 items-center gap-2' : 'flex min-w-0 flex-1 items-center gap-2'}
         />
-        {/* телефон і сайт (не програма для Windows): стан терміналів кас магазину — перевірити можна лише в мережі магазину
-            (рішення власника 2026-12-02); змінити термінал звідси не можна (власник 2026-12-10) */}
-        {!terminalsHere() && <RemoteTerminalButton network={network} store={store} />}
+        {/* телефон і сайт: термінал каси — лише стан (власник 2026-12-16) */}
+        {!terminalsHere() && <RemoteTerminalButton network={network} store={store} till={pickRegistrar(registrars, shifts)} />}
         {/* лише з відкритою зміною (є каса, зміна моя, ключ КЕП) — інакше повертати нема де */}
         {/* видно завжди (правило «Оформлювати повернення»); без каси чи відкритої зміни — недоступна, причина в підказці */}
         {!wide && refundButton}
@@ -1177,7 +1201,7 @@ function StoreSale({ networkId, itemId }) {
           }
           footer={
             showLast ? (
-              <LastSaleFooter sale={lastSale} printing={lastPrint.busy} onPrint={lastPrint.print} />
+              <LastSaleFooter sale={lastSale} atTill={atTill} printing={lastPrint.busy} onPrint={lastPrint.print} />
             ) : saveStep && savePays ? (
               cartFooter
             ) : saveStep ? (
@@ -1218,6 +1242,8 @@ function StoreSale({ networkId, itemId }) {
       )}
     >
       {productsArea}
+      {/* натиснули «Каса» в меню — каси цього магазину (власник 2026-12-16); йде оплата — касу не міняють */}
+      <TillDialog open={tillOpen && !payBusy} onOpenChange={onTillOpen} network={network} storeId={store.id} />
       <ConfirmDialog
         open={clearing && !heldCard}
         onOpenChange={setClearing}
@@ -1674,25 +1700,31 @@ function LastSaleBody({ sale, printing, onPrint }) {
   )
 }
 
-function LastSaleFooter({ sale, printing, onPrint }) {
+function LastSaleFooter({ sale, atTill, printing, onPrint }) {
   const { receipt, place } = sale
-  const printSettings = usePrinterSettings()
+  const kasaId = printTillId(place)
+  const printSettings = usePrinterSettings(kasaId)
   const [sharing, setSharing] = useState(false)
   return (
     <div className="flex flex-col gap-3">
-      {/* телефон: ширина стрічки — завжди тут, над «Друкувати», не прокручується з чеком (власник 2026-12-10) */}
-      <div className="lg:hidden">
-        <Segmented
-          label="Ширина стрічки"
-          options={RECEIPT_WIDTHS.map((w) => ({ value: w.value, label: w.label }))}
-          value={printSettings.receiptWidth}
-          onChange={(value) => savePrinterSettings({ receiptWidth: value })}
-          disabled={printing}
-        />
-      </div>
+      {/* телефон: ширина стрічки — завжди тут, над «Друкувати», не прокручується з чеком (власник 2026-12-10); комп’ютер
+          каси на зв’язку — друкує її принтер, ширина там своя: замість неї — де вийде чек */}
+      {atTill?.checking || atTill?.printer ? (
+        <TillPrinterText atTill={atTill} />
+      ) : (
+        <div className="lg:hidden">
+          <Segmented
+            label="Ширина стрічки"
+            options={RECEIPT_WIDTHS.map((w) => ({ value: w.value, label: w.label }))}
+            value={printSettings.receiptWidth}
+            onChange={(value) => savePrinterSettings({ receiptWidth: value }, kasaId)}
+            disabled={printing}
+          />
+        </div>
+      )}
     <div className="flex items-center justify-between gap-3">
       <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
-        <Switch checked={printSettings.receiptOnSale} onCheckedChange={(checked) => savePrinterSettings({ receiptOnSale: checked })} />
+        <Switch checked={printSettings.receiptOnSale} onCheckedChange={(checked) => savePrinterSettings({ receiptOnSale: checked }, kasaId)} />
         Друкувати одразу
       </label>
       <div className="flex shrink-0 gap-3">
@@ -2055,7 +2087,7 @@ const PAY_METHODS = [
  * після схвалення банку, з даними оплати. Термінал схвалив, а чек не провівся — оплата пам’ятається (paidCard):
  * повторне «Провести чек» карткою вдруге не списує; можна й «Повернути гроші на картку».
  */
-function CartFooter({ network, store, lines, cartNonce = null, total, discount = 0, buyerDiscount = 0, promoDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, sellerId = null, costOf: costUah = () => null, savingAs = null, onCancelSaving, presetMethod = null, onSave, saveLabel = 'Відкласти', part = null, onChangePart, step = 'cart', onStep, onBeforePay = null, onTerminal }) {
+function CartFooter({ network, store, lines, cartNonce = null, total, discount = 0, buyerDiscount = 0, promoDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, sellerId = null, costOf: costUah = () => null, savingAs = null, onCancelSaving, presetMethod = null, onSave, saveLabel = 'Відкласти', part = null, onChangePart, step = 'cart', onStep, onBeforePay = null, onTerminal, onPaying }) {
   const cartCustomer = useCartCustomer(network, customerDraft)
   // часткова сплата (власник 2026-12-04): prepay — передоплата з вікна «Відкласти кошик» (сума там); final / next — стіл кошика з
   // передоплатою: склад і знижки — з чека передоплати, до сплати — залишок (або частина, «Внести ще…»); фіскалізація — як у передоплати
@@ -2110,6 +2142,10 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
     onTerminal?.(panelBusy)
     return () => onTerminal?.(false)
   }, [panelBusy]) // onTerminal — setState батька, не змінюється
+  useEffect(() => {
+    onPaying?.(paying)
+    return () => onPaying?.(false)
+  }, [paying]) // onPaying — так само
   // { amount, info, nonce }: nonce — мітка кошика, за який платили (аудит 2026-12-13). Чек проводимо з карткою лише ЦЬОГО кошика
   // (ownCard): кошик спорожнів і наповнився знову — це вже інший покупець, і чужа картка в його чек не йде (лишається кнопка
   // «Повернути … на картку»)

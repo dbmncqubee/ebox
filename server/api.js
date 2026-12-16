@@ -25,7 +25,7 @@ import { mailReceipt, publicReceiptById } from './ereceipt.js'
 import { publicStats } from './public-stats.js'
 import { barcodeNames } from './barcode-names.js'
 import * as terminals from './terminals.js'
-import * as terminalPhones from './terminal-phones.js'
+import * as tillPrint from './till-print.js'
 import * as workplace from './workplace.js'
 import { fetchPhoto, missingPhotos, readRaw, restorePhoto, savePhoto, sendPhoto, startPhotoSweep } from './photos.js'
 import { hasPhotoAdminKey } from './desktop.js'
@@ -33,7 +33,7 @@ import { startHousekeeping } from './housekeeping.js'
 
 const MAX_BODY = 30 * 1024 * 1024 // старі фото товарів у записах (data-URL), поки пристрої не перевели їх у файли
 // комп’ютер каси — лише посередник між телефоном і терміналом: працює й тоді, коли на ньому профіль «лише перегляд»
-const TERMINAL_HOST = new Set(['POST /api/terminal/found', 'POST /api/terminal/take', 'POST /api/terminal/stage', 'POST /api/terminal/result'])
+const TERMINAL_HOST = new Set(['POST /api/terminal/found', 'POST /api/terminal/take', 'POST /api/terminal/stage', 'POST /api/terminal/result', 'POST /api/terminal/print/take', 'POST /api/terminal/print/result'])
 // і поза робочим часом / призупиненим: закрити вже відкриту зміну (автозакриття о 23:00, Z-звіт — інакше фіскальна зміна
 // лишалась відкритою на ніч) і знайти чек (лише читання)
 const ALWAYS_OPEN = new Set(['POST /api/cash/close', 'POST /api/cash/find-sale'])
@@ -275,11 +275,11 @@ export async function handleApi(req, res, url) {
     if (route === 'GET /api/journal') return send(res, 200, await listJournal(who, url)), true
     if (route === 'GET /api/journal/unread') return send(res, 200, await unreadJournal(who, url)), true
     // оплата з телефона на термінал каси (server/terminals.js)
-    // телефони каси: QR-код на комп’ютері каси → телефон підключено (server/terminal-phones.js)
-    if (route === 'POST /api/terminal/pair/code') return send(res, 200, await terminalPhones.createCode(who, await body(SMALL_BODY))), true
-    if (route === 'POST /api/terminal/pair') return send(res, 200, await terminalPhones.pair(who, await body(SMALL_BODY))), true
-    if (route === 'GET /api/terminal/phones') return send(res, 200, await terminalPhones.phones(who, url)), true
-    if (route === 'POST /api/terminal/phones/remove') return send(res, 200, await terminalPhones.removePhone(who, await body(SMALL_BODY))), true
+    // друк з мобільного пристрою на принтері каси (server/till-print.js)
+    if (route === 'POST /api/terminal/print') return send(res, 200, await tillPrint.print(who, await body(SMALL_BODY))), true
+    if (route === 'GET /api/terminal/print') return send(res, 200, tillPrint.printState(who, url)), true
+    if (route === 'POST /api/terminal/print/take') return send(res, 200, tillPrint.takePrint(who, await body(SMALL_BODY))), true
+    if (route === 'POST /api/terminal/print/result') return send(res, 200, tillPrint.printResult(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/terminal/find') return send(res, 200, await terminals.find(req, who, await body(SMALL_BODY))), true
     if (route === 'GET /api/terminal/find') return send(res, 200, await terminals.findResult(who, url)), true
     if (route === 'POST /api/terminal/pay') return send(res, 200, await terminals.pay(who, await body(SMALL_BODY))), true

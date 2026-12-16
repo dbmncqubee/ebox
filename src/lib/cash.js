@@ -15,6 +15,7 @@ import { apiFetch } from '@/lib/api'
 import { getAuthSnapshot, getAccountToken } from '@/lib/auth'
 import { applyServerRecords, getSyncSnapshot, subscribeSync } from '@/lib/sync'
 import { kasaTerminalHere } from '@/lib/device-terminals'
+import { isChosenTill } from '@/lib/till-choice'
 
 /** Зміна серверної каси (відкрита / закрита через сервер EBox). */
 export const isServerShift = (shift) => shift?.runtime === 'server'
@@ -30,11 +31,12 @@ export function isMyShift(shift, { cashierId, mineIds = [] } = {}) {
 
 /**
  * Каса магазину для мене (каси — lib/kasy-core.js, lib/prro registrarsHere):
- * каса, до якої прив’язано термінал цього комп’ютера → каса
- * з відкритою зміною (зміна каси — спільна для всіх, хто на ній продає) → перша.
+ * вибрана на цьому пристрої (lib/till-choice; у неї свої термінал і принтер — власник 2026-12-16) → каса, до якої прив’язано
+ * термінал цього комп’ютера → каса з відкритою зміною (зміна каси — спільна для всіх, хто на ній продає) → перша.
  */
 export function pickRegistrar(registrars, shifts) {
   return (
+    registrars.find((r) => isChosenTill(r)) ??
     // каса, до якої прив’язано термінал цього комп’ютера (налаштування магазину → «Каса»): картка йде саме на нього
     registrars.find((r) => kasaTerminalHere(r)) ??
     registrars.find((r) => isServerShift(shifts[r.id])) ??

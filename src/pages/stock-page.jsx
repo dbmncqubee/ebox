@@ -195,8 +195,8 @@ export function NetworkStockPage() {
   const network = useNetwork(networkId)
   const workplace = useWorkplace(network)
   const places = useMemo(() => placesWith(network, STOCK_RULES), [network])
-  // працівнику, що продає, — його робоче місце; решті — уся мережа
-  const choice = usePlaceChoice(`ebox.stockAt.${networkId}`, places, workplace.storeId && !workplace.owner ? `stores:${workplace.storeId}` : ALL_PLACES)
+  // хто продає — його робоче місце (вибране в меню мережі), і власнику теж (власник 2026-12-16); решті — уся мережа
+  const choice = usePlaceChoice(`ebox.stockAt.${networkId}`, places, workplace.storeId ? `stores:${workplace.storeId}` : ALL_PLACES)
   const key = choice.places.map((p) => p.key).join(',')
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const points = useMemo(() => choice.places, [key, network])

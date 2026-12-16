@@ -1,8 +1,8 @@
 /**
- * Оплата з телефона на термінал каси (server/terminals.js) на ЦЬОМУ комп’ютері: PGlite у пам’яті, свій server.js, через HTTP.
+ * Оплата з мобільного пристрою на термінал каси (server/terminals.js) і друк на її принтері (server/till-print.js) на ЦЬОМУ комп’ютері: PGlite у пам’яті, свій server.js, через HTTP.
  * Railway, справжня база й термінали не зачіпаються. Запуск: node scripts/terminal-selftest-local.mjs
- * Перевіряє: телефони каси (QR-код лише з програми на комп’ютері каси, один раз, 2 хв, права, «Відключити»), пошук лише
- * терміналів підключених кас (адреса в інтернеті не важить), права, одна операція — одне списання (повтор, двічі взяти,
+ * Перевіряє: доступ за роллю без кодів (хто продає в магазині — бачить термінал і принтер вибраної каси, решта — ні), пошук лише
+ * термінала вибраної каси (адреса в інтернеті не важить), права, одна операція — одне списання (повтор, двічі взяти,
  * запізно взяти, скасувати, зайнятий термінал), результат, чужі люди.
  * Спершу — «Знайти автоматично» (src/lib/terminal.js findTerminals) на несправжньому мосту програми: термінал, що спить,
  * знаходиться з першого натискання (два обходи, повторний PingDevice); термінал змінив адресу — знаходимо за TID, інший TID суму не отримує.
@@ -228,6 +228,7 @@ try {
   const owner = await reg('Власник')
   const seller = await reg('Продавець')
   const viewer = await reg('Глядач')
+  const refunder = await reg('Повернення')
   const stranger = await reg('Сторонній')
   const net = randomUUID()
   const term = (n) => ({ connection: 'network', host: `192.168.1.${n}`, port: 2000 })
@@ -237,10 +238,11 @@ try {
   const network = {
     id: net,
     ownerId: owner.user.id,
-    memberIds: [seller.user.id, viewer.user.id],
+    memberIds: [seller.user.id, viewer.user.id, refunder.user.id],
     memberPermissions: {
       [seller.user.id]: { v: 2, network: {}, locations: { s1: { sell: true } } },
       [viewer.user.id]: { v: 2, network: {}, locations: { s1: { productsView: true } } },
+      [refunder.user.id]: { v: 2, network: {}, locations: { s1: { refund: true } } },
     },
     name: 'Мережа',
     stores: [{ id: 's1', name: 'Центр' }, { id: 's2', name: 'Захід' }],
@@ -255,7 +257,8 @@ try {
   }
   await api('/api/sync/push', { token: owner.token, body: { ops: [{ opId: randomUUID(), type: 'put', collection: 'networks', id: net, data: network }] } })
   await seedMembers(db, net, network)
-  const find = { networkId: net, storeId: 's1' }
+  const find = { networkId: net, storeId: 's1', kasaId: 'r1' }
+  const ofTill = (kasaId) => ({ ...find, kasaId })
   const LAN = '91.10.10.10'
 
   // --- пошук ---
@@ -263,71 +266,67 @@ try {
   check('комп’ютерів немає — hosts 0', r.status === 200 && r.json.configured && r.json.hosts === 0, r)
   const pc = await host(owner.token, LAN)
 
-  // --- телефони каси: QR-код на комп’ютері каси (server/terminal-phones.js) ---
-  r = await api('/api/terminal/find', { token: seller.token, body: find, ip: LAN })
-  check('телефон ще не підключено — paired порожньо, комп’ютери не питаємо', r.status === 200 && r.json.configured && r.json.paired.length === 0 && r.json.hosts === 0, r)
-  r = await api('/api/terminal/pair/code', { token: owner.token, body: { networkId: net, kasaId: 'r1', hostId: randomUUID() } })
-  check('код — лише з програми на комп’ютері каси (не з сайту / телефона)', r.status === 403 && r.json.code === 'NOT_HOST', r)
-  r = await pc.call('/api/terminal/pair/code', { networkId: net, kasaId: 'r1' }, viewer.token)
-  check('без правила «Продавати» код не взяти', r.status === 403, r)
-  r = await pc.call('/api/terminal/pair/code', { networkId: net, kasaId: 'r0' })
-  check('каса без термінала — коду немає', r.status === 409, r)
-  const codeOf = async (kasaId) => (await pc.call('/api/terminal/pair/code', { networkId: net, kasaId })).json.code
-  const c1 = await codeOf('r1')
-  check('код 6 цифр', /^[0-9]{6}$/.test(c1 ?? ''), c1)
-  r = await api('/api/terminal/pair', { token: seller.token, body: { code: c1 === '000000' ? '000001' : '000000' } })
-  check('вигаданий код — відмова', r.status === 404 && r.json.code === 'BAD_CODE', r)
-  r = await api('/api/terminal/pair', { token: viewer.token, body: { code: c1 } })
-  check('без правила «Продавати» не підключитись', r.status === 403, r)
-  r = await api('/api/terminal/pair', { token: seller.token, body: { code: `https://ebox.org.ua/#/pair/${c1}` } })
-  check('чужа спроба код не «з’їла»; посилання з QR — підключено до каси 1', r.status === 200 && r.json.kasaId === 'r1' && r.json.kasaName === 'Каса 1', r)
-  r = await api('/api/terminal/pair', { token: owner.token, body: { code: c1 } })
-  check('код удруге не спрацює', r.status === 404, r)
-  const c2 = await codeOf('r2')
-  r = await api('/api/terminal/pair', { token: seller.token, body: { code: c2.replace(/^(.{3})/, '$1-') } })
-  check('код вручну («123-456») — підключено до каси 2', r.status === 200 && r.json.kasaId === 'r2', r)
-  const cOld = await codeOf('r1')
-  await db.query("UPDATE terminal_pair_codes SET expires_at = now() - interval '1 second'")
-  check('застарілий код — відмова', (await api('/api/terminal/pair', { token: seller.token, body: { code: cOld } })).status === 404)
-  const c4 = await codeOf('r4')
-  r = await api('/api/terminal/pair', { token: seller.token, body: { code: c4 } })
-  check('каса чужого магазину (немає права там продавати) — відмова', r.status === 403, r)
-  r = await api(`/api/terminal/phones?networkId=${net}&kasaId=r1`, { token: owner.token })
-  check('комп’ютер каси бачить підключений телефон', r.status === 200 && r.json.phones.length === 1 && /Продавець/.test(r.json.phones[0].userName) && r.json.phones[0].active, r)
-  const phone1 = r.json.phones[0].id
-  check('сеанс телефона назовні не видно', !JSON.stringify(r.json).includes(seller.token))
-  check('телефони каси — лише з правом продавати', (await api(`/api/terminal/phones?networkId=${net}&kasaId=r1`, { token: viewer.token })).status === 403)
-  r = await api('/api/terminal/find', { token: owner.token, body: find, ip: LAN })
-  check('інший сеанс (не підключений телефон) — paired порожньо', r.json.paired.length === 0 && r.json.hosts === 0, r)
-  r = await api('/api/terminal/find', { token: viewer.token, body: find, ip: LAN })
-  check('без правила «Продавати» — відмова', r.status === 403, r)
-  r = await api('/api/terminal/find', { token: stranger.token, body: find, ip: LAN })
+  // --- доступ за роллю, без кодів (server/till.js) ---
+  const ask = (token, body = find) => api('/api/terminal/find', { token, body, ip: LAN })
+  r = await ask(seller.token)
+  check('продавець: термінал каси доступний одразу, комп’ютер питаємо', r.status === 200 && r.json.configured && r.json.kasaId === 'r1' && r.json.hosts === 1, r)
+  check('хто лише оформлює повернення — теж', (await ask(refunder.token)).status === 200)
+  r = await ask(viewer.token)
+  check('без правил «Продавати» й «Повернення» — відмова', r.status === 403, r)
+  r = await ask(stranger.token)
   check('стороння людина — відмова', r.status === 403, r)
-  const search = async (terminals, { phoneIp = LAN, computer = pc } = {}) => {
-    const f = await api('/api/terminal/find', { token: seller.token, body: find, ip: phoneIp })
+  r = await ask(seller.token, { networkId: net, storeId: 's2', kasaId: 'r3' })
+  check('магазин, де людина не продає, — відмова', r.status === 403, r)
+  r = await ask(seller.token, ofTill('r3'))
+  check('каса іншого магазину — не знайдено', r.status === 404 && r.json.code === 'NO_TILL', r)
+  r = await ask(seller.token, ofTill('r0'))
+  check('каса без термінала — так і сказано, але комп’ютер питаємо (принтер)', r.json.configured === false && r.json.hosts === 1, r)
+  r = await ask(seller.token, { networkId: net, storeId: 's1' })
+  check('касу не названо (сторінка до оновлення) — каса з терміналом', r.status === 200 && r.json.kasaId === 'r1', r)
+  await ask(seller.token, { ...find, only: 'printer' })
+  await sleep(200)
+  check('вікно чека питає лише про принтер', pc.last('find')?.only === 'printer' && pc.last('find').kasaId === 'r1', pc.last('find'))
+  const search = async (terminals, { phoneIp = LAN, computer = pc, kasaId = 'r1', printer, by } = {}) => {
+    const f = await api('/api/terminal/find', { token: seller.token, body: ofTill(kasaId), ip: phoneIp })
     await sleep(200)
     const ask = computer.last('find')
-    await computer.call('/api/terminal/found', { id: ask.id, name: 'ПК', terminals })
-    return { id: f.json.id, asked: ask.id === f.json.id, ...(await api(`/api/terminal/find?id=${f.json.id}`, { token: seller.token, ip: phoneIp })).json }
+    await computer.call('/api/terminal/found', { id: ask.id, name: 'ПК', terminals, ...(printer ? { printer } : {}) }, by)
+    return { kasaId: ask.kasaId, id: f.json.id, asked: ask.id === f.json.id, ...(await api(`/api/terminal/find?id=${f.json.id}`, { token: seller.token, ip: phoneIp })).json }
   }
   let s = await search([{ registrarId: 'r1', state: 'ok' }, { registrarId: 'r2', state: 'busy' }, { registrarId: 'r3', state: 'ok' }, { registrarId: 'nope', state: 'ok' }])
   check('комп’ютер отримав запит', s.asked)
-  check('лише термінали підключених кас (каса 1 і 2), чужий магазин і невідома каса — ні', s.done && s.terminals.length === 2 && s.terminals.every((t) => t.here), s)
-  check('свій магазин першим; зайнятий позначено', s.terminals[0].here && s.terminals.find((t) => t.name === 'Каса 2').state === 'busy', s.terminals)
+  check('комп’ютер знає, про яку касу питають', s.kasaId === 'r1', s)
+  check('лише термінал вибраної каси; інша каса, чужий магазин і невідома каса — ні', s.done && s.terminals.length === 1 && s.terminals[0].here && s.terminals[0].name === 'Каса 1', s)
+  check('принтер: комп’ютер не відповів, що каса його, — null', s.printer === null, s)
+  s = await search([], { printer: { rank: 1, name: 'XP-80C', state: 'ok' } })
+  check('принтер чеків каси — назва й стан', s.printer?.name === 'XP-80C' && s.printer.state === 'ok' && s.printer.rank === undefined, s.printer)
+  s = await search([{ registrarId: 'r2', state: 'busy' }], { kasaId: 'r2' })
+  check('вибрали касу 2 — її термінал, зайнятий позначено', s.terminals.length === 1 && s.terminals[0].name === 'Каса 2' && s.terminals[0].state === 'busy', s.terminals)
   check('id комп’ютера телефон не отримує', !JSON.stringify(s).includes(pc.hostId))
+  const pcViewer = await host(viewer.token, LAN)
+  const fv = (await ask(seller.token)).json
+  await sleep(200)
+  await pcViewer.call('/api/terminal/found', { id: fv.id, terminals: [], printer: { rank: 1, name: 'Чужий', state: 'ok' } })
+  await pc.call('/api/terminal/found', { id: fv.id, terminals: [], printer: { rank: 2, name: 'XP-80C', state: 'ok' } })
+  let shown = (await api(`/api/terminal/find?id=${fv.id}`, { token: seller.token })).json
+  check('принтер комп’ютера, де людина не продає, не береться', shown.printer?.name === 'XP-80C', shown)
+  pcViewer.close()
+  await sleep(200)
   s = await search([{ registrarId: 'r1', state: 'ok' }], { phoneIp: '2a02:2378:1:2::5' })
-  check('інша адреса в інтернеті (IPv6, VPN) — підключений телефон однаково знаходить', s.asked && s.terminals.length === 1, s)
+  check('інша адреса в інтернеті (IPv6, VPN) — телефон однаково знаходить', s.asked && s.terminals.length === 1, s)
   check('чужий пошук не прочитати', (await api(`/api/terminal/find?id=${s.id}`, { token: owner.token })).status === 404)
 
   s = await search([{ registrarId: 'r4', state: 'ok' }])
-  check('термінал каси, до якої телефон не підключено, — не видно', s.terminals.length === 0, s.terminals)
+  check('термінал невибраної каси — не видно', s.terminals.length === 0, s.terminals)
 
   // --- оплата ---
   const pay = (f, key, extra = {}) => api('/api/terminal/pay', { token: seller.token, ip: LAN, body: { id: randomUUID(), findId: f.id, key, kind: 'purchase', amount: 250.5, ...extra } })
   const job = async (id, token = seller.token) => (await api(`/api/terminal/job?id=${id}`, { token })).json
-  s = await search([{ registrarId: 'r1', state: 'ok' }, { registrarId: 'r2', state: 'ok' }])
-  const k1 = s.terminals.find((t) => t.name === 'Каса 1').key
-  const k2 = s.terminals.find((t) => t.name === 'Каса 2').key
+  // два пошуки одного продавця: оплата йде на касу свого пошуку
+  const s2 = await search([{ registrarId: 'r2', state: 'ok' }], { kasaId: 'r2' })
+  s = await search([{ registrarId: 'r1', state: 'ok' }])
+  const k1 = s.terminals[0].key
+  const k2 = s2.terminals[0].key
   const id1 = randomUUID()
   r = await pay(s, k1, { id: id1 })
   check('завдання створено', r.status === 200 && r.json.state === 'queued', r)
@@ -356,13 +355,13 @@ try {
   check('підсумок удруге не змінюється', (await job(id1)).state === 'approved')
 
   const id2 = randomUUID()
-  await pay(s, k2, { id: id2 })
+  await pay(s2, k2, { id: id2 })
   r = await api('/api/terminal/cancel', { token: seller.token, body: { id: id2 } })
   check('скасували до взяття', r.json.state === 'cancelled', r)
   check('скасоване не взяти — списання не буде', (await pc.call('/api/terminal/take', { id: id2 })).status === 409)
 
   const id3 = randomUUID()
-  await pay(s, k2, { id: id3 })
+  await pay(s2, k2, { id: id3 })
   await pc.call('/api/terminal/take', { id: id3 })
   await api('/api/terminal/cancel', { token: seller.token, body: { id: id3 } })
   await sleep(200)
@@ -371,20 +370,20 @@ try {
   check('відмова', (await job(id3)).state === 'declined')
 
   const id4 = randomUUID()
-  await pay(s, k2, { id: id4 })
+  await pay(s2, k2, { id: id4 })
   await pc.call('/api/terminal/take', { id: id4 })
   await pc.call('/api/terminal/result', { id: id4, error: { code: 'unavailable', message: 'обрив', midway: true } })
   j = await job(id4)
   check('обрив посеред оплати — позначено', j.state === 'failed' && j.result.error.midway === true, j)
 
   const id5 = randomUUID()
-  await pay(s, k2, { id: id5 })
+  await pay(s2, k2, { id: id5 })
   await db.query("UPDATE terminal_jobs SET created_at = now() - interval '11 seconds' WHERE id = $1", [id5])
   check('запізно — комп’ютер не візьме', (await pc.call('/api/terminal/take', { id: id5 })).status === 409)
   check('телефон бачить: не відповів', (await job(id5)).state === 'expired')
 
   const id6 = randomUUID()
-  await pay(s, k2, { id: id6 })
+  await pay(s2, k2, { id: id6 })
   await pc.call('/api/terminal/take', { id: id6 })
   await db.query("UPDATE terminal_jobs SET updated_at = now() - interval '300 seconds' WHERE id = $1", [id6])
   check('комп’ютер зник — lost', (await job(id6)).lost === true)
@@ -392,7 +391,7 @@ try {
   check('пізній результат усе одно записано', (await job(id6)).state === 'approved')
 
   // повернення на картку — лише за оплатою чи чеком (власник 2026-12-12): RRN і межа суми — з сервера, не з телефона
-  const refund = (key, extra) => pay(s, key, { kind: 'refund', ...extra })
+  const refund = (key, extra) => pay(key === k2 ? s2 : s, key, { kind: 'refund', ...extra })
   r = await refund(k1, { amount: 50, rrn: '123' })
   check('повернення без чека чи оплати — відмова', r.status === 400 && r.json.code === 'NO_BASIS', r)
   r = await refund(k1, { amount: 50, receiptId: 'немає-такого' })
@@ -450,25 +449,71 @@ try {
   page = (await api(`/api/terminal/find?id=${f.id}`, { token: seller.token, ip: LAN })).json
   check('той самий термінал — один раз, зайнятий', page.done && page.terminals.length === 1 && page.terminals[0].state === 'busy', page)
 
-  // «Відключити» на комп’ютері каси — телефон більше не бачить її термінала
-  r = await api('/api/terminal/phones/remove', { token: owner.token, body: { networkId: net, kasaId: 'r1', id: phone1, hostId: randomUUID() } })
-  check('відключити — лише з програми на комп’ютері каси', r.status === 403, r)
-  r = await pc.call('/api/terminal/phones/remove', { networkId: net, kasaId: 'r1', id: phone1 })
-  check('відключено', r.status === 200 && (await api(`/api/terminal/phones?networkId=${net}&kasaId=r1`, { token: owner.token })).json.phones.length === 0, r)
-  r = await api('/api/terminal/find', { token: seller.token, body: find, ip: LAN })
-  check('після «Відключити» — лише каса 2', JSON.stringify(r.json.paired) === '["r2"]', r)
+  // --- друк на принтері каси (server/till-print.js) ---
+  const put = (collection, id, data) => db.query("INSERT INTO records (collection, id, data, scopes, seq) VALUES ($1, $2, $3::jsonb, $4, 1)", [collection, id, JSON.stringify(data), [`net:${net}`]])
+  const shift = (id, registrarId, storeId, extra = {}) => ({ id, registrarId, storeId, networkId: net, prroId: 'p-old', runtime: 'server', receiptsApart: true, mode: 'test', service: [], openedAt: new Date().toISOString(), ...extra })
+  const line = { productId: 'p1', name: 'Кава', price: 80, quantity: 1, cost: 33 }
+  const sale = (id, shiftId, registrarId, storeId) => ({ id, type: 'sale', number: 7, lines: [line], total: 80, payments: { cash: 80 }, createdAt: new Date().toISOString(), shiftId, registrarId, storeId, networkId: net })
+  await put('shifts', 'r2', shift('sh2', 'r2', 's1', { service: [{ id: 'op1', type: 'in', amount: 100, number: 8 }] }))
+  await put('shiftsHistory', 'shz', shift('shz', 'r1', 's1', { closedAt: new Date().toISOString() }))
+  await put('shifts', 'r3', shift('sh3', 'r3', 's2'))
+  await put('receipts', 'rc1', sale('rc1', 'sh2', 'r2', 's1'))
+  await put('receipts', 'rc3', sale('rc3', 'sh3', 'r3', 's2'))
+  const print = (doc, { token = seller.token, id = randomUUID(), storeId = 's1', kasaId = 'r2' } = {}) => api('/api/terminal/print', { token, body: { id, networkId: net, storeId, kasaId, doc } })
+  const printed = async (id, token = seller.token) => (await api(`/api/terminal/print?id=${id}`, { token })).json
+  const R1 = { kind: 'receipt', receiptId: 'rc1' }
+  r = await print(R1, { kasaId: 'r3' })
+  check('друк: каса іншого магазину — не знайдено', r.status === 404 && r.json.code === 'NO_TILL', r)
+  r = await print(R1, { token: stranger.token })
+  check('друк: стороння людина — відмова', r.status === 403, r)
+  r = await print(R1, { token: viewer.token })
+  check('друк: без правила «Продавати» — відмова', r.status === 403, r)
+  r = await print({ kind: 'receipt', receiptId: 'rc3' })
+  check('друк: чек іншого магазину — не знайдено', r.status === 404, r)
+  check('друк: вигаданий чек і невідомий документ — відмова', (await print({ kind: 'receipt', receiptId: 'нема' })).status === 404 && (await print({ kind: 'html' })).status === 400)
+  const p1 = randomUUID()
+  r = await print(R1, { id: p1 })
+  check('друк: завдання створено', r.status === 200 && r.json.state === 'queued', r)
+  await sleep(200)
+  check('друк: комп’ютери отримали подію з вибраною касою, без самого чека', pc.last('print')?.id === p1 && pc.last('print').kasaId === 'r2' && !JSON.stringify(pc.last('print')).includes('Кава'), pc.last('print'))
+  await print(R1, { id: p1 })
+  await sleep(200)
+  check('друк: повтор того самого запиту — без другого чека', pc.events.filter((e) => e.type === 'print' && e.id === p1).length === 1)
+  check('друк: чужий hostId, чужий акаунт — не взяти', (await api('/api/terminal/print/take', { token: owner.token, body: { id: p1, hostId: randomUUID() } })).status === 404 && (await pc.call('/api/terminal/print/take', { id: p1 }, seller.token)).status === 404)
+  r = await pc.call('/api/terminal/print/take', { id: p1 })
+  check('друк: комп’ютер отримав чек, касу й ПРРО зміни — без ціни закупівлі', r.status === 200 && r.json.doc.receipt.id === 'rc1' && r.json.registrarId === 'r2' && r.json.prroId === 'p-old' && !('cost' in r.json.doc.receipt.lines[0]), r)
+  check('друк: другий комп’ютер той самий чек не візьме', (await pc2.call('/api/terminal/print/take', { id: p1 })).status === 409)
+  await pc2.call('/api/terminal/print/result', { id: p1 })
+  check('друк: підсумок — лише від того, хто взяв', (await printed(p1)).state === 'running')
+  await pc.call('/api/terminal/print/result', { id: p1 })
+  check('друк: надруковано', (await printed(p1)).state === 'done')
+  check('друк: чуже завдання не побачити', (await api(`/api/terminal/print?id=${p1}`, { token: owner.token })).status === 404)
+  const p2 = randomUUID()
+  await print(R1, { id: p2 })
+  await pc.call('/api/terminal/print/take', { id: p2 })
+  await pc.call('/api/terminal/print/result', { id: p2, error: 'немає паперу' })
+  j = await printed(p2)
+  check('друк: помилка принтера — словами', j.state === 'failed' && j.error === 'немає паперу', j)
+  const take = async (doc) => {
+    const id = randomUUID()
+    const asked = await print(doc, { id })
+    return asked.status === 200 ? (await pc.call('/api/terminal/print/take', { id })).json : asked.json
+  }
+  r = await take({ kind: 'x', shiftId: 'sh2', registrarId: 'r2', at: '2026-12-16T10:00:00.000Z' })
+  check('друк: X-звіт — зміна з чеками', r.doc?.kind === 'x' && r.doc.shift.receipts.length === 1 && r.doc.at === '2026-12-16T10:00:00.000Z', r)
+  check('друк: Z-звіт відкритої зміни — ні, закритої — так', (await take({ kind: 'z', shiftId: 'sh2', registrarId: 'r2' })).code === 'NOT_FOUND' && (await take({ kind: 'z', shiftId: 'shz', registrarId: 'r1' })).doc?.shift.id === 'shz')
+  r = await take({ kind: 'service', shiftId: 'sh2', registrarId: 'r2', opId: 'op1' })
+  check('друк: службове внесення', r.doc?.op.amount === 100, r)
+  const p3 = randomUUID()
+  await print(R1, { id: p3 })
+  await sleep(10_300)
+  check('друк: ніхто не взяв за 10 с — «не відповів», і запізно чек уже не вилізе', (await printed(p3)).state === 'expired' && (await pc.call('/api/terminal/print/take', { id: p3 })).status === 409)
 
-  // термінал каси 2: «Без термінала» — телефон лишається; видалили термінал — телефон відключено; додали знову — підключати заново
+  // термінал каси прибрали — доступ лишається, термінала вже немає
   const withR2 = (patch) => ({ ...network, cashRegisters: network.cashRegisters.map((k) => (k.id === 'r2' ? { ...k, ...patch } : k)) })
-  const pushNet = (data) => api('/api/sync/push', { token: owner.token, body: { ops: [{ opId: randomUUID(), type: 'put', collection: 'networks', id: net, data }] } })
-  const phonesR2 = async () => (await api(`/api/terminal/phones?networkId=${net}&kasaId=r2`, { token: owner.token })).json.phones?.length
-  await pushNet(withR2({ terminal: null, lastTerminal: bound(term(11), 11) }))
-  check('«Без термінала» — телефон каси лишається', (await phonesR2()) === 1)
-  await pushNet(withR2({ terminal: null, lastTerminal: null }))
-  check('термінал видалили — телефони каси відключено', (await phonesR2()) === 0)
-  await pushNet(withR2({ terminal: bound(term(11), 11), lastTerminal: null }))
-  r = await api('/api/terminal/find', { token: seller.token, body: find, ip: LAN })
-  check('термінал додали знову — телефон треба підключити заново', (await phonesR2()) === 0 && r.json.paired.length === 0, r)
+  await api('/api/sync/push', { token: owner.token, body: { ops: [{ opId: randomUUID(), type: 'put', collection: 'networks', id: net, data: withR2({ terminal: null }) }] } })
+  r = await ask(seller.token, ofTill('r2'))
+  check('термінал прибрали — каса без термінала', r.status === 200 && r.json.configured === false, r)
   pc.close()
   pc2.close()
 } finally {

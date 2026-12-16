@@ -121,7 +121,7 @@ function Pills({ label, options, value, onChange }) {
 /** Що відкривається праворуч: чек (продаж, повернення), службовий чек або Z-звіт (закриття зміни). */
 const hasDocument = (event) => hasReceipt(event) || event.type === 'close' || event.type === 'service'
 const documentOf = (event) =>
-  event.type === 'close' ? { kind: 'z', shift: event.shift } : event.type === 'service' ? { kind: 'service', op: event.op } : { kind: 'receipt', receipt: event.receipt }
+  event.type === 'close' ? { kind: 'z', shift: event.shift } : event.type === 'service' ? { kind: 'service', op: event.op, shift: event.shift } : { kind: 'receipt', receipt: event.receipt }
 /** Чек події (продаж, повернення, службовий) — для номера й пошуку. */
 const slipOf = (event) => event.receipt ?? event.op ?? null
 

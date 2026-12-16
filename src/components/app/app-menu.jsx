@@ -5,6 +5,7 @@ import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock,
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { ScanButton } from '@/components/scan-button'
 import { ActivityButton } from '@/components/app/activity-button'
+import { PhoneSheet } from '@/components/app/phone-sheet'
 import { LOCK_TEXT, useStartWork, WorkplaceList, workplaceStatus } from '@/components/app/workplace'
 import { CountBadge } from '@/components/count-badge'
 import { NAV_ITEM, NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/components/nav-item'
@@ -19,7 +20,6 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { useSidebar } from '@/components/ui/sidebar'
 import { Hint } from '@/components/ui/tooltip'
 import { useAccountSettings } from '@/hooks/use-account-settings'
-import { useSheetDrag } from '@/hooks/use-sheet-drag'
 import { useAuth } from '@/hooks/use-auth'
 import { useCustomers } from '@/hooks/use-customers'
 import { useNetwork, useNetworks } from '@/hooks/use-networks'
@@ -36,7 +36,7 @@ import { plural } from '@/lib/plural'
 import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
 import { archivePath, customersPath, locationProductsPath, networkPath, networkProductsPath, networksListPath, networksPath, pointSettingsPath, salePath, settingsPath } from '@/lib/routes'
 import { homeOf, panelGroupsOf } from '@/lib/settings-menu'
-import { usesWorkplace, useWorkplace, workplaceLabel, workplaceOf } from '@/lib/workplace'
+import { followWorkplace, usesWorkplace, useWorkplace, workplaceLabel, workplaceOf } from '@/lib/workplace'
 import { cn } from '@/lib/utils'
 import { MessagePage } from '@/components/page'
 
@@ -163,7 +163,7 @@ function useMenuSearch(input) {
   const sections = networks.flatMap((network) =>
     panelGroupsOf(network, workplaceOf(network).storeId)
       .flatMap((g) => g.items)
-      .map((item) => ({ key: `${network.id}:${item.key}`, to: item.to, label: item.label, icon: item.icon, words: [item.hint, item.words], sub: many ? placeName(network) : '', match: () => false }))
+      .map((item) => ({ key: `${network.id}:${item.key}`, to: item.to, state: item.state, label: item.label, icon: item.icon, words: [item.hint, item.words], sub: many ? placeName(network) : '', match: () => false }))
   )
   // товари — лише мереж і точок, де людина їх бачить
   const seen = new Map(
@@ -233,7 +233,7 @@ const GROUP_TITLE = 'flex h-8 shrink-0 items-end px-3.5 pb-1 text-2xs font-bold 
 function MenuLink({ item, pathname, count = 0, onNavigate }) {
   const active = isCurrent(pathname, item)
   return (
-    <NavLink to={item.to} end={item.end} aria-current={active ? 'page' : undefined} onClick={onNavigate} className={cn(NAV_ITEM, item.sub && 'h-8 pl-9', active ? NAV_ITEM_ACTIVE : NAV_ITEM_IDLE)}>
+    <NavLink to={item.to} state={item.state} end={item.end} aria-current={active ? 'page' : undefined} onClick={onNavigate} className={cn(NAV_ITEM, item.sub && 'h-8 pl-9', active ? NAV_ITEM_ACTIVE : NAV_ITEM_IDLE)}>
       <item.icon aria-hidden="true" />
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
       {item.sub && <span className="max-w-32 truncate text-xs font-normal text-muted-foreground">{item.sub}</span>}
@@ -295,11 +295,13 @@ function PlaceTile({ networks, network, onNavigate }) {
   const [leaving, setLeaving] = useState(false)
   // акаунт працівника (створив власник): свого бізнесу немає, звільняє лише власник
   const staff = isStaffAccount(useAuth().currentUser)
-  const go = (to) => {
+  const go = (to, state) => {
     onNavigate?.()
-    navigate(to)
+    navigate(to, { state })
   }
-  const { start, error, setError } = useStartWork(network, (storeId) => go(salePath(network.id, storeId)))
+  // вибрали магазин — далі каса, якщо їх у ньому кілька (store/till-picker.jsx)
+  const openStore = (storeId) => go(salePath(network.id, storeId), { askTill: true })
+  const { start, error, setError } = useStartWork(network, openStore)
   const sells = Boolean(network && usesWorkplace(network))
   const place = sells ? here : EMPTY_PLACE
   const solo = network ? soloOf(network) : null
@@ -346,7 +348,7 @@ function PlaceTile({ networks, network, onNavigate }) {
             <>
               <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{lockText || 'Моє робоче місце'}</DropdownMenuLabel>
               {stores.map((s) => (
-                <DropdownMenuItem key={s.id} disabled={Boolean(place.locked) && s.id !== place.storeId} onSelect={() => (s.id === place.storeId ? go(salePath(network.id, s.id)) : start(s.id))}>
+                <DropdownMenuItem key={s.id} disabled={Boolean(place.locked) && s.id !== place.storeId} onSelect={() => (s.id === place.storeId ? (followWorkplace(network.id), openStore(s.id)) : start(s.id))}>
                   <Store aria-hidden="true" />
                   <span className="min-w-0 flex-1 truncate">{s.name}</span>
                   {s.id === place.storeId ? <Check aria-label="Зараз тут" /> : place.locked && <Lock aria-label="Змінити не можна" />}
@@ -518,7 +520,7 @@ function SearchInput({ query, setQuery, results, go, className, placeholder = '�
       onChange={setQuery}
       onKeyDown={(e) => {
         if (e.key === 'Escape') setQuery('')
-        if (e.key === 'Enter' && results?.[0]?.items[0]) go(results[0].items[0].to)
+        if (e.key === 'Enter' && results?.[0]?.items[0]) go(results[0].items[0])
       }}
       placeholder={placeholder}
       label="Пошук: розділи, товари, покупці, чеки й дії"
@@ -561,9 +563,9 @@ export function LivePanel({ onNavigate, className, focusSearch = false, shortcut
             query={query}
             setQuery={setQuery}
             results={results}
-            go={(to) => {
+            go={({ to, state }) => {
               done()
-              navigate(to)
+              navigate(to, { state })
             }}
             className="flex-1"
             inputRef={searchRef}
@@ -684,6 +686,7 @@ export function CompactPanel() {
                 <NavLink
                   key={item.key}
                   to={item.to}
+                  state={item.state}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
                     'relative flex h-12 w-18 shrink-0 flex-col items-center justify-center gap-1 rounded-card outline-none transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue',
@@ -757,9 +760,9 @@ const PHONE_ROW =
 const PHONE_LIST = 'flex flex-col gap-3 text-card-foreground'
 const PHONE_LABEL = 'px-3.5 text-2xs font-bold tracking-wider text-muted-foreground uppercase'
 
-function PhoneLink({ to, icon, label, sub, current, count = 0, inset = false, onNavigate }) {
+function PhoneLink({ to, state, icon, label, sub, current, count = 0, inset = false, onNavigate }) {
   return (
-    <NavLink to={to} end onClick={onNavigate} aria-current={current ? 'page' : undefined} className={cn(PHONE_ROW, inset && 'pl-9', current && 'bg-accent font-medium text-accent-foreground')}>
+    <NavLink to={to} state={state} end onClick={onNavigate} aria-current={current ? 'page' : undefined} className={cn(PHONE_ROW, inset && 'pl-9', current && 'bg-accent font-medium text-accent-foreground')}>
       {icon}
       <span className="min-w-0 truncate">{label}</span>
       {sub && <span className="min-w-0 flex-1 truncate text-right text-xs font-normal text-muted-foreground">{sub}</span>}
@@ -768,26 +771,6 @@ function PhoneLink({ to, icon, label, sub, current, count = 0, inset = false, on
         {current && <Check aria-label="Відкрито" />}
       </span>
     </NavLink>
-  )
-}
-
-/** Шторка знизу з «ручкою» — спільна для «Де я» й «Ще»; потягнути за верх униз — закрити (hooks/use-sheet-drag). */
-function PhoneSheet({ open, onOpenChange, title, description, children }) {
-  const drag = useSheetDrag(() => onOpenChange(false))
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" showCloseButton={false} onOpenAutoFocus={(event) => event.preventDefault()} className="max-h-[85dvh] gap-0 rounded-t-window border-0 p-0 shadow-gs-border">
-        <SheetHeader className="sr-only">
-          <SheetTitle>{title}</SheetTitle>
-          <SheetDescription>{description}</SheetDescription>
-        </SheetHeader>
-        {/* «ручка»: за неї (і за смугу 24px угорі) шторку тягнуть униз; місця не займає більше, ніж раніше */}
-        <div {...drag} aria-hidden="true" className="relative z-10 -mb-3 flex shrink-0 cursor-grab touch-none justify-center pt-2 pb-3 active:cursor-grabbing">
-          <span className="h-1 w-10 rounded-full bg-muted-foreground/30" />
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{children}</div>
-      </SheetContent>
-    </Sheet>
   )
 }
 
@@ -860,7 +843,7 @@ function PhoneMore({ more, badge, pathname, onNavigate }) {
   return (
     <div className="flex flex-col gap-3">
       <PhonePlaceRow onNavigate={onNavigate} />
-      <SearchInput query={query} setQuery={setQuery} results={results} go={(to) => run(() => navigate(to))()} placeholder="Пошук розділів, точок і товарів" />
+      <SearchInput query={query} setQuery={setQuery} results={results} go={({ to, state }) => run(() => navigate(to, { state }))()} placeholder="Пошук розділів, точок і товарів" />
       {results ? (
         results.length ? (
           results.map((group) => (
@@ -868,7 +851,7 @@ function PhoneMore({ more, badge, pathname, onNavigate }) {
               <div className={PHONE_LABEL}>{group.title}</div>
               <div className={PHONE_LIST}>
                 {group.items.map((item) => (
-                  <PhoneLink key={item.key} to={item.to} icon={<item.icon aria-hidden="true" />} label={item.label} sub={item.sub} current={isCurrent(pathname, item)} onNavigate={onNavigate} />
+                  <PhoneLink key={item.key} to={item.to} state={item.state} icon={<item.icon aria-hidden="true" />} label={item.label} sub={item.sub} current={isCurrent(pathname, item)} onNavigate={onNavigate} />
                 ))}
               </div>
             </div>
@@ -883,7 +866,7 @@ function PhoneMore({ more, badge, pathname, onNavigate }) {
               {group.title && <div className={PHONE_LABEL}>{group.title}</div>}
               <div className={PHONE_LIST}>
                 {group.items.map((item) => (
-                  <PhoneLink key={item.key} to={item.to} icon={<item.icon aria-hidden="true" />} label={item.label} inset={item.sub} current={isCurrent(pathname, item)} count={badge(item)} onNavigate={onNavigate} />
+                  <PhoneLink key={item.key} to={item.to} state={item.state} icon={<item.icon aria-hidden="true" />} label={item.label} inset={item.sub} current={isCurrent(pathname, item)} count={badge(item)} onNavigate={onNavigate} />
                 ))}
               </div>
             </div>
@@ -949,7 +932,7 @@ export function MobileTabBar() {
           const active = isCurrent(pathname, item)
           const count = badge(item)
           return (
-            <NavLink key={item.key} to={item.to} end={item.end} aria-current={active ? 'page' : undefined} className={cn(tab, active ? 'bg-gs-accent text-gs-accent-fg' : 'text-gs-900 hover:text-gs-1000 dark:text-[#fafafa]/70 dark:hover:text-[#fafafa]')}>
+            <NavLink key={item.key} to={item.to} state={item.state} end={item.end} aria-current={active ? 'page' : undefined} className={cn(tab, active ? 'bg-gs-accent text-gs-accent-fg' : 'text-gs-900 hover:text-gs-1000 dark:text-[#fafafa]/70 dark:hover:text-[#fafafa]')}>
               <span className={pill(active)}>
                 <item.icon aria-hidden="true" />
                 {count > 0 && <CountBadge count={count} className="absolute -top-1 -right-1 h-4.5 min-w-4.5 px-1 text-2xs" />}

@@ -41,15 +41,15 @@ function usePrinterList() {
 
 /**
  * «Принтер»: назва над полем; список принтерів → «Тест друку» в одному ряду (варіант 1). Вибраний раз — запам’ятовується
- * на цьому комп’ютері (окремо для чеків, етикеток і документів), змінили — запам’ятовується новий.
+ * на цьому комп’ютері (окремо для чеків, етикеток і документів; для чеків — ще й окремо для кожної каси, kasaId), змінили — запам’ятовується новий.
  * «Тест друку» друкує пробний зразок на вибраний принтер і вікна НЕ закриває; під полем — «Пробний … надіслано на …».
  * Лише програма для Windows (власник 2026-12-09: «в вебверсии выбор принтера и тестовая печать вообще не должно быть») —
  * на сайті й телефоні друк іде через системне вікно, де принтер і вибирають; тут — нічого.
  */
-export function PrinterField({ kind, onTest, disabled = false }) {
+export function PrinterField({ kind, kasaId = null, onTest, disabled = false }) {
   const id = useId()
   const { key, sent } = KINDS[kind]
-  const settings = usePrinterSettings()
+  const settings = usePrinterSettings(kasaId)
   const { list, loaded, error: listError } = usePrinterList()
   const [testing, setTesting] = useState(false)
   const [note, setNote] = useState(null) // { ok, text }
@@ -66,7 +66,7 @@ export function PrinterField({ kind, onTest, disabled = false }) {
   const choose = (next) => {
     setNote(null)
     try {
-      savePrinterSettings({ [key]: next })
+      savePrinterSettings({ [key]: next }, kasaId)
     } catch (err) {
       setNote({ ok: false, text: err.message })
     }

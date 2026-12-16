@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
  *   полів: передайте labelledBy з її id). Картка — рамка 1px, 12px усередині, кружок по центру; вибрана — синя рамка й тло.
  *   Стрілки ↑↓ — сусідня картка (як у звичайних перемикачів).
  *   title / hint — назва над картками й пояснення під ними (як у SettingRow: 8px), коли картки стоять не в SettingRow;
+ *   instant — вибір діє одразу (шторка каси на телефоні): натиснути можна й вибрану, а стрілки лише переводять фокус.
  *   describedBy — id пояснення групи (SettingRow передає сам). Вимкнена група лишається в порядку Tab (aria-disabled).
  */
 export function ChoiceCards({ title, hint, tone, ...props }) {
@@ -31,13 +32,13 @@ export function ChoiceCards({ title, hint, tone, ...props }) {
   )
 }
 
-function ChoiceGroup({ label, labelledBy, describedBy, options, value, onChange, disabled = false, className }) {
+function ChoiceGroup({ label, labelledBy, describedBy, options, value, onChange, disabled = false, instant = false, className }) {
   const id = useId()
   const refs = useRef([])
   const enabled = options.map((o) => !disabled && !o.disabled)
   const pick = (index) => {
     const option = options[index]
-    if (!enabled[index] || option.value === value) return
+    if (!enabled[index] || (option.value === value && !instant)) return
     onChange(option.value)
   }
   const onKeyDown = (event, index) => {
@@ -48,7 +49,7 @@ function ChoiceGroup({ label, labelledBy, describedBy, options, value, onChange,
       const next = (index + step * i + options.length) % options.length
       if (enabled[next]) {
         refs.current[next]?.focus()
-        pick(next)
+        if (!instant) pick(next)
         return
       }
     }

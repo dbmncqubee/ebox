@@ -161,8 +161,9 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
     return all.filter((e) => e.type === 'receipt' && (network.access?.isOwner || mine.has(e.shift.storeId) || found.has(e.id) || e.id === initialSaleId))
   }, [all, foundEvents, network, initialSaleId])
   const returns = useMemo(() => returnsByReceipt(all), [all])
-  // у мережі є магазини, чеків яких тут не видно
-  const hiddenStores = !network.access?.isOwner && networkLocationsBrief(network.id, store.id).some((l) => l.kind === 'stores' && !network.stores.some((s) => s.id === l.id))
+  // у мережі є інші магазини: сам магазин людині може бути видно, а його чеки — ні, тому тут не знайшли — шукаємо за номером по всій мережі (власник
+  // 2026-12-16: «кассир может вернуть любой чек не обязательно его или в его магазине»)
+  const otherStores = !network.access?.isOwner && networkLocationsBrief(network.id, store.id).some((l) => l.kind === 'stores')
   // «Розумний» пошук (lib/smart-search.js): номер, фіскальний номер, товари, покупець, сума, дата
   const trimmed = query.trim()
   const found = useMemo(() => {
@@ -412,7 +413,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
         )}
 
         {/* чек з іншого магазину мережі — за точним номером (сервер) */}
-        {!sale && found.length === 0 && trimmed && hiddenStores && searched !== trimmed && (
+        {!sale && found.length === 0 && trimmed && otherStores && searched !== trimmed && (
           <DialogFooter>
             <Button type="button" className="max-sm:flex-1" disabled={searching} onClick={searchElsewhere}>
               {searching ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Search aria-hidden="true" />}

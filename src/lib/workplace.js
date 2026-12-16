@@ -11,6 +11,8 @@ import { apiFetch } from '@/lib/api'
 import { getAccountToken, getAuthSnapshot, getCurrentUser, subscribe as subscribeAuth } from '@/lib/auth'
 import { can, getNetworksSnapshot, soloOf } from '@/lib/networks'
 import { kasyOf } from '@/lib/kasy-core'
+import { pickRegistrar } from '@/lib/cash'
+import { getTillChoiceSnapshot, subscribeTillChoice } from '@/lib/till-choice'
 import { getShiftsSnapshot, subscribe as subscribeShifts } from '@/lib/shifts'
 import { showNotice } from '@/lib/notices'
 import { onNoticeChange, syncNow } from '@/lib/sync'
@@ -83,10 +85,23 @@ export function refreshWorkplace(networkId, { maxAge = 0 } = {}) {
   return job
 }
 
+/**
+ * Вибрали магазин (меню мережі чи «Де ви сьогодні працюєте?») — «Товари» й «Облік» відкриваються вже на ньому (власник 2026-12-16: «в товарх и приходах будет
+ * сразу наш магазин выбранный»): точку, вибрану там раніше вручну, забуваємо.
+ */
+export function followWorkplace(networkId) {
+  try {
+    for (const page of ['productsAt', 'stockAt']) localStorage.removeItem(`ebox.${page}.${networkId}`)
+  } catch {
+    // без сховища — вибору там і не було
+  }
+}
+
 /** Почати роботу в магазині. Помилка з code: SHIFT_OPEN, FORBIDDEN. */
 export async function startWork(networkId, storeId) {
   await call('/api/workplace/start', { networkId, storeId })
   remember(networkId, storeId)
+  followWorkplace(networkId)
   refreshWorkplace(networkId)
 }
 
@@ -103,7 +118,7 @@ const ownOpenShift = (shifts, network, userId) => Object.values(shifts).find((s)
 
 /**
  * Робоче місце людини в мережі: { stores (де можна продавати), storeId | null, store, registrarName, shiftOpen,
- * locked: 'shift' | null, needsChoice, requests }.
+ * locked: 'shift' | null, lockedTill, needsChoice, requests }.
  */
 export function workplaceOf(network) {
   const stores = sellStores(network)
@@ -121,7 +136,8 @@ export function workplaceOf(network) {
   const store = stores.find((s) => s.id === storeId) ?? null
   const registrars = store ? kasyOf(network, store.id) : []
   const open = registrars.map((r) => shifts[r.id]).filter((s) => s && s.storeId === storeId)
-  const registrar = registrars.find((r) => shifts[r.id]?.openedBy === user?.id) ?? (registrars.length === 1 ? registrars[0] : null)
+  // та сама каса, що відкриється в «Касі»
+  const registrar = pickRegistrar(registrars, shifts)
   return {
     stores,
     storeId,
@@ -130,8 +146,10 @@ export function workplaceOf(network) {
     registrarName: registrar?.name ?? '',
     hasCash: registrars.length > 0,
     shiftOpen: registrar ? Boolean(shifts[registrar.id]) : open.length > 0,
-    shiftAt: own?.openedAt ?? null,
+    shiftAt: shifts[registrar?.id]?.openedAt ?? null,
     locked: own && !owner && storeId === own.storeId ? 'shift' : null,
+    // каса, де відкрита своя зміна (вибрана може бути вже інша) — її й треба закрити; одна каса — без назви
+    lockedTill: own && registrars.length > 1 ? (registrars.find((r) => shifts[r.id] === own)?.name ?? '') : '',
     needsChoice: !storeId && stores.length > 0,
     requests: state?.requests ?? [],
   }
@@ -141,12 +159,14 @@ function subscribe(listener) {
   listeners.add(listener)
   const offAuth = subscribeAuth(listener)
   const offShifts = subscribeShifts(listener) // і мережі, і зміни
+  const offTill = subscribeTillChoice(listener)
   const onStorage = (event) => event.key === KEY && emit()
   window.addEventListener('storage', onStorage)
   return () => {
     listeners.delete(listener)
     offAuth()
     offShifts()
+    offTill()
     window.removeEventListener('storage', onStorage)
   }
 }
@@ -154,7 +174,7 @@ function subscribe(listener) {
 // знімок — рядок: змінився вибір, стан, зміни чи мережі (об’єкти з кешем — порівнюються за посиланням)
 let snap = { key: null, value: 0 }
 function getSnapshot() {
-  const parts = [version, getNetworksSnapshot(), getShiftsSnapshot(), getAuthSnapshot().currentUser?.id, today()]
+  const parts = [version, getNetworksSnapshot(), getShiftsSnapshot(), getAuthSnapshot().currentUser?.id, getTillChoiceSnapshot(), today()]
   if (!snap.key || parts.some((p, i) => p !== snap.key[i])) snap = { key: parts, value: snap.value + 1 }
   return snap.value
 }

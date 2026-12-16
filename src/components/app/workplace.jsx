@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { useAuth } from '@/hooks/use-auth'
 import { salePath } from '@/lib/routes'
 import { formatShortName } from '@/lib/user-name'
-import { startWork, useWorkplace, workplaceLabel } from '@/lib/workplace'
+import { followWorkplace, startWork, useWorkplace, workplaceLabel } from '@/lib/workplace'
 import { cn } from '@/lib/utils'
 
 const dayFormat = new Intl.DateTimeFormat('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -16,7 +16,7 @@ const timeFormat = new Intl.DateTimeFormat('uk', { timeStyle: 'short' })
 /**
  * Магазин у меню телефона — картка, як вибір термінала (ChoiceCards; власник 2026-12-15: «сделай выбор магазина в котором
  * работаем как выбор терминала в стиле»): кружок ліворуч, вибрана — акцентна рамка й легке тло; відкрита зміна — замок праворуч.
- * Не ChoiceCards: тут натиснути можна й вибраний (відкриває касу), а вибір діє одразу.
+ * Не ChoiceCards: у зафіксованих — замок праворуч.
  */
 function StoreChoice({ store, selected, note, locked, onClick }) {
   return (
@@ -77,9 +77,9 @@ export function WorkplacePicker({ network }) {
   const { currentUser } = useAuth()
   const navigate = useNavigate()
   const workplace = useWorkplace(network)
-  const { search } = useLocation() // «Повернути» з «Чеків» (?return=…) — лишається після вибору
+  const { search, state } = useLocation() // «Повернути» з «Чеків» (?return=…) — лишається після вибору; без нього далі — каса, якщо їх кілька
   const [picked, setPicked] = useState(null)
-  const { start, busy, error } = useStartWork(network, (storeId) => navigate(`${salePath(network.id, storeId)}${search}`, { replace: true }))
+  const { start, busy, error } = useStartWork(network, (storeId) => navigate(`${salePath(network.id, storeId)}${search}`, { replace: true, state: search ? state : { askTill: true } }))
   const stores = workplace.stores
   const chosen = stores.find((s) => s.id === picked) ?? null
   return (
@@ -124,17 +124,19 @@ export function workplaceStatus(workplace) {
 
 /** Чому магазин не змінити (замок). */
 export const LOCK_TEXT = {
-  shift: () => 'Спершу закрийте зміну — тоді можна змінити магазин',
+  shift: ({ lockedTill }) => `Спершу закрийте зміну${lockedTill ? ` на касі «${lockedTill}»` : ''} — тоді можна змінити магазин`,
 }
 
 /** «Моє робоче місце» в шторці телефона: магазини картками; відкрита зміна — решта з замком. */
 export function WorkplaceList({ network, onNavigate }) {
   const workplace = useWorkplace(network)
   const navigate = useNavigate()
-  const { start, error } = useStartWork(network, (storeId) => {
+  const open = (storeId) => {
     onNavigate?.()
-    navigate(salePath(network.id, storeId))
-  })
+    // вибрали магазин — далі каса, якщо їх у ньому кілька (store/till-picker.jsx)
+    navigate(salePath(network.id, storeId), { state: { askTill: true } })
+  }
+  const { start, error } = useStartWork(network, open)
   const shown = workplace.stores
   return (
     <div className="flex flex-col gap-3">
@@ -145,7 +147,7 @@ export function WorkplaceList({ network, onNavigate }) {
           const note = current
             ? [workplaceStatus(workplace), workplace.shiftOpen && workplace.shiftAt ? `з ${timeFormat.format(new Date(workplace.shiftAt))}` : ''].filter(Boolean).join(' ')
             : locked
-              ? `Спершу закрийте зміну в «${workplace.store?.name ?? ''}»`
+              ? `Спершу закрийте зміну ${workplace.lockedTill ? `на касі «${workplace.lockedTill}»` : `в «${workplace.store?.name ?? ''}»`}`
               : null
           return (
             <StoreChoice
@@ -161,7 +163,7 @@ export function WorkplaceList({ network, onNavigate }) {
                 )
               }
               locked={locked}
-              onClick={() => (current ? (onNavigate?.(), navigate(salePath(network.id, s.id))) : start(s.id))}
+              onClick={() => (current ? (followWorkplace(network.id), open(s.id)) : start(s.id))}
             />
           )
         })}

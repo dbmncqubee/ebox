@@ -4,17 +4,23 @@
  * «Живий» канал (lib/sync.js) приносить подію ebox-terminal:
  *   find   — які термінали кас мережі зараз відповідають (PingDevice; той, де йде оплата, — «зайнятий»);
  *   job    — взяти завдання (лише раз), провести на терміналі, повернути результат;
+ *   print  — чек з телефона чи сайту: каса — цього комп’ютера (tillRank) → взяти й надрукувати на принтері чеків цієї каси
+ *            (server/till-print.js, власник 2026-12-16);
  *   cancel — перервати на терміналі.
  * Результат, який ще не дійшов до сервера, лежить у localStorage й відправляється знову (і після перезапуску програми).
  */
 import { apiFetch } from '@/lib/api'
 import { getAccountToken, getAuthSnapshot, thisDevice } from '@/lib/auth'
 import { formatUah } from '@/lib/currencies'
-import { deviceTerminalFor, kasaLastTerminalHere, kasaTerminalHere } from '@/lib/device-terminals'
-import { allKasy } from '@/lib/kasy-core'
+import { pickRegistrar } from '@/lib/cash'
+import { deviceTerminalFor, kasaTerminalHere } from '@/lib/device-terminals'
+import { allKasy, kasyOf } from '@/lib/kasy-core'
 import { getNetworksSnapshot } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
+import { hasTillPrinter, receiptPrinterHere } from '@/lib/printers'
+import { getShiftsSnapshot } from '@/lib/shifts'
 import { pingTerminal, runTerminal, terminalBusyHere, terminalHostId } from '@/lib/terminal'
+import { workplaceOf } from '@/lib/workplace'
 
 const FIND_PING_MS = 3500
 const RESULTS_KEY = 'ebox.terminal.results'
@@ -27,31 +33,36 @@ const tokenNow = () => {
   const user = getAuthSnapshot().currentUser
   return user ? getAccountToken(user.id) : null
 }
+const networkOf = (id) => getNetworksSnapshot().find((n) => n.id === id)
 const call = (path, body) => apiFetch(path, { token: tokenNow(), body: { hostId: terminalHostId(), ...body } })
 
 /**
- * Каси мережі з терміналом ЦЬОГО комп’ютера: [{ id, terminal, last }]. last — термінал відв’язали («Без термінала»): телефон лише
- * перевіряє його зв’язок (власник 2026-12-10: «проверить соединение только того терминала который был подключенный последний или
- * сейчас»), оплати на нього немає.
+ * Чи ця каса — цього комп’ютера: 1 — її термінал під’єднано сюди; 2 — тут працюють у цьому магазині саме на ній (та сама каса,
+ * що відкриється в «Касі», lib/cash pickRegistrar); 3 — зараз тут інша каса, але для цієї тут вибирали принтер; 0 — ні.
+ * Друкує чеки з телефонів лише такий комп’ютер.
  */
-const kasyHere = (networkId) =>
-  allKasy(getNetworksSnapshot().find((n) => n.id === networkId))
-    .map((k) => {
-      const terminal = kasaTerminalHere(k)
-      return terminal ? { id: k.id, terminal, last: false } : { id: k.id, terminal: kasaLastTerminalHere(k), last: true }
-    })
-    .filter((k) => k.terminal)
+function tillRank(networkId, kasaId) {
+  const network = networkOf(networkId)
+  const kasa = allKasy(network).find((k) => k.id === kasaId)
+  if (!kasa) return 0
+  if (kasaTerminalHere(kasa)) return 1
+  const working = workplaceOf(network).storeId === kasa.storeId && pickRegistrar(kasyOf(network, kasa.storeId), getShiftsSnapshot())?.id === kasaId
+  return working ? 2 : hasTillPrinter(kasaId) ? 3 : 0
+}
 
 const addressOf = (terminal) => (terminal.connection === 'usb' ? 'usb' : `${terminal.host}:${terminal.port ?? 2000}`)
 
-/** Які термінали кас відповідають цьому комп’ютеру: [{ registrarId, state, last? }] (той самий термінал — один раз, прив’язаний першим). */
-async function reachable(networkId) {
+/** Термінал каси, якщо він відповідає цьому комп’ютеру: [{ registrarId, state }]; каса не названа — всі (той самий термінал — один раз). */
+async function reachable(networkId, kasaId) {
   const byAddress = new Map()
-  const kasy = kasyHere(networkId).sort((a, b) => Number(a.last) - Number(b.last))
+  const kasy = allKasy(networkOf(networkId))
+    .filter((k) => !kasaId || k.id === kasaId)
+    .map((k) => ({ id: k.id, terminal: kasaTerminalHere(k) }))
+    .filter((k) => k.terminal)
   for (const r of kasy) if (!byAddress.has(addressOf(r.terminal))) byAddress.set(addressOf(r.terminal), r)
   const checked = await Promise.all(
     [...byAddress.values()].map(async (r) => {
-      const row = (state) => ({ registrarId: r.id, state, ...(r.last ? { last: true } : {}) })
+      const row = (state) => ({ registrarId: r.id, state })
       if (terminalBusyHere(r.terminal)) return row('busy')
       try {
         await pingTerminal(r.terminal, { waitMs: FIND_PING_MS })
@@ -104,9 +115,42 @@ function finish(id, body) {
 
 /* ---------- події ---------- */
 
-async function onFind({ id, networkId }) {
-  const terminals = await reachable(networkId)
-  await call('/api/terminal/found', { id, name: thisDevice().name, terminals })
+/** only: 'printer' — телефон питає лише про принтер (вікно чека): термінал не турбуємо. */
+async function onFind({ id, networkId, kasaId, only }) {
+  const rank = kasaId ? tillRank(networkId, kasaId) : 0
+  const [terminals, printer] = await Promise.all([only === 'printer' ? [] : reachable(networkId, kasaId), rank ? receiptPrinterHere(kasaId) : null])
+  await call('/api/terminal/found', { id, name: thisDevice().name, terminals, ...(printer ? { printer: { rank, ...printer } } : {}) })
+}
+
+/** Кілька комп’ютерів тієї самої каси: менш «свій» чекає — стільки мс на кожен щабель; без принтера — останній. */
+const YIELD_MS = 1200
+
+/** Чек (Z- / X-звіт, службова операція) з мобільного пристрою — на принтер чеків цього комп’ютера. */
+async function onPrint({ id, networkId, kasaId }) {
+  const rank = tillRank(networkId, kasaId)
+  if (!rank) return
+  const network = networkOf(networkId)
+  const printer = await receiptPrinterHere(kasaId)
+  const ahead = (rank === 3 ? 2 : rank === 2 && allKasy(network).find((k) => k.id === kasaId)?.terminal ? 1 : 0) + (printer.state === 'ok' ? 0 : 3)
+  if (ahead) await new Promise((resolve) => setTimeout(resolve, ahead * YIELD_MS))
+  let job
+  try {
+    job = await call('/api/terminal/print/take', { id })
+  } catch {
+    return // друкує інший комп’ютер або вже запізно
+  }
+  let error = ''
+  try {
+    if (printer.state === 'none') throw new Error('на ньому немає принтера')
+    if (printer.state === 'missing') throw new Error(`принтер «${printer.name}» не знайдено — виберіть його ще раз у вікні друку на комп’ютері`)
+    const [{ printDocument }, { receiptPlace }] = await Promise.all([import('@/lib/receipt-print'), import('@/lib/prro')])
+    await printDocument(job.doc, { ...receiptPlace(network, job.storeId, job.registrarId, job.prroId), tillId: kasaId })
+  } catch (err) {
+    error = err?.message || 'перевірте принтер'
+  }
+  const body = { id, ...(error ? { error } : {}) }
+  // відповідь загубилась — ще раз (чек уже надруковано, пристрій чекає на підсумок)
+  await call('/api/terminal/print/result', body).catch(() => new Promise((resolve) => setTimeout(resolve, 1500)).then(() => call('/api/terminal/print/result', body)))
 }
 
 async function onJob({ id }) {
@@ -120,7 +164,7 @@ async function onJob({ id }) {
     return // уже взято, скасовано або запізно — нічого не проводимо
   }
   // термінал, прив’язаний до цієї каси на цьому комп’ютері (lib/device-terminals.js)
-  const network = getNetworksSnapshot().find((n) => n.id === job.networkId)
+  const network = networkOf(job.networkId)
   const terminal = deviceTerminalFor(network, job.registrarId)
   if (!terminal) return finish(id, { error: { code: 'unavailable', message: 'До цієї каси на цьому комп’ютері термінал не прив’язано. Перевірте налаштування магазину → «Каса».' } })
   if (terminalBusyHere(terminal)) return finish(id, { error: { code: 'unavailable', message: 'Термінал зайнятий іншою оплатою. Завершіть її й повторіть.' } })
@@ -153,22 +197,8 @@ export function startTerminalHost() {
     if (detail?.type === 'find') onFind(detail).catch(() => {})
     else if (detail?.type === 'job') onJob(detail).catch((err) => finish(detail.id, { error: { code: 'unavailable', message: err?.message ?? 'Помилка програми каси', midway: Boolean(ops.get(detail.id)) } }))
     else if (detail?.type === 'cancel') onCancel(detail)
+    else if (detail?.type === 'print') onPrint(detail).catch(() => {})
   })
   // програму закрили, поки результат не дійшов, — відправити зараз
   for (const record of readResults()) sendResult(record)
 }
-
-/* ---------- телефони каси (QR, власник 2026-12-10) ---------- */
-
-/** Новий одноразовий код на 2 хв для QR: { code, expiresAt }. Лише тут — у програмі EBox на комп’ютері каси. */
-export const pairCodeFor = (networkId, kasaId) => call('/api/terminal/pair/code', { networkId, kasaId })
-
-/** Підключені до каси телефони: [{ id, userName, deviceName, deviceType, at, active }]. */
-export async function kasaPhones(networkId, kasaId) {
-  const query = new URLSearchParams({ networkId, kasaId })
-  const { phones } = await apiFetch(`/api/terminal/phones?${query}`, { token: tokenNow() })
-  return phones
-}
-
-/** «Відключити» телефон від каси. */
-export const removeKasaPhone = (networkId, kasaId, id) => call('/api/terminal/phones/remove', { networkId, kasaId, id })

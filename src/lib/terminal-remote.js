@@ -1,19 +1,18 @@
 /**
- * Оплата карткою з телефона чи браузера на термінал каси (рішення власника 2026-11-24): шукаємо термінали кас, до яких цей
- * телефон підключили QR-кодом на комп’ютері каси (власник 2026-12-10), і передаємо суму одному з них (server/terminals.js,
- * server/terminal-phones.js; бік комп’ютера — lib/terminal-host.js). Інтерфейс — як у lib/terminal.js runTerminal: { done, interrupt }, помилки — TerminalError.
+ * Оплата карткою з телефона чи браузера на термінал каси (рішення власника 2026-11-24): сума йде на термінал, прив’язаний до
+ * вибраної каси, — вибору термінала на пристрої немає, доступ — за роллю (власник 2026-12-16; server/terminals.js,
+ * server/till.js; бік комп’ютера — lib/terminal-host.js). Інтерфейс — як у lib/terminal.js runTerminal: { done, interrupt }, помилки — TerminalError.
  *
  * Гроші: id операції дає телефон і пам’ятає його (ebox.terminal.pending) до проведеного чека: сторінку закрили чи зв’язок
  * обірвався посеред оплати — recoverPending дізнається, чи вона пройшла, і чек проводиться без другого списання.
  */
 import { apiFetch } from '@/lib/api'
 import { getAccountToken, getCurrentUser } from '@/lib/auth'
-import { allKasy } from '@/lib/kasy-core'
 import { TerminalError, terminalsHere } from '@/lib/terminal'
+import { tillHere } from '@/lib/till-print'
 
 const PENDING_KEY = 'ebox.terminal.pending'
 const PENDING_KEEP_MS = 12 * 60 * 60 * 1000
-const LAST_KEY = 'ebox.terminal.last' // останній вибраний термінал на цьому пристрої (магазин → key)
 const FIND_WAIT_MS = 6000
 const POLL_MS = 800
 const WAIT_MS = 230 * 1000
@@ -29,12 +28,12 @@ const findSignal = () => AbortSignal.timeout?.(FIND_WAIT_MS)
 
 /**
  * Термінал для оплати тут через комп’ютер каси: { connection: 'remote', … } або null — у програмі для Windows (там термінал
- * свій) чи коли в жодної каси магазину термінала немає (картка — як раніше, без термінала).
+ * свій) чи коли у вибраної каси термінала немає: картка — як раніше, без термінала.
  */
 export function remoteTerminalFor(network, store) {
   if (terminalsHere() || !network || !store) return null
-  const has = allKasy(network).some((k) => k.storeId === store.id && k.terminal)
-  return has ? { connection: 'remote', networkId: network.id, storeId: store.id } : null
+  const till = tillHere({ networkId: network.id, storeId: store.id })
+  return till?.terminal ? { connection: 'remote', networkId: network.id, storeId: store.id, kasaId: till.id } : null
 }
 
 export const isRemote = (terminal) => terminal?.connection === 'remote'
@@ -44,23 +43,11 @@ export const isRemote = (terminal) => terminal?.connection === 'remote'
  * found — з findRemoteTerminals. null — комп’ютер каси відповів.
  */
 export function remoteTroubleText(found) {
-  if (!found) return 'Немає зв’язку з сервером EBox. Перевірте інтернет на телефоні.'
-  if (found.configured === false) return 'До кас магазину не підключено термінал. Підключіть його в програмі EBox на комп’ютері каси.'
-  if (!found.paired?.length) return 'Цей телефон ще не підключено до термінала каси. Натисніть кнопку з карткою вгорі → «Підключити до термінала».'
+  if (!found) return 'Немає зв’язку з EBox. Перевірте інтернет.'
   if (!found.hosts) return 'Комп’ютер каси не на зв’язку з EBox. Відкрийте на ньому програму EBox (не сайт у браузері) і перевірте інтернет.'
   if (!found.answered) return 'Комп’ютер каси знайдено, але програма EBox на ньому не відповіла. Перезапустіть її.'
   return null
 }
-
-/* ---------- телефони каси (QR) ---------- */
-
-/** Посилання в QR: камера телефона відкриває EBox і підключає (сторінка #/pair/КОД). */
-export const pairLink = (code) => `https://ebox.org.ua/#/pair/${code}`
-/** «4F7K9QZ2» → «4F7K 9QZ2» — читати й вводити вручну. */
-export const spacedCode = (code) => String(code ?? '').replace(/^(.{3})(.+)$/, '$1–$2')
-
-/** Телефон: віддати код з QR (чи введений) → { kasaId, kasaName, storeId, storeName }. */
-export const pairPhone = (code) => call('/api/terminal/pair', { code })
 
 /* ---------- пошук ---------- */
 
@@ -80,26 +67,21 @@ const writeJson = (key, value) => {
   }
 }
 
-export function rememberTerminal(storeId, key) {
-  writeJson(LAST_KEY, { ...(readJson(LAST_KEY) ?? {}), [storeId]: key })
-}
-
 /**
- * Термінали підключених кас на зв’язку: { findId, paired, hosts, terminals: [{ key, name, storeName, host, here, state, last }] }
- * (останній вибраний на цьому пристрої — першим). paired — id кас магазину, до яких підключено цей телефон (порожньо — ще
- * не підключено); hosts 0 — немає комп’ютера з програмою EBox на зв’язку.
+ * Термінал і принтер каси kasaId: { findId, hosts, terminals: [{ key, name, host, here, state }], printer }.
+ * hosts 0 — немає комп’ютера з програмою EBox на зв’язку;
+ * printer — { name, state } принтер чеків її комп’ютера, null — жоден не відповів, що каса його.
  */
-export async function findRemoteTerminals({ networkId, storeId }) {
+export async function findRemoteTerminals({ networkId, storeId, kasaId }) {
   let started
   try {
-    started = await call('/api/terminal/find', { networkId, storeId }, findSignal())
+    started = await call('/api/terminal/find', { networkId, storeId, kasaId }, findSignal())
   } catch (err) {
     throw new TerminalError(err?.message || 'Немає зв’язку з сервером.')
   }
-  const last = readJson(LAST_KEY)?.[storeId]
   let terminals = []
-  let lastStates = []
   let answered = 0
+  let printer = null
   if (started.hosts > 0) {
     const until = Date.now() + FIND_WAIT_MS
     for (;;) {
@@ -107,8 +89,8 @@ export async function findRemoteTerminals({ networkId, storeId }) {
       try {
         const page = await call(`/api/terminal/find?id=${encodeURIComponent(started.id)}`, undefined, findSignal())
         terminals = page.terminals
-        lastStates = page.last ?? []
         answered = page.answered ?? 0
+        printer = page.printer ?? null
         if (page.done) break
       } catch (err) {
         if (!err?.offline) throw new TerminalError(err?.message || 'Не вдалося знайти термінал.')
@@ -119,14 +101,11 @@ export async function findRemoteTerminals({ networkId, storeId }) {
   return {
     findId: started.id,
     hosts: started.hosts,
-    away: started.away ?? 0,
-    paired: Array.isArray(started.paired) ? started.paired : [],
-    // configured false — жодна каса не має термінала; answered — скільки комп’ютерів відповіли
+    // configured false — у каси немає термінала; answered — скільки комп’ютерів відповіли
     configured: started.configured !== false,
     answered,
-    // відв’язані термінали кас (lastTerminal): лише стан, оплати на них немає
-    last: lastStates,
-    terminals: terminals.map((t) => ({ ...t, last: t.key === last })).sort((a, b) => Number(b.last) - Number(a.last)),
+    terminals,
+    printer,
   }
 }
 

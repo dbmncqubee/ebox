@@ -3,8 +3,8 @@
  * може, тож посередник — комп’ютер із програмою EBox у тій самій локальній мережі:
  *   телефон → сервер → комп’ютер (живий канал, подія terminal) → термінал → комп’ютер → сервер → телефон.
  *
- *   find  — телефон питає, комп’ютери мережі відповідають, які термінали кас зараз на зв’язку (found). Лише термінали кас,
- *           до яких ЦЕЙ телефон підключили QR-кодом на комп’ютері каси (server/terminal-phones.js, власник 2026-12-10);
+ *   find  — телефон питає, комп’ютери мережі відповідають, які термінали кас зараз на зв’язку і який у каси принтер чеків
+ *           (found). Лише каса, вибрана на цьому пристрої; доступ — за роллю в магазині (server/till.js);
  *           адреси в інтернеті більше не порівнюємо (IPv4 / IPv6, VPN, два провайдери ламали «ту саму мережу»).
  *   pay   — завдання (purchase / refund) одному комп’ютеру: queued → running → approved | declined | failed;
  *           не взяв за QUEUE_SEC — expired (після цього взяти його вже не можна: запізнілого списання не буде).
@@ -19,7 +19,7 @@ import { ApiError, toAccount } from './auth.js'
 import { loadNetwork, pool } from './db.js'
 import { clientIp } from './login-guard.js'
 import { hostsOf, sendToHost } from './sync.js'
-import { pairedKasy } from './terminal-phones.js'
+import { canSell, tillOf } from './till.js'
 import { findReceipts } from './receipts.js'
 import { readRefundPermit } from './pricing.js'
 import { allKasy } from '../src/lib/kasy-core.js'
@@ -153,26 +153,25 @@ const keyOf = (networkId, terminal, hostId) => (terminal.connection === 'usb' ? 
 
 /* ---------- пошук ---------- */
 
-const finds = new Map() // id → { userId, network, storeId, ip, expect: Set(hostId), answers: Map(hostId → { ip, name, items }), at }
+const finds = new Map() // id → { userId, network, storeId, kasaId, expect: Map(hostId → userId), answers: Map(hostId → { ip, name, items, printer }), at }
 
 /**
- * POST /api/terminal/find { networkId, storeId } → { id, configured, paired, hosts }: спитати комп’ютери мережі про термінали
- * кас цього магазину, до яких підключено ЦЕЙ телефон. paired — id таких кас; порожньо — телефон ще не підключено (комп’ютери
- * не питаємо). hosts — скільки комп’ютерів з програмою EBox мережі на зв’язку.
+ * POST /api/terminal/find { networkId, storeId, kasaId, only? } → { id, configured, kasaId, hosts }: спитати комп’ютери мережі про
+ * термінал і принтер вибраної каси (only: 'printer' — лише принтер, термінал не чіпаємо: швидко). Доступ — за роллю
+ * (saleNetwork). hosts — скільки комп’ютерів з програмою EBox мережі на зв’язку. paired — для сторінок, відкритих до оновлення.
  */
 export async function find(_req, who, body) {
   const { network, storeId } = await saleNetwork(who, body)
   const now = Date.now()
   for (const [key, value] of finds) if (now - value.at > FIND_MS) finds.delete(key)
-  // і каса без термінала, але з останнім відв’язаним (lastTerminal) — телефон перевіряє його зв’язок
-  const configured = allKasy(network).some((k) => k.storeId === storeId && (k.terminal || k.lastTerminal))
-  const paired = configured ? await pairedKasy(who, network, storeId) : []
-  const hosts = paired.length ? hostsOf(`net:${network.id}`) : []
+  const kasa = tillOf(network, storeId, str(body?.kasaId, 100))
+  const only = body?.only === 'printer' ? { only: 'printer' } : {}
+  const hosts = hostsOf(`net:${network.id}`)
   const id = crypto.randomUUID()
   // хто «тримає» кожен комп’ютер (акаунт його живого каналу): відповідати за нього й виконувати оплати може лише він (аудит 2026-12-08)
-  finds.set(id, { userId: who.user.id, network, storeId, paired: new Set(paired), expect: new Map(hosts.map((h) => [h.hostId, h.userId])), answers: new Map(), at: now })
-  for (const host of hosts) sendToHost(host.hostId, { type: 'find', id, networkId: network.id })
-  return { id, configured, paired, hosts: hosts.length, away: 0 }
+  finds.set(id, { userId: who.user.id, network, storeId, kasaId: kasa.id, expect: new Map(hosts.map((h) => [h.hostId, h.userId])), answers: new Map(), at: now })
+  for (const host of hosts) sendToHost(host.hostId, { type: 'find', id, networkId: network.id, kasaId: kasa.id, ...only })
+  return { id, configured: Boolean(kasa.terminal), kasaId: kasa.id, paired: [kasa.id], hosts: hosts.length }
 }
 
 /** POST /api/terminal/found { id, hostId, name, terminals: [{ registrarId, state: 'ok' | 'busy' }] } — відповідь комп’ютера. */
@@ -182,26 +181,26 @@ export async function found(req, who, body) {
   if (!entry || !entry.expect.has(hostId) || entry.expect.get(hostId) !== who.user.id) return { ok: false }
   rulesIn(entry.network, who.user.id) // лише учасник цієї мережі
   const list = Array.isArray(body?.terminals) ? body.terminals.slice(0, 50) : []
+  const printer = body?.printer && typeof body.printer === 'object' ? body.printer : null
   entry.answers.set(hostId, {
     ip: clientIp(req),
+    // комп’ютер, на якому працює каса пристрою: який принтер чеків на ньому вибрано (rank — наскільки каса «його»)
+    printer: printer ? { rank: Number(printer.rank) || 0, name: str(printer.name, 100), state: printer.state === 'ok' ? 'ok' : printer.state === 'missing' ? 'missing' : 'none' } : null,
     name: str(body?.name, 60),
-    items: list.map((t) => ({ registrarId: str(t?.registrarId), state: t?.state === 'busy' ? 'busy' : 'ok', last: t?.last === true })),
+    items: list.map((t) => ({ registrarId: str(t?.registrarId), state: t?.state === 'busy' ? 'busy' : 'ok' })),
   })
   return { ok: true }
 }
 
-/** Знайдені термінали для телефона: лише кас, до яких його підключено; однаковий термінал — один раз. */
+/** Знайдений термінал вибраної каси; той самий термінал від кількох комп’ютерів — один раз. */
 function terminalsOf(entry) {
   const regs = new Map(registrarsWithTerminal(entry.network).map((r) => [r.registrarId, r]))
   const out = new Map()
   for (const [hostId, answer] of entry.answers) {
     if (!entry.expect.has(hostId)) continue
     for (const item of answer.items) {
-      // відв’язаний термінал — лише стан для телефона (lastOf), оплати на нього немає
-      if (item.last) continue
       const reg = regs.get(item.registrarId)
-      // лише каси, до яких підключено цей телефон (QR-код на комп’ютері каси)
-      if (!reg || !entry.paired.has(reg.registrarId)) continue
+      if (!reg || reg.registrarId !== entry.kasaId) continue
       const key = keyOf(entry.network.id, reg.terminal, hostId)
       const usb = reg.terminal.connection === 'usb'
       // host — що показати касиру: USB — комп’ютер, до якого під’єднано; мережевий — адреса термінала в мережі магазину
@@ -221,18 +220,17 @@ function findOf(who, id) {
   return entry
 }
 
-/** Стан відв’язаних терміналів підключених кас (lastTerminal): [{ registrarId, state }] — лише показати. */
-function lastOf(entry) {
-  const off = new Set(allKasy(entry.network).filter((k) => !k.terminal && k.lastTerminal).map((k) => k.id))
-  const out = new Map()
-  for (const [hostId, answer] of entry.answers) {
-    if (!entry.expect.has(hostId)) continue
-    for (const item of answer.items) if (item.last && off.has(item.registrarId) && entry.paired.has(item.registrarId)) out.set(item.registrarId, { registrarId: item.registrarId, state: item.state })
-  }
-  return [...out.values()]
+/** Принтер чеків каси: { name, state } або null — жоден комп’ютер, що може друкувати в цьому магазині, не відповів, що каса його. */
+function printerOf(entry) {
+  const [best] = [...entry.answers]
+    .filter(([hostId, a]) => a.printer && canSell(entry.network, entry.expect.get(hostId), entry.storeId))
+    .map(([, a]) => a.printer)
+    // спершу комп’ютери, де принтер справді є, далі — чия каса більше
+    .sort((a, b) => Number(b.state === 'ok') - Number(a.state === 'ok') || a.rank - b.rank)
+  return best ? { name: best.name, state: best.state } : null
 }
 
-/** GET /api/terminal/find?id= → { done, terminals: [{ key, registrarId, name, storeName, host, here, state }], last: [{ registrarId, state }] }. */
+/** GET /api/terminal/find?id= → { done, answered, terminals: [{ key, registrarId, name, storeName, host, here, state }], printer: { name, state } | null }. */
 export async function findResult(who, url) {
   const entry = findOf(who, url.searchParams.get('id'))
   return {
@@ -241,7 +239,7 @@ export async function findResult(who, url) {
     answered: entry.answers.size,
     // registrarId — каса з терміналом (телефон показує стан термінала кожної каси магазину)
     terminals: terminalsOf(entry).map(({ hostId: _hostId, ...t }) => t),
-    last: lastOf(entry),
+    printer: printerOf(entry),
   }
 }
 

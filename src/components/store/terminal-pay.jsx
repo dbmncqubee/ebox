@@ -5,7 +5,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFoo
 import { Button } from '@/components/ui/button'
 import { formatUah } from '@/lib/currencies'
 import { runTerminal, TerminalError, terminalStatusOf } from '@/lib/terminal'
-import { allowLocalRefund, clearPendingPayment, findRemoteTerminals, finishLocalRefund, isRemote, recordLocalPurchase, remoteTroubleText, rememberTerminal, runRemote } from '@/lib/terminal-remote'
+import { allowLocalRefund, clearPendingPayment, findRemoteTerminals, finishLocalRefund, isRemote, recordLocalPurchase, remoteTroubleText, runRemote } from '@/lib/terminal-remote'
 import { cn, newId } from '@/lib/utils'
 
 /**
@@ -19,9 +19,8 @@ import { cn, newId } from '@/lib/utils'
  * на зв’язку (значок у шапці кошика червоний), — це вікно одразу, без спроби з’єднатися. Обрив, коли сума вже на
  * терміналі, — ще й попередження перевірити чек термінала. Відмова банку — «Скасувати» або «Спробувати ще раз».
  *
- * Телефон і браузер (terminal.connection 'remote', рішення власника 2026-11-24 і 2026-12-02): спершу шукаємо термінали кас
- * магазину в цій самій локальній мережі (через комп’ютери з програмою, lib/terminal-remote). Один — сума одразу на нього;
- * кілька — вікно «На який термінал?» (+ «Оплата на терміналі вручну»); жодного чи немає зв’язку — «Термінал не знайдено»:
+ * Телефон і браузер (terminal.connection 'remote'): сума йде сама на термінал каси, до якої підключено цей пристрій, — вибору
+ * немає (власник 2026-12-16; lib/terminal-remote). Не на зв’язку чи зайнятий — «Термінал не знайдено» / «Термінал зайнятий»:
  * «Перевірити з’єднання ще раз» або «Оплата на терміналі вручну». Мовчки без термінала більше не проводимо.
  */
 /** Касир провів суму на терміналі вручну (термінал не на зв’язку з програмою): чек — без даних картки. */
@@ -110,7 +109,7 @@ export function useTerminalPay({ inline = false, keep = null } = {}) {
 
   const onStage = (job) => (stage) => setState((current) => (current && pending.current === job ? { ...current, stage } : current))
 
-  // телефон: сума — на вибраний термінал
+  // телефон: сума — на термінал каси
   const payRemote = useCallback(
     (job, target) => {
       job.interrupted = false
@@ -120,7 +119,7 @@ export function useTerminalPay({ inline = false, keep = null } = {}) {
     [track]
   )
 
-  // телефон: знайти термінали кас магазину → один — одразу, кілька — вибір, жодного (чи немає зв’язку) — «Термінал не знайдено»
+  // телефон: термінал каси цього пристрою на зв’язку — сума одразу на нього; ні — «Термінал не знайдено» / «Термінал зайнятий»
   const searchRemote = useCallback(
     async (job) => {
       const view = { kind: job.kind, amount: job.amount, error: null }
@@ -134,27 +133,18 @@ export function useTerminalPay({ inline = false, keep = null } = {}) {
       }
       clearTimeout(opening)
       if (pending.current !== job) return
-      // лише термінали кас цього магазину: чек іде на касу магазину
-      const terminals = (found?.terminals ?? []).filter((t) => t.here)
-      if (!terminals.length) {
+      // сервер віддає лише термінал каси, до якої підключено цей пристрій, у цьому магазині
+      const target = (found?.terminals ?? []).find((t) => t.here)
+      if (!target) {
         // точна причина: немає комп’ютера, інша мережа, програма не відповіла; відповіла — термінал не відповідає
         setState({ ...view, stage: 'notfound', trouble: remoteTroubleText(found) ?? 'Комп’ютер каси відповів, але термінал не на зв’язку з ним. Перевірте термінал.' })
         return
       }
-      job.findId = found.findId
-      // один термінал у магазині — сума одразу на нього
-      if (terminals.length === 1 && terminals[0].state === 'ok') return payRemote(job, { findId: found.findId, key: terminals[0].key })
-      setState({ ...view, stage: 'choose', terminals })
-    },
-    [payRemote]
-  )
-
-  const choose = useCallback(
-    (terminal) => {
-      const job = pending.current
-      if (!job) return
-      rememberTerminal(job.terminal.storeId, terminal.key)
-      payRemote(job, { findId: job.findId, key: terminal.key })
+      if (target.state === 'busy') {
+        setState({ ...view, stage: 'notfound', busy: true, trouble: 'На ньому зараз інша оплата. Зачекайте, поки вона закінчиться, і перевірте ще раз.' })
+        return
+      }
+      payRemote(job, { findId: found.findId, key: target.key })
     },
     [payRemote]
   )
@@ -262,7 +252,7 @@ export function useTerminalPay({ inline = false, keep = null } = {}) {
     job.op.interrupt()
   }, [])
 
-  const props = { state, onInterrupt: interrupt, onRetry: () => start(), onManual: manual, onCancel: cancel, onChoose: choose, onNotPaid: notPaid, remote: isRemote(pending.current?.terminal) }
+  const props = { state, onInterrupt: interrupt, onRetry: () => start(), onManual: manual, onCancel: cancel, onNotPaid: notPaid, remote: isRemote(pending.current?.terminal) }
   return {
     run,
     active: Boolean(state),
@@ -293,11 +283,11 @@ function TerminalPayDialog({ state, ...props }) {
 /**
  * Стан операції на терміналі — у вікні (TerminalPayDialog) чи прямо в панелі «Оплата» каси (inline):
  *   з’єднання → «Прикладіть картку до термінала» і сума → (скасування) → відповідь;
- *   не відповідає / не знайдено / вибір термінала — ✕ у куті (скасувати) і кнопки одна під одною: «Перевірити з’єднання
+ *   не відповідає / не знайдено / зайнятий — ✕ у куті (скасувати) і кнопки одна під одною: «Перевірити з’єднання
  *   ще раз» (головна) і «Ручне введення» («Оплата на терміналі вручну» на телефоні);
  *   відмова банку — «Скасувати» / «Спробувати ще раз».
  */
-function TerminalPayView({ view, inline = false, onInterrupt, onRetry, onManual, onCancel, onChoose, onNotPaid, remote = false }) {
+function TerminalPayView({ view, inline = false, onInterrupt, onRetry, onManual, onCancel, onNotPaid, remote = false }) {
   // у панелі — звичайні елементи (заголовок, опис і кнопки вікна працюють лише всередині вікна)
   const Title = inline ? 'h2' : AlertDialogTitle
   const Footer = inline ? 'div' : AlertDialogFooter
@@ -306,9 +296,8 @@ function TerminalPayView({ view, inline = false, onInterrupt, onRetry, onManual,
   const failed = view.stage === 'failed'
   const unavailable = failed && view.error?.code !== 'declined'
   const searching = view.stage === 'searching'
-  const choosing = view.stage === 'choose'
   const notFound = view.stage === 'notfound'
-  const working = !failed && !choosing && !notFound
+  const working = !failed && !notFound
 
   let icon = refund ? Undo2 : CreditCard
   let tone = 'text-primary'
@@ -317,16 +306,12 @@ function TerminalPayView({ view, inline = false, onInterrupt, onRetry, onManual,
   if (searching) {
     icon = ScanSearch
     title = 'Шукаємо термінал'
-    text = 'Питаємо комп’ютери з програмою EBox, які термінали на зв’язку…'
-  }
-  if (choosing) {
-    title = 'На який термінал?'
-    text = 'Виберіть термінал — сума з’явиться на ньому.'
+    text = 'Питаємо комп’ютер каси, чи термінал на зв’язку…'
   }
   if (notFound) {
     icon = TriangleAlert
     tone = 'text-gs-amber-fg'
-    title = 'Термінал не знайдено'
+    title = view.busy ? 'Термінал зайнятий' : 'Термінал не знайдено'
     text = `${view.trouble ?? 'Телефон не бачить терміналів магазину.'} Або ${refund ? 'поверніть суму' : 'наберіть суму'} на терміналі самі.`
   }
   if (view.stage === 'connecting') text = 'З’єднуємося з терміналом…'
@@ -355,8 +340,8 @@ function TerminalPayView({ view, inline = false, onInterrupt, onRetry, onManual,
     text = view.error?.message || 'Термінал відхилив операцію.'
   }
   const Icon = icon
-  // ✕ у куті — скасувати (вікна з вибором: не відповідає, не знайдено, вибір термінала)
-  const closable = unavailable || choosing || notFound
+  // ✕ у куті — скасувати (вікна з вибором: не відповідає, не знайдено)
+  const closable = unavailable || notFound
   const manualLabel = remote ? (refund ? 'Повернення на терміналі вручну' : 'Оплата на терміналі вручну') : 'Ручне введення'
 
   // у панелі (власник 2026-12-05: «в стиле всего сайта… по центру панели, а не вверху, с кнопкой отменить»; «не должно остаться
@@ -396,35 +381,9 @@ function TerminalPayView({ view, inline = false, onInterrupt, onRetry, onManual,
             {refund ? 'повернення' : 'оплату'}: якщо так — «{manualLabel}» (вдруге не проводьте), якщо ні — {remote ? `«${refund ? 'Повернення' : 'Оплати'} не було»` : '«Повторити з’єднання»'}.
           </p>
         )}
-        {choosing && (
-          <ul className="flex max-h-72 w-full flex-col gap-2 overflow-y-auto p-1" aria-label="Термінали">
-            {view.terminals.map((t) => (
-              <li key={t.key}>
-                <button
-                  type="button"
-                  disabled={t.state === 'busy'}
-                  onClick={() => onChoose(t)}
-                  className="flex min-h-14 w-full items-center gap-3 rounded-md px-3 py-2 text-left outline-none transition-colors enabled:hover:bg-gs-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:opacity-50"
-                >
-                  <CreditCard className="size-5 shrink-0" aria-hidden="true" />
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="truncate text-sm font-medium">{[`Каса «${t.name}»`, t.host].filter(Boolean).join(' · ')}</span>
-                    <span className="truncate text-xs text-muted-foreground">
-                      {[t.state === 'busy' ? 'зайнятий оплатою' : 'на зв’язку', t.last ? 'минулого разу' : ''].filter(Boolean).join(' · ')}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
         </Body>
-        <Footer className={cn(inline ? 'flex w-full flex-col gap-3 pt-1' : 'm-0 w-full border-0 bg-transparent p-1', inline ? null : unavailable || choosing || notFound ? 'flex-col gap-2 sm:flex-col' : 'sm:flex-row [&>*]:sm:flex-1')}>
-          {choosing ? (
-            <Button type="button" variant="secondary" className={wide} onClick={onManual}>
-              {manualLabel}
-            </Button>
-          ) : notFound ? (
+        <Footer className={cn(inline ? 'flex w-full flex-col gap-3 pt-1' : 'm-0 w-full border-0 bg-transparent p-1', inline ? null : unavailable || notFound ? 'flex-col gap-2 sm:flex-col' : 'sm:flex-row [&>*]:sm:flex-1')}>
+          {notFound ? (
             <>
               <Button type="button" className={wide} onClick={onRetry}>
                 Перевірити з’єднання ще раз

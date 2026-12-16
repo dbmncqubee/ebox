@@ -115,7 +115,6 @@ export function updateKasy(networkId, storeId, updater) {
       cashierId: k.cashierId ?? null,
       prroId: k.prroId ?? null,
       ...(k.terminal ? { terminal: k.terminal } : {}),
-      ...(k.lastTerminal ? { lastTerminal: k.lastTerminal } : {}),
     }))
     if (!next.length) throw new NetworkError('У магазині має лишитися хоча б одна каса', { code: 'LAST_KASA' })
     const updated = { ...network, cashRegisters: [...(network.cashRegisters ?? []).filter((k) => k?.storeId !== storeId), ...next] }
@@ -137,17 +136,10 @@ export async function addKasa(networkId, storeId) {
   return id
 }
 
-/**
- * Змінити касу: patch — { name?, cashierId?, prroId?, terminal?, lastTerminal? } (null — прибрати). Термінал відв’язали
- * («Без термінала») — каса його пам’ятає (lastTerminal), щоб з телефона можна було вибрати знову.
- */
+/** Змінити касу: patch — { name?, cashierId?, prroId?, terminal? } (null — прибрати). */
 export const patchKasa = (networkId, storeId, kasaId, patch) =>
   updateKasy(networkId, storeId, (list) =>
-    list.map((k) => {
-      if (k.id !== kasaId) return k
-      const remember = 'terminal' in patch && !patch.terminal && k.terminal && !('lastTerminal' in patch)
-      return { ...k, ...patch, ...(remember ? { lastTerminal: k.terminal } : {}) }
-    })
+    list.map((k) => (k.id === kasaId ? { ...k, ...patch } : k))
   )
 
 /** Видалити касу (крім останньої). */
@@ -310,5 +302,8 @@ export function receiptPlace(network, storeId, registrarId, prroId = null) {
     // назва ПРРО з ДПС, від якого чек (зміни, не каси зараз); та сама, що в налаштуваннях каси (lib/kasy-core.js)
     registrarName: (registrar ? String(registrar.name ?? '').trim() || `ФН ${registrar.fiscalNumber}` : null) ?? kasa?.name ?? null,
     storeName: store?.name ?? null,
+    // чий документ — на принтер якої каси друкувати (lib/till-print)
+    networkId: network?.id ?? null,
+    storeId,
   }
 }

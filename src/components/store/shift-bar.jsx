@@ -23,6 +23,8 @@ import { can, canNetwork } from '@/lib/networks'
 import { pointSettingsPath } from '@/lib/routes'
 import { noDpsParts } from '@/lib/kasy-core'
 import { receiptPlace, REGISTRAR_MODES, registrarsHere } from '@/lib/prro'
+import { terminalsHere } from '@/lib/terminal'
+import { askTill, chooseTill, getTillChoiceSnapshot, subscribeTillChoice } from '@/lib/till-choice'
 import { deviceTerminalFor, getDeviceTerminalsSnapshot, subscribeDeviceTerminals } from '@/lib/device-terminals'
 import { cashInDrawer, closeShift, openShift, serviceCash, shiftNumberOf, shiftTotals } from '@/lib/shifts'
 import { isMyShift, pickRegistrar, useCashStatus, useServerOnline } from '@/lib/cash'
@@ -51,7 +53,8 @@ function openedLabel(iso) {
  * Зміна — рядок праворуч від пошуку: стан (крапка → «Каса 1 · Зміну не відкрито») → режим →
  * «Відкрити зміну» / «Закрити зміну». Між частинами 16px; на телефоні — під пошуком,
  * з переносом. Без ключа КЕП зміну не відкрити. Закрили зміну — одразу вікно з чеком Z-звіту.
- * Касу НЕ вибирають (lib/cash pickRegistrar): каса з терміналом цього комп’ютера → каса з відкритою зміною → перша; від чийого
+ * Каса (lib/cash pickRegistrar): вибрана на початку роботи, коли їх кілька (store/till-picker.jsx, власник 2026-12-16) → каса з терміналом цього
+ * комп’ютера → каса з відкритою зміною → перша; від чийого
  * імені продають — касир ДПС каси (налаштування магазину → «Каса», lib/kasy-core.js).
  * Немає каси в магазині → «Немає каси», продавати не можна.
  */
@@ -71,9 +74,10 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
   const registrars = registrarsHere(network, store.id, cash)
   const serverOnline = useServerOnline(cash)
   const myCashierId = cash.cashier?.cashierId ?? null
-  // каса для мене: з терміналом цього комп’ютера → з відкритою зміною → перша
+  // каса для мене: вибрана тут → з терміналом цього комп’ютера → з відкритою зміною → перша
   // (перерисувати, коли змінився список терміналів цього комп’ютера)
   useSyncExternalStore(subscribeDeviceTerminals, getDeviceTerminalsSnapshot, getDeviceTerminalsSnapshot)
+  useSyncExternalStore(subscribeTillChoice, getTillChoiceSnapshot, getTillChoiceSnapshot)
   const registrar = pickRegistrar(registrars, shifts)
   const shift = registrar ? shifts[registrar.id] : null
   const isMine = isMyShift(shift, { cashierId: myCashierId, mineIds: cash.mineIds })
@@ -142,6 +146,12 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
           {canCash && (
             <Button asChild>
               <Link to={pointSettingsPath(network.id, 'stores', store.id)}>Налаштувати касу</Link>
+            </Button>
+          )}
+          {/* кас кілька — не тупик: повернутись до вибору каси */}
+          {registrars.length > 1 && (
+            <Button type="button" variant="secondary" onClick={() => askTill(store.id)}>
+              Вибрати іншу касу
             </Button>
           )}
         </CenterState>
@@ -341,6 +351,8 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
           description={`Чеків: ${totals.count} · разом ${formatUah(totals.total)} (готівка ${formatUah(totals.cash)}, картка ${formatUah(totals.card)})`}
           confirmLabel="Закрити зміну"
           onConfirm={async () => {
+            // зміна перейшла через північ: каса — сьогоднішня, інакше замість Z-звіту одразу стане «На якій касі працюєте?»
+            chooseTill(store.id, registrar.id)
             const closed = await closeShift(registrar.id)
             if (closed) {
               setZReport({ doc: { kind: 'z', shift: closed }, place: receiptPlace(network, store.id, registrar.id, closed.prroId ?? null) })
@@ -354,7 +366,11 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
         doc={zReport?.doc}
         place={zReport?.place}
         open={zOpen}
-        onOpenChange={setZOpen}
+        onOpenChange={(open) => {
+          setZOpen(open)
+          // зміну закрито, Z-звіт подивились — знову початок роботи: кас кілька — питаємо, на якій далі
+          if (!open && zReport?.doc.kind === 'z') askTill(store.id)
+        }}
       />
       {isMine && (
         <ServiceCashDialog
@@ -363,7 +379,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
           shift={shift}
           onDone={(op) => {
             setServiceType(null)
-            setZReport({ doc: { kind: 'service', op }, place: receiptPlace(network, store.id, registrar.id) })
+            setZReport({ doc: { kind: 'service', op, shift }, place: receiptPlace(network, store.id, registrar.id) })
             setZOpen(true)
           }}
           network={network}
@@ -381,11 +397,11 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
   if (layout === 'header') {
     return (
       <>
-        {/* термінал каси (програма для Windows): кнопка-іконка ліворуч від кнопки зміни — стан і «Змінити термінал…» (правило «Каси»). Немає
-            термінала — та сама кнопка без крапки, відкриває вибір термінала (лише з правилом «Каси»). Телефон і сайт — кнопка
-            «Термінали магазину» поруч із пошуком (pages/sale-page.jsx) */}
-        {(selling || autoOpen) && registrar && (
-          <KasaTerminalButton network={network} store={store} terminal={terminal} kasaId={registrar.id} kasaName={registrar.name} status={terminalStatus.status} onCheck={terminalStatus.recheck} />
+        {/* термінал каси (програма для Windows): кнопка-іконка ліворуч від кнопки зміни, і до відкриття зміни; меню — стан,
+            «Перевірити зв’язок» і «Змінити термінал…» (правило «Каси»). Немає термінала — та сама кнопка без крапки, відкриває вибір
+            термінала (лише з правилом «Каси») */}
+        {(selling || autoOpen) && terminalsHere() && (
+          <KasaTerminalButton network={network} store={store} terminal={terminal} kasaId={registrar.id} status={terminalStatus.status} onCheck={terminalStatus.recheck} />
         )}
         {afterTerminal}
         {autoOpen && <AutoOpenButton busy={busy} error={error} onOpen={() => onOpen()} />}

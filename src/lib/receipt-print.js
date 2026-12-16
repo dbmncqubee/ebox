@@ -28,6 +28,7 @@ import qrcode from 'qrcode-generator'
 import { googleFontsUrl } from '@/lib/google-fonts'
 import { escapeHtml, getPrinterSettings, printHtml, RECEIPT_WIDTHS } from '@/lib/printers'
 import { UNITS } from '@/lib/products'
+import { printAtTill, printTillId } from '@/lib/till-print'
 import { phoneLabel } from '@/lib/customers'
 import { receiptUrl } from '@/lib/ereceipt'
 import { receiptParts, serviceTotals, shiftNumberOf, shiftTotals } from '@/lib/shifts'
@@ -95,9 +96,9 @@ const wrap = (items) => {
 /** Шрифт і поля чека — однакові для всіх (шрифт — відкритий Google, без системних запасних). */
 const TAPE = { font: 'JetBrains Mono', fontWeights: '12345678', fontSize: 11.5, margin: 3.5, feed: 6 }
 
-/** Ширина стрічки, мм — з налаштувань принтера чеків цього пристрою (58 / 80 мм; типово 80). */
-export function tapeWidth() {
-  const value = getPrinterSettings().receiptWidth
+/** Ширина стрічки, мм — з налаштувань принтера чеків каси на цьому пристрої (58 / 80 мм; типово 80). */
+export function tapeWidth(place) {
+  const value = getPrinterSettings(printTillId(place)).receiptWidth
   return RECEIPT_WIDTHS.find((w) => w.value === value)?.width ?? 80
 }
 
@@ -138,9 +139,9 @@ function footer(place, doc, title) {
 }
 
 /** Чекова стрічка: ширина — з налаштувань принтера, висота — за вмістом. */
-function tapeHtml(title, parts) {
+function tapeHtml(title, parts, place) {
   const layout = TAPE
-  const width = tapeWidth()
+  const width = tapeWidth(place)
   return `<!doctype html><html lang="uk"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
 <link rel="stylesheet" href="${googleFontsUrl([{ family: layout.font, weights: layout.fontWeights }])}">
 <style>
@@ -332,7 +333,7 @@ export function receiptHtml(receipt, place = {}) {
   // порядок чека — один для всіх; порожні частини (немає бонусів, картки…) не друкуються
   const ORDER = ['storeName', 'seller', '|', 'cashier', '|', 'lines', '|', 'total', '|', 'payment', 'bonuses', 'thanks', '|', 'fiscal']
   const html = ORDER.map((key) => (key === '|' ? '<hr>' : wrap([render[key]()])))
-  return tapeHtml(`${isReturn ? 'Видатковий чек' : 'Чек'} № ${number}`, html)
+  return tapeHtml(`${isReturn ? 'Видатковий чек' : 'Чек'} № ${number}`, html, place)
 }
 
 /**
@@ -438,7 +439,7 @@ export function zReportHtml(fullShift, place = {}, { x = false, at: madeAt = nul
       x ? 'X-ЗВІТ · НЕ ФІСКАЛЬНИЙ' : testMode ? 'ТЕСТОВИЙ ЗВІТ · НЕ ФІСКАЛЬНИЙ' : unfiscal ? 'ЗВІТ · НЕ ФІСКАЛЬНИЙ' : 'ФІСКАЛЬНИЙ ЗВІТНИЙ ЧЕК'
     ),
   ]
-  return tapeHtml(`${x ? 'X' : 'Z'}-звіт · зміна № ${shiftNumberOf(shift)}`, html)
+  return tapeHtml(`${x ? 'X' : 'Z'}-звіт · зміна № ${shiftNumberOf(shift)}`, html, place)
 }
 
 /** Номер чека для людей: фіскальний номер ДПС, а без ДПС — внутрішній номер EBox. */
@@ -480,11 +481,15 @@ export function serviceHtml(op, place = {}) {
     place.registrarName && row('Каса', escapeHtml(place.registrarName)),
     ...footer(place, unfiscal ? { unfiscal: true } : op, testMode ? 'СЛУЖБОВИЙ ЧЕК · ТЕСТОВИЙ' : unfiscal ? 'СЛУЖБОВИЙ ЧЕК · НЕ ФІСКАЛЬНИЙ' : 'СЛУЖБОВИЙ ЧЕК'),
   ]
-  return tapeHtml(`${op.type === 'in' ? 'Службове внесення' : 'Службова видача'} № ${number}`, html)
+  return tapeHtml(`${op.type === 'in' ? 'Службове внесення' : 'Службова видача'} № ${number}`, html, place)
 }
 
-/** Надрукувати документ (чек або Z-звіт) принтером чеків цього пристрою. */
-export function printDocument(doc, place) {
-  const settings = getPrinterSettings()
-  return printHtml(documentHtml(doc, place), { printer: settings.receiptPrinter, width: tapeWidth() })
+/**
+ * Надрукувати документ (чек або Z-звіт) на принтері вибраної каси: програма для Windows — сама; телефон і сайт — на комп’ютері
+ * каси (власник 2026-12-16) → { tillName, printerName }, а немає його на зв’язку — через системне вікно друку.
+ */
+export async function printDocument(doc, place) {
+  const done = await printAtTill(doc, place)
+  if (done) return done
+  return printHtml(documentHtml(doc, place), { printer: getPrinterSettings(printTillId(place)).receiptPrinter, width: tapeWidth(place) })
 }

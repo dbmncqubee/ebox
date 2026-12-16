@@ -7,11 +7,9 @@
  *   prroId — ПРРО з кабінету податкової (каса ГО магазину), без нього чек у податкову теж не йде. Один ПРРО — одна каса;
  *   terminal — банківський термінал: { deviceId, deviceName, terminalId, name, connection, host?, port } — під’єднаний до
  *     комп’ютера deviceId (lib/device-terminals.js), прив’язують у налаштуваннях магазину на тому комп’ютері;
- *   lastTerminal — той самий запис термінала, який відв’язали («Без термінала»): з телефона його можна вибрати знову
- *     (власник 2026-12-10: «на телефоне когда выбираю без терминала кнопка пропадает»).
  * Зміна — у каси (на сервері, server/cash.js): відкрита на всіх пристроях, де працює ця каса.
  *
- * Зберігається в мережі: network.cashRegisters = [{ id, storeId, name, cashierId, prroId, terminal?, lastTerminal? }].
+ * Зберігається в мережі: network.cashRegisters = [{ id, storeId, name, cashierId, prroId, terminal? }].
  * Магазин, у якого записаного списку ще немає, має список «за замовчуванням» (kasyOf): відкриті каси ДПС його ГО (id і ПРРО —
  * ті самі, тож відкриті зміни й номери чеків тривають), а без них — «Каса 1» з id «local:<магазин>» (колишня «Каса без ПРРО»).
  * Касири для них — ті, кого раніше вибирали працівникам у правах («Продає від імені»), далі сама організація.
@@ -131,7 +129,6 @@ function clean1(network, storeId, k) {
     cashierId: validCashier(network, storeId, k.cashierId),
     prroId: prro ? prro.id : null,
     terminal: k.terminal?.deviceId ? k.terminal : null,
-    lastTerminal: k.lastTerminal?.deviceId ? k.lastTerminal : null,
   }
 }
 
