@@ -26,17 +26,17 @@ function letter({ title, text, code, button, after }) {
 </style></head>
 <body style="margin:0;padding:0;background:#f4f4f5">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f5"><tr><td align="center" style="padding:24px 12px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px"><tr><td style="padding:32px 28px;font-family:${font};color:#09090b">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:20px"><tr><td style="padding:32px 28px;font-family:${font};color:#09090b">
 <table role="presentation" cellpadding="0" cellspacing="0"><tr>
 <td style="width:28px;height:28px;line-height:0"><img src="${appUrl()}/mail-icon.png" width="28" height="28" alt="EBox" style="display:block;width:28px;height:28px;border:0;border-radius:8px"></td>
 <td style="padding-left:8px;font-size:16px;font-weight:700;letter-spacing:-0.2px">EBox</td>
 </tr></table>
 <h1 style="margin:24px 0 0;font-size:24px;line-height:32px;font-weight:600">${esc(title)}</h1>
 <p style="margin:16px 0 0;font-size:16px;line-height:24px;color:#3f3f46">${esc(text)}</p>
-${code ? `<div style="margin:24px 0 0;padding:16px 0;background:#f4f4f5;border-radius:8px;text-align:center;font-family:${font};font-variant-numeric:tabular-nums;font-size:32px;line-height:40px;font-weight:600;letter-spacing:8px">${esc(code)}</div>` : ''}
+${code ? `<div style="margin:24px 0 0;padding:16px 0;background:#f4f4f5;border-radius:20px;text-align:center;font-family:${font};font-variant-numeric:tabular-nums;font-size:32px;line-height:40px;font-weight:600;letter-spacing:8px">${esc(code)}</div>` : ''}
 ${
   button
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 0"><tr><td style="border-radius:6px;background:#2457e6;background-image:linear-gradient(135deg,#3a8dff,#2457e6)"><a href="${esc(button.href)}" style="display:inline-block;padding:0 20px;line-height:40px;color:#ffffff;font-family:${font};font-size:14px;font-weight:600;text-decoration:none">${esc(button.label)}</a></td></tr></table>
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 0"><tr><td style="border-radius:20px;background:#2457e6;background-image:linear-gradient(135deg,#3a8dff,#2457e6)"><a href="${esc(button.href)}" style="display:inline-block;padding:0 20px;line-height:40px;color:#ffffff;font-family:${font};font-size:14px;font-weight:600;text-decoration:none">${esc(button.label)}</a></td></tr></table>
 <p style="margin:12px 0 0;font-size:12px;line-height:18px;color:#a1a1aa">Кнопка не працює? Скопіюйте адресу в браузер:<br><span style="color:#71717a;word-break:break-all">${esc(button.href)}</span></p>`
     : ''
 }

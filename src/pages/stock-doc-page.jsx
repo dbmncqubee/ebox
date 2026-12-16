@@ -3,7 +3,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternal
 import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { hasProductCode, productsByCode } from '@/lib/barcode'
-import { ArrowLeftRight, Check, ListPlus, PackageOpen, PackagePlus, Plus, Send, Store, Tag, Warehouse, X } from 'lucide-react'
+import { ArrowLeftRight, Check, ChevronLeft, ListPlus, PackageOpen, PackagePlus, Plus, Send, Store, Tag, Warehouse, X } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -49,6 +49,7 @@ import { getHaveSnapshot, haveAt, subscribeHave } from '@/lib/stock-have'
 import { productMatcher, warmProductSearch } from '@/lib/product-search'
 import { getProductById, stockAt, UNITS } from '@/lib/products'
 import { fitQty, measuredUnit, qtyWithUnit } from '@/lib/units'
+import { quoted } from '@/lib/quote'
 import { locationStockPath } from '@/lib/routes'
 import { playScanSignal, warmScanSound } from '@/lib/scan-sound'
 import { MoneyText, repriceUah, totalParts, totalsByCurrency, uahOf } from '@/components/money-text'
@@ -453,7 +454,19 @@ export function StockDocPage({ kind = 'stores' }) {
       }
     >
       <PageHeader title={type.label} description={store.name} />
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      {/* що за документ і чи збережено — угорі, і на телефоні, де сам документ закрито (власник 2026-12-16); «‹» — до списку «Облік» */}
+      <div className="flex min-h-10 items-center gap-2">
+        <Button type="button" variant="secondary" size="icon" className="shrink-0" aria-label="Назад до обліку" onClick={() => navigate(locationStockPath(network.id, kind, store.id))}>
+          <ChevronLeft aria-hidden="true" />
+        </Button>
+        <div className="flex min-w-0 flex-col">
+          <span className="truncate text-base leading-tight font-semibold">{mode ? panelTitle.replace(' · чернетка', '') : type.label}</span>
+          <span className="truncate text-xs text-muted-foreground">
+            {[doc.supplier, !transfer || mode === 'send' || mode === 'request' ? 'чернетку збережено' : null].filter(Boolean).join(' · ')}
+          </span>
+        </div>
+      </div>
+      <div className={cn('flex gap-3 sm:flex-row sm:items-center', doc.type === 'receipt' ? 'items-center' : 'flex-col')}>
         <SearchField
           value={query}
           onChange={(value) => {
@@ -482,11 +495,12 @@ export function StockDocPage({ kind = 'stores' }) {
             </Button>
           </div>
         )}
-        {/* прихід: новий товар — те саме вікно, що на сторінці «Товари»; на телефоні під пошуком праворуч */}
+        {/* прихід: новий товар — те саме вікно, що на сторінці «Товари»; тихою кнопкою: головна дія тут — «Провести прихід» (власник 2026-12-16) */}
         {doc.type === 'receipt' && canCreateProduct && (
-          <div className="flex justify-end sm:ml-auto">
+          <div className="flex shrink-0 justify-end sm:ml-auto">
             <Button
               type="button"
+              variant="secondary"
               aria-haspopup="dialog"
               onClick={() => {
                 setUnknownCode(null)
@@ -494,7 +508,7 @@ export function StockDocPage({ kind = 'stores' }) {
               }}
             >
               <Plus aria-hidden="true" />
-              Створити товар
+              {wide ? 'Створити товар' : 'Новий'}
             </Button>
           </div>
         )}
@@ -541,7 +555,7 @@ export function StockDocPage({ kind = 'stores' }) {
                 })()}
                 {type.short ?? type.label}
               </span>
-              <span className="tabular-nums">{positions} поз.</span>
+              <span className="tabular-nums">{[`${positions} поз.`, total?.main].filter(Boolean).join(' · ')}</span>
             </Button>
           </div>
         </>
@@ -558,7 +572,7 @@ export function StockDocPage({ kind = 'stores' }) {
               : mode
                 ? `Відправити в «${doc.toName}»?`
                 : doc.type === 'order'
-                  ? `Замовити${doc.supplier ? ` у «${doc.supplier}»` : ''}?`
+                  ? `Замовити${doc.supplier ? ` у ${quoted(doc.supplier)}` : ''}?`
                   : `Провести «${type.label}»?`
         }
         description={
@@ -776,7 +790,7 @@ function DocHeader({ doc, network, docs, onChange }) {
           <div className="flex flex-col gap-2">
             <Segmented label="Гроші" showLabel options={RETURN_MONEY} value={refund} onChange={(next) => onChange({ refund: next })} />
             <p className="text-sm text-muted-foreground">
-              {refund === 'debt' ? `Борг «${doc.supplier}» зменшиться на суму повернення` : 'Борг не зміниться'}
+              {refund === 'debt' ? `Борг ${quoted(doc.supplier)} зменшиться на суму повернення` : 'Борг не зміниться'}
             </p>
           </div>
         )}
@@ -912,6 +926,97 @@ function DocLine({ network, doc, line, product, store, mode, currencies, rates, 
   const have = useSyncExternalStore(subscribeHave, getHaveSnapshot)
   const sourceHas = sight === 'have' ? haveAt(have, network.id, product.id, doc.fromId) : null
 
+  const qtyInput = {
+    value: qtyText,
+    onChange: (event) => {
+      setQtyText(event.target.value)
+      const value = toNumber(event.target.value)
+      if (event.target.value.trim() !== '' && Number.isFinite(value) && value >= 0) setQty(value)
+    },
+    // у прийманні — «прийнято», а не «надіслано»
+    onBlur: () => setQtyText(fmt(value)),
+    'aria-label':
+      doc.type === 'inventory' ? `Факт «${line.name}»` : receiving ? `Прийнято «${line.name}»` : `Кількість «${line.name}»`,
+  }
+  const priceField = (
+    <AddonField>
+      <AddonInput
+        value={priceText}
+        onChange={(event) => {
+          setPriceText(event.target.value)
+          const value = toNumber(event.target.value)
+          if (event.target.value.trim() === '') onChange({ price: null })
+          else if (Number.isFinite(value) && value >= 0) onChange({ price: Math.round(value * 100) / 100 })
+        }}
+        onFocus={() => setEditing('price')}
+        onBlur={() => {
+          setEditing(null)
+          setPriceText(fmt(line.price))
+        }}
+        inputMode="decimal"
+        autoComplete="off"
+        placeholder="0,00"
+        aria-label={`Ціна закупівлі «${line.name}»`}
+      />
+      <AddonText>{currencySymbol(line.currency || 'UAH', kindOf(currencies, line.currency))}</AddonText>
+    </AddonField>
+  )
+
+  // прихід (власник 2026-12-16, варіант А): назва → артикул · націнка → сума; під ними кількість, закупівля й продаж в один ряд.
+  // Назви полів — над першою позицією; «Продаж» — з правилом «Змінювати товари»
+  if (doc.type === 'receipt') {
+    const cols = canSetPrice ? 'grid-cols-[7rem_minmax(0,1fr)_minmax(0,1fr)] pointer-coarse:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)]' : 'grid-cols-[7rem_minmax(0,1fr)] pointer-coarse:grid-cols-[8rem_minmax(0,1fr)]'
+    return (
+      <li className="flex flex-col gap-2 px-3 py-2">
+        <div className="flex items-center gap-3">
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-sm font-medium break-words">{line.name}</span>
+            <span className="text-xs break-words text-muted-foreground tabular-nums">
+              {[line.sku ? `Арт. ${line.sku}` : line.code, line.unit !== 'pcs' && unit && `ціна за 1 ${unit}`, unitUah != null && `1 ${unit} ≈ ${formatUah(unitUah)}`, markup >= 0 && markup != null && `націнка ${String(markup).replace('.', ',')}%`].filter(Boolean).join(' · ')}
+            </span>
+            {markup < 0 && <span className="text-xs font-medium text-destructive">Закупівля дорожча за ціну продажу</span>}
+          </div>
+          <MoneyText value={lineSum} code={line.currency || 'UAH'} currencies={currencies} rates={rates} strong className="text-sm" />
+          <Button type="button" variant="secondary" size="icon-sm" className="-mr-2 shrink-0" aria-label={`Прибрати «${line.name}»`} onClick={onRemove}>
+            <X aria-hidden="true" />
+          </Button>
+        </div>
+        <div aria-hidden="true" className={cn('hidden gap-2 text-xs text-muted-foreground [li:first-child>&]:grid', cols)}>
+          <span>Кількість</span>
+          <span>Закупівля</span>
+          {canSetPrice && <span>Продаж</span>}
+        </div>
+        <div className={cn('grid gap-2', cols)}>
+          <QuantityStepper label={line.name} measure={line.unit} compact input={qtyInput} decDisabled={value <= 0} onDec={() => setQty(value - 1)} onInc={() => setQty(value + 1)} />
+          {priceField}
+          {canSetPrice && (
+            <AddonField>
+              <AddonInput
+                value={saleText}
+                onChange={(event) => {
+                  setSaleText(event.target.value)
+                  const value = toNumber(event.target.value)
+                  if (event.target.value.trim() === '') onChange({ salePrice: null })
+                  else if (Number.isFinite(value) && value >= 0) onChange({ salePrice: Math.round(value * 100) / 100 })
+                }}
+                onFocus={() => setEditing('sale')}
+                onBlur={() => {
+                  setEditing(null)
+                  setSaleText(fmt(salePrice))
+                }}
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="0,00"
+                aria-label={`Ціна продажу «${line.name}»`}
+              />
+              <AddonText>{currencySymbol(saleCurrency, kindOf(currencies, saleCurrency))}</AddonText>
+            </AddonField>
+          )}
+        </div>
+      </li>
+    )
+  }
+
   return (
     <li className="flex flex-col gap-3 px-3 py-3">
       <div className="flex items-center gap-3">
@@ -945,25 +1050,14 @@ function DocLine({ network, doc, line, product, store, mode, currencies, rates, 
           label={line.name}
           unit={unit}
           measure={line.unit}
-          input={{
-            value: qtyText,
-            onChange: (event) => {
-              setQtyText(event.target.value)
-              const value = toNumber(event.target.value)
-              if (event.target.value.trim() !== '' && Number.isFinite(value) && value >= 0) setQty(value)
-            },
-            // у прийманні — «прийнято», а не «надіслано»
-            onBlur: () => setQtyText(fmt(value)),
-            'aria-label':
-              doc.type === 'inventory' ? `Факт «${line.name}»` : receiving ? `Прийнято «${line.name}»` : `Кількість «${line.name}»`,
-          }}
+          input={qtyInput}
           decDisabled={value <= 0}
           onDec={() => setQty(value - 1)}
           onInc={() => setQty(value + 1)}
         />
 
-        {/* прихід і замовлення: сума рядка праворуч; ціни — рядком нижче */}
-        {(doc.type === 'receipt' || doc.type === 'order' || doc.type === 'supplierReturn' || writeoffPrice) && (
+        {/* замовлення: сума рядка праворуч; ціни — рядком нижче */}
+        {(doc.type === 'order' || doc.type === 'supplierReturn' || writeoffPrice) && (
           <MoneyText value={lineSum} code={line.currency || 'UAH'} currencies={currencies} rates={rates} strong className="text-sm" />
         )}
         {/* переміщення: відправляємо — «є N» тут; просимо — «там є N»; приймаємо — «надіслано N» */}
@@ -1024,75 +1118,19 @@ function DocLine({ network, doc, line, product, store, mode, currencies, rates, 
         )}
       </div>
 
-      {/* прихід: «Закупівля» → «Продаж» (з правилом «Змінювати товари») в один ряд, 12px; під ними — націнка або попередження */}
-      {(doc.type === 'receipt' || doc.type === 'order' || doc.type === 'supplierReturn') && (
+      {/* замовлення й повернення постачальнику: «Закупівля» */}
+      {(doc.type === 'order' || doc.type === 'supplierReturn') && (
         <div className="flex flex-col gap-3">
-          <div className={cn('grid gap-3', canSetPrice && doc.type === 'receipt' && 'grid-cols-2')}>
+          <div className="grid gap-3">
             <div className="flex min-w-0 flex-col gap-3">
               <span className="text-xs text-muted-foreground">Закупівля</span>
-              <AddonField>
-                <AddonInput
-                  value={priceText}
-                  onChange={(event) => {
-                    setPriceText(event.target.value)
-                    const value = toNumber(event.target.value)
-                    if (event.target.value.trim() === '') onChange({ price: null })
-                    else if (Number.isFinite(value) && value >= 0) onChange({ price: Math.round(value * 100) / 100 })
-                  }}
-                  onFocus={() => setEditing('price')}
-                  onBlur={() => {
-                    setEditing(null)
-                    setPriceText(fmt(line.price))
-                  }}
-                  inputMode="decimal"
-                  autoComplete="off"
-                  placeholder="0,00"
-                  aria-label={`Ціна закупівлі «${line.name}»`}
-                />
-                <AddonText>{currencySymbol(line.currency || 'UAH', kindOf(currencies, line.currency))}</AddonText>
-              </AddonField>
+              {priceField}
             </div>
-            {canSetPrice && doc.type === 'receipt' && (
-              <div className="flex min-w-0 flex-col gap-3">
-                <span className="text-xs text-muted-foreground">Продаж</span>
-                <AddonField>
-                  <AddonInput
-                    value={saleText}
-                    onChange={(event) => {
-                      setSaleText(event.target.value)
-                      const value = toNumber(event.target.value)
-                      if (event.target.value.trim() === '') onChange({ salePrice: null })
-                      else if (Number.isFinite(value) && value >= 0) onChange({ salePrice: Math.round(value * 100) / 100 })
-                    }}
-                    onFocus={() => setEditing('sale')}
-                    onBlur={() => {
-                      setEditing(null)
-                      setSaleText(fmt(salePrice))
-                    }}
-                    inputMode="decimal"
-                    autoComplete="off"
-                    placeholder="0,00"
-                    aria-label={`Ціна продажу «${line.name}»`}
-                  />
-                  <AddonText>{currencySymbol(saleCurrency, kindOf(currencies, saleCurrency))}</AddonText>
-                </AddonField>
-              </div>
-            )}
           </div>
           {/* під полем: ціна за одиницю в гривнях (іноземна валюта) · для замовлення — скільки є тут */}
-          {/* під полем одним рядком через « · »: ціна за одиницю в гривнях (іноземна валюта), «Тут є N» (замовлення),
-              націнка (прихід; закупівля дорожча — червоним) */}
-          {(unitUah != null || doc.type === 'order' || (markup != null && doc.type === 'receipt')) && (
+          {(unitUah != null || doc.type === 'order') && (
             <span className="text-xs text-muted-foreground tabular-nums">
               {[unitUah != null && `1 ${unit} ≈ ${formatUah(unitUah)}`, doc.type === 'order' && `Тут є ${amount.format(stock)} ${unit}`].filter(Boolean).join(' · ')}
-              {markup != null && doc.type === 'receipt' && (
-                <>
-                  {unitUah != null && ' · '}
-                  <span className={cn(markup < 0 && 'font-medium text-destructive')}>
-                    {markup < 0 ? 'Закупівля дорожча за ціну продажу' : `Націнка ${String(markup).replace('.', ',')}%`}
-                  </span>
-                </>
-              )}
             </span>
           )}
         </div>

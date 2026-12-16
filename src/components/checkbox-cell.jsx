@@ -7,7 +7,7 @@ import { Check, Minus } from 'lucide-react'
  */
 export function Checkbox({ checked, indeterminate = false, onChange, label }) {
   return (
-    <label className="relative flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md">
+    <label className="relative flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-ctl">
       <input
         type="checkbox"
         aria-label={label}

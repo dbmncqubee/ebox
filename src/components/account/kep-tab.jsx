@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertCircle, Building2, Ellipsis, FileUp, Loader2, RefreshCw, Trash2 } from 'lucide-react'
+import { AlertCircle, Building2, Ellipsis, FileUp, Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { ActionRow, FieldPair, FieldRow, FormBox } from '@/components/list-box'
 import { legalUrl } from '@/lib/legal-docs'
-import { Blocks, PAGE, SettingsSection } from '@/components/networks/settings-blocks'
+import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { useCloseSub, useOpenBlock } from '@/components/summary'
 import { PasswordInput } from '@/components/password-input'
 import { useOrgs } from '@/hooks/use-kep'
@@ -22,8 +23,7 @@ const GROUPS = { 1: '1 група', 2: '2 група', 3: '3 група' }
 /**
  * «Організації» (рішення власника 2026-12-01, як у Checkbox): ОДИН КЛЮЧ КЕП = ОДНА ОРГАНІЗАЦІЯ.
  * Будова — варіант B «Одна колонка» (власник 2026-12-09: «организации тоже показывай как типо вкладочками а не в 1»; вибрав B):
- *   угорі розділ «Додати організацію» (прилипає до верху під час прокрутки) — «Файл ключа» → «Пароль ключа» (назва над полем, одне під одним) → «Додати організацію»
- *   (власник 2026-12-03: «спершу завантаження ключа, потім усі організації»);
+ *   угорі «Додати організацію» — вікно з ключем: «Хто видав ключ» → «Файл ключа» → «Пароль ключа» (власник 2026-12-16: спершу список);
  *   нижче «Організації» — рядки зведення: літери → назва → «РНОКПП … · ключ діє до …» → › (ключ прострочено — жовтим);
  *   рядок відкриває підсторінку «Організації › Назва» (шлях — у шапці вікна): шапка (літери, назва, код і стан ключа,
  *   «Синхронізувати з ДПС», «⋯» → «Видалити організацію…») → розділ «Дані з ДПС» рядками «назва → значення».
@@ -31,7 +31,7 @@ const GROUPS = { 1: '1 група', 2: '2 група', 3: '3 група' }
  */
 export function KepTab({ user }) {
   const orgs = useOrgs()
-  const orgBlocks = orgs.map((org, i) => {
+  const orgBlocks = orgs.map((org) => {
     const v = orgView(org)
     return {
       key: `org-${org.taxId}`,
@@ -40,25 +40,35 @@ export function KepTab({ user }) {
         media: <OrgInitials name={v.name} />,
         status: [v.head, v.keyText].filter(Boolean).join(' · '),
         tone: v.expired ? 'warning' : undefined,
-        group: i === 0 ? 'Організації' : undefined,
       },
       content: <OrgPage org={org} />,
     }
   })
   const open = useOpenBlock(orgBlocks)
+  const [adding, setAdding] = useState(false)
   return (
     <div className={PAGE}>
-      {/* прилипає під час прокрутки (власник 2026-12-03: «завантаження ключа не рухається — завжди вгорі»): смуга тла вікна над
-          і під розділом ховає рядки, що прокручуються під ним; на підсторінці організації форми немає */}
+      {/* спершу список, форма ключа — у вікні (власник 2026-12-16; до того форма завжди була вгорі) */}
       {!open && (
-        <SettingsSection
-          title="Додати організацію"
-          text="Один ключ КЕП — одна організація (ФОП чи юрособа). Новий ключ тієї самої організації замінює старий."
-          className="sticky -top-3 z-10 -mx-3 -mt-3 -mb-3 bg-popover px-3 py-3 pointer-fine:-mr-0.5 pointer-fine:pr-0.5"
-        >
-          <KeyForm user={user} />
-        </SettingsSection>
+        <div className="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch">
+          <p className="min-w-0 text-sm text-muted-foreground">
+            {orgs.length ? 'Один ключ КЕП — одна організація' : 'Організацій ще немає. Додайте ключ КЕП ФОП чи юрособи — каси й касири підтягнуться з ДПС.'}
+          </p>
+          <Button type="button" aria-haspopup="dialog" className="shrink-0" onClick={() => setAdding(true)}>
+            <Plus aria-hidden="true" />
+            Додати організацію
+          </Button>
+        </div>
       )}
+      <Dialog open={adding} onOpenChange={setAdding}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Додати організацію</DialogTitle>
+            <DialogDescription>Один ключ КЕП — одна організація (ФОП чи юрособа). Новий ключ тієї самої організації замінює старий.</DialogDescription>
+          </DialogHeader>
+          <KeyForm user={user} onDone={() => setAdding(false)} />
+        </DialogContent>
+      </Dialog>
       {orgBlocks.length > 0 && <Blocks blocks={orgBlocks} />}
     </div>
   )
@@ -90,7 +100,7 @@ function orgView(org) {
 /** Перші літери назви на темному квадраті 40px (як фото в профілі). */
 function OrgInitials({ name }) {
   return (
-    <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-md bg-gs-1000 text-sm font-semibold text-gs-bg2 uppercase">
+    <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-ctl bg-gs-1000 text-sm font-semibold text-gs-bg2 uppercase">
       {initialsOf(name) || <Building2 className="size-5" />}
     </span>
   )
@@ -208,7 +218,7 @@ function FilePicker({ fieldProps, file, disabled, accept, onChange }) {
         disabled={disabled}
         onClick={() => inputRef.current?.click()}
         className={cn(
-          'bg-gs-field hover:bg-gs-field-hover flex h-10 w-full min-w-0 items-center gap-2 rounded-md px-4 text-left text-sm transition-[color,box-shadow] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:opacity-50 aria-invalid:border-destructive',
+          'bg-gs-field hover:bg-gs-field-hover flex h-10 w-full min-w-0 items-center gap-2 rounded-ctl px-4 text-left text-sm transition-[color,box-shadow] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:opacity-50 aria-invalid:border-destructive',
           !file && 'text-muted-foreground'
         )}
       >
@@ -238,8 +248,8 @@ function FilePicker({ fieldProps, file, disabled, accept, onChange }) {
  * нужно выбрать самому хто надає послуги потом загрузить ключ и ввести пароль»): якщо в ключі сертифіката немає, сервер бере
  * його в центрі, що видав ключ (server/kep.js withCaCertificate).
  */
-function KeyForm({ user }) {
-  return <KepKeyForm id={`kep-${user.id}`} onSave={(form) => saveKepKey(form)} />
+function KeyForm({ user, onDone }) {
+  return <KepKeyForm inline id={`kep-${user.id}`} onSave={(form) => saveKepKey(form)} onDone={onDone} />
 }
 
 /**

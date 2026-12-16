@@ -296,7 +296,7 @@ function PromoForm({ network, promo, preset = null, onClose }) {
                     <li key={p.id}>
                       <button
                         type="button"
-                        className="flex min-h-10 w-full items-center gap-2 rounded-md px-3 text-left text-sm outline-none hover:bg-gs-a100 focus-visible:bg-gs-a100"
+                        className="flex min-h-10 w-full items-center gap-2 rounded-ctl px-3 text-left text-sm outline-none hover:bg-gs-a100 focus-visible:bg-gs-a100"
                         onClick={() => {
                           setProductIds([...productIds, p.id])
                           setQuery('')

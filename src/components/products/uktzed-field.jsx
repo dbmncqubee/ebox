@@ -7,7 +7,7 @@ import { searchUktzed } from '@/lib/uktzed-codes'
 
 // shrink-0 — рядок не стискається в прокрутці: довга назва в два рядки не наїжджає на сусідній (власник 2026-12-09: «список багнутый»)
 const ROW =
-  'flex min-h-10 w-full shrink-0 items-baseline gap-3 rounded-md px-2 py-2 text-left text-sm outline-none transition-colors hover:bg-gs-a100 data-[active=true]:bg-gs-a100'
+  'flex min-h-10 w-full shrink-0 items-baseline gap-3 rounded-ctl px-2 py-2 text-left text-sm outline-none transition-colors hover:bg-gs-a100 data-[active=true]:bg-gs-a100'
 
 /**
  * Поле «Код УКТЗЕД» зі списком під ним (власник 2026-12-09, варіант A: «когда мы начинаем ввод есть впадающий список и мы

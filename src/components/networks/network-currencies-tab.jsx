@@ -241,7 +241,7 @@ function CurrencyRow({ code, name, line, lineIsError, badge, badgeVariant = 'sec
   return (
     <li className="flex items-center gap-3 px-3 py-3">
       <span
-        className="flex h-10 w-14 shrink-0 items-center justify-center truncate rounded-md bg-gs-100 px-1 font-mono text-xs font-semibold"
+        className="flex h-10 w-14 shrink-0 items-center justify-center truncate rounded-ctl bg-gs-100 px-1 font-mono text-xs font-semibold"
         aria-hidden="true"
       >
         {code}

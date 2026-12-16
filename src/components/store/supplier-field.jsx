@@ -10,7 +10,7 @@ import { canAddSupplier, createSupplier, findSupplier } from '@/lib/suppliers'
 import { cn } from '@/lib/utils'
 
 const ROW =
-  'flex min-h-10 w-full shrink-0 items-center gap-2 rounded-md px-2 py-2 text-left text-sm outline-none transition-colors hover:bg-gs-a100 focus-visible:bg-gs-a100 [&_svg]:size-4 [&_svg]:shrink-0'
+  'flex min-h-10 w-full shrink-0 items-center gap-2 rounded-ctl px-2 py-2 text-left text-sm outline-none transition-colors hover:bg-gs-a100 focus-visible:bg-gs-a100 [&_svg]:size-4 [&_svg]:shrink-0'
 
 /**
  * Поле «Постачальник» (прихід, замовлення): кнопка з назвою → список карток мережі з пошуком; немає такого —
@@ -57,7 +57,7 @@ export function SupplierField({ id, network, value, onChange }) {
           id={id}
           type="button"
           aria-haspopup="listbox"
-          className="flex h-10 w-full min-w-0 items-center gap-2 rounded-md bg-gs-field px-4 text-left text-sm outline-none transition-colors hover:bg-gs-field-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
+          className="flex h-10 w-full min-w-0 items-center gap-2 rounded-ctl bg-gs-field px-4 text-left text-sm outline-none transition-colors hover:bg-gs-field-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
         >
           <span className={cn('min-w-0 flex-1 truncate', !value.name && 'text-muted-foreground')}>{value.name || 'Не вказано'}</span>
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

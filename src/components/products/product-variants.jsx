@@ -51,7 +51,7 @@ function SideTab({ selected, media, title, sub, dot, bad, onRemove, ...props }) 
       className={cn('flex min-h-14 w-full min-w-0 shrink-0 items-center gap-3 rounded-md p-2 text-left transition-colors', FOCUS, onRemove ? 'flex-1 shrink' : selected ? 'accent-fill text-gs-accent-fg' : 'hover:bg-gs-a200')}
     >
       {/* перші літери замість фото на синьому — білі */}
-      <span className={cn('flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md', selected && '[&>span]:border-transparent [&>span]:bg-white/20 [&>span]:text-gs-accent-fg')}>{media}</span>
+      <span className={cn('flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-[0.75rem]', selected && '[&>span]:border-transparent [&>span]:bg-white/20 [&>span]:text-gs-accent-fg')}>{media}</span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className={cn('truncate text-sm font-medium', bad && !selected && 'text-destructive')}>{title}</span>
         {sub && (
@@ -179,12 +179,12 @@ function ValuesInput({ fieldProps, values, onChange, placeholder }) {
   return (
     <div
       data-addon-field=""
-      className={cn('relative flex h-10 w-full min-w-0 cursor-text items-center overflow-hidden rounded-md bg-gs-field transition-[color,box-shadow,background-color] hover:bg-gs-field-hover has-[:focus-visible]:bg-gs-field-hover', fieldProps['aria-invalid'] && 'ring-2 ring-destructive')}
+      className={cn('relative flex h-10 w-full min-w-0 cursor-text items-center overflow-hidden rounded-ctl bg-gs-field transition-[color,box-shadow,background-color] hover:bg-gs-field-hover has-[:focus-visible]:bg-gs-field-hover', fieldProps['aria-invalid'] && 'ring-2 ring-destructive')}
       onClick={(event) => event.target === event.currentTarget && inputRef.current?.focus()}
     >
       <div ref={stripRef} className="no-scrollbar flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto pl-1">
         {values.map((value) => (
-          <span key={value} className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-sm bg-gs-bg pl-2 text-sm">
+          <span key={value} className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-full bg-gs-bg pl-3 text-sm">
             {value}
             <button
               type="button"
@@ -193,7 +193,7 @@ function ValuesInput({ fieldProps, values, onChange, placeholder }) {
                 onChange(values.filter((x) => x !== value))
                 inputRef.current?.focus()
               }}
-              className={cn('flex size-8 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground', FOCUS)}
+              className={cn('flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground', FOCUS)}
             >
               <X aria-hidden="true" className="size-3.5" />
             </button>
@@ -218,7 +218,7 @@ function ValuesInput({ fieldProps, values, onChange, placeholder }) {
           onBlur={() => text.trim() && add(text)}
           autoComplete="off"
           placeholder={values.length ? 'Ще' : placeholder}
-          className={cn('h-full min-w-24 flex-1 bg-transparent text-sm outline-none placeholder:text-gs-700', values.length ? 'px-2' : 'px-3')}
+          className={cn('h-full min-w-24 flex-1 bg-transparent text-sm outline-none placeholder:text-gs-placeholder', values.length ? 'px-2' : 'px-3')}
         />
       </div>
     </div>

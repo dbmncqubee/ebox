@@ -104,7 +104,7 @@ function AppWindowArt() {
             <span className="text-xs text-muted-foreground">Разом</span>
             <span className="text-sm font-bold tabular-nums">575,00 ₴</span>
           </div>
-          <div className="accent-fill flex h-8 items-center justify-center rounded-md text-xs font-semibold text-gs-accent-fg">Оплатити</div>
+          <div className="accent-fill flex h-8 items-center justify-center rounded-ctl text-xs font-semibold text-gs-accent-fg">Оплатити</div>
         </div>
       </div>
     </div>

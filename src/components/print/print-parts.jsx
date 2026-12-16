@@ -138,7 +138,7 @@ export function CopiesField({ id = 'print-copies', value, onChange, inputRef, hi
   return (
     <div className="flex flex-col gap-3" hidden={hidden}>
       <Label htmlFor={id}>Копій</Label>
-      <div className="bg-gs-field flex h-10 items-center overflow-hidden rounded-md px-1 has-[[aria-invalid=true]]:bg-destructive/10">
+      <div className="bg-gs-field flex h-10 items-center overflow-hidden rounded-ctl px-1 has-[[aria-invalid=true]]:bg-destructive/10">
         <Button type="button" variant="bare" size="icon" className={FIELD_BUTTON} aria-label="Менше копій" disabled={!count || count <= 1} onClick={() => set(count - 1)}>
           <Minus aria-hidden="true" />
         </Button>

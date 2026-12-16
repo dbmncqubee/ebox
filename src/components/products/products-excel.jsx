@@ -298,7 +298,7 @@ function SourceThumb({ sources, name, onOpen }) {
       type="button"
       onClick={onOpen}
       aria-label={`Фото «${name}» (${sources.length})`}
-      className="relative mx-auto flex size-10 cursor-pointer shrink-0 items-center justify-center overflow-hidden rounded-md bg-white outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
+      className="relative mx-auto flex size-10 cursor-pointer shrink-0 items-center justify-center overflow-hidden rounded-[0.75rem] bg-white outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
     >
       {url ? <img src={url} alt="" className="size-full object-cover" /> : <ImageIcon className="size-4 text-muted-foreground" aria-hidden="true" />}
       {sources.length > 1 && (
@@ -750,7 +750,7 @@ function ImportDialog({ network, store, preview, readError, showPurchase, onRema
     item?.photoSources?.length ? (
       <SourceThumb sources={item.photoSources} name={item.card.name} onOpen={() => setViewing({ name: item.card.name, sources: item.photoSources })} />
     ) : (
-      <span className="mx-auto flex size-10 shrink-0 items-center justify-center rounded-md bg-gs-100 text-muted-foreground">
+      <span className="mx-auto flex size-10 shrink-0 items-center justify-center rounded-[0.75rem] bg-gs-100 text-muted-foreground">
         <ImageIcon className="size-4" aria-hidden="true" />
       </span>
     )
@@ -1062,12 +1062,12 @@ function SpecChips({ specs }) {
   return (
     <span className="inline-flex gap-1" title={specs.map(specText).join('\n')}>
       {specs.slice(0, 2).map((s) => (
-        <span key={`${s.group ?? ''}/${s.name}`} className="inline-flex h-6 max-w-44 items-center gap-1 rounded-sm bg-gs-100 px-2 text-xs">
+        <span key={`${s.group ?? ''}/${s.name}`} className="inline-flex h-6 max-w-44 items-center gap-1 rounded-full bg-gs-100 px-2.5 text-xs">
           <span className="shrink-0 text-muted-foreground">{s.name}:</span>
           <span className="truncate">{s.value}</span>
         </span>
       ))}
-      {specs.length > 2 && <span className="inline-flex h-6 items-center rounded-sm bg-gs-100 px-2 text-xs text-muted-foreground">+{specs.length - 2}</span>}
+      {specs.length > 2 && <span className="inline-flex h-6 items-center rounded-full bg-gs-100 px-2.5 text-xs text-muted-foreground">+{specs.length - 2}</span>}
     </span>
   )
 }

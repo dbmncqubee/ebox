@@ -816,7 +816,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
             setCard(null)
             setSavedView(linkedSaved.id)
           }}
-          className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors outline-none hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-gs-blue"
+          className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-ctl px-3 py-2 text-left text-sm transition-colors outline-none hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-gs-blue"
         >
           <Archive className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span className="min-w-0 flex-1">
@@ -985,18 +985,8 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
       }}
     />
   )
-  // «Повернення» видно завжди (правило «Оформлювати повернення»); без каси чи відкритої зміни — недоступна, причина в підказці.
-  // Телефон і планшет — лише значок поруч із пошуком (місце під товари)
-  const refundButton = can(network, store.id, 'refund') && (
-    <Hint label={selling ? null : registrars.length === 0 ? 'У магазині немає каси — повернення неможливе' : 'Відкрийте зміну, щоб зробити повернення'}>
-      <span tabIndex={selling ? undefined : 0} className="rounded-md outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue">
-        <Button type="button" size={wide ? 'lg' : 'icon-lg'} variant="secondary" aria-haspopup="dialog" aria-label="Повернення" disabled={!selling} onClick={() => setReturning(true)}>
-          <Undo2 aria-hidden="true" />
-          {wide && 'Повернення'}
-        </Button>
-      </span>
-    </Hint>
-  )
+  // «Повернення» — першим у меню відкритої зміни (власник 2026-12-16: «возврат только в открытой смене»); правило «Оформлювати повернення»
+  const onReturn = can(network, store.id, 'refund') ? () => setReturning(true) : null
   const productsArea = (
     <>
       <PageHeader title="Каса" description={store.name} />
@@ -1038,12 +1028,12 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
         {!terminalsHere() && <RemoteTerminalButton network={network} store={store} till={pickRegistrar(registrars, shifts)} />}
         {/* лише з відкритою зміною (є каса, зміна моя, ключ КЕП) — інакше повертати нема де */}
         {/* видно завжди (правило «Оформлювати повернення»); без каси чи відкритої зміни — недоступна, причина в підказці */}
-        {!wide && refundButton}
+        {!wide && <ShiftBar network={network} store={store} layout="header" short {...tillSwitch} onReturn={onReturn} />}
         {/* ПК: значок термінала → «Повернення» → зміна (відкрити / касові операції й закриття) (власник 2026-12-03: «поміняй місцями»
             — термінал був праворуч від «Повернення»); «Очистити кошик» — у шапці кошика */}
         {wide && (
           <div className="flex shrink-0 items-center gap-3 lg:ml-auto">
-            <ShiftBar network={network} store={store} layout="header" afterTerminal={refundButton} {...tillSwitch} />
+            <ShiftBar network={network} store={store} layout="header" onReturn={onReturn} {...tillSwitch} />
           </div>
         )}
       </div>
@@ -1219,7 +1209,6 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
           locked={terminalBusy}
           // телефон і планшет: зміна — рядком під назвою (у шапці поруч зі значками й × вона не вміщається, 2026-12-04)
           // (з проведеним чеком — лише чек, без рядка зміни: власник 2026-12-05)
-          subheader={!wide && !showLast ? <ShiftBar network={network} store={store} layout="header" {...tillSwitch} /> : undefined}
           actions={
             <>
               {/* ПК: × — закрити чек, далі порожній кошик (телефон і планшет — × самої панелі) */}
@@ -1369,6 +1358,8 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
         <>
           {/* місце під нижню смугу кошика */}
           <div className="h-17" aria-hidden="true" />
+          {/* тло сторінки під смугами кошика й вкладок: текст товарів не видно між ними */}
+          <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-0 z-10 h-[calc(9.625rem+env(safe-area-inset-bottom))] bg-background" />
           {/* Нижня смуга «Кошик · N · сума»: від країв екрана й від вкладок унизу — 12px (вкладки 74px з рамкою + 12px від низу + 12px = 98px),
               усередині — 8px з усіх боків, як у вкладок (власник 2026-12-09: «от краев и между елементами одинаковые отступы») */}
           <div className="fixed inset-x-0 bottom-[calc(6.125rem+env(safe-area-inset-bottom))] z-20 px-3">
@@ -1376,7 +1367,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
                 знижка …» → праворуч «До оплати →» на світлішому тлі */}
             <Button
               type="button"
-              className="h-14 w-full justify-between gap-2 rounded-xl px-2 shadow-gs-menu"
+              className="h-14 w-full justify-between gap-2 rounded-full px-2 shadow-gs-menu"
               aria-haspopup="dialog"
               onClick={() => setCartOpen(true)}
             >
@@ -1401,7 +1392,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
                   </span>
                 </span>
               </span>
-              <span className="flex h-10 shrink-0 items-center gap-1 rounded-md bg-gs-accent-fg px-4 font-bold text-gs-accent">
+              <span className="flex h-10 shrink-0 items-center gap-1 rounded-ctl bg-gs-accent-fg px-4 font-bold text-gs-accent">
                 До оплати
                 <ChevronRight aria-hidden="true" />
               </span>
@@ -1533,7 +1524,7 @@ function AddButton({ product, taken, full, ask, onAdd, onAsk }) {
       }}
       onKeyDown={(event) => event.stopPropagation()}
       className={cn(
-        'ml-auto flex h-10 w-fit min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-md px-1.5 text-sm font-semibold tabular-nums outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:cursor-default',
+        'ml-auto flex h-10 w-fit min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-ctl px-1.5 text-sm font-semibold tabular-nums outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:cursor-default',
         taken > 0
           ? 'accent-fill text-gs-accent-fg'
           : full && !ask
@@ -1672,7 +1663,7 @@ function SaleGroupRow({ rowRef, index, entry, priceUah, inCart, canAdd, stockHer
 
 /** На місці «+»: стрілка, а в згорнутого товару, що вже в кошику, — кількість. */
 const GroupMark = ({ open, taken }) => (
-  <span className={cn('ml-auto flex h-10 w-fit min-w-10 shrink-0 items-center justify-center rounded-md px-1.5 text-sm font-semibold tabular-nums', taken > 0 && !open && 'accent-fill text-gs-accent-fg')}>
+  <span className={cn('ml-auto flex h-10 w-fit min-w-10 shrink-0 items-center justify-center rounded-ctl px-1.5 text-sm font-semibold tabular-nums', taken > 0 && !open && 'accent-fill text-gs-accent-fg')}>
     {taken > 0 && !open ? <span aria-label={`У кошику ${amount.format(taken)}`}>{amount.format(taken)}</span> : <RowChevron open={open} className="text-gs-accent-ink" />}
   </span>
 )
@@ -1812,13 +1803,12 @@ const SaleTile = memo(function SaleTile({ product, child = false, stockHere, uah
             <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
             {state === 'out' ? 'Немає' : text === 'є' ? 'Є' : text}
           </span>
-          {taken > 0 && <span className="whitespace-nowrap text-gs-accent-ink">· у кошику {qtyWithUnit(taken, product.unit)}</span>}
         </span>
         {other && <span className="truncate text-xs text-gs-green-fg">{other.note}</span>}
       </span>
       <span className="shrink-0 text-base font-semibold tabular-nums">{uah == null ? '—' : formatUah(uah)}</span>
     </button>
-      {canAdd && <AddButton product={product} taken={0} full={full} ask={ask} onAdd={onAdd} onAsk={onAsk} />}
+      {canAdd && <AddButton product={product} taken={taken} full={full} ask={ask} onAdd={onAdd} onAsk={onAsk} />}
     </div>
   )
 })
@@ -2816,7 +2806,7 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
     <button
       type="button"
       onClick={() => onStep?.('cart')}
-      className="flex min-h-10 w-full items-center justify-between gap-3 rounded-md border border-gs-line px-3 py-2 text-left text-sm transition-colors outline-none hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-gs-blue"
+      className="flex min-h-10 w-full items-center justify-between gap-3 rounded-ctl border border-gs-line px-3 py-2 text-left text-sm transition-colors outline-none hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-gs-blue"
     >
       <span className="min-w-0 tabular-nums">
         {plural(lines.length, ['позиція', 'позиції', 'позицій'])} · {String(Math.round(pcs * 1000) / 1000).replace('.', ',')} од.

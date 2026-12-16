@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { BarChart3, Banknote, CalendarDays, Coins, Building2, FilePlus2, FileSpreadsheet, Globe, Layers, Mail, Monitor, PackageMinus, Pin, ReceiptText, RefreshCw, ScanLine, ShieldCheck, Smartphone, Store, Tag, Zap } from 'lucide-react'
+import { BarChart3, Banknote, CalendarDays, Circle, Coins, Building2, FilePlus2, FileSpreadsheet, Globe, Layers, Mail, Monitor, PackageMinus, Pin, ReceiptText, RefreshCw, ScanLine, ShieldCheck, Smartphone, Store, Tag, Undo2, Zap } from 'lucide-react'
 
 /**
  * «Що нового» (власник 2026-12-12, варіант A «Сторінка»): ОДНА стрічка оновлень для сайту, телефона й програми для Windows.
@@ -18,6 +18,30 @@ export const WHERE = {
 }
 
 export const WHATS_NEW = [
+  {
+    id: '2026-12-16-round',
+    date: '2026-12-16',
+    where: 'all',
+    icon: Circle,
+    title: 'Круглі кнопки, поля й нижня панель',
+    text: 'Усе кругле з усіх боків, а на телефоні вибраний розділ унизу — у синьому крузі. Порожні поля підписано чіткіше, а меню зліва саме показує відкритий розділ.',
+  },
+  {
+    id: '2026-12-16-return-in-shift',
+    date: '2026-12-16',
+    where: 'all',
+    icon: Undo2,
+    title: '«Повернення» — у меню відкритої зміни',
+    text: 'На касі натисніть «Зміна відкрита» → «Повернення». Чек можна знайти за товаром, номером або сумою. А коли закриваєте зміну, EBox одразу показує, скільки готівки має бути в касі.',
+  },
+  {
+    id: '2026-12-16-shorter-lists',
+    date: '2026-12-16',
+    where: 'all',
+    icon: ReceiptText,
+    title: 'У «Чеках» видно, що продали',
+    text: 'Замість слова «Продаж» — назви товарів. У приході кожна позиція займає вдвічі менше місця, а в картці товару залишки по магазинах — одразу під ціною.',
+  },
   {
     id: '2026-12-16-create-doc',
     date: '2026-12-16',

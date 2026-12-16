@@ -22,7 +22,7 @@ export function QuantityStepper({ label, text, input, unit, measure, onDec, onIn
       <div
         data-slot="quantity-stepper"
         className={cn(
-          'flex h-10 items-center overflow-hidden rounded-md bg-gs-field px-1 transition-colors hover:bg-gs-field-hover focus-within:bg-gs-field-hover',
+          'flex h-10 items-center overflow-hidden rounded-ctl bg-gs-field px-1 transition-colors hover:bg-gs-field-hover focus-within:bg-gs-field-hover',
           compact ? 'w-28 pointer-coarse:w-32' : 'w-32 pointer-coarse:w-36'
         )}
       >

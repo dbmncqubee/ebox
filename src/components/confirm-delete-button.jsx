@@ -141,7 +141,7 @@ export function ConfirmDeleteButton({
             variant="bare"
             className={cn(
               DANGER,
-              'h-10 w-full justify-start gap-3 rounded-md px-3.5 text-sm font-medium has-[>svg]:px-3.5 [&_svg]:size-4',
+              'h-10 w-full justify-start gap-3 rounded-ctl px-3.5 text-sm font-medium has-[>svg]:px-3.5 [&_svg]:size-4',
               className
             )}
           >

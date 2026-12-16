@@ -85,9 +85,10 @@ const TABS = [
   // фіскальні, не фіскальні й тестові чеки — окремо (власник 2026-12-12: «отображай все … пометки», варіант 2)
   { value: 'kinds', label: 'Чеки' },
 ]
-// телефон: кнопки на всю ширину, порівну, 12px між ними — як від краю (власник 2026-12-12)
-const STRETCH_ROW = 'max-lg:overflow-x-visible max-lg:pr-0 max-lg:[mask-image:none]'
-const STRETCH_PILL = 'max-lg:min-w-0 max-lg:flex-1 max-lg:px-2'
+// телефон: кнопки на всю ширину, 12px між ними — як від краю (власник 2026-12-12); ширина — за словом, а решту місця ділять
+// порівну: рівні частки довгому слову замалі, воно вилазило за круглі краї
+const STRETCH_ROW = 'max-lg:m-0 max-lg:overflow-x-visible max-lg:p-0 max-lg:[mask-image:none]'
+const STRETCH_PILL = 'max-lg:flex-auto max-lg:px-1'
 
 function Reports({ network, stores, at, picker }) {
   const wide = useWideScreen()
@@ -258,7 +259,7 @@ function Reports({ network, stores, at, picker }) {
           </section>
           <section aria-label="Виручка" className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-base font-semibold">{r.range.unit === 'hour' ? 'Виручка по годинах' : r.range.unit === 'week' ? 'Виручка по тижнях' : 'Виручка по днях'}</h2>
+              <h2 className="text-base font-semibold">{r.range.unit === 'hour' ? 'Виручка по годинах' : r.range.unit === 'week' ? 'Виручка по тижнях' : 'Виручка по днях'}{inThousands(r.chart) ? ', тис. ₴' : ''}</h2>
               <Legend cur={r.range.label} prev={r.range.prevLabel} />
             </div>
             <BarChart points={r.chart} height={wide ? 192 : 144} everyLabel={everyLabel} unit={r.range.unit} />
@@ -524,19 +525,22 @@ function niceScale(max) {
   const n = Math.max(1, Math.ceil(max / step))
   return { top: n * step, ticks: Array.from({ length: n + 1 }, (_, i) => i * step) }
 }
-const tickText = (v) => (v >= 1000000 ? `${qtyFormat.format(v / 1000000)} млн` : v >= 1000 ? `${qtyFormat.format(v / 1000)} тис.` : `${v}`)
+const chartMax = (points) => Math.max(1, ...points.flatMap((p) => [p.value, p.prev]))
+/** Шкала в тисячах (тоді «тис. ₴» — раз у заголовку, а не біля кожного числа) — коли верх від 1 000 ₴. */
+const inThousands = (points) => niceScale(chartMax(points)).top >= 1000
+const tickText = (v, thousands) => qtyFormat.format(thousands ? v / 1000 : v)
 
 /** Стовпчики: поточний період — акцентом, попередній — блідий стовпчик позаду. Наведення — сума словами. */
 function BarChart({ points, height = 192, everyLabel = 1, unit }) {
-  const { top, ticks } = niceScale(Math.max(1, ...points.flatMap((p) => [p.value, p.prev])))
+  const { top, ticks } = niceScale(chartMax(points))
   const h = (v) => `${(Math.max(0, v) / top) * 100}%`
   const titleOf = (p) => (unit === 'hour' ? `${p.label}:00–${Number(p.label) + 1}:00` : (p.title ?? p.label))
   return (
     <div className="flex gap-3">
-      <div className="relative w-12 shrink-0 text-right text-xs text-muted-foreground tabular-nums" style={{ height }} aria-hidden="true">
+      <div className="relative w-14 shrink-0 text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums" style={{ height }} aria-hidden="true">
         {ticks.map((t) => (
           <span key={t} className="absolute right-0 translate-y-1/2" style={{ bottom: `${(t / top) * 100}%` }}>
-            {tickText(t)}
+            {tickText(t, top >= 1000)}
           </span>
         ))}
       </div>
@@ -564,7 +568,7 @@ function BarChart({ points, height = 192, everyLabel = 1, unit }) {
             const shown = i === last || (i % everyLabel === 0 && last - i >= Math.ceil(everyLabel / 2))
             return (
               <span key={p.key} className="relative min-w-0 flex-1">
-                {shown && <span className={cn('absolute text-xs whitespace-nowrap text-muted-foreground tabular-nums', i === last ? 'right-0' : 'left-1/2 -translate-x-1/2')}>{p.label}</span>}
+                {shown && <span className={cn('absolute text-xs whitespace-nowrap text-muted-foreground tabular-nums', i === last && points.length > 10 ? 'right-0' : 'left-1/2 -translate-x-1/2')}>{p.label}</span>}
               </span>
             )
           })}

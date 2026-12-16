@@ -30,7 +30,11 @@ const COLLAPSE = 8
 const n2 = (v) => Math.round((Number(v) || 0) * 100) / 100
 const money = (v) => `${n2(v).toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₴`
 const qty = (v) => String(Math.round((Number(v) || 0) * 1000) / 1000).replace('.', ',')
-const quote = (s) => `«${String(s ?? '').trim() || 'без назви'}»`
+/** «Назва»; лапки вже є в назві (ТОВ «Чиста оселя») — без других. */
+const quote = (s) => {
+  const name = String(s ?? '').trim() || 'без назви'
+  return /[«»]/.test(name) ? name : `«${name}»`
+}
 const price = (v, currency) => (currency && currency !== 'UAH' ? `${qty(v)} ${currency}` : money(v))
 
 const PRODUCT_FIELDS = {
@@ -210,7 +214,7 @@ function shiftEvents(old, now) {
   if (!now) return [] // закрита зміна приходить у shiftsHistory
   const out = []
   const fresh = !old || old.id !== now.id
-  if (fresh) out.push({ kind: 'sale', text: `Відкрив зміну (касир ${now.cashierName ?? '—'})`, storeId: now.storeId, at: now.openedAt })
+  if (fresh) out.push({ kind: 'sale', text: `Зміну відкрито (касир ${now.cashierName ?? '—'})`, storeId: now.storeId, at: now.openedAt })
   const seen = new Set(fresh ? [] : (old.receipts ?? []).map((r) => r.id))
   for (const r of now.receipts ?? []) {
     if (seen.has(r.id)) continue
@@ -244,7 +248,7 @@ function closedShiftEvents(old, now) {
   // зміна нового виду — підсумки в шапці (summary), чеки окремо
   const net = now.summary ? Number(now.summary.net) || 0 : (now.receipts ?? []).reduce((acc, r) => acc + sign(r) * (Number(r.total) || 0), 0)
   const count = now.summary ? Number(now.summary.sales) || 0 : (now.receipts ?? []).filter((r) => r.type === 'sale').length
-  const how = now.autoClosed ? 'Зміну закрито автоматично' : 'Закрив зміну'
+  const how = now.autoClosed ? 'Зміну закрито автоматично' : 'Зміну закрито'
   return [{ kind: 'sale', text: `${how}: виручка ${money(net)}, чеків ${count} (касир ${now.cashierName ?? '—'})`, storeId: now.storeId, at: now.closedAt, important: true, need: 'revenue' }]
 }
 

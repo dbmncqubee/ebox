@@ -246,7 +246,7 @@ function LiveRegister() {
 
       <div
         className={cn(
-          'mt-3 flex h-10 items-center justify-center gap-2 rounded-md text-sm font-semibold transition-all duration-500',
+          'mt-3 flex h-10 items-center justify-center gap-2 rounded-ctl text-sm font-semibold transition-all duration-500',
           paid ? 'bg-gs-green/15 text-gs-green-fg' : 'accent-fill text-gs-accent-fg',
         )}
       >

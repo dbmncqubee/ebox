@@ -14,7 +14,7 @@ function SignupMini() {
     <div className="flex flex-col gap-1" aria-hidden="true">
       <span className="rounded-lg bg-gs-a100 px-3 py-2 text-left text-sm text-muted-foreground">shop@gmail.com</span>
       <span className="rounded-lg bg-gs-a100 px-3 py-2 text-left text-sm tracking-widest text-muted-foreground">••••••••</span>
-      <span className="accent-fill mt-2 flex h-10 items-center justify-center rounded-md text-sm font-semibold text-gs-accent-fg">Зареєструватися</span>
+      <span className="accent-fill mt-2 flex h-10 items-center justify-center rounded-ctl text-sm font-semibold text-gs-accent-fg">Зареєструватися</span>
     </div>
   )
 }
@@ -30,7 +30,7 @@ function ImportMini() {
       <span className="flex justify-between rounded-lg bg-gs-a100 px-3 py-2 text-sm">
         Кава зернова 1 кг<span className="text-muted-foreground tabular-nums">420,00</span>
       </span>
-      <span className="mt-2 flex h-10 items-center justify-center gap-2 rounded-md bg-gs-green/15 text-sm font-semibold text-gs-green-fg">
+      <span className="mt-2 flex h-10 items-center justify-center gap-2 rounded-ctl bg-gs-green/15 text-sm font-semibold text-gs-green-fg">
         <Check className="size-4" /> 248 товарів додано
       </span>
     </div>
@@ -51,7 +51,7 @@ function SellMini() {
         <span className="text-muted-foreground">Разом</span>
         <span className="font-bold tabular-nums">765,00 ₴</span>
       </span>
-      <span className="mt-2 flex h-10 items-center justify-center gap-2 rounded-md bg-gs-green/15 text-sm font-semibold text-gs-green-fg">
+      <span className="mt-2 flex h-10 items-center justify-center gap-2 rounded-ctl bg-gs-green/15 text-sm font-semibold text-gs-green-fg">
         <Check className="size-4" /> Чек № 1024 — у ДПС
       </span>
     </div>

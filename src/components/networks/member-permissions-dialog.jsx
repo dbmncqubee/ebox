@@ -511,7 +511,7 @@ function PlacesPicker({ id, others, value, onChange }) {
             const boxId = `${id}-${o.item.id}`
             return (
               <li key={o.item.id}>
-                <label htmlFor={boxId} className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-gs-a100">
+                <label htmlFor={boxId} className="flex min-h-10 cursor-pointer items-center gap-2 rounded-ctl px-2 text-sm hover:bg-gs-a100">
                   <span className="relative flex size-4 shrink-0 items-center justify-center">
                     <input
                       id={boxId}

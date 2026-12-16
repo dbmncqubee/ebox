@@ -39,11 +39,11 @@ export const useVariantRows = (products, { groups, open }, searching) =>
 const blockPart = (x) => (x.child ? (x.last ? 'end' : 'mid') : x.group && x.open ? 'start' : null)
 // тон блока; у темній темі — трохи сильніший (інакше блока не видно), тож і рядок під мишкою в ньому світліший
 const BLOCK = '[--table-block:color-mix(in_srgb,var(--background)_97%,var(--gs-gray-1000))] dark:[--table-block:color-mix(in_srgb,var(--background)_95%,var(--gs-gray-1000))] dark:[--table-row-hover:color-mix(in_srgb,var(--background)_91%,var(--gs-gray-1000))]'
-// кути — 12px усередині прозорої рамки 6px (ui/table.jsx); у першого рядка таблиці рамка згори 12px
+// кути — 20px усередині прозорої рамки 6px (ui/table.jsx); у першого рядка таблиці рамка згори 12px
 const ROW_PART = {
-  start: '[&>td]:border-b-0 [&>td:first-child]:[border-radius:12px_0_0_0/18px_0_0_0] [&>td:last-child]:[border-radius:0_12px_0_0/0_18px_0_0] first:[&>td:first-child]:[border-radius:12px_0_0_0/24px_0_0_0] first:[&>td:last-child]:[border-radius:0_12px_0_0/0_24px_0_0]',
+  start: '[&>td]:border-b-0 [&>td:first-child]:[border-radius:20px_0_0_0/26px_0_0_0] [&>td:last-child]:[border-radius:0_20px_0_0/0_26px_0_0] first:[&>td:first-child]:[border-radius:20px_0_0_0/32px_0_0_0] first:[&>td:last-child]:[border-radius:0_20px_0_0/0_32px_0_0]',
   mid: '[&>td]:border-y-0 [&>td:first-child]:rounded-none [&>td:last-child]:rounded-none',
-  end: '[&>td]:border-t-0 [&>td:first-child]:[border-radius:0_0_0_12px/0_0_0_18px] [&>td:last-child]:[border-radius:0_0_12px_0/0_0_18px_0]',
+  end: '[&>td]:border-t-0 [&>td:first-child]:[border-radius:0_0_0_20px/0_0_0_26px] [&>td:last-child]:[border-radius:0_0_20px_0/0_0_26px_0]',
 }
 /** Класи рядка таблиці (TableRow). */
 export const blockRow = (x) => {

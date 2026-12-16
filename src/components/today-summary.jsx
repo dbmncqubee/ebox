@@ -4,7 +4,7 @@ import { TriangleAlert } from 'lucide-react'
 import { FolderSection, FolderTile } from '@/components/folder-tile'
 import { can, ownStockSight } from '@/lib/networks'
 import { plural, PRODUCT_FORMS } from '@/lib/plural'
-import { getProductsSnapshot, minStockAt, stockAt, subscribe as subscribeProducts } from '@/lib/products'
+import { getProductsSnapshot, isLowAt, subscribe as subscribeProducts } from '@/lib/products'
 import { locationStockPath } from '@/lib/routes'
 
 
@@ -25,7 +25,7 @@ export function TodaySummary({ places }) {
         .map(({ network, store }) => ({
           network,
           store,
-          low: products.filter((p) => p.networkId === network.id && minStockAt(p, store.id) > 0 && stockAt(p, store.id) < minStockAt(p, store.id)).length,
+          low: products.filter((p) => p.networkId === network.id && isLowAt(p, store.id)).length,
         }))
         .filter((a) => a.low > 0),
     [places, products]

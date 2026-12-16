@@ -46,7 +46,13 @@ function GroupsManager({ network }) {
   const products = useNetworkProducts(network.id)
   const counts = useMemo(() => {
     const map = new Map()
-    for (const p of products) if (p.groupId) map.set(p.groupId, (map.get(p.groupId) ?? 0) + 1)
+    const seen = new Set() // товар з варіантами — один, як на «пігулках» груп у «Товарах»
+    for (const p of products) {
+      const set = p.variant?.groupId
+      if (set && seen.has(set)) continue
+      if (set) seen.add(set)
+      if (p.groupId) map.set(p.groupId, (map.get(p.groupId) ?? 0) + 1)
+    }
     return map
   }, [products])
   // порожні групи (немає товарів ні в групі, ні в підгрупах; без свого правила знижки) — «Вибрати порожні»

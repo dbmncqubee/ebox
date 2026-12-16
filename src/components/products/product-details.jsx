@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 
 import { ProductPhoto } from '@/components/product-photo'
 import { ProductSupply } from '@/components/products/product-supply'
@@ -16,7 +16,6 @@ import { useRates } from '@/hooks/use-rates'
 import { BASE_CURRENCY, formatAmount, formatUah, kindOf, resolveRate, toUah } from '@/lib/currencies'
 import { minStockAt, stockState, UNITS } from '@/lib/products'
 import { useStockView } from '@/hooks/use-stock-here'
-import { useSwipe } from '@/hooks/use-swipe'
 import { movesStock, storeEvents, testReceipt } from '@/lib/shifts'
 import { DOC_TYPES, lineDelta } from '@/lib/stock-docs'
 import { roundingOf, roundPrice } from '@/lib/rounding'
@@ -81,9 +80,7 @@ export function ProductDetails({ network, store, places = null, product: one, gr
   const product = useMemo(() => (group ? { ...one, ...group.face } : one), [one, group])
   const photos = product.photos ?? []
   const main = Math.min(product.mainPhoto ?? 0, Math.max(photos.length - 1, 0))
-  const [shownIndex, setShownIndex] = useState(main)
   const [viewing, setViewing] = useState(false)
-  const current = photos[shownIndex] ? shownIndex : main
   const unit = (UNITS[product.unit] ?? UNITS.pcs).short ?? ''
   // залишок очима людини: де їй видно лише «є / немає» — без чисел (lib/rules stockMode)
   const sv = useStockView(network)
@@ -94,74 +91,20 @@ export function ProductDetails({ network, store, places = null, product: one, gr
   const hereState = group ? groupState(group.variants, stateOf) : stateOf(product)
   const uahOf = (p) => (p.salePrice == null || p.salePrice === '' ? null : roundPrice(!p.saleCurrency || p.saleCurrency === BASE_CURRENCY ? Number(p.salePrice) : toUah(p.salePrice, resolveRate(currencies, p.saleCurrency, rates)), roundingOf(network)))
   const supplyOf = useMemo(() => group?.variants ?? [product], [group, product])
-  // стрілки ← / → — попереднє / наступне фото цього товару, поки панель відкрита (рішення власника 2026-11-21);
-  // у полях, меню й відкритих вікнах стрілки працюють як завжди; закрита панель (inert) не слухає
-  const photosRef = useRef(null)
-  const flip = useRef(null)
-  flip.current = (step) => setShownIndex((current + step + photos.length) % photos.length)
-  // свайп пальцем по великому фото — попереднє / наступне (телефон)
-  const swipe = useSwipe((step) => flip.current(step), photos.length > 1)
-  useEffect(() => {
-    if (photos.length < 2) return
-    const onKey = (event) => {
-      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-      const box = photosRef.current
-      if (!box || box.closest('[inert]')) return
-      const target = event.target
-      if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"], [role="tablist"], [role="radiogroup"], [role="slider"]')) return
-      // відкрите вікно поверх панелі (напр. фото на весь екран) — стрілки його
-      const open = document.querySelectorAll('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"][data-state="open"]')
-      if ([...open].some((layer) => !layer.contains(box))) return
-      event.preventDefault()
-      flip.current(event.key === 'ArrowRight' ? 1 : -1)
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [photos.length])
-
   return (
     <>
-      {/* Фото: велике 4:3 → 16px (як між усіма блоками панелі) → мініатюри 56px через 8px.
-        Без фото — блоку немає зовсім (без заглушки) */}
-      {photos.length > 0 && (
-        <div ref={photosRef} className="flex flex-col gap-3">
-          <button
-            type="button"
-            {...swipe}
-            onClick={() => setViewing(true)}
-            aria-label="Відкрити фото на весь екран"
-            // місце під фото 4:3 — завжди, і поки фото готується (панель не стрибає)
-            data-keep-frame="" className="block aspect-[4/3] w-full cursor-pointer overflow-hidden surface rounded-xl bg-white outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
-          >
-            <ProductPhoto slot="panel" src={photos[current]} alt={product.name} className="size-full object-contain" />
-          </button>
-          {photos.length > 1 && (
-            <ul className="flex flex-wrap gap-3" aria-label="Усі фото">
-              {photos.map((src, index) => (
-                <li key={`${index}-${src.length}`}>
-                  <button
-                    type="button"
-                    onClick={() => setShownIndex(index)}
-                    aria-label={`Фото ${index + 1}`}
-                    aria-current={index === current ? 'true' : undefined}
-                    className={cn(
-                      'block size-14 cursor-pointer overflow-hidden rounded-md bg-white shadow-gs-border outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
-                      index === current ? 'ring-2 ring-primary' : 'opacity-70 hover:opacity-100'
-                    )}
-                  >
-                    <ProductPhoto thumb src={src} className="size-full object-cover" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-
+      {/* Фото — маленьке поруч із ціною (власник 2026-12-16, варіант А): велике займало пів екрана, залишки йшли вниз.
+          Натиснули — на весь екран. Без фото — лише ціна */}
       {/* Ціна продажу — найбільшим (її шукають першою), «Тут» — праворуч; лінія під ними (стиль сайту, варіант «А») */}
-      <div className={PANEL_STATS}>
-        <div className="flex min-w-0 flex-col gap-1.5">
+      <div className={cn(PANEL_STATS, photos.length > 0 && 'items-center')}>
+        {photos.length > 0 && (
+          <button type="button" onClick={() => setViewing(true)} aria-label={photos.length > 1 ? `Відкрити фото на весь екран, усього ${photos.length}` : 'Відкрити фото на весь екран'} data-keep-frame="" className="relative block size-24 shrink-0 cursor-pointer overflow-hidden rounded-xl border border-gs-line bg-white outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue">
+            <ProductPhoto slot="panel" src={photos[main]} alt={product.name} className="size-full object-contain" />
+            {/* фото кілька — скільки; гортають їх у вікні на весь екран */}
+            {photos.length > 1 && <span aria-hidden="true" className="absolute right-1 bottom-1 rounded-full bg-black/60 px-1.5 text-2xs leading-4.5 font-semibold text-white tabular-nums">{photos.length}</span>}
+          </button>
+        )}
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <span className="text-small text-muted-foreground">Ціна продажу</span>
           {group ? (
             <span className="text-2xl leading-none font-semibold tracking-tight tabular-nums">{groupPriceText(group.variants, uahOf)}</span>
@@ -176,6 +119,10 @@ export function ProductDetails({ network, store, places = null, product: one, gr
           </span>
         </div>
       </div>
+
+      {/* залишки по точках — одразу під ціною (власник 2026-12-16): їх шукають частіше за артикул;
+          кількість або «є / немає», працівнику — «Попросити» (рішення власника 2026-11-25) */}
+      <StockPlaces network={network} store={store} places={places} products={supplyOf} unit={unit} />
 
       {/* Дані: назва → значення, без ліній (власник 2026-12-10, варіант C) */}
       <dl className={PANEL_DL}>
@@ -269,14 +216,11 @@ export function ProductDetails({ network, store, places = null, product: one, gr
       )}
 
 
-      {/* Залишки по точках: кількість або «є / немає», працівнику — «Попросити» (рішення власника 2026-11-25) */}
-      <StockPlaces network={network} store={store} places={places} products={supplyOf} unit={unit} />
-
       <ProductSupply network={network} products={supplyOf} showPurchase={showPurchase} />
 
       {!places && !group && <ProductMovements store={store} product={product} />}
 
-      <ProductPhotosDialog product={viewing ? { ...product, mainPhoto: current } : undefined} open={viewing} onOpenChange={setViewing} />
+      <ProductPhotosDialog product={viewing ? { ...product, mainPhoto: main } : undefined} open={viewing} onOpenChange={setViewing} />
     </>
   )
 }

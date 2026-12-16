@@ -314,7 +314,7 @@ export function StoreCashCard({ network, store, canManage, synced = '' }) {
         hint={noAddress ? addressHint : synced}
         tone={noAddress ? 'warning' : undefined}
         control={
-          <span className={cn('flex h-10 w-full min-w-0 items-center rounded-md bg-gs-a100 px-3 text-sm', !unit && 'text-muted-foreground')}>
+          <span className={cn('flex h-10 w-full min-w-0 items-center rounded-ctl bg-gs-a100 px-3 text-sm', !unit && 'text-muted-foreground')}>
             <span className="truncate">{unit ? `${orgs.length > 1 && unitOrg ? `${fopLabel(unitOrg)} · ` : ''}${unitText(unit)}` : 'Не прив’язано'}</span>
           </span>
         }
@@ -326,7 +326,7 @@ export function StoreCashCard({ network, store, canManage, synced = '' }) {
       wide
       label={label}
       htmlFor={fieldId}
-      hint={!unit ? 'Не прив’язано — у кас немає ПРРО й касирів ДПС, чеки не фіскальні' : noAddress ? addressHint : orgs.length > 1 ? `Від цієї організації — її ключем. ${synced}` : synced}
+      hint={!unit ? 'Не прив’язано — у кас немає ПРРО й касирів ДПС, чеки не фіскальні' : noAddress ? addressHint : orgs.length > 1 ? `Чеки підписує ключ цієї організації. ${synced}` : synced}
       tone={!unit || noAddress ? 'warning' : undefined}
       control={
         <Select value={unit?.id ?? NO_UNIT} onValueChange={onBind} disabled={busy}>

@@ -87,7 +87,7 @@ export function ProfileMenu({ compact = false, onNavigate }) {
                 // пунктів), лише ім’я — без «Власник»; праворуч ⇅, як у кнопки мережі (кнопка зі списком — завжди зі стрілкою, рішення
                 // власника 2026-12-01); вузька панель — кнопка 36px з аватаром 28px
                 // min-h-10: у меню «Ще» на телефоні кнопка стоїть у стовпчику, і flex-1 стискав її по висоті нижче 40px (власник 2026-12-04)
-                compact ? 'size-10 shrink-0 justify-center rounded-md' : 'h-10 min-h-10 flex-1 gap-2 rounded-md pr-3 pl-2.5'
+                compact ? 'size-10 shrink-0 justify-center rounded-ctl' : 'h-10 min-h-10 flex-1 gap-2 rounded-ctl pr-3 pl-2.5'
               )}
               aria-label={`Профіль ${formatShortName(currentUser)} — відкрити меню профілів`}
             >

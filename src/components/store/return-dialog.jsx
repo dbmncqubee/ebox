@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Loader2, ReceiptText, Search, Undo2 } from 'lucide-react'
+import { goodsText } from '@/lib/receipt-goods'
 import { receiptNoOf } from '@/lib/receipt-print'
 
 import { Badge } from '@/components/ui/badge'
@@ -81,7 +82,7 @@ function searchTextOf({ receipt, at }) {
 }
 
 /**
- * Чеки продажу для вибору: № → позначки (8px), під ним дата й час → сума праворуч; рядок від 56px. Їх тут — усі за весь час,
+ * Чеки продажу для вибору: № → позначки (8px), під ним товари, дата й час → сума праворуч; рядок від 56px. Їх тут — усі за весь час,
  * тому у вікні лише видимі рядки (virtual-rows): десятки тисяч одразу — вікно відкривалось понад хвилину.
  */
 function SaleList({ sales, returns, network, store, onPick }) {
@@ -110,6 +111,7 @@ function SaleList({ sales, returns, network, store, onPick }) {
                   {otherStore && <Badge variant="secondary">{otherStore}</Badge>}
                   {state && <Badge variant={full ? 'secondary' : 'outline'}>{full ? 'повернено' : 'частково повернено'}</Badge>}
                 </span>
+                <span className="text-sm break-words">{goodsText(receipt)}</span>
                 <span className="text-xs text-muted-foreground tabular-nums">
                   {dateFormat.format(new Date(receipt.createdAt))}, {timeFormat.format(new Date(receipt.createdAt))}
                 </span>
@@ -329,9 +331,8 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
             <SearchField
               value={query}
               onChange={setQuery}
-              placeholder="Номер чека або фіскальний номер"
+              placeholder="Товар, номер чека або сума"
               label="Пошук чека"
-              inputMode="numeric"
               className="relative w-full"
             />
             {error && (

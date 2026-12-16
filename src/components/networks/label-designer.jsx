@@ -836,7 +836,7 @@ function ElementList({ template: t, selectedId, onSelect, onReorder }) {
                   aria-pressed={active}
                   onClick={() => onSelect(el.id)}
                   className={cn(
-                    'flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-3 text-left text-sm outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
+                    'flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-ctl px-3 text-left text-sm outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
                     active && 'bg-accent font-medium text-accent-foreground'
                   )}
                 >

@@ -51,6 +51,7 @@ import {
   supplierProducts,
   updateSupplier,
 } from '@/lib/suppliers'
+import { quoted } from '@/lib/quote'
 import { cn } from '@/lib/utils'
 
 const ENTRIES_SHOWN = 30
@@ -175,7 +176,7 @@ export function SuppliersPage() {
                   look="panelIcon"
                   label="Видалити постачальника"
                   className="mr-auto"
-                  title={`Видалити «${selected.name}»?`}
+                  title={`Видалити ${quoted(selected.name)}?`}
                   description={`Картка й записані оплати зникнуть${owes(selected.ledger) ? `, борг ${sums(selected.ledger.debt, currencies, 1)} більше не рахуватиметься` : ''}. Приходи лишаться. Цю дію не можна скасувати.`}
                   errorMessage="Не вдалося видалити постачальника. Спробуйте ще раз."
                   onDelete={async () => deleteSupplier(selected.id)}
@@ -302,6 +303,8 @@ function SupplierDetails({ supplier, network, currencies, points, storeId, docs,
   const { ledger } = supplier
   const products = useMemo(() => supplierProducts(network.id, supplier, docs, storeId), [network.id, supplier, docs, storeId])
   // борг кожної точки (лише «Уся мережа»); '' — оплати й борги без точки
+  // хоч десь винні — «Борг за точками», а переплати в ньому з мінусом; лише переплати — «Переплата за точками»
+  const anyOwed = [...ledger.byPlace.values()].some((debt) => [...debt.values()].some((v) => v > 0))
   const byPlace = storeId ? [] : [...points.map((p) => [p.key, p.item.name]), ['', 'Без точки']].filter(([id]) => ledger.byPlace.get(id)?.size)
   const navigate = useNavigate()
   const [removing, setRemoving] = useState(null)
@@ -344,7 +347,7 @@ function SupplierDetails({ supplier, network, currencies, points, storeId, docs,
       </dl>
       {byPlace.length > 0 && points.length > 1 && (
         <section className="flex flex-col gap-3">
-          <h3 className={PANEL_HEADING}>Борг за точками</h3>
+          <h3 className={PANEL_HEADING}>{anyOwed ? 'Борг за точками' : 'Переплата за точками'}</h3>
           <ListBox as="ul">
             {byPlace.map(([id, name]) => {
               const debt = ledger.byPlace.get(id)
@@ -358,7 +361,7 @@ function SupplierDetails({ supplier, network, currencies, points, storeId, docs,
                     onClick={() => onPlace(id)}
                   >
                     <span className="min-w-0 truncate">{name}</span>
-                    <span className={cn('shrink-0 font-medium tabular-nums', owed && 'text-destructive')}>{owed ? sums(debt, currencies, 1) : `−${sums(debt, currencies, -1)}`}</span>
+                    <span className={cn('shrink-0 font-medium tabular-nums', owed && 'text-destructive')}>{owed ? sums(debt, currencies, 1) : `${anyOwed ? '−' : ''}${sums(debt, currencies, -1)}`}</span>
                   </button>
                 </li>
               )
@@ -544,7 +547,7 @@ function MoneyDialog({ open, type, supplier, network, points, defaultPlace, onOp
     event.preventDefault()
     try {
       addSupplierMoney(supplier.id, type, form)
-      showNotice({ title: pay ? `Оплату «${supplier.name}» записано` : `Борг «${supplier.name}» додано` })
+      showNotice({ title: pay ? `Оплату ${quoted(supplier.name)} записано` : `Борг ${quoted(supplier.name)} додано` })
       onOpenChange(false)
     } catch (err) {
       setErrors({ [err.field ?? 'root']: err.message })
@@ -554,7 +557,7 @@ function MoneyDialog({ open, type, supplier, network, points, defaultPlace, onOp
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{pay ? `Оплата «${supplier?.name ?? ''}»` : `Борг «${supplier?.name ?? ''}» без приходу`}</DialogTitle>
+          <DialogTitle>{pay ? `Оплата ${quoted(supplier?.name)}` : `Борг ${quoted(supplier?.name)} без приходу`}</DialogTitle>
           <DialogDescription className="sr-only">{pay ? 'Сума, дата і спосіб оплати' : 'Борг, якого немає в приходах'}</DialogDescription>
         </DialogHeader>
         <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-6">

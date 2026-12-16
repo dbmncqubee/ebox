@@ -6,7 +6,7 @@ import { fetchBarcodeNames, isGlobalBarcode } from '@/lib/barcode-names'
 import { cn } from '@/lib/utils'
 
 const ROW =
-  'flex min-h-10 w-full shrink-0 items-center gap-3 rounded-md px-2 py-2 text-left text-sm outline-none transition-colors hover:bg-gs-a100 data-[active=true]:bg-gs-a100'
+  'flex min-h-10 w-full shrink-0 items-center gap-3 rounded-ctl px-2 py-2 text-left text-sm outline-none transition-colors hover:bg-gs-a100 data-[active=true]:bg-gs-a100'
 
 const networksLabel = (n) => {
   const tens = n % 100

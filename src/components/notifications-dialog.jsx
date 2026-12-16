@@ -1,6 +1,8 @@
+import { plural } from '@/lib/plural'
+import { cn } from '@/lib/utils'
 import { useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowDownToLine, ArrowUpFromLine, Bell, CalendarDays, Check, ChevronRight, Download, KeyRound, RefreshCw, RotateCw, Send, Sparkles, Trash2, TriangleAlert, UserCheck, X } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, Bell, CalendarDays, Check, ChevronRight, Download, KeyRound, RefreshCw, RotateCw, Send, Sparkles, TriangleAlert, UserCheck, X } from 'lucide-react'
 
 import { PanelIconButton } from '@/components/panel-icon-button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -226,11 +228,11 @@ const ACTIONS = {
  */
 const dayFormat = new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'long' })
 
-/** «Що нового в EBox» — перший і єдиний такий рядок «Сповіщень», завжди; що вийшло останнім днем — під назвою. Синій кружок — лише поки не відкривали. */
+/** «Що нового в EBox» — перший і єдиний такий рядок «Сповіщень», завжди; скільки оновлень вийшло останнім днем — під назвою. Синій кружок — лише поки не відкривали. */
 function WhatsNewRow({ onOpen }) {
   const unseen = useWhatsNewUnseen()
   const last = WHATS_NEW[0]
-  const titles = WHATS_NEW.filter((x) => x.date === last.date).map((x) => `«${x.title.replace(/«([^»]*)»/g, '„$1“')}»`)
+  const count = WHATS_NEW.filter((x) => x.date === last.date).length
   return (
     <li className="flex flex-col gap-1">
       <div className="relative flex items-center gap-3 rounded-md p-3 transition-colors has-[button[data-open]:hover]:bg-gs-100">
@@ -244,7 +246,7 @@ function WhatsNewRow({ onOpen }) {
         >
           <span className="text-sm font-medium">Що нового в EBox</span>
           <span className="text-xs text-muted-foreground">
-            {dayFormat.format(new Date(last.date))} · {titles.join(', ')}
+            {dayFormat.format(new Date(last.date))} · {plural(count, ['оновлення', 'оновлення', 'оновлень'])}
           </span>
         </button>
         {/* вийшло нове — рядок просто світиться синім кружком (власник 2026-12-12: «просто эта панелька загораеться синим кружком») */}
@@ -333,7 +335,7 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
     // з усіх боків — як поле вікна й відступ × від краю (рішення власника 2026-12-02); між рядками — лінії списку
     // останній рядок — без нижніх 4px: плашка до краю вікна 12px, як зліва, справа й до × згори (власник 2026-12-06)
     <li className="flex flex-col gap-1">
-      <div className="relative flex items-center gap-3 rounded-md p-3 transition-colors has-[button[data-open]:hover]:bg-gs-100">
+      <div className={cn('relative flex items-center gap-3 rounded-md p-3 transition-colors has-[button[data-open]:hover]:bg-gs-100', 'max-sm:flex-wrap')}>
         <IconBox icon={Icon} />
         <button
           type="button"
@@ -354,13 +356,14 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
             </span>
           )}
         </button>
-        {/* «Видалити» — найтихіша, першою: сповіщення просто зникає (власник 2026-12-10: «если удалил оно пропало и все»);
+        {/* дії — словами (власник 2026-12-16), на телефоні — рядком під текстом; «Сховати» (×) — найтихіша, першою: сповіщення просто зникає (власник 2026-12-10: «если удалил оно пропало и все»);
             справа лишається червоною крапкою на своєму місці, доки її не зроблено; важливі (оновлення) — без кошика */}
-        <div className="relative z-10 flex shrink-0 items-center gap-3">
-          {canHide(n) && <PanelIconButton label="Видалити сповіщення" icon={Trash2} variant="ghost" disabled={Boolean(busy)} onClick={() => hideNotification(n)} />}
+        <div className={cn('relative z-10 flex shrink-0 items-center gap-3', actions.length > 0 && 'max-sm:w-full max-sm:justify-end')}>
+          {canHide(n) && <PanelIconButton label="Сховати сповіщення" icon={X} variant="ghost" disabled={Boolean(busy)} onClick={() => hideNotification(n)} />}
           {actions.map((action) => (
               <PanelIconButton
                 key={action.key}
+                withText
                 label={action.label}
                 icon={action.icon}
                 variant={action.variant ?? 'default'}

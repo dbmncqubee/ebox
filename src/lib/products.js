@@ -239,6 +239,9 @@ export function stockState(qty, min = 0) {
   return 'ok'
 }
 
+/** Закінчується в цій точці: мінімум задано, а залишок — на ньому чи нижче (і «немає»). Одне правило для «Товарів» і «Обліку». */
+export const isLowAt = (product, locationId) => minStockAt(product, locationId) > 0 && stockAt(product, locationId) <= minStockAt(product, locationId)
+
 /** Мінімальний залишок з форми → product.minStock (порожньо / 0 — прибрати для цієї точки). */
 function withMinStock(current, locationId, raw) {
   const value = toNumber(raw, 'minStock')

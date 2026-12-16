@@ -180,12 +180,15 @@
      пункти спливних списків 12; рамки, картки, панелі й вікна — теж 12, як у кнопок (власник 2026-12-09: «у них одинаковое закругление»);
      lg теж 12: вкладка 14px у смузі 12px виходила круглішою за саму смугу («закругление панели и кнопки казалось будто 1 целое») */
   --radius-sm: 0.5rem;
-  --radius-md: 0.75rem;
-  --radius-lg: 0.75rem;
-  --radius-xl: 0.75rem;
-  --radius-2xl: 0.75rem;
-  --radius-card: 0.75rem;
-  --radius-window: 0.75rem;
+  /* Власник 2026-12-16: «поля, кнопки полностью закругленные со всех сторон» (варіант А «кругле все»): поля й кнопки (ctl) — 20px,
+     тобто «пігулка» при висоті 40px; картки, вікна, списки й тло рядків — ті самі 20px. Мініатюри товарів — 12px (product-thumb) */
+  --radius-ctl: 1.25rem;
+  --radius-md: 1.25rem;
+  --radius-lg: 1.25rem;
+  --radius-xl: 1.25rem;
+  --radius-2xl: 1.25rem;
+  --radius-card: 1.25rem;
+  --radius-window: 1.25rem;
   /* Geist: шкала кольорів vercel.com/geist/colors — значення в :root угорі файлу */
   --color-gs-bg: var(--gs-bg-100);
   --color-gs-bg2: var(--gs-bg-200);
@@ -195,6 +198,8 @@
   --color-gs-400: var(--gs-gray-400);
   --color-gs-500: var(--gs-gray-500);
   --color-gs-700: var(--gs-gray-700);
+  /* підказка в порожньому полі: темніша за gs-700 — на тлі поля контраст від 4,5:1 (власник 2026-12-16) */
+  --color-gs-placeholder: color-mix(in srgb, var(--gs-gray-900) 82%, var(--gs-gray-1000));
   --color-gs-900: var(--gs-gray-900);
   --color-gs-1000: var(--gs-gray-1000);
   --color-gs-a100: var(--gs-alpha-100);
@@ -650,7 +655,7 @@
 }
 /* картка «головні числа, кроки, «Порожньо»» — суцільна, без розмиття */
 .glass-card {
-  border-radius: 0.75rem;
+  border-radius: var(--radius-card);
   background-color: var(--glass-bg);
   border: 1px solid var(--gs-line);
   box-shadow: none;
@@ -932,7 +937,7 @@ a.accent-fill:hover,
 }
 ::view-transition-group(*.feature-card) {
   overflow: clip;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-card);
 }
 ::view-transition-old(*.feature-card),
 ::view-transition-new(*.feature-card) {

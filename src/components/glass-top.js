@@ -87,17 +87,21 @@ export function useGlassTop({ off = false, lift = false, body: bodySelector = GL
       const mode = body.matches('.table-scroll') ? 'frame' : 'list'
       let top = pad
       for (const el of next) {
+        // ряд «пігулок» виступає на 4px за своє місце (від’ємні поля — щоб не обрізало рамку фокуса): рахуємо разом з полями
+        const own = getComputedStyle(el)
+        const before = parseFloat(own.marginTop) || 0
+        const after = parseFloat(own.marginBottom) || 0
         // над тілом (рамка — окремий шар зі склом); у списку панелі ще й прилипають на своїх місцях
         el.style.zIndex = '21'
         if (mode === 'list') {
           el.style.position = 'sticky'
           // прилипання рахується від внутрішнього відступу колонки (Chrome), тому без нього
-          el.style.top = `${top - pad}px`
+          el.style.top = `${top - pad + before}px`
         } else {
           el.style.removeProperty('position')
           el.style.removeProperty('top')
         }
-        top += el.offsetHeight + gap
+        top += before + el.offsetHeight + after + gap
       }
       unstick(next)
       col.dataset.glass = mode

@@ -82,7 +82,7 @@ export function BarcodesField({ fieldProps, value = [], onChange, onBlur, form, 
     <div
       data-addon-field=""
       className={cn(
-        'bg-gs-field hover:bg-gs-field-hover has-[:focus-visible]:bg-gs-field-hover relative flex h-10 w-full min-w-0 cursor-text items-center overflow-hidden rounded-md transition-[color,box-shadow,background-color]',
+        'bg-gs-field hover:bg-gs-field-hover has-[:focus-visible]:bg-gs-field-hover relative flex h-10 w-full min-w-0 cursor-text items-center overflow-hidden rounded-ctl transition-[color,box-shadow,background-color]',
         fieldProps['aria-invalid'] && 'ring-2 ring-destructive'
       )}
       onClick={(event) => event.target === event.currentTarget && inputRef.current?.focus()}
@@ -91,14 +91,14 @@ export function BarcodesField({ fieldProps, value = [], onChange, onBlur, form, 
         {codes.map((code, index) => (
           <span
             key={code}
-            className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-sm bg-gs-bg pl-2 text-sm tabular-nums"
+            className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-full bg-gs-bg pl-3 text-sm tabular-nums"
           >
             {code}
             {/* без тла — лише значок світлішає при наведенні (власник 2026-12-09: «крестика сделай без фона просто чтобы она подсвечивалась при наведение») */}
             <button
               type="button"
               aria-label={`Прибрати штрихкод ${code}`}
-              className="flex size-8 items-center justify-center rounded-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
+              className="flex size-8 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
               onClick={() => remove(index)}
             >
               <X aria-hidden="true" className="size-3.5" />

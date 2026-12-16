@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Loader2 } from 'lucide-react'
+import { ArrowLeft, Loader2 } from 'lucide-react'
 
 import { PhoneSheet } from '@/components/app/phone-sheet'
 import { LOCK_TEXT, useStartWork } from '@/components/app/workplace'
@@ -113,7 +113,8 @@ function useTills(network, storeId) {
   const held = all.length > 1 && cardHeld(network, storeId) ? 'Спершу проведіть чек або поверніть гроші на картку — тоді можна змінити касу' : null
   // своя зміна відкрита — з магазину не виходять (як у меню мережі), каси цього магазину вибрати можна
   const away = others.length > 0 && workplace.locked ? LOCK_TEXT[workplace.locked](workplace, 'касу') : null
-  const locked = (r) => Boolean(held || (away && r.storeId !== storeId)) && r.id !== current?.id
+  // без ДПС продавати не можна — таку касу не вибрати (причина під назвою); відкрита зміна на ній — можна, щоб закрити
+  const locked = (r) => Boolean(held || (away && r.storeId !== storeId) || (r.noDps && !shifts[r.id])) && r.id !== current?.id
   const chosen = all.find((r) => r.id === picked && !locked(r)) ?? current
   const { start, busy, error } = useStartWork(network)
   const open = async (id, done) => {
@@ -151,7 +152,7 @@ function TillCards({ tills, value, onChange, instant = false, describedBy }) {
 
 /**
  * Вибір каси на всю сторінку, картками, як «Де ви сьогодні працюєте?»: початок роботи → «Почати роботу»; «Змінити касу» на ПК
- * (onDone) → «Перейти» (без «Скасувати»: поточна каса вже вибрана). Зміна на попередній касі лишається відкритою.
+ * (onDone) → «Перейти» і «Назад до каси» вгорі. Зміна на попередній касі лишається відкритою.
  */
 export function TillPicker({ network, storeId, onDone }) {
   const { currentUser } = useAuth()
@@ -171,32 +172,40 @@ export function TillPicker({ network, storeId, onDone }) {
   }, [switching])
   const note = lock ?? (switching && current && chosen?.id !== current.id && tills.shifts[current.id] ? `Зміна на касі «${others ? `${current.storeName} · ` : ''}${current.name}» лишиться відкритою` : null)
   return (
-    <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-3 py-8">
-      <div className="flex flex-col items-center gap-1 pb-3 text-center">
-        <h1 ref={heading} tabIndex={-1} className="text-2xl leading-tight font-semibold tracking-tight outline-none">На якій касі працюєте?</h1>
-        <p className="text-sm text-muted-foreground">
-          {currentUser ? `${formatShortName(currentUser)} · ` : ''}
-          {dayFormat.format(new Date())}
+    <div className="relative flex w-full flex-1 flex-col">
+      <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-3 py-8">
+        <div className="flex flex-col items-center gap-1 pb-3 text-center">
+          <h1 ref={heading} tabIndex={-1} className="text-2xl leading-tight font-semibold tracking-tight outline-none">На якій касі працюєте?</h1>
+          <p className="text-sm text-muted-foreground">
+            {currentUser ? `${formatShortName(currentUser)} · ` : ''}
+            {dayFormat.format(new Date())}
+          </p>
+        </div>
+        {switching && (
+          <Button type="button" variant="secondary" className="absolute top-0 left-0" onClick={onDone}>
+            <ArrowLeft aria-hidden="true" />
+            Назад до каси
+          </Button>
+        )}
+        <TillCards tills={tills} value={chosen?.id ?? null} onChange={tills.setPicked} describedBy={lock ? id : undefined} />
+        <Button
+          type="button"
+          disabled={!chosen || tills.busy}
+          onClick={() => tills.open(chosen.id, onDone)}
+        >
+          {tills.busy && <Loader2 className="animate-spin" aria-hidden="true" />}
+          {switching ? 'Перейти' : 'Почати роботу'}
+        </Button>
+        {tills.error && (
+          <p role="alert" className="text-sm text-destructive">
+            {tills.error}
+          </p>
+        )}
+        {/* місце під рядок є завжди: картки й кнопки не стрибають, коли він з’являється */}
+        <p id={id} role="status" className="min-h-4 text-center text-xs text-muted-foreground">
+          {note}
         </p>
       </div>
-      <TillCards tills={tills} value={chosen?.id ?? null} onChange={tills.setPicked} describedBy={lock ? id : undefined} />
-      <Button
-        type="button"
-        disabled={!chosen || tills.busy}
-        onClick={() => tills.open(chosen.id, onDone)}
-      >
-        {tills.busy && <Loader2 className="animate-spin" aria-hidden="true" />}
-        {switching ? 'Перейти' : 'Почати роботу'}
-      </Button>
-      {tills.error && (
-        <p role="alert" className="text-sm text-destructive">
-          {tills.error}
-        </p>
-      )}
-      {/* місце під рядок є завжди: картки й кнопки не стрибають, коли він з’являється */}
-      <p id={id} role="status" className="min-h-4 text-center text-xs text-muted-foreground">
-        {note}
-      </p>
     </div>
   )
 }

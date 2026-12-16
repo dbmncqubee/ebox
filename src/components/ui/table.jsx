@@ -97,8 +97,8 @@ function TableCell({
         // як у shadcn/ui: p-2 (рядок ~40px), крайні клітинки — 16px від заокругленої рамки
         // без ліній між рядками; рядки через 12px, як від краю сторінки (власник 2026-12-10: «отступы между елементами должны
         // быть такие самые как от краев») — прозора рамка 6px згори й знизу (висоту рядка міряє віртуальна прокрутка, тож не
-        // border-spacing), тло — лише всередині неї, кут 12px (варіант C)
-        "h-10 border-y-6 border-transparent bg-clip-padding px-2 py-2.5 first:[border-radius:12px_0_0_12px/18px_0_0_18px] last:[border-radius:0_12px_12px_0/0_18px_18px_0] align-middle whitespace-nowrap text-gs-1000 transition-colors group-hover/row:bg-(--table-row-hover) group-has-aria-expanded/row:bg-(--table-row-hover) group-data-[state=selected]/row:bg-(--table-row-hover) [&:has([role=checkbox])]:pr-0",
+        // border-spacing), тло — лише всередині неї, кут 20px (варіант C; круглі — власник 2026-12-16)
+        "h-10 border-y-6 border-transparent bg-clip-padding px-2 py-2.5 first:[border-radius:20px_0_0_20px/26px_0_0_26px] last:[border-radius:0_20px_20px_0/0_26px_26px_0] align-middle whitespace-nowrap text-gs-1000 transition-colors group-hover/row:bg-(--table-row-hover) group-has-aria-expanded/row:bg-(--table-row-hover) group-data-[state=selected]/row:bg-(--table-row-hover) [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}

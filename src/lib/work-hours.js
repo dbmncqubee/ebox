@@ -279,6 +279,18 @@ export function shiftMinutes(s) {
   return to - from
 }
 
+/** Скільки хвилин людина працює за день: години, що збігаються в кількох магазинах, — один раз. */
+export function dayMinutes(shifts) {
+  const spans = shifts.filter((s) => !s.allDay).map((s) => [toMinutes(s.from), toMinutes(s.from) + shiftMinutes(s)]).sort((a, b) => a[0] - b[0])
+  let total = 0
+  let end = -Infinity
+  for (const [from, to] of spans) {
+    total += Math.max(0, to - Math.max(from, end))
+    end = Math.max(end, to)
+  }
+  return total
+}
+
 /** Чи є на ці дати записи — тоді сервер перевіряє за датами (інакше — як раніше, за тижнем). */
 export const hasDatesAround = (network, userId, key) => {
   const dates = network?.staffAccess?.[userId]?.dates

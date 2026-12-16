@@ -74,7 +74,7 @@ import { Hint } from '@/components/ui/tooltip'
 import { EmptyState, EmptyTableRow } from '@/components/empty-state'
 import { useSidebar } from '@/components/ui/sidebar'
 import { useNetworkProducts } from '@/hooks/use-products'
-import { minStockAt, stockAt } from '@/lib/products'
+import { isLowAt, minStockAt, stockAt } from '@/lib/products'
 import { fitQty, unitDecimals, wholeUnit } from '@/lib/units'
 import { plural, PRODUCT_FORMS } from '@/lib/plural'
 import { IconBox } from '@/components/list-box'
@@ -110,7 +110,8 @@ export function docTotal(doc, currencies) {
     const diffs = doc.lines.map((l) => ({ amount: lineDelta(doc, l) * (l.price ?? 0), currency: l.currency }))
     const short = diffs.filter((d) => d.amount < 0).map((d) => ({ ...d, amount: -d.amount }))
     const over = diffs.filter((d) => d.amount > 0)
-    return `−${sumByCurrency(short, currencies)} / +${sumByCurrency(over, currencies)}`
+    if (!short.length && !over.length) return 'Без різниці'
+    return [over.length && `+${sumByCurrency(over, currencies)}`, short.length && `−${sumByCurrency(short, currencies)}`].filter(Boolean).join(' / ')
   }
   return sumByCurrency(
     doc.lines.map((l) => ({ amount: l.price != null ? l.quantity * l.price : null, currency: l.currency })),
@@ -145,7 +146,7 @@ export function docMoney(doc, currencies, rates, rounding = null) {
     const upUah = doc.type === 'reprice' ? repriceSide(true) : uahOfGroup(up)
     const downUah = doc.type === 'reprice' ? repriceSide(false) : uahOfGroup(down)
     if (upUah == null || downUah == null) return { main, sub: rates?.loading ? 'курс оновлюється…' : 'курс недоступний' }
-    const parts = doc.type === 'inventory' ? [`−${formatUah(downUah)}`, `+${formatUah(upUah)}`] : [up.length && `+${formatUah(upUah)}`, down.length && `−${formatUah(downUah)}`].filter(Boolean)
+    const parts = [up.length && `+${formatUah(upUah)}`, down.length && `−${formatUah(downUah)}`].filter(Boolean)
     return { main, sub: `≈ ${parts.join(' / ')}` }
   }
   const qty = (l) => (doc.type === 'transfer' && doc.status === 'received' ? (l.received ?? l.quantity) : l.quantity)
@@ -324,16 +325,16 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
       .filter((d) => ids.some((id) => concerns(d, id)))
       .sort((a, b) => Number(waits(b)) - Number(waits(a)) || String(docDate(b)).localeCompare(String(docDate(a))))
   }, [allDocs, points])
-  // товари з залишком нижче мінімального тут — для «Що закінчується»
+  // товари з залишком на мінімумі чи нижче тут — для «Що закінчується»
   const products = useNetworkProducts(networkId)
-  const lowAt = (p, id) => minStockAt(p, id) > 0 && stockAt(p, id) < minStockAt(p, id)
-  const low = useMemo(() => (point ? products.filter((p) => lowAt(p, point.item.id)) : []), [products, point])
+  const low = useMemo(() => (point ? products.filter((p) => isLowAt(p, point.item.id)) : []), [products, point])
   const lowByPoint = useMemo(
-    () => (many ? points.filter((x) => can(network, x.item.id, 'receipt')).map((x) => ({ ...x, count: products.filter((p) => lowAt(p, x.item.id)).length })).filter((x) => x.count > 0) : []),
+    () => (many ? points.filter((x) => can(network, x.item.id, 'receipt')).map((x) => ({ ...x, count: products.filter((p) => isLowAt(p, x.item.id)).length })).filter((x) => x.count > 0) : []),
     [many, points, products, network]
   )
   // уже замовлене й ще не прийшло — того, чого з ним вистачить до мінімуму, замовляти не треба
   const onOrder = useMemo(() => (point ? onOrderAt(allDocs, point.item.id) : new Map()), [allDocs, point])
+  const ordered = point ? low.filter((p) => onOrder.get(p.id) > 0 && stockAt(p, point.item.id) + onOrder.get(p.id) >= minStockAt(p, point.item.id)).length : 0
   const toOrder = useMemo(() => (point ? low.filter((p) => stockAt(p, point.item.id) + (onOrder.get(p.id) ?? 0) < minStockAt(p, point.item.id)) : []), [low, onOrder, point])
 
   const ruleAt = (p, key) => Boolean(p) && can(network, p.item.id, key)
@@ -635,7 +636,7 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
             <span className="truncate text-xs text-muted-foreground">
               {low.slice(0, 3).map((p) => p.name).join(', ')}
               {low.length > 3 ? ` і ще ${low.length - 3}` : ''}
-              {low.length > toOrder.length ? ` · уже замовлено: ${low.length - toOrder.length}` : ''}
+              {ordered > 0 ? ` · уже замовлено: ${ordered}` : ''}
             </span>
           </span>
           {/* телефон — обидві кнопки в один ряд на всю ширину (рішення власника 2026-12-02) */}

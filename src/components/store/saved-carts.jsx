@@ -61,7 +61,7 @@ export function SavedStatus({ cart, className }) {
   return (
     <span
       className={cn(
-        'inline-flex h-6 shrink-0 items-center rounded-sm px-2 text-xs font-semibold whitespace-nowrap',
+        'inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-xs font-semibold whitespace-nowrap',
         tone === 'green' && 'bg-gs-green/15 text-gs-green-fg',
         tone === 'amber' && 'bg-gs-amber/15 text-gs-amber-fg',
         tone === 'blue' && 'bg-gs-blue/15 text-gs-blue',
@@ -341,7 +341,7 @@ export function SavedCartsBody({ network, store, list, customers, productById, v
   )
   return (
     <>
-      <div className="flex h-10 items-center gap-2 rounded-md bg-gs-field px-3 transition-colors hover:bg-gs-field-hover focus-within:bg-gs-field-hover">
+      <div className="flex h-10 items-center gap-2 rounded-ctl bg-gs-field px-3 transition-colors hover:bg-gs-field-hover focus-within:bg-gs-field-hover">
         <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <input
           value={query}

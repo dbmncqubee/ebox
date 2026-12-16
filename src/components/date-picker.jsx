@@ -68,7 +68,7 @@ export function Calendar({ month, onMonthChange, value, range, min, max, today =
           <Button type="button" variant="secondary" size="icon" aria-label="Попередній рік" disabled={Boolean(lo) && year <= lo.getFullYear()} onClick={() => setYear(year - 1)}>
             <ChevronLeft />
           </Button>
-          <button type="button" onClick={() => setPicking(false)} className="flex h-10 items-center gap-1 rounded-md px-3 text-base font-semibold tabular-nums outline-none hover:bg-gs-a200 focus-visible:outline-2 focus-visible:outline-gs-blue" aria-label={`${year} — назад до днів`}>
+          <button type="button" onClick={() => setPicking(false)} className="flex h-10 items-center gap-1 rounded-ctl px-3 text-base font-semibold tabular-nums outline-none hover:bg-gs-a200 focus-visible:outline-2 focus-visible:outline-gs-blue" aria-label={`${year} — назад до днів`}>
             {year}
             <ChevronDown className="size-4 rotate-180 text-gs-900" aria-hidden="true" />
           </button>
@@ -91,7 +91,7 @@ export function Calendar({ month, onMonthChange, value, range, min, max, today =
                   setPicking(false)
                 }}
                 className={cn(
-                  'flex h-10 w-full items-center justify-center rounded-md text-sm outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-35',
+                  'flex h-10 w-full items-center justify-center rounded-ctl text-sm outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-35',
                   current ? 'accent-fill font-semibold' : 'text-gs-1000 hover:bg-gs-a200'
                 )}
               >
@@ -118,7 +118,7 @@ export function Calendar({ month, onMonthChange, value, range, min, max, today =
             setPicking(true)
           }}
           aria-label={`${titleOf(month)} — обрати місяць`}
-          className="flex h-10 items-center gap-1 rounded-md px-3 text-base font-semibold outline-none hover:bg-gs-a200 focus-visible:outline-2 focus-visible:outline-gs-blue"
+          className="flex h-10 items-center gap-1 rounded-ctl px-3 text-base font-semibold outline-none hover:bg-gs-a200 focus-visible:outline-2 focus-visible:outline-gs-blue"
         >
           {titleOf(month)}
           <ChevronDown className="size-4 text-gs-900" aria-hidden="true" />
@@ -151,7 +151,7 @@ export function Calendar({ month, onMonthChange, value, range, min, max, today =
               onMouseEnter={() => setHover(d)}
               onMouseLeave={() => setHover(null)}
               className={cn(
-                'flex h-10 w-full items-center justify-center rounded-md text-sm tabular-nums outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-35',
+                'flex h-10 w-full items-center justify-center rounded-ctl text-sm tabular-nums outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-35',
                 picked ? 'accent-fill font-semibold' : inside ? 'bg-gs-blue/15 text-gs-1000' : 'text-gs-1000 hover:bg-gs-a200',
                 !picked && sameDay(d, today) && 'font-semibold ring-1 ring-gs-400 ring-inset'
               )}
@@ -186,7 +186,7 @@ export function DateField({ id, value, onChange, min, max, title = 'Дата', p
       data-state={open ? 'open' : 'closed'}
       onClick={wide ? rest.onClick : () => toggle(true)}
       className={cn(
-        'flex h-10 w-full items-center justify-between gap-2 rounded-md bg-gs-field px-4 text-left text-sm text-gs-1000 tabular-nums transition-colors outline-none hover:bg-gs-field-hover focus-visible:bg-gs-field-hover data-[state=open]:bg-gs-field-hover aria-invalid:bg-destructive/10',
+        'flex h-10 w-full items-center justify-between gap-2 rounded-ctl bg-gs-field px-4 text-left text-sm text-gs-1000 tabular-nums transition-colors outline-none hover:bg-gs-field-hover focus-visible:bg-gs-field-hover data-[state=open]:bg-gs-field-hover aria-invalid:bg-destructive/10',
         !value && 'text-gs-700'
       )}
     >

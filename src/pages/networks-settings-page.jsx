@@ -54,7 +54,7 @@ export function NetworksListPage() {
     <div className={PAGE}>
       <SettingsHeader
         title={ROOT}
-        text="Назва, робочий час, назви товарів і видалення — на сторінці мережі."
+        text="Назва, назви товарів і видалення — на сторінці мережі."
         actions={
           <Button type="button" onClick={() => setCreating(true)}>
             <Plus aria-hidden="true" />

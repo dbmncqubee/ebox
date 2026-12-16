@@ -71,7 +71,7 @@ export function ForgotPage() {
           <div className="flex flex-col gap-3">
             <ServerError message={error} />
             <div className="flex items-start gap-3">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-gs-field">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-ctl bg-gs-field">
                 <Mail className="size-5" aria-hidden="true" />
               </span>
               <p className="text-sm text-muted-foreground">

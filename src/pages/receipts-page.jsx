@@ -1,3 +1,4 @@
+import { goodsText } from '@/lib/receipt-goods'
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { AwayPlace, PlaceSelect } from '@/components/networks/place-select'
@@ -195,6 +196,7 @@ export function NetworkReceiptsPage() {
 }
 
 function Receipts({ network, stores, picker = null, away = null }) {
+  const { isMobile } = useSidebar()
   const many = stores.length > 1
   const workplace = useWorkplace(network)
   const openShifts = useShifts()
@@ -266,8 +268,8 @@ function Receipts({ network, stores, picker = null, away = null }) {
           : event.type === 'close' && seesRevenue(event)
             ? formatUah(event.totals.total)
             : '—'
-  // назва події: чек — «Продаж», «Повернення»…; зміна — з номером
-  const eventTitle = (event) => `${labelOf(event)}${slipOf(event) ? '' : ` №${shiftNumberOf(event.shift)}`}`
+  // назва події: чек продажу — що продали (власник 2026-12-16), повернення — «Повернення»; зміна — з номером
+  const eventTitle = (event) => (event.type === 'receipt' ? goodsText(event.receipt, isMobile ? 1 : 2) : `${labelOf(event)}${slipOf(event) ? '' : ` №${shiftNumberOf(event.shift)}`}`)
   // позначки після назви: автоматично, без ДПС / тестовий, деінде, до чека №, повернено
   const badgesOf = (event) => {
     const slip = slipOf(event)
@@ -285,15 +287,16 @@ function Receipts({ network, stores, picker = null, away = null }) {
     )
   }
   // рядок під назвою в картці телефона: дата, час · магазин · № чека · оплата · касир
+  const oneDay = !query.trim() && (period === 'today' || period === 'yesterday')
   const detailsOf = (event) => {
     const slip = slipOf(event)
     const at = new Date(event.at)
     return [
-      `${dateFormat.format(at)}, ${timeFormat.format(at)}`,
+      oneDay ? timeFormat.format(at) : `${dateFormat.format(at)}, ${timeFormat.format(at)}`,
       many && storeName(event),
       slip && `№ ${receiptNoOf(slip)}`,
       hasReceipt(event) && paymentOf(event.receipt),
-      slip?.cashierName ?? event.shift.cashierName,
+      performerOf(event),
     ]
       .filter(Boolean)
       .join(' · ')
@@ -391,11 +394,8 @@ function Receipts({ network, stores, picker = null, away = null }) {
   const selectedIndex = selected ? shown.indexOf(selected) : -1
   const virtual = useVirtualRows({ items: shown, count: shown.length, scrollRef: frameRef, keyOf: (i) => shown[i].id, scrollTo: selectedIndex })
   // телефон — картки замість таблиці з 9 стовпців (аудит 2026-12-04: сума й оплата не вміщались)
-  const { isMobile } = useSidebar()
-  // коли стовпці ховаються: ширини — з довгими назвами (обрізка 128px); зі стовпцем «Точка» таблиця ширша на 9rem
-  const hide = many
-    ? { registrar: '@max-[70rem]:hidden', performer: '@max-[61rem]:hidden', cashier: '@max-[52rem]:hidden' }
-    : { registrar: '@max-[61rem]:hidden', performer: '@max-[52rem]:hidden', cashier: '@max-[43rem]:hidden' }
+  // коли ховається «Продавець»: ширини — з довгими назвами (обрізка 128px); зі стовпцем «Точка» таблиця ширша на 9rem
+  const hideSeller = many ? '@max-[52rem]:hidden' : '@max-[43rem]:hidden'
   // «Повернути» з чека продажу (не поверненого повністю, правило «Оформлювати повернення») — на «Касу» з вікном повернення
   // повертають на «Касі» робочого магазину: правило потрібне саме там (інакше «Каса» відкривалась без вікна повернення);
   // магазин ще не вибрано — будь-який, де можна (вибере на «Касі»)
@@ -528,15 +528,13 @@ function Receipts({ network, stores, picker = null, away = null }) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Дата</TableHead>
+              {!oneDay && <TableHead>Дата</TableHead>}
               {/* вузька рамка (вікно чи відкритий чек праворуч) — спершу ховаються другорядні стовпці, як у «Покупцях»;
                   дата, подія, № чека й сума видно завжди (аудит 2026-12-04: довгі назви виштовхували «Суму» за край) */}
               <TableHead className="@max-[34rem]:hidden">Час</TableHead>
-              <TableHead>Подія</TableHead>
+              <TableHead className="w-full">Що продали</TableHead>
               {many && <TableHead className="@max-[43rem]:hidden">Точка</TableHead>}
-              <TableHead className={hide.registrar}>Каса</TableHead>
-              <TableHead className={hide.cashier}>Від імені касира</TableHead>
-              <TableHead className={hide.performer}>Хто провів</TableHead>
+              <TableHead className={hideSeller}>Продавець</TableHead>
               <TableHead>Номер чека</TableHead>
               <TableHead className="@max-[30rem]:hidden">Оплата</TableHead>
               <TableHead className="text-right">Сума</TableHead>
@@ -593,11 +591,11 @@ function Receipts({ network, stores, picker = null, away = null }) {
                         : 'text-muted-foreground'
                     )}
                   >
-                    <TableCell className="tabular-nums">{dateFormat.format(new Date(event.at))}</TableCell>
+                    {!oneDay && <TableCell className="tabular-nums">{dateFormat.format(new Date(event.at))}</TableCell>}
                     <TableCell className="tabular-nums @max-[34rem]:hidden">{timeFormat.format(new Date(event.at))}</TableCell>
                     <TableCell className="whitespace-normal">
                       {/* подія → позначки (тестовий, автоматично, до чека, повернено), 8px */}
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center justify-center gap-2">
                         <span className={cn(opens && 'font-medium text-foreground')}>{eventTitle(event)}</span>
                         {badgesOf(event)}
                       </div>
@@ -607,13 +605,7 @@ function Receipts({ network, stores, picker = null, away = null }) {
                         <Clip>{storeName(event)}</Clip>
                       </TableCell>
                     )}
-                    <TableCell className={hide.registrar}>
-                      <Clip>{registrarName(event.shift.registrarId, event.shift.storeId)}</Clip>
-                    </TableCell>
-                    <TableCell className={hide.cashier}>
-                      <Clip>{slip?.cashierName ?? event.shift.cashierName}</Clip>
-                    </TableCell>
-                    <TableCell className={hide.performer}>
+                    <TableCell className={hideSeller}>
                       <Clip>{performerOf(event)}</Clip>
                     </TableCell>
                     <TableCell className="font-mono tabular-nums">

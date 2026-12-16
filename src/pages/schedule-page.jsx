@@ -32,7 +32,7 @@ import { pushHint, pushHintSeen } from '@/lib/push'
 import { schedulePath } from '@/lib/routes'
 import { formatShortName } from '@/lib/user-name'
 import { cn } from '@/lib/utils'
-import { addDays, awayOn, clockIn, daysOf, hoursSummary, keyOf, pointHoursOf, putAway, shiftMinutes, staffDayOf, toMinutes, weekdayOfKey } from '@/lib/work-hours'
+import { addDays, awayOn, clockIn, dayMinutes, daysOf, hoursSummary, keyOf, pointHoursOf, putAway, staffDayOf, toMinutes, weekdayOfKey } from '@/lib/work-hours'
 
 /*
  * «Графік» (власник 2026-12-13, варіант B «Місяць»: «видеть свой график: выходные, в каком магазине, до скольки … день на два
@@ -320,7 +320,7 @@ function DayCard({ dayKey, day, places, now, self, onEdit, onReturn }) {
   const work = day.kind === 'work'
   const timed = day.shifts.filter((s) => !s.allDay)
   const last = timed.length ? timed.reduce((a, s) => (toMinutes(s.to) <= toMinutes(s.from) || toMinutes(s.to) > toMinutes(a.to) ? s : a)) : null
-  const minutes = day.shifts.reduce((a, s) => a + shiftMinutes(s), 0)
+  const minutes = dayMinutes(day.shifts)
   // зміна сьогодні вже закінчилась (нічна — ні)
   const over = today && last && toMinutes(last.to) > toMinutes(last.from) && now.minutes >= toMinutes(last.to)
   const where = day.shifts.length > 1 ? `${day.shifts.length} ${plural(day.shifts.length, 'точка', 'точки', 'точок')}` : places.get(day.shifts[0]?.at)?.name
@@ -336,7 +336,7 @@ function DayCard({ dayKey, day, places, now, self, onEdit, onReturn }) {
         <div className="flex shrink-0 flex-col items-end gap-1">
             {work && last ? (
               <>
-                <span className="text-sm text-muted-foreground">{today ? (self ? (over ? 'Працювали до' : 'Працюєте до') : 'Зміна до') : `З ${timed[0].from} до`}</span>
+                <span className="text-sm text-muted-foreground">{today ? (self ? (over ? 'Працювали до' : 'Працюєте до') : over ? 'Зміна закінчилась о' : 'Зміна до') : `З ${timed[0].from} до`}</span>
                 <span className="text-2xl leading-none font-semibold tabular-nums">{last.to}</span>
               </>
             ) : work ? (
@@ -431,7 +431,7 @@ function MonthCell({ dayKey, day, places, selected, today, compact, onPick }) {
       aria-label={`${longLabel(dayKey)}: ${label}`}
       className={cn(
         'flex min-w-0 flex-col overflow-hidden rounded-md text-left outline-none transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
-        compact ? 'min-h-14' : 'min-h-24',
+        compact ? 'min-h-14 rounded-[0.75rem]' : 'min-h-24',
         cellTone(day),
         // вибраний — синя рамка, сьогодні — темна (рамка — навколо клітинки, з проміжком, щоб не зливалась з кольором дня)
         selected ? 'ring-2 ring-gs-accent ring-offset-2 ring-offset-card' : today && 'ring-2 ring-gs-900 ring-offset-2 ring-offset-card'
@@ -505,7 +505,7 @@ function runsText(month, days, kinds) {
 /** Підсумки місяця великими цифрами — як у «Звітах». */
 function MonthFigures({ month, days, self }) {
   const work = days.filter((d) => d.day.kind === 'work')
-  const minutes = work.reduce((a, d) => a + d.day.shifts.reduce((b, s) => b + shiftMinutes(s), 0), 0)
+  const minutes = work.reduce((a, d) => a + dayMinutes(d.day.shifts), 0)
   const sick = days.some((d) => d.day.kind === 'sick')
   const away = days.some((d) => d.day.kind === 'away')
   const figures = [
@@ -559,7 +559,7 @@ function MonthSwitch({ month, onChange, className }) {
           <button
             type="button"
             aria-label={`${MONTHS[m - 1]} ${y} — обрати місяць`}
-            className="flex h-10 min-w-36 flex-1 items-center justify-center gap-1 rounded-md px-3 text-sm font-semibold whitespace-nowrap tabular-nums max-lg:min-w-0 max-lg:px-2 outline-none transition-colors hover:bg-gs-a200 focus-visible:outline-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-a200 lg:flex-none"
+            className="flex h-10 min-w-36 flex-1 items-center justify-center gap-1 rounded-ctl px-3 text-sm font-semibold whitespace-nowrap tabular-nums max-lg:min-w-0 max-lg:px-2 outline-none transition-colors hover:bg-gs-a200 focus-visible:outline-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-a200 lg:flex-none"
           >
             {MONTHS[m - 1]} {y}
             <ChevronDown className={cn('size-4 text-gs-900 transition-transform', open && 'rotate-180')} aria-hidden="true" />
@@ -591,7 +591,7 @@ function MonthSwitch({ month, onChange, className }) {
                     setOpen(false)
                   }}
                   className={cn(
-                    'flex h-10 w-full items-center justify-center rounded-md text-sm outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
+                    'flex h-10 w-full items-center justify-center rounded-ctl text-sm outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
                     current ? 'accent-fill font-semibold' : 'text-gs-1000 hover:bg-gs-a200'
                   )}
                 >
@@ -687,6 +687,7 @@ function MonthPage({ network, userId, editable = false }) {
       // власнику — шлях першим рядком (правило 5: «угорі — шлях»), місяць — під ним
       header={name ? <Breadcrumbs items={[{ label: 'Графік', to: schedulePath(network.id) }, { label: name }]} /> : bar}
     >
+      {name && !wide && <h2 className="text-2xl leading-tight font-bold tracking-tight">{name}</h2>}
       <h1 className="sr-only">{name ? `Графік · ${name}` : 'Мій графік'}</h1>
       <div data-glass-body="" className="flex flex-col gap-3">
         {name && bar}
@@ -1017,7 +1018,7 @@ function ScheduleDialog({ network, userId, name, places, placeIds, month, start,
                     aria-pressed={manual ? picked.includes(d.key) : undefined}
                     aria-label={`${longLabel(d.key)}${next ? ` — стане: ${day.kind === 'work' ? day.shifts.map((s) => `${s.from}–${s.to}`).join(', ') : OFF_LABEL[day.kind].toLowerCase()}` : ''}`}
                     className={cn(
-                      'flex h-10 items-center justify-center rounded-md text-sm font-medium tabular-nums outline-none transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:cursor-default',
+                      'flex h-10 items-center justify-center rounded-ctl text-sm font-medium tabular-nums outline-none transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:cursor-default',
                       tone,
                       next ? 'ring-2 ring-gs-accent ring-inset' : 'opacity-40',
                       manual && !next && 'hover:opacity-70'

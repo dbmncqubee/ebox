@@ -541,6 +541,38 @@ function SearchInput({ query, setQuery, results, go, className, placeholder = '�
 
 /* ---------- ПК ---------- */
 
+/**
+ * Розділи ПК не вміщаються на невисокому екрані (власник 2026-12-16): відкритий розділ сам прокручується у видиме, а поки нижче
+ * є ще — низ списку м’яко тане. → [ref, чи є ще нижче]
+ */
+function useOpenInView(pathname) {
+  const ref = useRef(null)
+  const [more, setMore] = useState(false)
+  useEffect(() => {
+    const list = ref.current
+    if (!list) return
+    const check = () => setMore(list.scrollHeight - list.scrollTop - list.clientHeight > 8)
+    const watch = new ResizeObserver(check)
+    watch.observe(list)
+    for (const child of list.children) watch.observe(child)
+    list.addEventListener('scroll', check, { passive: true })
+    return () => {
+      watch.disconnect()
+      list.removeEventListener('scroll', check)
+    }
+  }, [])
+  useEffect(() => {
+    const list = ref.current
+    const open = list?.querySelector('[aria-current="page"]')
+    if (!open) return
+    const box = list.getBoundingClientRect()
+    const row = open.getBoundingClientRect()
+    if (row.top < box.top) list.scrollTop -= box.top - row.top + 12
+    else if (row.bottom > box.bottom - 44) list.scrollTop += row.bottom - box.bottom + 56 // 44px — де низ тане
+  }, [pathname])
+  return [ref, more]
+}
+
 /** Ліва панель ПК (і висувна панель планшета): пошук → місце → «Каса» → розділи → низ. */
 export function LivePanel({ onNavigate, className, focusSearch = false, shortcut = true }) {
   const { networks, pathname, network, workplace, groups } = useBusiness()
@@ -559,6 +591,7 @@ export function LivePanel({ onNavigate, className, focusSearch = false, shortcut
   }, [])
   const results = useMenuSearch(query)
   const { rest, bottom } = splitGroups(groups)
+  const [listRef, more] = useOpenInView(pathname)
   const done = () => {
     setQuery('')
     onNavigate?.()
@@ -584,7 +617,7 @@ export function LivePanel({ onNavigate, className, focusSearch = false, shortcut
         {/* key: інша мережа — плитка з нуля */}
         {!results && <PlaceTile key={network?.id ?? 'home'} networks={networks} network={network} onNavigate={onNavigate} />}
       </div>
-      <div className="scroll-quiet flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-0.5 pt-0.5 pb-3 [scrollbar-gutter:stable_both-edges] [&>*]:shrink-0">
+      <div ref={listRef} className={cn('scroll-quiet flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-0.5 pt-0.5 pb-3 [scrollbar-gutter:stable_both-edges] [&>*]:shrink-0', more && '[mask-image:linear-gradient(to_bottom,#000_calc(100%-44px),transparent)]')}>
         {results ? (
           <SearchResults results={results} pathname={pathname} onNavigate={done} />
         ) : (
@@ -675,7 +708,7 @@ export function CompactPanel() {
         aria-label={`${title}. Мережа і робоче місце`}
         className="group flex w-18 shrink-0 flex-col items-center gap-1 rounded-xl pt-1 pb-1.5 outline-none hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-a100"
       >
-        <span className="relative flex size-10 items-center justify-center rounded-md text-sm font-semibold group-hover:bg-gs-a200 group-aria-expanded:bg-gs-a200 [&_svg]:size-4">
+        <span className="relative flex size-10 items-center justify-center rounded-ctl text-sm font-semibold group-hover:bg-gs-a200 group-aria-expanded:bg-gs-a200 [&_svg]:size-4">
           {atWork ? <Store aria-hidden="true" /> : <BusinessIcon network={network} />}
           <span aria-hidden="true" className="absolute -right-1.5 -bottom-1 flex size-5 items-center justify-center rounded-full bg-surface text-muted-foreground">
             <ChevronsUpDown className="size-3" />
@@ -747,7 +780,7 @@ function PhonePlaceRow({ onNavigate }) {
           onNavigate()
           setOpenMobile(true)
         }}
-        className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-3.5 text-left text-sm text-gs-1000 outline-none transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
+        className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-ctl px-3.5 text-left text-sm text-gs-1000 outline-none transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
       >
         {atWork ? <Store aria-hidden="true" className="size-4 shrink-0" /> : <BusinessIcon network={network} className="size-4 shrink-0" />}
         <span className="min-w-0 shrink truncate text-sm font-medium">{title}</span>
@@ -761,7 +794,7 @@ function PhonePlaceRow({ onNavigate }) {
 }
 
 const PHONE_ROW =
-  'flex h-10 w-full min-w-0 items-center gap-2 rounded-md px-3.5 text-left text-sm outline-hidden transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-4 [&_svg]:shrink-0'
+  'flex h-10 w-full min-w-0 items-center gap-2 rounded-ctl px-3.5 text-left text-sm outline-hidden transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-4 [&_svg]:shrink-0'
 // кнопки — прямо на шторці, без панелей-карток (власник 2026-12-10: «удали кнопки из панелей они сразу должны быть на окне
 // меню … оставь группы кнопок мережа продаж»): від краю шторки 12px і між кнопками 12px; групи — підписом над кнопками
 const PHONE_LIST = 'flex flex-col gap-3 text-card-foreground'
@@ -930,17 +963,20 @@ export function MobileTabBar() {
   // рамка — від shadow-gs-menu (index.css); у темній — як була (#1c1c1f); вибраний пункт — акцентна «пігулка».
   // Між вкладками — той самий відступ, що й від країв смуги, 8px (власник 2026-12-08: «отступы между кнопками должны быть
   // такие самые как отступы от краев»); 8px — як усередині смуги кошика над нею, від країв екрана й між смугами — 12px (2026-12-09)
-  const tab = 'relative flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg text-2xs leading-tight font-semibold outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'
-  const pill = () => 'relative flex size-7 items-center justify-center [&_svg]:size-5'
+  // Власник 2026-12-16 (варіант А «підпис у крузі»): смуга — «пігулка», кнопки в ній — круглі 56px
+  const tab = 'relative flex size-14 flex-col items-center justify-center gap-0.5 justify-self-center rounded-full text-2xs leading-tight font-semibold outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'
+  const tabIcon = 'relative flex size-6 items-center justify-center [&_svg]:size-5'
   return (
     <>
-      <nav aria-label="Розділи" className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 grid auto-cols-fr grid-flow-col gap-2 rounded-xl bg-surface p-2 shadow-gs-menu dark:bg-[#1c1c1f] dark:shadow-gs-modal">
+      {/* тло сторінки під смугою: інакше текст видно біля її круглих країв і під нею */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-0 z-[19] h-[calc(5.375rem+env(safe-area-inset-bottom))] bg-background" />
+      <nav aria-label="Розділи" className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 grid auto-cols-fr grid-flow-col gap-2 rounded-full bg-surface p-2 shadow-gs-menu dark:bg-[#1c1c1f] dark:shadow-gs-modal">
         {tabs.map((item) => {
           const active = isCurrent(pathname, item)
           const count = badge(item)
           return (
             <NavLink key={item.key} to={item.to} end={item.end} aria-current={active ? 'page' : undefined} className={cn(tab, active ? 'bg-gs-accent text-gs-accent-fg' : 'text-gs-900 hover:text-gs-1000 dark:text-[#fafafa]/70 dark:hover:text-[#fafafa]')}>
-              <span className={pill(active)}>
+              <span className={tabIcon}>
                 <item.icon aria-hidden="true" />
                 {count > 0 && <CountBadge count={count} className="absolute -top-1 -right-1 h-4.5 min-w-4.5 px-1 text-2xs" />}
               </span>
@@ -949,7 +985,7 @@ export function MobileTabBar() {
           )
         })}
         <button type="button" aria-haspopup="dialog" aria-expanded={moreOpen} className={cn(tab, moreActive ? 'bg-gs-accent text-gs-accent-fg' : 'text-gs-900 hover:text-gs-1000 dark:text-[#fafafa]/70 dark:hover:text-[#fafafa]')} onClick={() => setMoreOpen(true)}>
-          <span className={pill(moreActive)}>
+          <span className={tabIcon}>
             <Ellipsis aria-hidden="true" />
             {/* у куті значка, не на третій крапці «⋯» (власник 2026-12-10: «кнопку в панели навигации ещё нужно пометить красной точкой») */}
             <CountBadge count={moreCount} dot className="-top-0.5 -right-1 size-2.5 ring-surface dark:ring-[#1c1c1f]" />

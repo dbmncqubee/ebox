@@ -82,7 +82,7 @@
        * Картка з рядками — «Одна будова налаштувань» (DESIGN.md): тло картки, 12px, одна тонка лінія, рядки через лінію;
        * рядок від 64px, поля 12 / 16px: ліворуч назва (14/500) і пояснення сірим (14), праворуч — кнопка 40px чи перемикач.
        */
-      .card { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+      .card { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; }
       .row { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px; }
       .row + .row { border-top: 1px solid var(--line); }
       label.row { cursor: pointer; }
@@ -111,7 +111,7 @@
       .progress .current { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 16px; opacity: 0.8; }
 
       /* кроки внизу — та сама картка (без «скла»): ✓ пройдено / ◌ зараз (крутиться) / ○ далі */
-      .steps { margin-top: auto; display: flex; gap: 12px; padding: 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
+      .steps { margin-top: auto; display: flex; gap: 12px; padding: 12px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); }
       .step { flex: 1; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; min-width: 0; }
       .step .dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--switch-off); flex: none; display: grid; place-items: center; }
       .step .dot svg { width: 12px; height: 12px; stroke: var(--primary-fg); fill: none; stroke-width: 3; display: none; }
@@ -135,10 +135,10 @@
       /* низ: поле 12px, кнопки через 12px (як у вікнах програми) */
       footer { display: flex; align-items: center; gap: 12px; padding: 12px; flex: none; }
       footer .info { flex: 1; min-width: 0; color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-      /* кнопки — як у програмі (components/ui/button.jsx): 40px, заокруглення 12px, без окантовки, тіні й переходів кольору;
+      /* кнопки — як у програмі (components/ui/button.jsx): 40px, круглі з боків (власник 2026-12-16), без окантовки, тіні й переходів кольору;
          головна — салатова з чорним текстом */
       .btn {
-        height: 40px; padding: 0 20px; border-radius: 12px; border: 0; font: inherit; font-weight: 600; cursor: pointer; flex: none;
+        height: 40px; padding: 0 20px; border-radius: 999px; border: 0; font: inherit; font-weight: 600; cursor: pointer; flex: none;
         color: var(--primary-fg); display: inline-flex; align-items: center; justify-content: center; gap: 6px;
         background: var(--primary); background-image: var(--primary-grad); transition: background-color 0.15s, color 0.15s;
       }

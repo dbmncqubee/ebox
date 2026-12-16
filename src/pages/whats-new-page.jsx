@@ -24,7 +24,7 @@ const dayLabel = (iso) => {
 function WhereTag({ where }) {
   const w = WHERE[where] ?? WHERE.all
   return (
-    <span className="inline-flex h-6 w-fit shrink-0 items-center gap-1.5 rounded-sm bg-gs-a200 px-2 text-xs font-medium text-gs-1000">
+    <span className="inline-flex h-6 w-fit shrink-0 items-center gap-1.5 rounded-full bg-gs-a200 px-2.5 text-xs font-medium text-gs-1000">
       <w.icon aria-hidden="true" size={14} />
       {w.label}
     </span>

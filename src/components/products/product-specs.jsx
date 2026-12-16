@@ -65,7 +65,7 @@ function useSpecCatalog(networkId) {
 }
 
 const OPTION =
-  'flex min-h-10 w-full shrink-0 items-center rounded-md px-2 py-2 text-left text-sm outline-none transition-colors hover:bg-gs-a100 data-[active=true]:bg-gs-a100'
+  'flex min-h-10 w-full shrink-0 items-center rounded-ctl px-2 py-2 text-left text-sm outline-none transition-colors hover:bg-gs-a100 data-[active=true]:bg-gs-a100'
 
 /**
  * Поле з підказками: пишете — нижче варіанти, що вже були (стрілки ↑ / ↓ і Enter — вибрати, Esc — сховати). Можна вписати своє.

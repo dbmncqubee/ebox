@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertCircle, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, ChevronDown, FileText, Loader2, Lock, LockOpen, Receipt, WifiOff } from 'lucide-react'
+import { AlertCircle, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, ChevronDown, FileText, Loader2, Lock, LockOpen, Receipt, Undo2, WifiOff } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -63,8 +63,9 @@ function openedLabel(iso) {
 // inline — у рядок зліва (у вікні «Повернення»), а не праворуч від пошуку.
 // layout: 'bar' — рядок; 'center' — по центру кошика, поки продавати не можна; 'header' — кнопка зміни
 // з меню в шапці кошика; 'status' — лише офлайн режим над товарами кошика (сторінка «Каса»)
+// onReturn — «Повернення» першим у меню зміни (власник 2026-12-16: «возврат только в открытой смене»); short — «Зміна» (телефон)
 // onSwitchTill — «Змінити касу» (store/till-picker.jsx), коли кас більше однієї; switchDisabled — йде оплата, касу не міняють
-export function ShiftBar({ network, store, inline = false, layout = 'bar', afterTerminal = null, onSwitchTill, switchDisabled = false }) {
+export function ShiftBar({ network, store, inline = false, layout = 'bar', onSwitchTill, switchDisabled = false, onReturn = null, short = false }) {
   const shifts = useShifts()
   const { currentUser } = useAuth()
   // «Продавець» у меню зміни — хто продає зараз (хазяїн вибраного столу, lib/sellers), а не обов’язково той, хто ввійшов
@@ -109,8 +110,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
 
   // ---- немає каси (pickRegistrar дає касу, щойно в магазині є хоч одна) ----
   if (!registrar) {
-    // сторінка «Каса» без каси: «Повернення» лишається видно (недоступна, причина в підказці)
-    if (layout === 'header') return afterTerminal || null
+    if (layout === 'header') return null
     if (layout === 'status') return null
     if (layout === 'center') {
       // не тупик: хто налаштовує каси — одразу кнопка в розділ «Каса» сторінки магазину; інші — кого попросити
@@ -144,7 +144,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
   const noDpsRegister = !shift ? cash.registers?.find((r) => r.registrarId === registrar.id) : null
   const dpsBlock = noDpsRegister?.noDps ? noDpsParts(noDpsRegister.noDps, noDpsRegister.cashier?.cashierName) : null
   if (dpsBlock) {
-    if (layout === 'header') return afterTerminal || null
+    if (layout === 'header') return null
     if (layout === 'status') return null
     const canCash = canNetwork(network, 'cash')
     if (layout === 'center') {
@@ -214,7 +214,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
         >
           <span className="flex min-w-0 items-center gap-2">
             <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-gs-green" />
-            <span className="truncate">Зміна відкрита</span>
+            <span className="truncate">{short ? 'Зміна' : 'Зміна відкрита'}</span>
             {mode === 'test' && <ModeMark className="text-muted-foreground">Тест</ModeMark>}
             {noDps && <ModeMark className="text-gs-amber-fg">Без ДПС</ModeMark>}
           </span>
@@ -240,6 +240,15 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
           </span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {onReturn && (
+          <>
+            <DropdownMenuItem onSelect={onReturn}>
+              <Undo2 aria-hidden="true" />
+              Повернення
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
         {/* проміжні підсумки зміни: зміну не закриває, у ДПС не йде (працює й офлайн) */}
         <DropdownMenuItem
           onSelect={() => {
@@ -357,6 +366,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
           open={closing}
           onOpenChange={setClosing}
           title={isMine ? `Закрити зміну №${shiftNumberOf(shift)}?` : `Закрити зміну №${shiftNumberOf(shift)} касира ${shift.cashierName}?`}
+          details={[['Чеків', totals.count], ['Готівкою', formatUah(totals.cash)], ['Карткою', formatUah(totals.card)], ['Разом', formatUah(totals.total)], ['Має бути в касі', formatUah(cashInDrawer(shift)), true]]}
           description={`Чеків: ${totals.count} · разом ${formatUah(totals.total)} (готівка ${formatUah(totals.cash)}, картка ${formatUah(totals.card)})`}
           confirmLabel="Закрити зміну"
           onConfirm={async () => {
@@ -412,7 +422,6 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
         {(selling || autoOpen) && terminalsHere() && (
           <KasaTerminalButton network={network} store={store} terminal={terminal} kasaId={registrar.id} status={terminalStatus.status} onCheck={terminalStatus.recheck} />
         )}
-        {afterTerminal}
         {autoOpen && (canSwitch ? <ClosedShiftMenu registrar={registrar} busy={busy} error={error} onOpen={() => onOpen()} onSwitch={onSwitchTill} switchDisabled={switchDisabled} /> : <AutoOpenButton busy={busy} error={error} onOpen={() => onOpen()} />)}
         {shiftMenu}
         {dialogs}
