@@ -202,7 +202,7 @@ export function NetworkStockPage() {
   const points = useMemo(() => choice.places, [key, network])
   if (!network) return <NotFound title="Мережу не знайдено" />
   if (soloOf(network) || !places.length) return <Navigate to={networkPath(network.id)} replace />
-  const picker = places.length > 1 ? <PlaceSelect label="Точка" places={places} value={choice.value} onChange={choice.choose} /> : null
+  const picker = places.length > 1 ? <PlaceSelect label="Точка" allLabel={network.access?.isOwner ? undefined : 'Усі мої точки'} places={places} value={choice.value} onChange={choice.choose} /> : null
   return <StockDocs network={network} points={points} picker={picker} onPoint={choice.choose} />
 }
 

@@ -133,7 +133,8 @@ export const NETWORK_RULES = [
   { key: 'print', label: 'Шаблони етикеток' },
   { key: 'productGroups', label: 'Групи товарів і знижки' },
   { key: 'suppliers', label: 'Постачальники: картки, борги й оплати' },
-  { key: 'networkStock', label: 'Таблиця «Уся мережа»: залишки всіх точок' },
+  // єдине, що відкриває працівнику «Уся мережа» в «Товарах» (власник 2026-12-16: «получить доступ ко всей сети можно только через правило»)
+  { key: 'networkStock', label: 'Доступ до всієї мережі: де який товар є' },
   { key: 'journal', label: 'Бачити журнал дій' },
 ]
 
@@ -150,7 +151,7 @@ export const LOCATION_SECTIONS = [
   { key: 'place', group: 'Точка', label: 'Налаштування точки', kinds: ['stores', 'warehouses'], rules: ['editLocation', 'deleteLocation'], start: ['editLocation'] },
 ]
 export const NETWORK_SECTIONS = [
-  { key: 'networkStock', group: 'Товар', label: 'Залишки всієї мережі', rules: ['networkStock'], start: ['networkStock'] },
+  { key: 'networkStock', group: 'Товар', label: 'Доступ до всієї мережі', rules: ['networkStock'], start: ['networkStock'] },
   { key: 'suppliers', group: 'Гроші', label: 'Постачальники', rules: ['suppliers'], start: ['suppliers'] },
   { key: 'points', group: 'Керування', label: 'Нові точки', rules: ['createStores', 'createWarehouses'], start: ['createStores', 'createWarehouses'] },
   { key: 'people', group: 'Керування', label: 'Працівники', rules: ['members'], start: ['members'] },
@@ -165,7 +166,7 @@ export const RULE_SHORT = {
   productsView: 'перегляд', stockOthers: 'інші точки', purchasePrice: 'ціна закупівлі', productsAdd: 'додавати', productsEdit: 'змінювати', productsDelete: 'видаляти', labelsPrint: 'етикетки',
   stockView: 'перегляд', receipt: 'прихід', writeoff: 'списання', inventory: 'інвентаризація', stockPost: 'проводити', transferSend: 'відправляти', transferReceive: 'приймати', transferRequest: 'просити товар',
   editLocation: 'назва й адреса', deleteLocation: 'видаляти',
-  networkStock: 'таблиця «Уся мережа» в «Товарах»', suppliers: 'картки, борги й оплати', createStores: 'магазини', createWarehouses: 'склади',
+  networkStock: 'товари й залишки всіх точок', suppliers: 'картки, борги й оплати', createStores: 'магазини', createWarehouses: 'склади',
   members: 'давати свої правила іншим', journal: 'хто що зробив', cash: 'каси', currencies: 'валюти', bonuses: 'бонуси', print: 'друк', productGroups: 'групи й знижки', api: 'ключі й налаштування',
 }
 const RULE_BY_KEY = new Map([...LOCATION_RULE_GROUPS.flatMap((g) => g.rules), ...NETWORK_RULES].map((r) => [r.key, r]))

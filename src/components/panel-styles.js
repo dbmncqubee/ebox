@@ -12,9 +12,10 @@ export const PANEL_STATS = 'flex items-end justify-between gap-3 pb-3 shadow-[in
 
 /**
  * Список рядків у панелі (ListBox className): вміст — рівно від краю панелі, як і всі її рядки (власник 2026-12-16: «отступов … не
- * должно быть … в правой панели, они должны быть как везде»); тло наведення заходить на 8px за край вмісту.
+ * должно быть … в правой панели, они должны быть как везде»); тло наведення заходить на 8px за край вмісту
+ * (рядок, що весь — кнопка; рядок із кнопкою праворуч стоїть рівно з рештою).
  */
-export const PANEL_LIST = 'p-0 [&>li:has(>button)]:-mx-2'
+export const PANEL_LIST = 'p-0 [&>li:has(>button:only-child)]:-mx-2'
 
 /** Назва розділу панелі («Залишки», «Рух товару»): 13px, сіра. */
 export const PANEL_HEADING = 'text-small font-medium text-muted-foreground'

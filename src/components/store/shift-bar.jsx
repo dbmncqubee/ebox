@@ -32,6 +32,7 @@ import { isMyShift, pickRegistrar, useCashStatus, useServerOnline } from '@/lib/
 import { isFiscalMode, modeOf } from '@/lib/fiscal/docs'
 import { formatShortName } from '@/lib/user-name'
 import { cn, newId } from '@/lib/utils'
+import { tillsElsewhere } from '@/lib/workplace'
 import { Hint } from '@/components/ui/tooltip'
 
 const timeFormat = new Intl.DateTimeFormat('uk', { timeStyle: 'short' })
@@ -82,6 +83,8 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
   useSyncExternalStore(subscribeTillChoice, getTillChoiceSnapshot, getTillChoiceSnapshot)
   const registrar = pickRegistrar(registrars, shifts)
   const canSwitch = Boolean(onSwitchTill) && registrars.length > 1
+  // продавати тут не можна: вийти можна й на касу іншого свого магазину, коли в цьому лише одна (till-picker useTills)
+  const canLeave = canSwitch || (Boolean(onSwitchTill) && tillsElsewhere(network, store.id).length > 0)
   const shift = registrar ? shifts[registrar.id] : null
   const isMine = isMyShift(shift, { cashierId: myCashierId, mineIds: cash.mineIds })
   // чеки підписує ключ касира на сервері
@@ -124,6 +127,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
               <Link to={pointSettingsPath(network.id, 'stores', store.id)}>Підключити касу</Link>
             </Button>
           )}
+          {canLeave && <SwitchTillButton disabled={switchDisabled} onClick={onSwitchTill} />}
         </CenterState>
       )
     }
@@ -151,8 +155,8 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
               <Link to={pointSettingsPath(network.id, 'stores', store.id)}>Налаштувати касу</Link>
             </Button>
           )}
-          {/* кас кілька — не тупик: повернутись до вибору каси */}
-          {canSwitch && <SwitchTillButton disabled={switchDisabled} onClick={onSwitchTill} />}
+          {/* не тупик: інша каса цього чи іншого свого магазину */}
+          {canLeave && <SwitchTillButton disabled={switchDisabled} onClick={onSwitchTill} />}
         </CenterState>
       )
     }
@@ -446,7 +450,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
     return (
       <CenterState icon={Receipt} title={title} text={text}>
         {action}
-        {canSwitch && !cash.loading && <SwitchTillButton disabled={switchDisabled} onClick={onSwitchTill} />}
+        {canLeave && !cash.loading && <SwitchTillButton disabled={switchDisabled} onClick={onSwitchTill} />}
         {notices}
         {fiscalStatus}
         {/* закрити чужу зміну — вікно тут; Z-звіт своєї зміни — у вигляді 'header' */}

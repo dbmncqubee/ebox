@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { Loader2 } from 'lucide-react'
 
 import { PhoneSheet } from '@/components/app/phone-sheet'
+import { LOCK_TEXT, useStartWork } from '@/components/app/workplace'
 import { ChoiceCards } from '@/components/choice-cards'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/hooks/use-auth'
@@ -9,12 +11,14 @@ import { useCartDesks } from '@/hooks/use-cart'
 import { useShifts } from '@/hooks/use-shifts'
 import { deskIdsOf, getCartSnapshot } from '@/lib/carts'
 import { pickRegistrar, useCashStatus } from '@/lib/cash'
-import { kasyOf, noDpsParts } from '@/lib/kasy-core'
+import { kasaMode, kasaPrro, kasyOf, noDpsParts } from '@/lib/kasy-core'
 import { cardOfCart } from '@/lib/pay-attempts'
 import { registrarsHere } from '@/lib/prro'
+import { salePath } from '@/lib/routes'
 import { pendingPayment } from '@/lib/terminal-remote'
 import { chooseTill, getTillChoiceSnapshot, subscribeTillChoice, tillDay } from '@/lib/till-choice'
 import { formatShortName } from '@/lib/user-name'
+import { tillsElsewhere, useWorkplace } from '@/lib/workplace'
 
 const dayFormat = new Intl.DateTimeFormat('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' })
 
@@ -81,32 +85,62 @@ function tillNote(registrar, shifts) {
 const cardHeld = (network, storeId) =>
   deskIdsOf(storeId).some((desk) => cardOfCart(getCartSnapshot(storeId, desk).nonce)) || Boolean(pendingPayment({ networkId: network.id, storeId }))
 
+/** Чому на касі іншого магазину продавати не можна (за налаштуваннями мережі; чи є ключ касира, знає лише сервер — скаже сама каса). */
+function noDpsHere(network, kasa) {
+  if (!kasaPrro(network, kasa)) return 'no-prro'
+  if (!kasa.cashierId) return 'no-cashier'
+  return kasaMode(network, kasa) === 'off' ? 'prro-off' : null
+}
+
 /**
  * Каси цього магазину (магазин вибирають у меню мережі; власник 2026-12-16: «для выбора кассы только кассы без подписи точки»):
  * current — де зараз (нічого не вибрали — та, на якій тут працювали востаннє), lock — чому іншу не вибрати.
+ * Каса в магазині одна або жодна не підключена до ДПС — ще й каси інших магазинів, де людина продає, з назвою магазину: інакше
+ * з такої каси не вийти (власник 2026-12-16). open(id, done) — перейти на касу, свого магазину чи іншого.
  */
 function useTills(network, storeId) {
   const shifts = useShifts()
   const cash = useCashStatus(network.id, storeId, shifts)
   const registrars = registrarsHere(network, storeId, cash)
+  const workplace = useWorkplace(network)
+  const navigate = useNavigate()
   const [picked, setPicked] = useState(null)
   const current = pickRegistrar(registrars, shifts)
-  const lock = registrars.length > 1 && cardHeld(network, storeId) ? 'Спершу проведіть чек або поверніть гроші на картку — тоді можна змінити касу' : null
-  const chosen = (!lock && registrars.find((r) => r.id === picked)) || current
-  return { registrars, shifts, current, chosen, lock, setPicked }
+  const others = registrars.length < 2 || registrars.every((r) => r.noDps) ? tillsElsewhere(network, storeId).map((k) => ({ ...k, noDps: noDpsHere(network, k) })) : []
+  // є каси інших магазинів — магазин підписано в кожної, інакше дві «Каса 1» не відрізнити
+  const hereName = network.stores.find((s) => s.id === storeId)?.name
+  const all = others.length ? [...registrars.map((r) => ({ ...r, storeName: hereName })), ...others] : registrars
+  const held = all.length > 1 && cardHeld(network, storeId) ? 'Спершу проведіть чек або поверніть гроші на картку — тоді можна змінити касу' : null
+  // своя зміна відкрита — з магазину не виходять (як у меню мережі), каси цього магазину вибрати можна
+  const away = others.length > 0 && workplace.locked ? LOCK_TEXT[workplace.locked](workplace) : null
+  const locked = (r) => Boolean(held || (away && r.storeId !== storeId)) && r.id !== current?.id
+  const chosen = all.find((r) => r.id === picked && !locked(r)) ?? current
+  const { start, busy, error } = useStartWork(network)
+  const open = async (id, done) => {
+    const till = all.find((r) => r.id === id)
+    if (!till) return
+    if (till.storeId !== storeId) {
+      if (!(await start(till.storeId))) return
+      chooseTill(till.storeId, till.id)
+      navigate(salePath(network.id, till.storeId), { replace: true })
+    } else chooseTill(storeId, till.id)
+    done?.()
+  }
+  return { all, shifts, current, chosen, lock: held ?? away, locked, setPicked, open, busy, error }
 }
 
-/** Каси картками: назва і що з її зміною. instant — телефон: каса міняється одразу, натиснути можна й поточну. */
+/** Каси картками: назва (разом із касами інших магазинів — «Ринок · Каса 1») і що з її зміною. instant — телефон: каса міняється одразу, натиснути можна й поточну. */
 function TillCards({ tills, value, onChange, instant = false, describedBy }) {
   return (
     <ChoiceCards
       label="Каса"
-      options={tills.registrars.map((r) => ({
+      options={tills.all.map((r) => ({
         value: r.id,
-        label: <span className="block break-words">{r.name}</span>,
+        label: <span className="block break-words">{r.storeName ? `${r.storeName} · ${r.name}` : r.name}</span>,
         description: tillNote(r, tills.shifts),
-        disabled: Boolean(tills.lock) && r.id !== tills.current?.id,
+        disabled: tills.locked(r),
       }))}
+      disabled={tills.busy}
       value={value}
       onChange={onChange}
       instant={instant}
@@ -146,14 +180,17 @@ export function TillPicker({ network, storeId, onDone }) {
       <TillCards tills={tills} value={chosen?.id ?? null} onChange={tills.setPicked} describedBy={lock ? id : undefined} />
       <Button
         type="button"
-        disabled={!chosen}
-        onClick={() => {
-          chooseTill(storeId, chosen.id)
-          onDone?.()
-        }}
+        disabled={!chosen || tills.busy}
+        onClick={() => tills.open(chosen.id, onDone)}
       >
+        {tills.busy && <Loader2 className="animate-spin" aria-hidden="true" />}
         {switching ? 'Перейти' : 'Почати роботу'}
       </Button>
+      {tills.error && (
+        <p role="alert" className="text-sm text-destructive">
+          {tills.error}
+        </p>
+      )}
       {/* місце під рядок є завжди: картки й кнопки не стрибають, коли він з’являється */}
       <p id={id} role="status" className="min-h-4 text-center text-xs text-muted-foreground">
         {note}
@@ -165,7 +202,7 @@ export function TillPicker({ network, storeId, onDone }) {
 /** «Змінити касу» на телефоні й планшеті: шторка знизу, каса міняється одразу. */
 export function TillSheet({ open, onOpenChange, network, storeId }) {
   return (
-    <PhoneSheet open={open} onOpenChange={onOpenChange} title="На якій касі працюєте?" description="Каси цього магазину">
+    <PhoneSheet open={open} onOpenChange={onOpenChange} title="На якій касі працюєте?" description="Вибір каси">
       <TillSheetBody network={network} storeId={storeId} onClose={() => onOpenChange(false)} />
     </PhoneSheet>
   )
@@ -182,13 +219,15 @@ function TillSheetBody({ network, storeId, onClose }) {
       <TillCards
         tills={tills}
         value={tills.current?.id ?? null}
-        onChange={(id) => {
-          chooseTill(storeId, id)
-          onClose()
-        }}
+        onChange={(id) => tills.open(id, onClose)}
         instant
         describedBy={tills.lock ? id : undefined}
       />
+      {tills.error && (
+        <p role="alert" className="px-1 text-sm text-destructive">
+          {tills.error}
+        </p>
+      )}
       {tills.lock && (
         <p id={id} className="px-1 text-xs text-muted-foreground">
           {tills.lock}

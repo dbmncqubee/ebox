@@ -49,7 +49,7 @@ function StoreChoice({ store, selected, note, locked, onClick }) {
 }
 
 /**
- * Почати роботу в магазині: сервер перевіряє права. → { start(storeId), busy, error, setError }
+ * Почати роботу в магазині: сервер перевіряє права. → { start(storeId) → чи вийшло, busy, error, setError }
  */
 export function useStartWork(network, onDone) {
   const [busy, setBusy] = useState(false)
@@ -60,8 +60,10 @@ export function useStartWork(network, onDone) {
     try {
       await startWork(network.id, storeId)
       onDone?.(storeId)
+      return true
     } catch (err) {
       setError(err?.message || 'Не вдалося вибрати магазин. Спробуйте ще раз.')
+      return false
     } finally {
       setBusy(false)
     }

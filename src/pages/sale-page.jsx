@@ -1091,7 +1091,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
           showForeign={showForeign}
         />
       )}
-      <RequestStockDialog network={network} store={store} points={asking?.points ?? []} products={asking ? [asking.product] : []} open={Boolean(asking)} onClose={() => setAsking(null)} />
+      <RequestStockDialog network={network} targets={[store]} points={asking?.points ?? []} products={asking ? [asking.product] : []} open={Boolean(asking)} onClose={() => setAsking(null)} />
     </>
   )
 

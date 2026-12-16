@@ -9,11 +9,12 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useElsewhere } from '@/hooks/use-elsewhere'
-import { kindOfLocation } from '@/lib/networks'
+import { can, kindOfLocation } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
 import { stockAt, UNITS } from '@/lib/products'
 import { requestStock } from '@/lib/stock-docs'
 import { cn, round3 } from '@/lib/utils'
+import { useWorkplace } from '@/lib/workplace'
 import { qtyFormat as amount } from '@/lib/format'
 import { fitQty, qtyFits } from '@/lib/units'
 
@@ -26,10 +27,21 @@ const parse = (text) => {
  * Залишки товару по точках у правій панелі. Власник і «Уся мережа» — «Залишки»: усі точки з кількістю.
  * Працівник — «В інших точках»: кількість або лише «є / немає» (правило «Бачити залишки в інших точках») і «Попросити», якщо там є
  * товар і людина просить товар для цієї точки; уже попросили — «Запит надіслано». Не видно нічого — блоку немає.
+ * На «Уся мережа» працівник просить для своєї точки (де має «Просити товар в інших точок»): робоче місце, інакше перша, де ще
+ * не просили; їх кілька — «Куди» у вікні (власник 2026-12-16: «видет от куда может попросить взять товар если у нас такого нету»).
  */
 export function StockPlaces({ network, store, places = null, products, unit }) {
+  const workplace = useWorkplace(network)
+  // для якої точки просити: тут — для неї, на «Уся мережа» — для своїх (спершу робоче місце)
+  const mine = !places
+    ? [store]
+    : network.access?.isOwner
+      ? []
+      : [...network.stores, ...network.warehouses]
+          .filter((x) => can(network, x.id, 'transferRequest'))
+          .sort((a, b) => Number(b.id === workplace.storeId) - Number(a.id === workplace.storeId))
   const elsewhere = useElsewhere(network, places ? null : store.id)
-  const [asking, setAsking] = useState(null) // точка, у якої просимо
+  const [asking, setAsking] = useState(null) // { point — у якої просимо, targets — для яких своїх }
   const total = (id) => round3(products.reduce((acc, p) => acc + stockAt(p, id), 0))
   const owner = Boolean(network.access?.isOwner) || Boolean(places)
   const hereKind = kindOfLocation(network, store.id) ?? 'stores'
@@ -42,9 +54,12 @@ export function StockPlaces({ network, store, places = null, products, unit }) {
         {rows.map((point) => {
           const Icon = point.kind === 'stores' ? Store : Warehouse
           const available = point.here ? [] : products.filter((p) => elsewhere.has(p, point))
-          const asked = !point.here && available.length > 0 && available.every((p) => elsewhere.asked(p, point))
+          const wanting = mine.filter((x) => x.id !== point.id)
+          const asked = wanting.length > 0 && available.length > 0 && wanting.every((x) => available.every((p) => elsewhere.asked(p, point, x.id)))
+          // свої точки, для яких тут ще є що просити
+          const targets = wanting.filter((x) => elsewhere.canAsk(point, x.id) && available.some((p) => !elsewhere.asked(p, point, x.id)))
           return (
-            <li key={point.id} className="flex min-h-11 items-center gap-2 px-3 py-2">
+            <li key={point.id} className="flex min-h-11 items-center gap-2 px-3 py-0.5">
               <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate text-sm">
                 {point.name}
@@ -64,10 +79,8 @@ export function StockPlaces({ network, store, places = null, products, unit }) {
                   Запит надіслано
                 </span>
               ) : (
-                !point.here &&
-                available.length > 0 &&
-                elsewhere.canAsk(point) && (
-                  <Button type="button" variant="secondary" className="shrink-0" aria-haspopup="dialog" aria-label={`Попросити в «${point.name}»`} onClick={() => setAsking(point)}>
+                targets.length > 0 && (
+                  <Button type="button" variant="secondary" className="-mr-2 shrink-0" aria-haspopup="dialog" aria-label={`Попросити в «${point.name}»`} onClick={() => setAsking({ point, targets })}>
                     Попросити
                   </Button>
                 )
@@ -78,9 +91,10 @@ export function StockPlaces({ network, store, places = null, products, unit }) {
       </ListBox>
       <RequestStockDialog
         network={network}
-        store={store}
-        points={asking ? [asking] : []}
-        products={asking ? products.filter((p) => elsewhere.has(p, asking) && !elsewhere.asked(p, asking)) : []}
+        targets={asking?.targets ?? []}
+        points={asking ? [asking.point] : []}
+        products={asking ? products.filter((p) => elsewhere.has(p, asking.point)) : []}
+        asked={elsewhere.asked}
         open={Boolean(asking)}
         onClose={() => setAsking(null)}
       />
@@ -90,10 +104,12 @@ export function StockPlaces({ network, store, places = null, products, unit }) {
 
 /**
  * Вікно «Попросити товар»: у кого (кілька точок — вибір) → скільки → «Надіслати запит».
- * Запит — переміщення в «Обліку» обох точок: там його схвалять, а тут приймуть.
+ * Запит — переміщення в «Обліку» обох точок: там його схвалять, а тут приймуть. targets — для яких своїх точок
+ * (кілька — «Куди»); asked(product, point, toId) — що вже просили: удруге те саме не пропонуємо.
  */
-export function RequestStockDialog({ network, store, points, products, open, onClose }) {
-  const [shown, setShown] = useState({ points, products })
+export function RequestStockDialog({ network, targets, points, products, asked = () => false, open, onClose }) {
+  const [shown, setShown] = useState({ targets, points, products })
+  const [toId, setToId] = useState('')
   const [wasOpen, setWasOpen] = useState(open)
   const [pointId, setPointId] = useState('')
   const [productId, setProductId] = useState('')
@@ -103,7 +119,8 @@ export function RequestStockDialog({ network, store, points, products, open, onC
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) {
-      setShown({ points, products })
+      setShown({ targets, points, products })
+      setToId(targets[0]?.id ?? '')
       setPointId(points[0]?.id ?? '')
       setProductId(products[0]?.id ?? '')
       setText('1')
@@ -111,7 +128,10 @@ export function RequestStockDialog({ network, store, points, products, open, onC
     }
   }
   const point = shown.points.find((p) => p.id === pointId) ?? null
-  const product = shown.products.find((p) => p.id === productId) ?? null
+  const store = shown.targets.find((x) => x.id === toId) ?? null
+  // поки вікно закривається, щойно надісланий запит уже в списку — назву товару не прибираємо
+  const choices = open && point ? shown.products.filter((p) => !asked(p, point, toId)) : shown.products
+  const product = choices.find((p) => p.id === productId) ?? choices[0] ?? null
   const unit = UNITS[product?.unit]?.short ?? ''
   const quantity = parse(text)
   // точність — за одиницею (lib/units): штуки лише цілі, кг — до 3 знаків
@@ -136,15 +156,15 @@ export function RequestStockDialog({ network, store, points, products, open, onC
         <DialogHeader>
           <DialogTitle>{shown.points.length === 1 ? `Попросити в «${shown.points[0].name}»` : 'Попросити товар'}</DialogTitle>
         </DialogHeader>
-        {shown.products.length > 1 ? (
+        {choices.length > 1 ? (
           <FormField id="ask-product" label="Товар">
             {(p) => (
-              <Select value={productId} onValueChange={setProductId}>
+              <Select value={product?.id ?? ''} onValueChange={setProductId}>
                 <SelectTrigger {...p} className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {shown.products.map((x) => (
+                  {choices.map((x) => (
                     <SelectItem key={x.id} value={x.id}>
                       {x.name}
                     </SelectItem>
@@ -175,6 +195,25 @@ export function RequestStockDialog({ network, store, points, products, open, onC
             )}
           </FormField>
         )}
+        {shown.targets.length > 1 && (
+          <FormField id="ask-to" label="Куди">
+            {(p) => (
+              <Select value={toId} onValueChange={setToId}>
+                <SelectTrigger {...p} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {shown.targets.map((x) => (
+                    <SelectItem key={x.id} value={x.id}>
+                      {kindOfLocation(network, x.id) === 'warehouses' ? <Warehouse aria-hidden="true" /> : <Store aria-hidden="true" />}
+                      {x.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </FormField>
+        )}
         <div className="flex items-center justify-between gap-3">
           <span className="text-sm">Скільки</span>
           <QuantityStepper
@@ -187,14 +226,14 @@ export function RequestStockDialog({ network, store, points, products, open, onC
             decDisabled={quantity != null && quantity <= 1}
           />
         </div>
-        <p className="text-xs text-muted-foreground">Товар надійде в «{store.name}». Запит видно в «Обліку» обох точок.</p>
+        <p className="text-xs text-muted-foreground">Товар надійде в «{store?.name}». Запит видно в «Обліку» обох точок.</p>
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}
         <DialogFooter>
-          <Button type="button" className="max-sm:flex-1" disabled={busy || bad || !point || !product} onClick={submit}>
+          <Button type="button" className="max-sm:flex-1" disabled={busy || bad || !point || !product || !store} onClick={submit}>
             {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Send aria-hidden="true" />}
             Надіслати запит
           </Button>

@@ -302,6 +302,16 @@ function MemberEditor({ network, member, staffMember, placeId, onClose }) {
               values={draft.network}
               canGive={(key) => !mine || (key !== 'members' && Boolean(mine.network[key]))}
               onChange={(next) => setDraft((prev) => ({ ...prev, network: next }))}
+              extra={{
+                networkStock: (
+                  <p className="text-xs text-muted-foreground">
+                    У «Товарах» бачить пункт «Уся мережа» — де який товар є і скільки.{' '}
+                    {Object.values(draft.locations).some((r) => r.transferRequest)
+                      ? 'Немає у своєму магазині — може попросити там, де є.'
+                      : 'Щоб міг і попросити — увімкніть у його магазині «Облік» → «Просити товар в інших точок».'}
+                  </p>
+                ),
+              }}
             />
           </div>
         </div>
@@ -607,8 +617,9 @@ function SectionRow({ section, values, canGive, onChange, others, extra, alert }
       {more && (
         <div id={`${id}-rules`} className="flex flex-col gap-3 pt-3">
           {extra}
-          <ul className="flex flex-col gap-3">
-            {rules.map((rule) => {
+          {/* єдине правило розділу — сам перемикач розділу, вдруге його не показуємо (поле під ним — так) */}
+          <ul className="flex flex-col gap-3 empty:hidden">
+            {(rules.length > 1 ? rules : rules.filter((r) => r.places || r.limit)).map((rule) => {
               const ruleId = `${id}-${rule.key}`
               const active = Boolean(values[rule.key])
               return (

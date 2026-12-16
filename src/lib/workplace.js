@@ -113,6 +113,13 @@ export const fetchWorkingNow = (networkId) => call(`/api/workplace/now?networkId
 /** Магазини мережі, де людина може продавати. */
 export const sellStores = (network) => (network ? network.stores.filter((s) => can(network, s.id, 'sell')) : [])
 
+/**
+ * Каси інших магазинів, де людина продає: [{ …каса, storeName }] — вийти з каси, на якій продавати не можна, коли у своєму
+ * магазині іншої немає (власник 2026-12-16: «нужна просто кнопка смена кассы ибо выйти нельзя с этой кассы»).
+ */
+export const tillsElsewhere = (network, storeId) =>
+  network && !soloOf(network) ? sellStores(network).filter((s) => s.id !== storeId).flatMap((s) => kasyOf(network, s.id).map((k) => ({ ...k, storeName: s.name }))) : []
+
 /** Своя відкрита зміна людини в магазині (сама відкрила) — для «спершу закрийте зміну». */
 const ownOpenShift = (shifts, network, userId) => Object.values(shifts).find((s) => s?.networkId === network.id && s.openedBy === userId && !s.partial) ?? null
 

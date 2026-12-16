@@ -63,7 +63,7 @@ export function ReportsPage() {
   const stores = useMemo(() => choice.places.map((p) => p.item), [key, network])
   if (!network) return <NotFound title="Мережу не знайдено" />
   if (!places.length) return <Navigate to={networkPath(network.id)} replace />
-  const picker = places.length > 1 && !soloOf(network) ? <PlaceSelect label="Магазин" places={places} value={choice.value} onChange={choice.choose} /> : null
+  const picker = places.length > 1 && !soloOf(network) ? <PlaceSelect label="Магазин" allLabel={network.access?.isOwner ? undefined : 'Усі мої магазини'} places={places} value={choice.value} onChange={choice.choose} /> : null
   return <Reports network={network} stores={stores} at={choice.all ? null : choice.value} picker={picker} />
 }
 
