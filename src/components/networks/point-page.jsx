@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { kasaPrro, kasyOf } from '@/lib/kasy-core'
 import { archiveLocation, can, canAny, canCreateIn, canNetwork, deleteLocation, linkedLocations, locationTotal, sellsAtZero, setSellAtZero } from '@/lib/networks'
+import { plural } from '@/lib/plural'
 import { prroOf } from '@/lib/prro'
 import { locationPath, networkStockPath, pointPartPath, pointSettingsPath, pointsPath, schedulePath } from '@/lib/routes'
 import { STOCK_RULES } from '@/lib/rules'
@@ -32,7 +33,6 @@ import { STOCK_RULES } from '@/lib/rules'
 export { SummaryList, SummaryRow }
 
 const MODE_WORD = { production: 'робоча', test: 'тестова', off: 'вимкнена' }
-const kasyWord = (n) => (n === 1 ? 'каса' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'каси' : 'кас')
 
 /**
  * Каса магазину коротко: { text, short, tone }. «Немає каси» (warning) / «Каса 1 · без ПРРО — чеки не фіскальні» (warning; short —
@@ -42,7 +42,7 @@ export function kasaStatus(network, store) {
   const kasy = kasyOf(network, store.id)
   if (!kasy.length) return { text: 'Немає каси', tone: 'warning' }
   const modes = [...new Set(kasy.map((k) => kasaPrro(network, k)?.mode ?? null))]
-  const head = kasy.length === 1 ? kasy[0].name : `${kasy.length} ${kasyWord(kasy.length)}`
+  const head = kasy.length === 1 ? kasy[0].name : plural(kasy.length, ['каса', 'каси', 'кас'])
   if (modes.every((m) => !m)) return { text: `${head} · без ПРРО — чеки не фіскальні`, short: `${head} · без ПРРО`, tone: 'warning' }
   const words = `${head} · ${modes.map((m) => (m ? MODE_WORD[m] : 'без ПРРО')).join(', ')}`
   return { text: words, short: words }
