@@ -269,7 +269,7 @@ function Reports({ network, stores, at, picker }) {
                 телефон: кнопки на всю ширину */}
             <div className="flex items-center justify-between gap-3">
               {wide && <h2 className="text-base font-semibold">Рейтинг</h2>}
-              <PillRow label="Що показати" className="overflow-x-visible pr-0 [mask-image:none] max-lg:flex-1">
+              <PillRow label="Що показати" className="overflow-x-visible pr-1 [mask-image:none] max-lg:flex-1">
                 {tabs.map((o) => (
                   <Pill key={o.value} selected={shownTab === o.value} onClick={() => setTab(o.value)} className={STRETCH_PILL}>
                     {o.label}

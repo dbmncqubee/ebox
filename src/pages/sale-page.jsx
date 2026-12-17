@@ -988,7 +988,6 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
   // «Повернення» — першим у меню відкритої зміни (власник 2026-12-16: «возврат только в открытой смене»); правило «Оформлювати повернення»
   const onReturn = can(network, store.id, 'refund') ? () => setReturning(true) : null
   const showDesks = selling || terminalBusy
-  const phoneShift = <ShiftBar network={network} store={store} layout="header" short {...tillSwitch} onReturn={onReturn} />
   // телефон: смуга «До оплати» — з першим товаром (власник 2026-12-17); порожній кошик, а продавати не можна — вона ж каже чому;
   // порожній, але є відкладені кошики — тиха кнопка до них (інакше їх нема звідки відкрити)
   const phoneBar = count > 0 || !selling ? 'pay' : savedHere.waiting.length > 0 ? 'saved' : null
@@ -1002,6 +1001,8 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
             Продавця вибирають у кошику («Продає … ⌄») */}
         <SearchField
           fieldRef={searchRef}
+          // телефон: поруч «Зміна», повна підказка не вміщається
+          placeholder={wide ? undefined : 'Товар, штрихкод'}
           value={query}
           onChange={setQuery}
           onEnter={onScan}
@@ -1033,8 +1034,9 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
         {!terminalsHere() && <RemoteTerminalButton network={network} store={store} till={pickRegistrar(registrars, shifts)} />}
         {/* лише з відкритою зміною (є каса, зміна моя, ключ КЕП) — інакше повертати нема де */}
         {/* видно завжди (правило «Оформлювати повернення»); без каси чи відкритої зміни — недоступна, причина в підказці */}
-        {/* телефон: пошук — на всю ширину, зміна — нижче, в одному ряду зі столами (власник 2026-12-17); столів немає — поруч із пошуком */}
-        {!wide && !showDesks && phoneShift}
+        {/* телефон: зміна — праворуч від поля пошуку, столи — рядком нижче на всю ширину (власник 2026-12-17: «кнопку смены… в правый
+            угол от поля, а не под полем») */}
+        {!wide && <ShiftBar network={network} store={store} layout="header" short {...tillSwitch} onReturn={onReturn} />}
         {/* ПК: значок термінала → «Повернення» → зміна (відкрити / касові операції й закриття) (власник 2026-12-03: «поміняй місцями»
             — термінал був праворуч від «Повернення»); «Очистити кошик» — у шапці кошика */}
         {wide && (
@@ -1044,13 +1046,12 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
         )}
       </div>
       <ReceiptJobs jobs={jobsHere(allJobs, store.id).filter((j) => !(wide && showLast && j.id === lastSale.jobId))} onTakeBack={takeBack} />
-      {/* робочі столи — під пошуком на всю ширину, гортаються вбік (рішення власника 2026-12-01) */}
+      {/* робочі столи — під пошуком на всю ширину, гортаються вбік, «+ Новий стіл» — останньою в тому ж ряду (рішення власника 2026-12-01 і 2026-12-17) */}
       {/* поки йде оплата — столи не перемикаються (інший стіл — інша панель «Оплата», очікування термінала зникло б) */}
       {showDesks && (
         <DeskBar
           compact={!wide}
           meId={currentUser?.id}
-          trailing={wide ? null : phoneShift}
           locked={terminalBusy}
           storeId={store.id}
           desks={desks}

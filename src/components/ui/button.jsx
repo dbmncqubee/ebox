@@ -9,7 +9,7 @@ import { Slot } from "radix-ui"
  *   secondary   — усі інші дії (outline, ghost — старі назви того самого). З текстом — світло-сіре тло вже в спокої: видно, що це
  *                 кнопка (власник 2026-12-17: «я хочу первый пункт и на ПК»; до того — без тла). Лише значок (×, ‹, кошик) — без тла,
  *                 тло при наведенні й коли відкрито меню.
- *   danger      — видалити / звільнити / відключити / вийти: червоний текст; при наведенні — червоне тло, білий текст
+ *   danger      — видалити / звільнити / відключити / вийти: червоний текст на сірому тлі; при наведенні — червоне тло, білий текст
  *   destructive — те саме напівжирним: підтвердження «Видалити» у вікні «Видалити …?»
  *   bare        — без тла, лише ВСЕРЕДИНІ поля (кнопка в полі — components/field-button) чи рядка списку
  *   link        — дія в рядку тексту
@@ -20,9 +20,10 @@ import { Slot } from "radix-ui"
 // фокус клавіатури (Tab) — те саме тло, що й наведення: без нього не видно, де фокус (власник 2026-12-03)
 const ICON_ONLY = "bg-transparent text-gs-1000 hover:bg-gs-a200 focus-visible:bg-gs-a200 aria-expanded:bg-gs-a200 data-[state=open]:bg-gs-a200"
 const OUTLINE = "bg-gs-a200 text-gs-1000 hover:bg-gs-a400 focus-visible:bg-gs-a400 aria-expanded:bg-gs-a400 data-[state=open]:bg-gs-a400"
-// важливі дії (видалити, вийти, звільнити) — рішення власника 2026-11-29: червоний текст без тла; при наведенні — червоне тло, білий текст
+// важливі дії (видалити, вийти, звільнити): червоний текст на тому ж сірому тлі, що й решта кнопок (власник 2026-12-17: «кнопка
+// удаление и остатки без фона… исправляем, и для ПК тоже»); лише значок (кошик) — без тла; при наведенні — червоне тло, білий текст
 export const DANGER =
-  "bg-transparent text-gs-red-fg hover:bg-gs-red hover:text-white focus-visible:bg-gs-red focus-visible:text-white aria-expanded:bg-gs-red aria-expanded:text-white data-[state=open]:bg-gs-red data-[state=open]:text-white"
+  "bg-gs-a200 text-gs-red-fg hover:bg-gs-red hover:text-white focus-visible:bg-gs-red focus-visible:text-white aria-expanded:bg-gs-red aria-expanded:text-white data-[state=open]:bg-gs-red data-[state=open]:text-white"
 
 const buttonVariants = cva(
   "group/button inline-flex shrink-0 items-center justify-center gap-1.5 rounded-ctl text-sm font-semibold whitespace-nowrap transition-colors outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 aria-invalid:outline-2 aria-invalid:outline-gs-red [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -50,7 +51,10 @@ const buttonVariants = cva(
         "icon-sm": "size-10",
       },
     },
-    compoundVariants: [{ variant: ["outline", "secondary", "ghost"], size: ["icon", "icon-lg", "icon-sm"], class: ICON_ONLY }],
+    compoundVariants: [
+      { variant: ["outline", "secondary", "ghost"], size: ["icon", "icon-lg", "icon-sm"], class: ICON_ONLY },
+      { variant: ["danger", "destructive"], size: ["icon", "icon-lg", "icon-sm"], class: "bg-transparent" },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",

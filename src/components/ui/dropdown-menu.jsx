@@ -1,19 +1,63 @@
+import * as React from "react"
 import { cn } from "@/lib/utils"
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
 
+// EBox: відкрити / закрити меню з кнопки (див. DropdownMenuTrigger)
+const MenuToggle = React.createContext(() => {})
+
 function DropdownMenu({
+  open: openProp,
+  defaultOpen = false,
+  onOpenChange,
   ...props
 }) {
-  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+  const [own, setOwn] = React.useState(defaultOpen)
+  const open = openProp ?? own
+  const change = (next) => {
+    setOwn(next)
+    onOpenChange?.(next)
+  }
+  return (
+    <MenuToggle.Provider value={() => change(!open)}>
+      <DropdownMenuPrimitive.Root data-slot="dropdown-menu" open={open} onOpenChange={change} {...props} />
+    </MenuToggle.Provider>
+  )
 }
 
+/**
+ * EBox: палець — меню відкриває НАТИСКАННЯ, а не дотик (власник 2026-12-17: «кнопки, которые открывают списки, не листаются, а
+ * сразу список открывается… контролируй, где пролистывание, а где нажатие»). Radix відкриває вже на pointerdown, тож почати
+ * гортати з такої кнопки було неможливо. Для дотику й пера його обробник пропускаємо (preventDefault; прокрутці це не заважає)
+ * і чекаємо click: браузер надсилає його, лише коли палець не поїхав. Миша й клавіатура — як у Radix.
+ */
 function DropdownMenuTrigger({
+  onPointerDown,
+  onPointerCancel,
+  onClick,
   ...props
 }) {
+  const toggle = React.useContext(MenuToggle)
+  const pressed = React.useRef(false) // палець торкнувся саме цієї кнопки
   return (
     <DropdownMenuPrimitive.Trigger
       data-slot="dropdown-menu-trigger"
       {...props}
+      onPointerDown={(event) => {
+        onPointerDown?.(event)
+        pressed.current = event.pointerType !== "mouse"
+        if (pressed.current) event.preventDefault()
+      }}
+      onPointerCancel={(event) => {
+        onPointerCancel?.(event)
+        pressed.current = false // поїхала прокрутка
+      }}
+      onClick={(event) => {
+        onClick?.(event)
+        // миша вже відкрила на pointerdown. Меню відкрите, а палець — на кнопці: дотик дістався сторінці (меню закрилось саме),
+        // а click — кнопці; вдруге не відкриваємо. detail 0 — натиснув озвучувач екрана (VoiceOver, TalkBack)
+        if ((pressed.current || event.detail === 0) && !event.defaultPrevented) toggle()
+        pressed.current = false
+      }}
     />
   )
 }
