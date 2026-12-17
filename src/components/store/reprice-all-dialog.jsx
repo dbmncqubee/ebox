@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { formatUah } from '@/lib/currencies'
 import { plural, PRODUCT_FORMS } from '@/lib/plural'
 import { roundingOf, roundPrice } from '@/lib/rounding'
+import { round2 } from '@/lib/utils'
 
 const HOW = [
   { value: 'pct', label: 'На %' },
@@ -17,7 +18,6 @@ const HOW = [
 ]
 
 const toNumber = (text) => Number(String(text).trim().replace(/\s/g, '').replace(',', '.').replace('−', '-'))
-const round2 = (v) => Math.round(v * 100) / 100
 
 /** Ціна до …,90 / …,99 (вгору): 41,20 → 41,90; 41,95 → 42,90. */
 const toEnding = (value, ending) => {

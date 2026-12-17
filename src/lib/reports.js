@@ -14,9 +14,9 @@ import { modeOf } from '@/lib/fiscal/docs'
 import { getProductById } from '@/lib/products'
 import { movesStock, receiptParts } from '@/lib/shifts'
 import { UNITS } from '@/lib/units'
+import { round2 } from '@/lib/utils'
 
 const DAY = 86400000
-const round2 = (v) => Math.round(v * 100) / 100
 const DOW = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб']
 const MONTHS = ['січ.', 'лют.', 'бер.', 'квіт.', 'трав.', 'черв.', 'лип.', 'серп.', 'вер.', 'жовт.', 'лист.', 'груд.']
 

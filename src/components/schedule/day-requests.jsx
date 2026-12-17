@@ -4,7 +4,7 @@ import { BedDouble, CalendarClock, CalendarSync, Check, ChevronRight, Clock, Cro
 
 import { DateField, isoOf, parseIso } from '@/components/date-picker'
 import { FieldRow, FormBox, SettingRow } from '@/components/list-box'
-import { ShiftsFields, shiftsError } from '@/components/schedule/shifts-fields'
+import { nowText, ShiftsFields, shiftsError } from '@/components/schedule/shifts-fields'
 import { SidePanel } from '@/components/store/side-panel'
 import { Button } from '@/components/ui/button'
 import { UserAvatar } from '@/components/user-avatar'
@@ -36,8 +36,7 @@ const keysOf = (p) => {
 /** «сьогодні о 14:20» / «16 грудня о 09:10» — за Києвом. */
 function whenText(iso) {
   const at = clockIn(TZ, new Date(iso))
-  const time = `${String(Math.floor(at.minutes / 60)).padStart(2, '0')}:${String(at.minutes % 60).padStart(2, '0')}`
-  return `${at.date === clockIn(TZ).date ? 'сьогодні' : rangeText(at.date)} о ${time}`
+  return `${at.date === clockIn(TZ).date ? 'сьогодні' : rangeText(at.date)} о ${nowText(at.minutes)}`
 }
 
 /* ───────────── картка «чекає вашої відповіді» ───────────── */

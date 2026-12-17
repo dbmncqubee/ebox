@@ -33,6 +33,7 @@ import { modeOf, returnModeOk, returnModeText, saleWithoutDps } from '@/lib/fisc
 import { newPublicId } from '@/lib/ereceipt'
 import { attemptFor, attemptKey, finishAttempt } from '@/lib/pay-attempts'
 import { paymentParts, refundSplitOf } from '@/lib/refund-core'
+import { newId } from '@/lib/utils'
 
 import { SHIFTS_KEY } from '@/lib/mock-keys'
 const HISTORY_KEY = 'ebox.mock.shiftsHistory'
@@ -97,10 +98,6 @@ export function getShiftsSnapshot() {
 }
 
 /* ---------- перевірки ---------- */
-
-function newId() {
-  return crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
-}
 
 /** Каса магазину (lib/kasy-core.js). */
 function findRegistrar(networkId, storeId, registrarId) {
