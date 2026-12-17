@@ -116,7 +116,7 @@ export function AccountSettingsProvider({ children }) {
                 label: 'Сповіщення',
                 keywords: ['пуш', 'нагадування', 'графік', 'зміна', 'вихідний', 'телефон', 'лист'],
                 icon: BellRing,
-                description: 'Нагадування про завтра і зміни в графіку',
+                description: 'Про роботу й графік на цьому пристрої',
                 content: <NotificationsTab />,
               },
               ...(user.staffOf && (keyAsked || cashierKey.key)
