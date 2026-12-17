@@ -54,7 +54,6 @@ import {
   BAR_WIDTHS,
   createElement,
   DEFAULT_LABEL_TEMPLATE,
-  ELEMENT_ROTATIONS,
   printPageSize,
   DIGITS_FONT,
   DIGITS_FONT_WEIGHTS,
@@ -1035,7 +1034,7 @@ function ElementPanel({ element: el, template, onChange, onDuplicate, onDelete }
         <Segmented
           label="Поворот"
           showLabel
-          options={ELEMENT_ROTATIONS.map((rotate) => ({ value: rotate, label: `${rotate}°` }))}
+          options={ROTATIONS.map((rotate) => ({ value: rotate, label: `${rotate}°` }))}
           value={el.rotate}
           onChange={(rotate) => {
             // рамка повертається разом із вмістом: 0/180 ↔ 90/270 — міняємо ширину й висоту місцями

@@ -179,7 +179,6 @@ async function hiddenPage(html, style = '') {
   doc.open()
   doc.write(html)
   doc.close()
-  const win = frame.contentWindow
   // чекаємо самі стилі шрифтів: після doc.write readyState каже «complete» одразу, ще до них
   const styles = [...doc.querySelectorAll('link[rel="stylesheet"]')].map(
     (link) =>

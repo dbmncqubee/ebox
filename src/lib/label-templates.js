@@ -21,21 +21,13 @@ export const LIMITS = {
   font: { min: 4, max: 72 },
   padding: { min: 0, max: 10 },
   gap: { min: 0, max: 10 },
-  // друк на принтері
-  offset: { min: -10, max: 10 },
-  feedGap: { min: 0, max: 20 },
-  columns: { min: 1, max: 4 },
-  columnGap: { min: 0, max: 20 },
 }
 
 /*
  * ДРУК НА ПРИНТЕРІ (як у програмах для етикеток — BarTender, ZebraDesigner, NiceLabel):
- *   (dpi у шаблоні НЕМАЄ: програма для Windows бере роздільність із драйвера принтера; старе поле ігноруємо);
- *   media — «З проміжком» (принтер сам бачить проміжок між етикетками) або «Безперервна стрічка»
- *     (тоді після кожної етикетки — feedGap мм порожнього);
- *   columns / columnGap — етикеток у ряд на стрічці і проміжок між ними, мм.
- *   Ці поля в конструкторі більше не налаштовуються (див. normalizeTemplate) — завжди одна етикетка
- *   з проміжком; offsetX / offsetY (зсув) завжди 0.
+ *   dpi у шаблоні НЕМАЄ: програма для Windows бере роздільність із драйвера принтера;
+ *   завжди одна етикетка на стрічці з проміжком, без зсуву (користувач, 2026-11-14); поля старих шаблонів
+ *   (dpi, media, feedGap, columns, columnGap, offsetX / offsetY) ігноруємо.
  * Розмір сторінки, яку отримує принтер, рахує printPageSize() — саме його передаємо принтеру
  * (а не папір, вибраний у системі).
  */
@@ -55,9 +47,7 @@ export const BAR_GAINS = [
   { value: 2, label: '+2 точки' },
 ]
 
-/** Поворот окремого елемента (лише без автовирівнювання). */
-export const ELEMENT_ROTATIONS = [0, 90, 180, 270]
-
+/** Поворот етикетки й окремого елемента (елемента — лише без автовирівнювання). */
 export const ROTATIONS = [0, 90, 180, 270]
 
 /*
@@ -159,7 +149,7 @@ export function normalizeElement(raw, template) {
     barGain: BAR_GAINS.some((o) => o.value === Number(raw.barGain)) ? Number(raw.barGain) : 0,
     thickness: fix(clamp(num(raw.thickness, 0.3), 0.1, 3)),
     // вигляд
-    rotate: ELEMENT_ROTATIONS.includes(Number(raw.rotate)) ? Number(raw.rotate) : 0,
+    rotate: ROTATIONS.includes(Number(raw.rotate)) ? Number(raw.rotate) : 0,
     invert: bool(raw.invert, false), // білим по чорному
     upper: bool(raw.upper, false), // ВЕЛИКИМИ ЛІТЕРАМИ
     // ціна: копійки дрібніше (угорі), знак валюти
@@ -242,15 +232,6 @@ export function normalizeTemplate(raw = {}) {
     auto: bool(raw.auto, true),
     padding: fix(clamp(num(raw.padding, d.padding), LIMITS.padding.min, LIMITS.padding.max)),
     gap: fix(clamp(num(raw.gap, d.gap), LIMITS.gap.min, LIMITS.gap.max)),
-    // друк на принтері (див. «ДРУК НА ПРИНТЕРІ» вгорі)
-    // стрічка, етикеток у ряд і зсув — прибрано з конструктора (користувач, 2026-11-14): завжди
-    // стрічка з проміжком, одна етикетка в ряд, без зсуву (збережені раніше значення не діють)
-    offsetX: 0,
-    offsetY: 0,
-    media: 'gap',
-    feedGap: 3,
-    columns: 1,
-    columnGap: 2,
     elements,
   }
 }
@@ -379,11 +360,6 @@ export async function setMainLabelTemplate(networkId, templateId) {
 
 /* ---------- етикетка як HTML ---------- */
 
-/** Що закодувати в штрихкоді (або null, якщо нічого/не кодується). */
-export function barcodeValue(product) {
-  return productEan(product)
-}
-
 const dateFormat = new Intl.DateTimeFormat('uk-UA', { day: '2-digit', month: '2-digit', year: 'numeric' })
 
 /** Текст текстового елемента для товару ('' — нічого показувати). */
@@ -469,7 +445,7 @@ export function labelInnerHtml(rawTemplate, product, priceText, context = {}) {
       return `<div ${id} class="${cls} rotbox ${outer}" style="${place}"><div class="rot ${classes}" style="${side}${style}transform:translate(-50%,-50%) rotate(${turned}deg);">${inner}</div></div>`
     }
     if (el.type === 'barcode') {
-      const value = barcodeValue(product, el)
+      const value = productEan(product)
       if (!value) return ''
       const digits = el.digits
         ? `<div class="digits" style="font-size:${el.digitsSize}pt;font-weight:${el.digitsBold ? 700 : 400}">${escapeHtml(value)}</div>`
@@ -504,17 +480,11 @@ function labelOnTape(t) {
 }
 
 /**
- * Розмір сторінки, яку ОТРИМУЄ ПРИНТЕР (саме його передаємо принтеру, а не папір із системи), мм:
- * ширина — етикетки в ряд із проміжками між ними; висота — етикетка (+ проміжок для безперервної
- * стрічки). Роздільність — з драйвера принтера (програма для Windows).
+ * Розмір сторінки, яку ОТРИМУЄ ПРИНТЕР (саме його передаємо принтеру, а не папір із системи), мм — одна етикетка.
+ * Роздільність — з драйвера принтера (програма для Windows).
  */
 export function printPageSize(template) {
-  const t = normalizeTemplate(template)
-  const one = labelOnTape(t)
-  return {
-    width: fix(one.width * t.columns + t.columnGap * (t.columns - 1)),
-    height: fix(one.height + (t.media === 'continuous' ? t.feedGap : 0)),
-  }
+  return labelOnTape(normalizeTemplate(template))
 }
 
 /**
@@ -532,9 +502,6 @@ export function labelHtml(
   const count = Math.max(1, Math.min(999, Math.round(Number(copies) || 1)))
   const rotation = forPrint ? t.rotation : 0
   const one = rotation % 180 === 0 ? { width: t.width, height: t.height } : { width: t.height, height: t.width }
-  // друк: етикетки в ряд (columns), проміжок безперервної стрічки; перегляд — одна етикетка
-  const columns = forPrint ? t.columns : 1
-  const page = forPrint ? printPageSize(t) : one
   const transform = {
     0: 'none',
     90: `translate(${t.height}mm, 0) rotate(90deg)`,
@@ -544,24 +511,16 @@ export function labelHtml(
   return `<!doctype html><html lang="uk"><head><meta charset="utf-8"><title>${escapeHtml(product.name ?? '')}</title>
 <link rel="stylesheet" href="${googleFontsUrl([{ family: t.font, weights: t.fontWeights }, { family: DIGITS_FONT, weights: DIGITS_FONT_WEIGHTS }])}">
 <style>
-  @page { size: ${page.width}mm ${page.height}mm; margin: 0; }
-  html, body { margin: 0; width: ${page.width}mm; background: #fff; }
+  @page { size: ${one.width}mm ${one.height}mm; margin: 0; }
+  html, body { margin: 0; width: ${one.width}mm; background: #fff; }
   /* на екрані (перегляд) — рівно одна етикетка, без смуг прокрутки; друк — сторінками */
-  @media screen { html, body { height: ${page.height}mm; overflow: hidden; } }
+  @media screen { html, body { height: ${one.height}mm; overflow: hidden; } }
   /* кожна копія — окрема сторінка розміру етикетки */
-  .page { width: ${page.width}mm; height: ${page.height}mm; overflow: hidden; break-after: page; }
+  .page { width: ${one.width}mm; height: ${one.height}mm; overflow: hidden; break-after: page; }
   .page:last-child { break-after: auto; }
-  .row { display: flex; gap: ${t.columnGap}mm;  }
-  .slot { width: ${one.width}mm; height: ${one.height}mm; overflow: hidden; flex: none; }
   .turn { transform-origin: 0 0; transform: ${transform}; width: ${t.width}mm; height: ${t.height}mm; }
   ${LABEL_CSS}
-</style></head><body>${(() => {
-    // кожна сторінка — ряд із columns етикеток; останній ряд може бути неповним
-    const label = `<div class="slot"><div class="turn">${labelInnerHtml(t, product, priceText, context)}</div></div>`
-    const rows = []
-    for (let left = count; left > 0; left -= columns) rows.push(`<div class="page"><div class="row">${label.repeat(Math.min(columns, left))}</div></div>`)
-    return rows.join('')
-  })()}</body></html>`
+</style></head><body>${`<div class="page"><div class="turn">${labelInnerHtml(t, product, priceText, context)}</div></div>`.repeat(count)}</body></html>`
 }
 
 /** Зразок товару: мініатюри шаблонів і конструктор етикетки. */
