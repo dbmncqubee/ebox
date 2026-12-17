@@ -313,6 +313,8 @@
         window.setup.onUpdateError((message) => {
           show('progress', false)
           show('steps', false)
+          $('heading').textContent = 'Оновлення EBox'
+          $('sub').textContent = ''
           setError(message)
         })
       } else if (mode === 'uninstall') {
