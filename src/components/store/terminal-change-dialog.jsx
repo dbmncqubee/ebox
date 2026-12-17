@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
-import { CircleOff, Loader2, Plus, Search, Trash2, Usb, Wifi } from 'lucide-react'
+import { Loader2, Plus, Search, Trash2, Usb, Wifi } from 'lucide-react'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormField } from '@/components/form-field'
@@ -339,7 +339,6 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
 
   const rows = list.map((t) => ({
     key: `local:${t.id}`,
-    icon: t.connection === 'usb' ? Usb : Wifi,
     title: terminalTitle(t),
     description: terminalAddress(t),
     current: here?.id === t.id,
@@ -386,7 +385,6 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
           {rows.map((row) => (
             <TerminalRow
               key={row.key}
-              icon={row.icon}
               title={row.title}
               description={row.description}
               current={row.current}
@@ -397,7 +395,6 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
             />
           ))}
           <TerminalRow
-            icon={CircleOff}
             title="Без термінала"
             description="Оплату карткою проводять на терміналі вручну"
             current={!bound}
@@ -427,7 +424,6 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
                 return (
                   <TerminalRow
                     key={key}
-                    icon={terminal.connection === 'usb' ? Usb : Wifi}
                     title="Термінал ПриватБанку"
                     description={terminalId ? `${terminalAddress(terminal)} · TID ${terminalId}` : terminalAddress(terminal)}
                     current={false}

@@ -254,7 +254,6 @@ function MenuLink({ item, pathname, count = 0, onNavigate }) {
   )
 }
 
-/** «Каса» — головна кнопка панелі (варіант «А»). */
 /** Розділи групами: з назвою — назва над пунктами, без назви — лінія; порожньої групи немає. */
 function MenuGroups({ groups, pathname, badge, onNavigate, line = false }) {
   return groups.map((group, i) => (
@@ -577,7 +576,7 @@ function useOpenInView(pathname) {
 }
 
 /** Ліва панель ПК (і висувна панель планшета): пошук → місце → «Каса» → розділи → низ. */
-export function LivePanel({ onNavigate, className, focusSearch = false, shortcut = true }) {
+export function LivePanel({ onNavigate, className, focusSearch = false }) {
   const { networks, pathname, network, workplace, groups } = useBusiness()
   const badge = useBadges(networks, network, workplace.storeId)
   const navigate = useNavigate()
@@ -587,7 +586,7 @@ export function LivePanel({ onNavigate, className, focusSearch = false, shortcut
     searchRef.current?.focus()
     searchRef.current?.select()
   }
-  useSearchShortcut(() => shortcut && focus())
+  useSearchShortcut(focus)
   useEffect(() => {
     if (focusSearch) focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -723,7 +722,7 @@ export function CompactPanel() {
       <div className="no-scrollbar flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto">
         {groups.map((group, i) => (
           <div key={group.key} className={cn('flex flex-col gap-2', i > 0 && 'border-t border-gs-line pt-2')}>
-            {group.items.filter((item) => !item.sub).map((item) => {
+            {group.items.map((item) => {
               const active = isCurrent(pathname, item)
               const count = badge(item)
               return (
@@ -802,9 +801,9 @@ const PHONE_ROW =
 const PHONE_LIST = 'flex flex-col gap-3 text-card-foreground'
 const PHONE_LABEL = 'px-3.5 text-2xs font-bold tracking-wider text-muted-foreground uppercase'
 
-function PhoneLink({ to, icon, label, sub, current, count = 0, inset = false, onNavigate }) {
+function PhoneLink({ to, icon, label, sub, current, count = 0, onNavigate }) {
   return (
-    <NavLink to={to} end onClick={onNavigate} aria-current={current ? 'page' : undefined} className={cn(PHONE_ROW, inset && 'pl-9', current && 'bg-gs-accent font-semibold text-gs-accent-fg hover:bg-gs-accent')}>
+    <NavLink to={to} end onClick={onNavigate} aria-current={current ? 'page' : undefined} className={cn(PHONE_ROW, current && 'bg-gs-accent font-semibold text-gs-accent-fg hover:bg-gs-accent')}>
       {icon}
       <span className="min-w-0 truncate">{label}</span>
       {sub && <span className={cn('min-w-0 flex-1 truncate text-right text-xs font-normal', !current && 'text-muted-foreground')}>{sub}</span>}

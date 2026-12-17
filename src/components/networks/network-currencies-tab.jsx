@@ -47,14 +47,10 @@ import { ListBox } from '@/components/list-box'
 import { HeaderAction } from '@/components/networks/settings-header'
 
 /** Опис курсу для рядка й підказки: «1 USD = 45,3849 ₴ · курс НБУ на 13.11.2026». */
-export function describeRate(code, info, loading = false) {
+export function describeRate(code, info) {
   if (!info) return ''
   if (info.mode === 'base') return 'Основна валюта'
-  if (info.rate == null) {
-    return loading
-      ? 'Завантажуємо курс…'
-      : 'Курс зараз недоступний — перевірте з’єднання з інтернетом'
-  }
+  if (info.rate == null) return 'Курс зараз недоступний — перевірте з’єднання з інтернетом'
   const source =
     info.mode === 'manual'
       ? 'ручний курс'

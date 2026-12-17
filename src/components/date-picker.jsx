@@ -49,7 +49,7 @@ function cellsOf(month) {
  * Назва місяця натискається — список місяців року (рік стрілками), щоб перейти одразу, без гортання
  * (власник 2026-12-12: «быстрой выбор месяца без пролистываний прямо на месяц нужно нажать и будет список»).
  */
-export function Calendar({ month, onMonthChange, value, range, min, max, today = new Date(), onPick, hideNav = {}, className }) {
+export function Calendar({ month, onMonthChange, value, range, min, max, today = new Date(), onPick }) {
   const [hover, setHover] = useState(null)
   const [picking, setPicking] = useState(false)
   const [year, setYear] = useState(month.getFullYear())
@@ -63,7 +63,7 @@ export function Calendar({ month, onMonthChange, value, range, min, max, today =
     // список місяців: рік — стрілками, місяць — одним натиском; місяці поза межами (min/max) бліді
     const outside = (m) => (hi && new Date(year, m, 1) > hi) || (lo && new Date(year, m + 1, 0) < lo)
     return (
-      <div className={cn('flex w-full min-w-[21rem] flex-col gap-3', className)}>
+      <div className="flex w-full min-w-[21rem] flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
           <Button type="button" variant="secondary" size="icon" aria-label="Попередній рік" disabled={Boolean(lo) && year <= lo.getFullYear()} onClick={() => setYear(year - 1)}>
             <ChevronLeft />
@@ -104,13 +104,11 @@ export function Calendar({ month, onMonthChange, value, range, min, max, today =
     )
   }
   return (
-    <div className={cn('flex w-full min-w-[21rem] flex-col gap-3', className)}>
+    <div className="flex w-full min-w-[21rem] flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
-        {hideNav.prev ? <span className="size-10" /> : (
-          <Button type="button" variant="secondary" size="icon" aria-label="Попередній місяць" onClick={() => shift(-1)}>
-            <ChevronLeft />
-          </Button>
-        )}
+        <Button type="button" variant="secondary" size="icon" aria-label="Попередній місяць" onClick={() => shift(-1)}>
+          <ChevronLeft />
+        </Button>
         <button
           type="button"
           onClick={() => {
@@ -123,11 +121,9 @@ export function Calendar({ month, onMonthChange, value, range, min, max, today =
           {titleOf(month)}
           <ChevronDown className="size-4 text-gs-900" aria-hidden="true" />
         </button>
-        {hideNav.next ? <span className="size-10" /> : (
-          <Button type="button" variant="secondary" size="icon" aria-label="Наступний місяць" onClick={() => shift(1)}>
-            <ChevronRight />
-          </Button>
-        )}
+        <Button type="button" variant="secondary" size="icon" aria-label="Наступний місяць" onClick={() => shift(1)}>
+          <ChevronRight />
+        </Button>
       </div>
       <div className="grid grid-cols-7 gap-2" role="grid" aria-label={titleOf(month)}>
         {WEEKDAYS.map((w) => (
@@ -235,13 +231,13 @@ export function DateField({ id, value, onChange, min, max, title = 'Дата', p
 }
 
 /**
- * Період на календарі: перший день — початок, другий — кінець (раніший за початок — стає початком). months — 1 чи 2 поруч.
+ * Період на календарі: перший день — початок, другий — кінець (раніший за початок — стає початком).
  * value { from, to }; onChange({ from, to }) — to може бути null, поки обирають другий день.
  */
-export function RangeCalendar({ value, onChange, max, today = new Date(), months = 1 }) {
+export function RangeCalendar({ value, onChange, max, today = new Date() }) {
   const [month, setMonth] = useState(() => {
     const base = value?.to ?? value?.from ?? today
-    return months === 2 ? new Date(base.getFullYear(), base.getMonth() - 1, 1) : new Date(base.getFullYear(), base.getMonth(), 1)
+    return new Date(base.getFullYear(), base.getMonth(), 1)
   })
   const pick = (d) => {
     const { from, to } = value ?? {}
@@ -249,13 +245,5 @@ export function RangeCalendar({ value, onChange, max, today = new Date(), months
     if (d < from) return onChange({ from: d, to: from })
     onChange({ from, to: d })
   }
-  const second = new Date(month.getFullYear(), month.getMonth() + 1, 1)
-  return (
-    <div className="flex flex-col gap-6 lg:flex-row [&>*]:flex-1">
-      <Calendar month={month} onMonthChange={setMonth} range={value} max={max} today={today} onPick={pick} hideNav={months === 2 ? { next: true } : {}} />
-      {months === 2 && (
-        <Calendar month={second} onMonthChange={(m) => setMonth(new Date(m.getFullYear(), m.getMonth() - 1, 1))} range={value} max={max} today={today} onPick={pick} hideNav={{ prev: true }} />
-      )}
-    </div>
-  )
+  return <Calendar month={month} onMonthChange={setMonth} range={value} max={max} today={today} onPick={pick} />
 }

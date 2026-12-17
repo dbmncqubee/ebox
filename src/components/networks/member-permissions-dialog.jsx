@@ -79,20 +79,19 @@ function sameRules(a, b) {
  * магазине может быть разной»; вибрав «вариант Б»). Замість двох вікон («Місце роботи й роль» і «Що бачить і може») — одне, як
  * «Налаштування»: ліворуч магазини й склади мережі (крапка — доступ є), у кожному — своя роль, розділи (увімкнений — одразу з окремими правилами),
  * залишок і робочий час; нижче — «Уся мережа» (Гроші, Керування) і «Так бачить …» (його ліва панель). «Звільнити» — внизу ліворуч.
- * placeId — відкрити одразу на цій точці (необов’язково).
  * Довірений бачить і змінює лише те, що має сам (lib/rules grantedRules; так само вирішує сервер). Робочий час — лише власник.
  */
-export function MemberPermissionsDialog({ network, member, open, onOpenChange, staffMember = false, placeId = null }) {
+export function MemberPermissionsDialog({ network, member, open, onOpenChange, staffMember = false }) {
   return (
     <SettingsDialog item={member} open={open} onOpenChange={onOpenChange}>
-      {(shown) => <MemberEditor network={network} member={shown} staffMember={staffMember} placeId={placeId} onClose={() => onOpenChange(false)} />}
+      {(shown) => <MemberEditor network={network} member={shown} staffMember={staffMember} onClose={() => onOpenChange(false)} />}
     </SettingsDialog>
   )
 }
 
 const NONE_ITEM = '__none'
 
-function MemberEditor({ network, member, staffMember, placeId, onClose }) {
+function MemberEditor({ network, member, staffMember, onClose }) {
   const { currentUser } = useAuth()
   const [initial] = useState(() => normalizePermissions(network.memberPermissions?.[member.id], network))
   const [draft, setRawDraft] = useState(initial)
@@ -110,8 +109,7 @@ function MemberEditor({ network, member, staffMember, placeId, onClose }) {
   const [cashierKeys, reloadKeys] = useCashierKeys(network.id, withKey)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const rulesDirty = !sameRules(draft, initial)
-  const dirty = rulesDirty
+  const dirty = !sameRules(draft, initial)
   const { members } = getNetworkPeople(network)
   const others = members.filter((m) => m.id !== member.id)
   const solo = soloOf(network)
@@ -122,8 +120,8 @@ function MemberEditor({ network, member, staffMember, placeId, onClose }) {
     ...network.stores.map((item) => ({ item, kind: 'stores' })),
     ...network.warehouses.map((item) => ({ item, kind: 'warehouses' })),
   ]
-  // відкрити: точка, з якої прийшли → перша з доступом → перша
-  const [startTab] = useState(() => (locations.some((l) => l.item.id === placeId) ? placeId : (locations.find((l) => initial.locations[l.item.id]) ?? locations[0])?.item.id ?? 'network'))
+  // відкрити: перша точка з доступом → перша
+  const [startTab] = useState(() => (locations.find((l) => initial.locations[l.item.id]) ?? locations[0])?.item.id ?? 'network')
 
   const setLocation = (id, rules, kind) =>
     setDraft((prev) => {
@@ -137,7 +135,7 @@ function MemberEditor({ network, member, staffMember, placeId, onClose }) {
     setSaving(true)
     setError('')
     try {
-      if (rulesDirty) await updateMemberPermissions(network.id, member.id, draft)
+      if (dirty) await updateMemberPermissions(network.id, member.id, draft)
       onClose()
     } catch (err) {
       setError(err?.message || 'Не вдалося зберегти. Спробуйте ще раз.')
@@ -208,7 +206,6 @@ function MemberEditor({ network, member, staffMember, placeId, onClose }) {
             canGive={(key) => !mine || Boolean(mine.locations[id]?.[key])}
             onChange={setHere}
             others={locations.filter((o) => o.item.id !== id)}
-            alerts={{}}
             extra={{
               // «Продає від імені» прибрано (рішення власника 2026-12-02): від чийого імені — вирішує каса
               sale: current.kind === 'stores' && rules?.sell ? <p className="text-xs text-muted-foreground">Від чийого імені продає — залежить від каси, за якою працює (налаштування магазину → «Каса»).</p> : null,
@@ -551,25 +548,25 @@ function summaryOf(section, values) {
 /**
  * Розділи правил групами («Продаж», «Товар»…): рядок — значок, назва й перемикач; увімкнений — одразу під ним окремі правила.
  * Чого не можна дати (довірений сам не має) — не показуємо; якщо в людини воно є — видно, але не змінити. extra — поля всередині
- * розділу, alerts — червоний підпис.
+ * розділу.
  * Розділювачі (власник 2026-12-10: «все сливается … разделителями сделай»): суцільна лінія між розділами й між групами, назва групи —
  * як назва розділу сторінки (18/600); від лінії до вмісту — 12px з обох боків.
  */
-export function Sections({ sections, values, canGive, onChange, others = [], extra = {}, alerts = {} }) {
+export function Sections({ sections, values, canGive, onChange, others = [], extra = {} }) {
   const shown = sections.filter((x) => x.rules.some((key) => canGive(key) || values[key]))
   return byGroup(shown).map(({ group, sections: list }, index) => (
     <section key={group} aria-label={group} className={cn('flex flex-col gap-3', index > 0 && 'border-t border-gs-line pt-3')}>
       <h4 className="text-lg leading-6 font-semibold">{group}</h4>
       <ul className="flex flex-col divide-y divide-gs-line">
         {list.map((section) => (
-          <SectionRow key={section.key} section={section} values={values} canGive={canGive} onChange={onChange} others={others} extra={extra[section.key]} alert={alerts[section.key]} />
+          <SectionRow key={section.key} section={section} values={values} canGive={canGive} onChange={onChange} others={others} extra={extra[section.key]} />
         ))}
       </ul>
     </section>
   ))
 }
 
-function SectionRow({ section, values, canGive, onChange, others, extra, alert }) {
+function SectionRow({ section, values, canGive, onChange, others, extra }) {
   const id = useId()
   // розділ без свого значка (новий) — загальний, щоб вікно не падало
   const Icon = SECTION_ICONS[section.key] ?? Settings
@@ -609,7 +606,7 @@ function SectionRow({ section, values, canGive, onChange, others, extra, alert }
         <label htmlFor={`${id}-on`} className="flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5">
           <span className={cn('truncate text-sm', on ? 'font-medium' : 'text-muted-foreground')}>{section.label}</span>
           {/* підпис «що дозволено» — лише коли окремих правил під рядком немає (інакше їх і так видно) */}
-          {on && (alert ? <span className="text-xs text-destructive">{alert}</span> : !more && <span className="truncate text-xs text-muted-foreground">{summaryOf(section, values)}</span>)}
+          {on && !more && <span className="truncate text-xs text-muted-foreground">{summaryOf(section, values)}</span>}
         </label>
         <Switch id={`${id}-on`} aria-label={section.label} checked={on} disabled={givable.length === 0} onCheckedChange={toggle} />
       </div>

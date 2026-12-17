@@ -9,17 +9,17 @@ const A4_PX = (210 * 96) / 25.4
 const MAX_SCALE = 1.4
 
 /** Ширина елемента (стежить за зміною розміру). */
-export function useWidth(ref, active = true) {
+export function useWidth(ref) {
   const [width, setWidth] = useState(0)
   useLayoutEffect(() => {
     const element = ref.current
-    if (!active || !element) return
+    if (!element) return
     const measure = () => setWidth(element.clientWidth)
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [ref, active])
+  }, [ref])
   return width
 }
 

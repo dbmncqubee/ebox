@@ -60,9 +60,7 @@ function Price({ value, code, currencies, rates, huge = false, rounding = null }
       <span className={cn('tabular-nums', huge ? 'text-2xl leading-none font-semibold tracking-tight' : 'text-sm')}>
         {formatAmount(value, code || BASE_CURRENCY, kindOf(currencies, code))}
       </span>
-      {!isBase && (
-        <span className="text-xs text-muted-foreground tabular-nums">{uah == null ? 'курс недоступний' : `≈ ${formatUah(uah)}`}</span>
-      )}
+      <span className="text-xs text-muted-foreground tabular-nums">{uah == null ? 'курс недоступний' : `≈ ${formatUah(uah)}`}</span>
     </div>
   )
 }

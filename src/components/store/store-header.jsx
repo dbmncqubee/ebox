@@ -26,7 +26,6 @@ export function SearchField({
   className,
   placeholder = 'Назва, артикул або штрихкод',
   label = 'Пошук товару',
-  inputMode,
   // Enter у полі (сканер штрихкодів надсилає код і Enter)
   onEnter,
   // скан: кнопка-камера праворуч від поля і ручний сканер → onScan(код, { source: 'camera' | 'scanner' });
@@ -76,7 +75,6 @@ export function SearchField({
         // телефон: без «— Enter» — підказка не вміщалась, а на клавіатурі й так кнопка «пошук»
         placeholder={isMobile ? placeholder : `${placeholder} — Enter`}
         aria-label={label}
-        inputMode={inputMode}
         // пошук — без фільтра цифр: фіскальний номер офлайн-чека з крапками («123.4.5678»), назви, артикули
         filter={false}
         enterKeyHint="search"

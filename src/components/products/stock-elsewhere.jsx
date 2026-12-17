@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Loader2, Send, Store, Warehouse } from 'lucide-react'
+import { Check, Send, Store, Warehouse } from 'lucide-react'
 
 import { FormField } from '@/components/form-field'
 import { ListBox } from '@/components/list-box'
@@ -114,7 +114,6 @@ export function RequestStockDialog({ network, targets, points, products, asked =
   const [pointId, setPointId] = useState('')
   const [productId, setProductId] = useState('')
   const [text, setText] = useState('1')
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   if (open !== wasOpen) {
     setWasOpen(open)
@@ -138,7 +137,6 @@ export function RequestStockDialog({ network, targets, points, products, asked =
   const bad = quantity == null || !qtyFits(quantity, product?.unit)
   const step = (n) => setText(String(Math.max(1, fitQty((quantity ?? 0) + n, product?.unit))).replace('.', ','))
   const submit = () => {
-    setBusy(true)
     setError('')
     try {
       requestStock(network.id, store.id, point.id, product, quantity)
@@ -146,12 +144,10 @@ export function RequestStockDialog({ network, targets, points, products, asked =
       showNotice({ title: `Запит надіслано в «${point.name}»`, text: `${product.name} — ${amount.format(quantity)} ${unit}. Відправлять — прийміть товар в «Обліку».` })
     } catch (err) {
       setError(err?.message || 'Не вдалося надіслати запит. Спробуйте ще раз.')
-    } finally {
-      setBusy(false)
     }
   }
   return (
-    <Dialog open={open} onOpenChange={(value) => !value && !busy && onClose()}>
+    <Dialog open={open} onOpenChange={(value) => !value && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{shown.points.length === 1 ? `Попросити в «${shown.points[0].name}»` : 'Попросити товар'}</DialogTitle>
@@ -233,8 +229,8 @@ export function RequestStockDialog({ network, targets, points, products, asked =
           </p>
         )}
         <DialogFooter>
-          <Button type="button" disabled={busy || bad || !point || !product || !store} onClick={submit}>
-            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Send aria-hidden="true" />}
+          <Button type="button" disabled={bad || !point || !product || !store} onClick={submit}>
+            <Send aria-hidden="true" />
             Надіслати запит
           </Button>
         </DialogFooter>

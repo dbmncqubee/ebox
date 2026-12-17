@@ -7,7 +7,7 @@ import { photoFailed, usePhotoSrc, useThumbSrc } from '@/lib/photos'
  * Не завантажилося: немає зв’язку, а фото є в архіві пристрою (lib/photos.js, «Фото товарів без інтернету» вимкнено) — показуємо
  * стиснену копію з архіву; інакше (фото ще не дійшло з іншого пристрою) — fallback (за замовчуванням нічого).
  * thumb — маленька копія 96×96 для рядків і мініатюр (lib/photos.js, «мініатюри для списків»): з’являється одразу,
- * без «спершу порожньо, потім фото»; поки її готують (мить) — pending (порожньо), а не fallback.
+ * без «спершу порожньо, потім фото»; поки її готують (мить) — порожньо, а не fallback.
  */
 export function ProductPhoto({ thumb = false, ...props }) {
   return thumb ? <ThumbPhoto {...props} /> : <FullPhoto {...props} />
@@ -25,7 +25,7 @@ export function ProductPhoto({ thumb = false, ...props }) {
  */
 const lastInSlot = new Map()
 
-function FullPhoto({ src, alt = '', fallback = null, pending, slot, ...props }) {
+function FullPhoto({ src, alt = '', fallback = null, slot, ...props }) {
   const url = usePhotoSrc(src)
   const [failed, setFailed] = useState('')
   const [ready, setReady] = useState(() => (slot && lastInSlot.get(slot)) || '') // фото, яке вже розпаковане й показане
@@ -53,15 +53,15 @@ function FullPhoto({ src, alt = '', fallback = null, pending, slot, ...props }) 
     return () => clearTimeout(timer)
   }, [url, ready])
   const shown = ready || url
-  if (!shown) return pending === undefined ? fallback : pending
+  if (!shown) return fallback
   if (failed === shown) return fallback
   return <img src={shown} alt={alt} decoding="async" onError={() => photoFailed(src) || setFailed(shown)} {...props} />
 }
 
-function ThumbPhoto({ src, alt = '', fallback = null, pending = null, loading: _lazy, ...props }) {
+function ThumbPhoto({ src, alt = '', fallback = null, ...props }) {
   const url = useThumbSrc(src)
   const [failed, setFailed] = useState('')
-  if (!url) return pending
+  if (!url) return null
   if (failed === url) return fallback
   // маленька й уже в пам’яті — розпаковуємо одразу, щоб рядок з’явився разом із фото
   return <img src={url} alt={alt} decoding="sync" draggable={false} onError={() => photoFailed(src) || setFailed(url)} {...props} />

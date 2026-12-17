@@ -63,7 +63,7 @@ function Preview({ theme }) {
  * Вибір теми мініатюрами вікна (власник 2026-12-11, варіант T1 «Віконця»): три плитки — «Як у системі» (навпіл), «Світла»,
  * «Темна»; вибрана — синя рамка й галочка. Стрілки ←→ — сусідня тема (як у звичайних перемикачів).
  */
-function ThemeWindows({ value, onChange, labelledBy, describedBy }) {
+function ThemeWindows({ value, onChange }) {
   const refs = useRef([])
   const onKeyDown = (event, index) => {
     const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0
@@ -74,7 +74,7 @@ function ThemeWindows({ value, onChange, labelledBy, describedBy }) {
     onChange(THEMES[next].value)
   }
   return (
-    <div role="radiogroup" aria-label={labelledBy ? undefined : 'Тема'} aria-labelledby={labelledBy} aria-describedby={describedBy} className="grid grid-cols-3 gap-3">
+    <div role="radiogroup" aria-label="Тема" className="grid grid-cols-3 gap-3">
       {THEMES.map((t, index) => {
         const active = t.value === value
         return (

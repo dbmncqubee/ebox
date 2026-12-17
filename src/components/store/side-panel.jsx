@@ -99,11 +99,10 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
  * телефон: виїжджає ЗНИЗУ майже на весь екран (угорі видно смужку сторінки), зверху — риска-«ручка».
  * closable — є × (деталі товару); кошик на ПК завжди на місці, тому без ×.
  * actions — кнопки праворуч від назви (напр. «Очистити» в кошику), перед ×, через 8px.
- * subheader — рядок під верхньою панеллю, що не прокручується (напр. робочі столи кошика): 16px, лінія знизу.
  * onBack — «‹» перед назвою (друга сторінка панелі, напр. «Оплата» кошика); backLabel — її назва для читачів екрана.
  * Без вмісту (children — null) панель — лише низ: він починається під шапкою й займає всю висоту (сторінка «Оплата»).
  */
-export function SidePanel({ open, onOpenChange, title, closable = true, locked = false, actions, subheader, footer, children, onBack, backLabel = 'Назад' }) {
+export function SidePanel({ open, onOpenChange, title, closable = true, locked = false, actions, footer, children, onBack, backLabel = 'Назад' }) {
   const wide = useWideScreen()
   const overlayCtx = useContext(OverlayContext)
   const overlay = Boolean(overlayCtx)
@@ -136,8 +135,8 @@ export function SidePanel({ open, onOpenChange, title, closable = true, locked =
   }, [wide, open, closable])
   // поки панель виїжджає назад — показує те, що було (а не порожнечу)
   const last = useRef(null)
-  if (open) last.current = { title, actions, subheader, footer, children, onBack }
-  if (overlay && wide && !open && last.current) ({ title, actions, subheader, footer, children, onBack } = last.current)
+  if (open) last.current = { title, actions, footer, children, onBack }
+  if (overlay && wide && !open && last.current) ({ title, actions, footer, children, onBack } = last.current)
   const phone = !useMediaQuery('(min-width: 640px)')
   // телефон: потягнути за «ручку» чи шапку вниз — закрити (власник 2026-12-08)
   const drag = useSheetDrag(() => onOpenChange(false))
@@ -172,7 +171,6 @@ export function SidePanel({ open, onOpenChange, title, closable = true, locked =
     </div>
   )
   // усі відступи — 12px: від країв панелі, шапка → вміст, вміст → кнопки внизу (і коли вміст прокручено), кнопки → низ
-  const sub = subheader && <div className="shrink-0 px-3 pb-3">{subheader}</div>
   const bodyless = children == null || children === false
   const body = !bodyless && (
     // 12px від краю верхньої панелі й до краю нижньої — як збоку (власник 2026-12-11: «12 px до края нижней панели», «от края
@@ -200,7 +198,6 @@ export function SidePanel({ open, onOpenChange, title, closable = true, locked =
         )}
       >
         {header}
-        {sub}
         {body}
         {bottom}
       </aside>
@@ -216,7 +213,6 @@ export function SidePanel({ open, onOpenChange, title, closable = true, locked =
         className="surface-host glass-panel flex h-full min-h-0 flex-col border-s border-gs-line text-card-foreground"
       >
         {header}
-        {sub}
         {body}
         {bottom}
       </aside>
@@ -244,7 +240,6 @@ export function SidePanel({ open, onOpenChange, title, closable = true, locked =
         ) : (
           header
         )}
-        {sub}
         {body}
         {bottom}
       </SheetContent>
