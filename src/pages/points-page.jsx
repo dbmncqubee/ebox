@@ -115,7 +115,7 @@ function PointsList({ network }) {
                   to={pointSettingsPath(network.id, kind, item.id)}
                   className="flex min-h-16 w-full items-center gap-3 rounded-md px-3 py-3 outline-none transition-colors hover:bg-gs-a100 focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
                 >
-                  <Icon aria-hidden="true" className="size-5 shrink-0 self-start text-muted-foreground @[34rem]:self-center" />
+                  <Icon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="text-sm font-medium [overflow-wrap:anywhere]">{item.name}</span>
                     <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{item.address || 'Без адреси'}</span>

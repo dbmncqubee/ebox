@@ -83,7 +83,7 @@ export function ProductPhotos({ fieldProps, value = [], onChange, main = 0, onMa
               className={
                 index === main
                   ? 'pointer-events-none absolute bottom-1 left-1 bg-background/85'
-                  : 'absolute bottom-1 left-1 bg-background/85 hover:bg-background'
+                  : 'absolute bottom-1 left-1 bg-background/85 hover:bg-background active:bg-background focus-visible:bg-background'
               }
               aria-label={index === main ? 'Головне фото' : `Зробити фото ${index + 1} головним`}
               aria-disabled={index === main ? true : undefined}
@@ -101,7 +101,7 @@ export function ProductPhotos({ fieldProps, value = [], onChange, main = 0, onMa
               type="button"
               variant="secondary"
               size="icon"
-              className="absolute top-1 right-1 bg-background/85 hover:bg-background hover:text-destructive"
+              className="absolute top-1 right-1 bg-background/85 hover:bg-background active:bg-background focus-visible:bg-background hover:text-destructive"
               aria-label={`Прибрати фото ${index + 1}`}
               onClick={() => remove(index)}
             >

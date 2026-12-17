@@ -325,8 +325,8 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
           <p role="status" className="sr-only">
             {trimmed || activeGroup !== 'all' || activeStock !== 'all' ? `Знайдено: ${filtered.length} з ${countable.length}` : ''}
           </p>
-          {/* «Excel» (вивантажити / завантажити) → «Додати товар», праворуч від пошуку, 8px */}
-          <div className="ml-auto flex flex-wrap justify-end gap-3 max-sm:w-full max-[359px]:[&_button>svg:first-child]:hidden">
+          {/* «Групи» → «Excel» → «Додати товар» праворуч від пошуку; телефон — окремим рядом на всю ширину, порівну (власник 2026-12-17) */}
+          <div className="ml-auto flex flex-wrap justify-end gap-3 max-sm:w-full max-sm:flex-nowrap max-sm:[&>button]:flex-1 max-sm:[&>button]:px-2 max-[359px]:[&_button>svg:first-child]:hidden">
             {/* «Групи» — правило «Групи товарів і знижки» (власник — завжди) */}
             {canNetwork(network, 'productGroups') && (
               <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setGroupsOpen(true)}>

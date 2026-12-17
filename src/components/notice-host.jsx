@@ -83,7 +83,7 @@ function WideNotice({ notice }) {
   return (
     <div className={cn('pointer-events-auto flex w-full gap-3 surface-host rounded-xl bg-popover p-3 text-popover-foreground shadow-gs-menu sm:w-96', notice.action ? 'items-start' : 'items-center')}>
       {/* помилка — червоне коло зі знаком оклику (не зелена галочка) */}
-      <span className={cn('flex size-10 shrink-0 items-center justify-center rounded-full', notice.tone === 'error' ? 'bg-gs-red/15 text-gs-red-fg' : 'bg-gs-green/15 text-gs-green-fg')}>
+      <span className={cn('flex size-10 shrink-0 items-center justify-center self-center rounded-full', notice.tone === 'error' ? 'bg-gs-red/15 text-gs-red-fg' : 'bg-gs-green/15 text-gs-green-fg')}>
         {notice.tone === 'error' ? <CircleAlert className="size-5" aria-hidden="true" /> : <CircleCheck className="size-5" aria-hidden="true" />}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-3">

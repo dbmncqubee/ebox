@@ -773,9 +773,6 @@ function ImportDialog({ network, store, preview, readError, showPurchase, onRema
           {items.length > 0 && !readError && (
             <span className="text-[13px] text-muted-foreground me-auto">Завантаження йде у фоні — можна працювати далі</span>
           )}
-          <Button type="button" variant="secondary" className="max-sm:hidden" onClick={() => onOpenChange(false)}>
-            Скасувати
-          </Button>
           <Button type="button" disabled={busy || loading || items.length === 0 || Boolean(readError)} onClick={apply}>
             {busy || loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
             {busy ? (
@@ -792,8 +789,8 @@ function ImportDialog({ network, store, preview, readError, showPurchase, onRema
       }
     >
       {readError ? (
-        <p role="alert" className="flex items-start gap-2 text-sm text-destructive">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <p role="alert" className="flex items-center gap-2 text-sm text-destructive">
+          <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
           {readError}
         </p>
       ) : columnsOpen && preview?.columns?.length ? (

@@ -68,7 +68,7 @@ export function Calendar({ month, onMonthChange, value, range, min, max, today =
           <Button type="button" variant="secondary" size="icon" aria-label="Попередній рік" disabled={Boolean(lo) && year <= lo.getFullYear()} onClick={() => setYear(year - 1)}>
             <ChevronLeft />
           </Button>
-          <button type="button" onClick={() => setPicking(false)} className="flex h-10 items-center gap-1 rounded-ctl px-3 text-base font-semibold tabular-nums outline-none hover:bg-gs-a200 focus-visible:outline-2 focus-visible:outline-gs-blue" aria-label={`${year} — назад до днів`}>
+          <button type="button" onClick={() => setPicking(false)} className="flex h-10 items-center gap-1 rounded-ctl px-3 text-base font-semibold tabular-nums outline-none hover:bg-gs-a200 active:bg-gs-a200 focus-visible:outline-2 focus-visible:outline-gs-blue" aria-label={`${year} — назад до днів`}>
             {year}
             <ChevronDown className="size-4 rotate-180 text-gs-900" aria-hidden="true" />
           </button>
@@ -118,7 +118,7 @@ export function Calendar({ month, onMonthChange, value, range, min, max, today =
             setPicking(true)
           }}
           aria-label={`${titleOf(month)} — обрати місяць`}
-          className="flex h-10 items-center gap-1 rounded-ctl px-3 text-base font-semibold outline-none hover:bg-gs-a200 focus-visible:outline-2 focus-visible:outline-gs-blue"
+          className="flex h-10 items-center gap-1 rounded-ctl px-3 text-base font-semibold outline-none hover:bg-gs-a200 active:bg-gs-a200 focus-visible:outline-2 focus-visible:outline-gs-blue"
         >
           {titleOf(month)}
           <ChevronDown className="size-4 text-gs-900" aria-hidden="true" />

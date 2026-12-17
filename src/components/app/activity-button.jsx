@@ -142,7 +142,7 @@ export function ActivityButton({ compact = false, size = 'icon' }) {
 
 /**
  * Зміни, які сервер не прийняв: лишаються в черзі й повторюються з кожною синхронізацією — тут назва й причина,
- * «Повторити» (усі одразу, зараз) і «Скасувати» в кожної: зміна з черги геть, дані на пристрої — як на сервері.
+ * «Повторити» (усі одразу, зараз) і «Прибрати» в кожної: зміна з черги геть, дані на пристрої — як на сервері.
  */
 function Rejected() {
   const queue = useSyncExternalStore(subscribeSync, getQueueSnapshot, getQueueSnapshot)
@@ -182,7 +182,7 @@ function Rejected() {
               onClick={() => run(op.opId, () => cancelOp(op.opId))}
             >
               {busy === op.opId && <Loader2 aria-hidden="true" className="animate-spin" />}
-              Скасувати
+              Прибрати
             </Button>
           </li>
         ))}

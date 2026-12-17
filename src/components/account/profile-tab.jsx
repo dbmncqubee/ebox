@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, IdCard, Loader2, Pencil, Trash2, Upload } from 'lucide-react'
+import { AlertCircle, IdCard, Loader2, Pencil, Trash2, Upload, X } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -159,8 +159,13 @@ export function ProfileTab({ user }) {
                             autoComplete="email"
                             autoCapitalize="none"
                             spellCheck={false}
-                            className={cn(!emailEditing && 'pr-10 text-muted-foreground')}
+                            className={cn('pr-10', !emailEditing && 'text-muted-foreground')}
                           />
+                          {emailEditing && (
+                            <Button type="button" variant="bare" size="icon" aria-label="Не змінювати пошту" title="Не змінювати пошту" className={cn(FIELD_BUTTON, FIELD_BUTTON_END)} disabled={isSubmitting} onClick={cancelEmail}>
+                              <X aria-hidden="true" />
+                            </Button>
+                          )}
                           {!emailEditing && (
                             <Button
                               type="button"
@@ -185,11 +190,6 @@ export function ProfileTab({ user }) {
                     </FieldRow>
                   </FieldPair>
                   <ActionRow form={formId} status={status}>
-                    {emailEditing && (
-                      <Button type="button" variant="secondary" onClick={cancelEmail}>
-                        Скасувати
-                      </Button>
-                    )}
                     <Button type="submit" disabled={isSubmitting || !isDirty}>
                       {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
                       {isSubmitting ? 'Зберігаємо…' : 'Зберегти'}

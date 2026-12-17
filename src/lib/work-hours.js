@@ -246,11 +246,44 @@ export function cleanDay(day) {
   return shifts.length ? { shifts } : { off: 'off' }
 }
 
+/*
+ * ПОСТІЙНИЙ ГРАФІК (власник 2026-12-17: «почему нельзя настроить график на каждую неделю на протяжение всего времени ?!», вибрав
+ * варіант B «Готові графіки»): staffAccess[id].plans = [{ from: 'YYYY-MM-DD', to: 'YYYY-MM-DD' | null (без кінця), tpl, days }] —
+ * повторюється по колу від дня from: days[0] — сам from, days[1] — наступний день…, кожен — [{ at, from, to }, …] або [] (вихідний).
+ * Тиждень (5/2, 6/1, «Свій тиждень») — 7 днів, зміни 2/2 — 4 дні, «через день» — 2. tpl — яку плитку вибрано (лише для вікна).
+ * Сильніше за план — запис на дату й «Тимчасово не працює»; слабше — старий тиждень hoursAt і години точки (діють, де плану немає).
+ * Плани на ті самі дні — діє останній у списку: «до дати» лягає поверх безкінечного, після неї знову діє він.
+ */
+export const MAX_PLAN_DAYS = 62
+
+const cleanShifts = (list) => (Array.isArray(list) ? list.filter((s) => s && typeof s.at === 'string' && toMinutes(s.from) != null && toMinutes(s.to) != null).map((s) => ({ at: s.at, from: s.from, to: s.to })) : [])
+const planList = (list) => (Array.isArray(list) ? list.filter((p) => DATE_RE.test(p?.from ?? '') && (p.to == null || (DATE_RE.test(p.to) && p.to >= p.from)) && Array.isArray(p.days) && p.days.length > 0 && p.days.length <= MAX_PLAN_DAYS) : [])
+
+/** Постійний графік, що діє на дату, або null. */
+export const planOn = (network, userId, key) => planList(network?.staffAccess?.[userId]?.plans).reverse().find((p) => p.from <= key && (p.to == null || key <= p.to)) ?? null
+
+/** Найближчий постійний графік, що почнеться після дати key, або null. */
+export const nextPlan = (network, userId, key) => planList(network?.staffAccess?.[userId]?.plans).filter((p) => p.from > key).sort((a, b) => (a.from < b.from ? -1 : 1))[0] ?? null
+
+/** Зміни плану на дату (від p.from і далі), за часом. */
+export const planShifts = (plan, key) => cleanShifts(plan.days[Math.round((utcOf(key) - utcOf(plan.from)) / 86400000) % plan.days.length]).sort((a, b) => toMinutes(a.from) - toMinutes(b.from))
+
+/** Додати план: без кінця — попередні діють лише до його початку; до дати — лягає поверх. Давно минулі (до oldest) — забуваємо. */
+export function putPlan(list, { from, to = null, tpl, days }, oldest = '') {
+  const kept = planList(list)
+    .map((p) => {
+      if (p.from >= from && (to == null || (p.to != null && p.to <= to))) return null
+      return to == null && (p.to == null || p.to >= from) ? { ...p, to: addDays(from, -1) } : p
+    })
+    .filter((p) => p && (p.to == null || p.to >= oldest))
+  return [...kept, { from, to, ...(tpl ? { tpl } : {}), days: days.map(cleanShifts) }]
+}
+
 const allPlaces = (network) => [...(network?.stores ?? []), ...(network?.warehouses ?? [])]
 
 /**
  * День людини на дату: { kind: 'work' | 'off' | 'vacation' | 'sick' | 'away', shifts: [{ at, from, to, allDay? }], dated } —
- * dated: так задано саме на цю дату (інакше — звичайний тиждень). placeIds — точки людини (порожньо — усі точки мережі).
+ * dated: так задано саме на цю дату; planned — за постійним графіком (інакше — старий тиждень чи години точки). placeIds — точки людини (порожньо — усі точки мережі).
  * Точка без обмежень (цілодобово) — зміна allDay 00:00–00:00. away — «Тимчасово не працює», until — по який день (null — без дати).
  */
 export function staffDayOf(network, userId, placeIds, key) {
@@ -260,6 +293,11 @@ export function staffDayOf(network, userId, placeIds, key) {
   const dated = cleanDay(access?.dates?.[key])
   if (dated?.off) return { kind: dated.off, shifts: [], dated: true }
   if (dated?.shifts) return { kind: 'work', shifts: [...dated.shifts].sort((a, b) => toMinutes(a.from) - toMinutes(b.from)), dated: true }
+  const plan = planOn(network, userId, key)
+  if (plan) {
+    const shifts = planShifts(plan, key)
+    return { kind: shifts.length ? 'work' : 'off', shifts, dated: false, planned: true }
+  }
   const weekday = weekdayOfKey(key)
   const places = placeIds.length ? allPlaces(network).filter((p) => placeIds.includes(p.id)) : allPlaces(network)
   const shifts = []
@@ -276,7 +314,7 @@ export function staffDayOf(network, userId, placeIds, key) {
 /** Чи задано людині свій графік (тижнем, на дати чи «Тимчасово не працює») — власник без нього в графіку не показаний робочим. */
 export function hasOwnSchedule(network, userId) {
   const access = network?.staffAccess?.[userId]
-  return Boolean(access && (Object.values(access.hoursAt ?? {}).some((h) => h?.days) || Object.keys(access.dates ?? {}).length || awayList(access.away).length))
+  return Boolean(access && (Object.values(access.hoursAt ?? {}).some((h) => h?.days) || planList(access.plans).length || Object.keys(access.dates ?? {}).length || awayList(access.away).length))
 }
 
 /** Тривалість зміни в хвилинах (нічна — через північ; цілодобово — 0, у підсумки не йде). */
@@ -300,10 +338,10 @@ export function dayMinutes(shifts) {
   return total
 }
 
-/** Чи є на ці дати записи — тоді сервер перевіряє за датами (інакше — як раніше, за тижнем). */
+/** Чи є на ці дати записи чи постійний графік — тоді сервер перевіряє за датами (інакше — як раніше, за тижнем). */
 export const hasDatesAround = (network, userId, key) => {
   const dates = network?.staffAccess?.[userId]?.dates
-  return [-1, 0, 1].some((n) => dates?.[addDays(key, n)] || awayOn(network, userId, addDays(key, n)))
+  return [-1, 0, 1].some((n) => dates?.[addDays(key, n)] || awayOn(network, userId, addDays(key, n)) || planOn(network, userId, addDays(key, n)))
 }
 
 /**

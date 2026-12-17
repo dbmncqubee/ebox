@@ -21,9 +21,9 @@ export function LinkButton({ children, ...props }) {
 
 /**
  * Крок «код з листа» після реєстрації чи входу з нового пристрою (власник 2026-12-08; макет code-a): та сама картка, що й вхід,
- * 6 клітинок; правильний код — вхід і на головну. onBack — назад до форми (пошта з помилкою / інший акаунт).
+ * 6 клітинок; правильний код — вхід і на головну. onBack — назад до форми (пошта з помилкою / інший акаунт); onClose — × у картці, коли додають профіль.
  */
-export function CodeStep({ challenge, onBack }) {
+export function CodeStep({ challenge, onBack, onClose }) {
   const navigate = useNavigate()
   const text = CODE_TEXT[challenge.purpose] ?? CODE_TEXT.login
   useEffect(() => {
@@ -32,6 +32,7 @@ export function CodeStep({ challenge, onBack }) {
   return (
     <AuthLayout>
       <AuthCard
+        onClose={onClose}
         className="max-w-sm"
         title={text.title}
         footer={

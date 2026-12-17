@@ -165,10 +165,10 @@ function DialogContent({
 }
 
 /** EBox: кнопка «Закрити» (×) — кругла 32px secondary, × по центру, як × правої панелі (рішення власника 2026-11-20) — без спливної підказки (вона лишала тонку полоску у вікні при відведенні курсора). */
-function DialogCloseIcon({ className }) {
+function DialogCloseIcon({ className, disabled = false }) {
   return (
     <DialogPrimitive.Close data-slot="dialog-close" asChild>
-      <Button type="button" variant="secondary" size="icon-sm" className={cn("shrink-0", className)} aria-label="Закрити">
+      <Button type="button" variant="secondary" size="icon-sm" disabled={disabled} className={cn("shrink-0", className)} aria-label="Закрити">
         <XIcon aria-hidden="true" />
       </Button>
     </DialogPrimitive.Close>
@@ -180,11 +180,12 @@ function DialogCloseIcon({ className }) {
  * На всю ширину вікна, без лінії, не прокручується.
  * Від верхнього й бічних країв 8px, до вмісту — 8px; × — 8px від верхнього і правого краю,
  * текст до × не заходить (pr-16 = 8 + 32 + 24); × — 20px від верху (по центру першого рядка назви), 24 від правого краю.
- * showCloseButton={false} — коли × уже є у вікні (вікна налаштувань).
+ * showCloseButton={false} — коли × уже є у вікні (вікна налаштувань); closeDisabled — поки дія виконується.
  */
 function DialogHeader({
   className,
   showCloseButton = true,
+  closeDisabled = false,
   children,
   ...props
 }) {
@@ -204,7 +205,7 @@ function DialogHeader({
       {...props}
     >
       {children}
-      {showCloseButton && <DialogCloseIcon className="absolute top-3 right-3" />}
+      {showCloseButton && <DialogCloseIcon disabled={closeDisabled} className="absolute top-3 right-3" />}
     </div>
   )
 }

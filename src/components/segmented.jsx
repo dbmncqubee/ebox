@@ -5,14 +5,14 @@ import { cn } from '@/lib/utils'
 
 /*
  * Перемикач — «пігулки» (власник 2026-12-11, варіант B: «для елементів варіант Б»): окремі кнопки 40px, повністю заокруглені,
- * між ними 12px, без спільної смуги. Невибрана — на світло-сірому тлі, як усі кнопки й «пігулки» фільтрів (власник 2026-12-17:
- * «Исправь все 12»; до того — рамка без тла); вибрана — залита акцентом, білий текст. Іконка 16px → назва через 8px.
+ * між ними 12px, без спільної смуги. Невибрана — без тла й рамки, тло лише при наведенні, як усі кнопки (власник 2026-12-17:
+ * «удали фон со всех кнопок кроме акцентных»); вибрана — залита акцентом, білий текст. Іконка 16px → назва через 8px.
  * Недоступна — напівпрозора; рамка фокуса — назовні.
  */
 export const SEGMENT_ITEM =
   'inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-full px-3 text-sm max-sm:px-2 font-semibold whitespace-nowrap tabular-nums transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4'
-/** Невибрана пігулка: світло-сіре тло вже в спокої — як кнопка з текстом. */
-export const SEGMENT_IDLE = 'bg-gs-a200 text-gs-1000 hover:bg-gs-a400 focus-visible:bg-gs-a400'
+/** Невибрана пігулка: без тла в спокої — як усі кнопки. */
+export const SEGMENT_IDLE = 'bg-transparent text-gs-1000 hover:bg-gs-a200 active:bg-gs-a200 focus-visible:bg-gs-a200'
 /** Вибрана пігулка — акцентом. */
 export const SEGMENT_PICKED = 'accent-fill'
 /** Ряд пігулок: 12px між ними. */

@@ -592,18 +592,15 @@ function ImportDialog({ data, onOpenChange }) {
             </p>
           )}
         </div>
-        <DialogFooter>
-          {result || data?.error ? (
-            <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
-              Готово
-            </Button>
-          ) : (
+        {/* після завантаження чи помилки кнопок немає — закриває × угорі */}
+        {!result && !data?.error && (
+          <DialogFooter>
             <Button type="button" disabled={!rows.length} onClick={run}>
               <Upload aria-hidden="true" />
               Завантажити
             </Button>
-          )}
-        </DialogFooter>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   )

@@ -556,8 +556,8 @@ function TaxFields({ formId, form, network, store, onLeave }) {
       </div>
 
       {!license.ok && (
-        <p role="status" className="flex items-start gap-3 text-sm text-gs-amber-fg">
-          <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        <p role="status" className="flex items-center gap-3 text-sm text-gs-amber-fg">
+          <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
           <span>
             {store.name} не має ліцензії на {license.need} — касир не зможе пробити цей товар.{' '}
             {owner ? (
@@ -580,16 +580,16 @@ function TaxFields({ formId, form, network, store, onLeave }) {
       {heading && (
         <>
           {/* акциз — не вибирається (за кодом УКТЗЕД), тож не поле, а рядок-пояснення на всю ширину */}
-          <p className="flex items-start gap-3 text-sm text-muted-foreground">
-            <ReceiptText aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <p className="flex items-center gap-3 text-sm text-muted-foreground">
+            <ReceiptText aria-hidden="true" className="size-4 shrink-0" />
             <span>
               <span className="font-medium text-gs-1000">{heading.retail5 ? 'Акцизний податок 5 %' : 'Акциз платить виробник чи імпортер'}</span>
               {heading.retail5 ? ' — окремим рядком у чеку, рахується сам за кодом УКТЗЕД' : ' — у чеку його немає'}
             </span>
           </p>
           {/* марка — теж за кодом, не вимикається (власник 2026-12-12): рядок-пояснення, як акциз */}
-          <p className="flex items-start gap-3 text-sm text-muted-foreground">
-            <ScanBarcode aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <p className="flex items-center gap-3 text-sm text-muted-foreground">
+            <ScanBarcode aria-hidden="true" className="size-4 shrink-0" />
             <span>
               <span className="font-medium text-gs-1000">{stamps ? 'Марка акцизу на кожній одиниці' : 'Без марок акцизу'}</span>
               {stamps

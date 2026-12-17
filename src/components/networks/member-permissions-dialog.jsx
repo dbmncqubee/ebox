@@ -247,7 +247,7 @@ function MemberEditor({ network, member, staffMember, placeId, onClose }) {
                   if (source) setHere(keepCashier(withoutCashier(source.rules), rules))
                 }}
               >
-                <SelectTrigger aria-label="Скопіювати правила з…" className="w-full sm:w-56">
+                <SelectTrigger bare aria-label="Скопіювати правила з…" className="w-full sm:w-56">
                   <SelectValue placeholder="Скопіювати з…" />
                 </SelectTrigger>
                 <SelectContent>

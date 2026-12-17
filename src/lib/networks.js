@@ -34,7 +34,7 @@ import { grantedRules, allRulesFor, normalizeRules, onlyHaveHere, viewOnlyRules 
 import { storeSellerIds } from '@/lib/sellers'
 import { moveStock } from '@/lib/stock-move'
 import { plural, PRODUCT_FORMS } from '@/lib/plural'
-import { addDays, cleanDay, daysOf, endAway, exceptAway, putAway, staffSchedules, todayIn } from '@/lib/work-hours'
+import { addDays, cleanDay, daysOf, endAway, exceptAway, hasDatesAround, putAway, putPlan, staffSchedules, todayIn } from '@/lib/work-hours'
 import { newId } from '@/lib/utils'
 
 const NETWORKS_KEY = 'ebox.mock.networks'
@@ -746,6 +746,21 @@ export function setMemberDates(networkId, userId, byKey) {
   })
 }
 
+/**
+ * Постійний графік людини (вікно «Графік роботи»): plan — { from, to | null, tpl, days } (lib/work-hours.js «ПОСТІЙНИЙ ГРАФІК»).
+ * Окремі зміни й вихідні на дати цього плану прибираються — інакше старий графік «на дати» ховав би новий; відпустка й
+ * лікарняний лишаються.
+ */
+export function setMemberPlan(networkId, userId, plan) {
+  const oldest = addDays(todayIn('Europe/Kyiv'), -62)
+  return updateOwnNetwork(networkId, (network) => {
+    const access = network.staffAccess?.[userId]
+    const inside = (key) => key >= plan.from && (plan.to == null || key <= plan.to)
+    const dates = Object.fromEntries(Object.entries(access?.dates ?? {}).filter(([key, day]) => key >= oldest && (!inside(key) || day?.off === 'vacation' || day?.off === 'sick')))
+    return patchStaffAccess(network, userId, { plans: putPlan(access?.plans, plan, oldest), dates: Object.keys(dates).length ? dates : undefined })
+  })
+}
+
 /** «Тимчасово не працює» з from по to (null — без дати повернення): графік лишається й діє знову після періоду. */
 export function setMemberAway(networkId, userId, period) {
   const oldest = addDays(todayIn('Europe/Kyiv'), -62)
@@ -757,27 +772,6 @@ export function endMemberAway(networkId, userId, key) {
   return updateOwnNetwork(networkId, (network) => {
     const away = endAway(network.staffAccess?.[userId]?.away, key)
     return patchStaffAccess(network, userId, { away: away.length ? away : undefined })
-  })
-}
-
-/**
- * «Щотижня так само» (вікно дня людини): у цей день тижня — ці зміни в кожній своїй точці (одна зміна на точку), в інших своїх
- * точках — вихідний. Решта днів кожної точки — як діяли (свій графік людини чи графік точки; цілодобово — 00:00–00:00).
- * Запис на дату key прибирається — день іде за тижнем.
- */
-export function setMemberWeekday(networkId, userId, weekday, shifts, placeIds, key) {
-  return updateOwnNetwork(networkId, (network) => {
-    const at = { ...(network.staffAccess?.[userId]?.hoursAt ?? {}) }
-    const places = [...(network.stores ?? []), ...(network.warehouses ?? [])].filter((p) => placeIds.includes(p.id) || shifts.some((s) => s.at === p.id))
-    for (const p of places) {
-      const [schedule] = staffSchedules(network, userId, [p.id])
-      const days = daysOf(schedule) ?? Array.from({ length: 7 }, () => ({ from: '00:00', to: '00:00' }))
-      const shift = shifts.find((s) => s.at === p.id)
-      days[weekday] = shift ? { from: shift.from, to: shift.to } : null
-      at[p.id] = { days }
-    }
-    const { [key]: _drop, ...dates } = network.staffAccess?.[userId]?.dates ?? {}
-    return patchStaffAccess(network, userId, { hoursAt: Object.keys(at).length ? at : undefined, hours: undefined, dates: Object.keys(dates).length ? dates : undefined })
   })
 }
 
@@ -798,7 +792,8 @@ export function workPlacesOf(network, userId) {
 
 /** Чи діє на людину графік узагалі (хоч одна її точка не цілодобова — робочий час по точках) — тоді є сенс «Дозволити працювати сьогодні». */
 export function memberHasHours(network, userId) {
-  return staffSchedules(network, userId, workPlacesOf(network, userId)).some(Boolean)
+  const today = todayIn('Europe/Kyiv')
+  return hasDatesAround(network, userId, today) || staffSchedules(network, userId, workPlacesOf(network, userId)).some(Boolean)
 }
 
 /** «Дозволити зараз»: працівник може працювати поза робочим часом до until (ISO) або null — скасувати. */

@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils"
+import { XIcon } from "lucide-react"
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
@@ -44,6 +45,10 @@ function AlertDialogOverlay({
 function AlertDialogContent({
   className,
   size = "default",
+  showCloseButton = true,
+  closeDisabled = false,
+  onOpenAutoFocus,
+  children,
   ...props
 }) {
   return (
@@ -52,12 +57,29 @@ function AlertDialogContent({
       <AlertDialogPrimitive.Content
         data-slot="alert-dialog-content"
         data-size={size}
+        // EBox: фокус — на поле (назва для підтвердження), а немає поля — на саме вікно, не на ×: інакше × одразу з тлом і обводкою
+        onOpenAutoFocus={(event) => {
+          onOpenAutoFocus?.(event)
+          if (event.defaultPrevented) return
+          event.preventDefault()
+          ;(event.currentTarget.querySelector("input:not([type=hidden]):not(:disabled)") ?? event.currentTarget).focus()
+        }}
         className={cn(
-          "group/alert-dialog-content fixed inset-0 z-50 m-auto grid h-fit w-full max-w-[calc(100%-2rem)] gap-3 rounded-xl bg-popover p-3 text-sm text-gs-1000 shadow-gs-modal duration-150 data-[size=sm]:max-w-xs data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] data-[size=default]:sm:max-w-lg",
+          "group/alert-dialog-content fixed inset-0 z-50 m-auto grid h-fit w-full max-w-[calc(100%-2rem)] gap-3 rounded-xl bg-popover p-3 text-sm text-gs-1000 shadow-gs-modal outline-none duration-150 data-[size=sm]:max-w-xs data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] data-[size=default]:sm:max-w-lg",
           className
         )}
         {...props}
-      />
+      >
+        {children}
+        {/* EBox: закрити вікно — лише × праворуч угорі, кнопки «Скасувати» немає ніде (власник 2026-12-17) */}
+        {showCloseButton && (
+          <Button type="button" variant="secondary" size="icon" className="absolute top-3 right-3 z-20" asChild>
+            <AlertDialogPrimitive.Cancel data-slot="alert-dialog-cancel" aria-label="Закрити" disabled={closeDisabled}>
+              <XIcon aria-hidden="true" />
+            </AlertDialogPrimitive.Cancel>
+          </Button>
+        )}
+      </AlertDialogPrimitive.Content>
     </AlertDialogPortal>
   )
 }
@@ -103,7 +125,8 @@ function AlertDialogTitle({
     <AlertDialogPrimitive.Title
       data-slot="alert-dialog-title"
       className={cn(
-        "text-xl font-semibold tracking-tight sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2",
+        // рядок назви — 40px, по центру ×; під × (40 + 12) назва не заходить
+        "py-1.5 pr-13 text-xl leading-7 font-semibold tracking-tight sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2",
         className
       )}
       {...props}
@@ -141,27 +164,9 @@ function AlertDialogAction({
   )
 }
 
-function AlertDialogCancel({
-  className,
-  variant = "secondary",
-  size = "default",
-  ...props
-}) {
-  return (
-    <Button variant={variant} size={size} asChild>
-      <AlertDialogPrimitive.Cancel
-        data-slot="alert-dialog-cancel"
-        className={cn(className)}
-        {...props}
-      />
-    </Button>
-  )
-}
-
 export {
   AlertDialog,
   AlertDialogAction,
-  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,

@@ -39,13 +39,15 @@ export function pushHintSeen() {
 
 const subscriptionOf = async () => (pushSupport() === 'ready' ? ((await (await navigator.serviceWorker.getRegistration('/'))?.pushManager.getSubscription()) ?? null) : null)
 
-/** Налаштування сповіщень людини й цей пристрій: { evening, at, changes, mail, mailReady, chosen, key, on }. */
+/** Сповіщення ЦЬОГО пристрою (у кожного свої, власник 2026-12-17): { evening, at, changes, key, on }. */
 export async function fetchShiftSettings() {
+  if (isDesktopApp()) return call('/api/shift-notices/state', { app: true })
   const sub = await subscriptionOf().catch(() => null)
   const state = await call('/api/shift-notices/state', { endpoint: sub?.endpoint ?? '' })
   return { ...state, on: Boolean(sub && state.on && Notification.permission === 'granted') }
 }
-export const saveShiftSettings = (patch) => call('/api/shift-notices/prefs', patch)
+/** Змінити на цьому пристрої: { evening, at, changes }, у програмі для Windows — ще й on. */
+export const saveShiftSettings = (patch) => call('/api/shift-notices/prefs', { ...patch, ...(isDesktopApp() ? { app: true } : {}) })
 
 const bytesOf = (key) => Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
 const sameKey = (a, b) => a && a.byteLength === b.byteLength && new Uint8Array(a).every((v, i) => v === b[i])

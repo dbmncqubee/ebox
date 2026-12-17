@@ -550,7 +550,7 @@ export function StockDocPage({ kind = 'stores' }) {
         <>
           <div className="h-13" aria-hidden="true" />
           {/* Нижня смуга «Документ · N поз.»: від країв екрана й від вкладок унизу — 12px, як смуга кошика на касі */}
-          <div className="fixed inset-x-0 bottom-[calc(var(--phone-bar)+0.75rem+env(safe-area-inset-bottom))] z-20 px-3">
+          <div data-phone-dock="" className="fixed inset-x-0 bottom-[calc(var(--phone-bar)+0.75rem+env(safe-area-inset-bottom))] z-20 px-3">
             <Button type="button" className="w-full justify-between" aria-haspopup="dialog" onClick={() => setPanelOpen(true)}>
               <span className="flex items-center gap-2">
                 {(() => {

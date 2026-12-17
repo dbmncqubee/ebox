@@ -4,7 +4,6 @@ import { Archive, Loader2, Trash2 } from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogAction,
-  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
@@ -157,7 +156,7 @@ export function ConfirmDeleteButton({
       </AlertDialogTrigger>
       )}
 
-      <AlertDialogContent className="gap-3">
+      <AlertDialogContent className="gap-3" closeDisabled={deleting}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{onArchive ? 'Оберіть, що зробити:' : description}</AlertDialogDescription>
@@ -180,12 +179,13 @@ export function ConfirmDeleteButton({
                   setError('')
                 }}
                 className={cn(
-                  'flex items-start gap-2 surface rounded-xl p-3 text-left outline-none transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
+                  // значок — по центру плитки (власник 2026-12-17)
+                  'flex items-center gap-3 surface rounded-xl p-3 text-left outline-none transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
                   mode === option.value && (option.value === 'delete' ? 'border-destructive bg-destructive/5' : 'border-primary bg-primary/5')
                 )}
               >
                 <option.icon
-                  className={cn('mt-0.5 size-4 shrink-0', option.value === 'delete' ? 'text-destructive' : 'text-muted-foreground')}
+                  className={cn('size-4 shrink-0', option.value === 'delete' ? 'text-destructive' : 'text-muted-foreground')}
                   aria-hidden="true"
                 />
                 <span className="flex min-w-0 flex-col gap-1.5">
@@ -236,9 +236,6 @@ export function ConfirmDeleteButton({
         )}
 
         <AlertDialogFooter>
-          <AlertDialogCancel size="lg" disabled={deleting}>
-            Скасувати
-          </AlertDialogCancel>
           <AlertDialogAction
             variant={archiving ? 'default' : 'destructive'}
             size="lg"

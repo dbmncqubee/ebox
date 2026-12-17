@@ -58,11 +58,11 @@ export function isPushEndpoint(endpoint) {
 }
 
 /**
- * Надіслати на всі пристрої людини → скільки прийняли служби сповіщень. Не вийшло (немає зв’язку, служба лежить) — підписка
- * лишається, а цього разу людина отримає лист (server/shift-notices.js).
+ * Надіслати на пристрої (сеанси) → скільки прийняли служби сповіщень. Не вийшло (немає зв’язку, служба лежить) — підписка
+ * лишається, а саме повідомлення людина побачить у дзвіночку (server/shift-notices.js).
  */
-export async function sendPush(userId, message, { ttl = 3600 } = {}) {
-  const { rows } = await pool.query('SELECT * FROM push_subscriptions WHERE user_id = $1', [userId])
+export async function sendPush(sessionIds, message, { ttl = 3600 } = {}) {
+  const { rows } = await pool.query('SELECT * FROM push_subscriptions WHERE session_id = ANY($1)', [sessionIds])
   if (!rows.length) return 0
   const vapidDetails = await vapid()
   const payload = JSON.stringify(message)
@@ -85,8 +85,8 @@ export async function sendPush(userId, message, { ttl = 3600 } = {}) {
 const endpointOf = (body) => String(body?.endpoint ?? '').slice(0, 1000)
 
 /** { key, on } — публічний ключ для підписки й чи ввімкнено сповіщення на цьому пристрої (endpoint) у цього акаунта. */
-export async function state({ user }, body) {
-  const on = (await pool.query('SELECT 1 FROM push_subscriptions WHERE endpoint = $1 AND user_id = $2', [endpointOf(body), user.id])).rowCount > 0
+export async function state({ sessionId }, body) {
+  const on = (await pool.query('SELECT 1 FROM push_subscriptions WHERE endpoint = $1 AND session_id = $2', [endpointOf(body), sessionId])).rowCount > 0
   return { key: (await vapid()).publicKey, on }
 }
 
@@ -102,6 +102,8 @@ export async function subscribe({ user, sessionId }, body) {
      ON CONFLICT (endpoint, user_id) DO UPDATE SET session_id = EXCLUDED.session_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, created_at = now()`,
     [endpoint, user.id, sessionId, p256dh, auth]
   )
+  // налаштування цього пристрою (server/shift-notices.js): доки не міняли — типові
+  await pool.query('INSERT INTO shift_devices (session_id) VALUES ($1) ON CONFLICT DO NOTHING', [sessionId])
   await pool.query('DELETE FROM push_subscriptions WHERE user_id = $1 AND endpoint NOT IN (SELECT endpoint FROM push_subscriptions WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2)', [user.id, MAX_DEVICES])
   return { ok: true }
 }

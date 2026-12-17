@@ -575,7 +575,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
     const record = saveCart({ id: linkedSaved?.id ?? null, networkId: network.id, storeId: store.id, name, phone, pickup, cart: cartState, total: toPayNow })
     clearCart(store.id)
     setPendingSave(null)
-    showNotice({ title: `Кошик відкладено · ${record.number}`, text: wide ? `«${record.name}» — кнопка «Відкладені» вгорі кошика.` : `«${record.name}» — кнопка «Відкладені кошики» внизу каси.` })
+    showNotice({ title: `Кошик відкладено · ${record.number}`, text: wide ? `«${record.name}» — значок архіву вгорі кошика.` : `«${record.name}» — кнопка «Відкладені кошики» внизу каси.` })
   }
   const openSavedList = () => {
     setCard(null)
@@ -1254,14 +1254,15 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
                   <Button
                     type="button"
                     variant="secondary"
-                    className="shrink-0 max-sm:has-[>svg]:px-3"
+                    size="icon"
+                    className="relative shrink-0"
                     aria-label={savedHere.waiting.length ? `Відкладені кошики: ${savedHere.waiting.length}` : 'Відкладені кошики'}
                     onClick={openSavedList}
                   >
+                    {/* лише значок архіву, число — у куті, як на дзвіночку (власник 2026-12-17: «сделать только иконкой») */}
                     <Archive aria-hidden="true" />
-                    Відкладені
                     {savedHere.waiting.length > 0 && (
-                      <span aria-hidden="true" className="-mr-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-gs-accent px-1.5 text-xs leading-none font-semibold text-gs-accent-fg tabular-nums">
+                      <span aria-hidden="true" className="absolute -top-1 -right-1 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-gs-accent px-1 text-2xs leading-none font-semibold text-gs-accent-fg tabular-nums">
                         {savedHere.waiting.length}
                       </span>
                     )}
@@ -1378,7 +1379,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
           {/* Нижня смуга «Кошик · N · сума»: від країв екрана й від вкладок унизу — 12px (вкладки 74px з рамкою + 12px від низу + 12px = 98px),
               усередині — 8px з усіх боків, як у вкладок (власник 2026-12-09: «от краев и между елементами одинаковые отступы») */}
           {phoneBar && (
-          <div className="fixed inset-x-0 bottom-[calc(var(--phone-bar)+0.75rem+env(safe-area-inset-bottom))] z-20 px-3">
+          <div data-phone-dock="" className="fixed inset-x-0 bottom-[calc(var(--phone-bar)+0.75rem+env(safe-area-inset-bottom))] z-20 px-3">
             {/* новий вигляд (рішення власника 2026-12-02 «Все разом»): смуга 56px — кошик → сума жирно, під нею «N товарів · стіл 2 ·
                 знижка …» → праворуч «До оплати →» на світлішому тлі */}
             {phoneBar === 'saved' ? (
@@ -1534,7 +1535,7 @@ function SaleList({ rows, onToggle, total, emptyTitle, stockHere, currencies, pr
 
 /**
  * «+» у рядку каси — ЄДИНЕ, що додає товар у кошик (рішення власника 2026-12-03: рядок відкриває картку товару): квадрат 40×40 без
- * рамки (власник 2026-12-06: «по высоте какая высота такая и ширина и тоже без окантовки»), на світло-сірому тлі, як усі кнопки (власник 2026-12-17); уже в кошику — залита салатовим з кількістю (натискання — ще +1); попросити в іншій
+ * рамки (власник 2026-12-06: «по высоте какая высота такая и ширина и тоже без окантовки»), без тла, тло при наведенні — як усі кнопки (власник 2026-12-17); уже в кошику — залита салатовим з кількістю (натискання — ще +1); попросити в іншій
  * точці — значок вхідних; додати не можна — бліда й недоступна. Натискання й клавіші не доходять до рядка (він відкрив би картку).
  */
 function AddButton({ product, taken, full, ask, onAdd, onAsk }) {
@@ -1555,8 +1556,8 @@ function AddButton({ product, taken, full, ask, onAdd, onAsk }) {
         taken > 0
           ? 'accent-fill text-gs-accent-fg'
           : full && !ask
-            ? 'bg-gs-a200 text-gs-900 opacity-50'
-            : 'bg-gs-a200 text-gs-accent-ink hover:bg-gs-a400 focus-visible:bg-gs-a400'
+            ? 'text-gs-900 opacity-50'
+            : 'text-gs-accent-ink hover:bg-gs-a200 active:bg-gs-a200 focus-visible:bg-gs-a200'
       )}
     >
       {taken > 0 ? amount.format(taken) : ask ? <Inbox aria-hidden="true" className="size-4" /> : <Plus aria-hidden="true" className="size-4" />}

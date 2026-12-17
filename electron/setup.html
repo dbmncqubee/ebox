@@ -12,7 +12,7 @@
       Вміст (поле 12px, між частинами 12px — як сайт): значок 48px → назва 20px і пояснення сірим →
         картка з рядками: «Папка встановлення» (шлях сірим під назвою) → «Змінити…»; «Ярлик на робочому столі» → перемикач;
         «Запускати разом з Windows» (+ пояснення) → перемикач 48×28.
-      Низ: ліворуч «Версія X · N МБ на диску», праворуч «Скасувати» (м’яке тло) → «Встановити / Перевстановити / Оновити»
+      Низ: ліворуч «Версія X · N МБ на диску», праворуч «Встановити / Перевстановити / Оновити»
       (салатова), кнопки 40px через 12px.
       Далі — відсотки 40px → смуга 8px салатова → кроки в картці → «EBox встановлено» (✓ у колі 64px) і картка «Запустити EBox».
       Видалення — «Видалити EBox?», картка «Видалити й дані на цьому комп’ютері» → червона «Видалити». Тема — як у системі.
@@ -25,13 +25,13 @@
       /* кольори — ті самі, що в програмі (src/index.css: тло сторінки, картка, лінія, м’яке тло кнопок, салатовий акцент) */
       :root {
         --bg: #fafafa; --card: #ffffff; --fg: #09090b; --muted: #71717a; --line: #e4e4e7;
-        --btn: #eaeaeb; --btn-hover: #dededf; --soft: #f4f4f5; --soft-hover: #ececee; --hover: #09090b0a; --switch-off: #d4d4d8; --thumb: #ffffff;
+        --btn: #eaeaeb; --soft: #f4f4f5; --soft-hover: #ececee; --hover: #09090b0a; --switch-off: #d4d4d8; --thumb: #ffffff;
         --primary: #2b6ff0; --primary-hover: #1f5fd9; --primary-fg: #ffffff; --primary-grad: linear-gradient(135deg, #3a8dff, #2457e6); --primary-grad-hover: linear-gradient(135deg, #2f80f2, #1d49cf); --danger: #dc2626; --danger-fg: #dc2626;
       }
       @media (prefers-color-scheme: dark) {
         :root {
           --bg: #09090b; --card: #131316; --fg: #fafafa; --muted: #a1a1aa; --line: #27272a;
-          --btn: #1f1f22; --btn-hover: #2b2b2f; --soft: #1c1c1f; --soft-hover: #232327; --hover: #fafafa0d; --switch-off: #3f3f46; --thumb: #ffffff;
+          --btn: #1f1f22; --soft: #1c1c1f; --soft-hover: #232327; --hover: #fafafa0d; --switch-off: #3f3f46; --thumb: #ffffff;
           --primary: #4a8bff; --primary-hover: #5f9bff; --primary-fg: #ffffff; --primary-grad: linear-gradient(135deg, #5aa9ff, #3b6cff); --primary-grad-hover: linear-gradient(135deg, #6db4ff, #5080ff); --danger: #dc2626; --danger-fg: #f87171;
         }
       }
@@ -145,14 +145,14 @@
       .btn:hover { background: var(--primary-hover); background-image: var(--primary-grad-hover); }
       /* недоступна головна — сіра, а не напівпрозора салатова (як .accent-fill:disabled) */
       .btn:disabled { background: var(--soft); color: var(--muted); cursor: default; }
-      /* друга дія — світло-сіре тло вже в спокої (як кнопки програми, власник 2026-12-17) */
-      .btn.secondary { background: var(--btn); color: var(--fg); }
-      .btn.secondary:hover { background: var(--btn-hover); }
+      /* друга дія — без тла в спокої, тло при наведенні (як кнопки програми, власник 2026-12-17) */
+      .btn.secondary { background: transparent; color: var(--fg); }
+      .btn.secondary:hover { background: var(--btn); }
       .btn.secondary:disabled { opacity: 0.5; }
       /* «Видалити» — червоний текст; при наведенні — червоне тло, білий текст (як у програмі) */
-      .btn.danger { background: var(--btn); color: var(--danger-fg); }
+      .btn.danger { background: transparent; color: var(--danger-fg); }
       .btn.danger:hover { background: var(--danger); color: #fff; }
-      .btn.danger:disabled { background: var(--btn); color: var(--danger-fg); opacity: 0.5; }
+      .btn.danger:disabled { background: transparent; color: var(--danger-fg); opacity: 0.5; }
       .hidden { display: none !important; }
     </style>
   </head>
@@ -236,7 +236,6 @@
 
     <footer>
       <span class="info" id="info"></span>
-      <button type="button" class="btn secondary" id="cancel">Скасувати</button>
       <button type="button" class="btn" id="action">Встановити</button>
     </footer>
 
@@ -284,8 +283,7 @@
         show('options', false)
         show('progress', true)
         show('steps', true)
-        // під час встановлення внизу лише «Версія …» (кнопки повернуться, якщо помилка)
-        show('cancel', false)
+        // під час встановлення внизу лише «Версія …» (кнопка повернеться, якщо помилка)
         show('action', false)
         renderProgress({ step: 'prepare' })
       }
@@ -300,7 +298,6 @@
 
       $('min').onclick = () => window.setup.minimize()
       $('close').onclick = () => window.setup.close()
-      $('cancel').onclick = () => window.setup.close()
       setDir(dir)
       let busy = false
 
@@ -317,11 +314,6 @@
           show('progress', false)
           show('steps', false)
           setError(message)
-          document.querySelector('footer').classList.remove('hidden')
-          show('cancel', false)
-          show('action', true)
-          $('action').textContent = 'Закрити'
-          $('action').onclick = () => window.setup.close()
         })
       } else if (mode === 'uninstall') {
         document.title = 'Видалення EBox'
@@ -338,7 +330,6 @@
           busy = true
           setError('')
           $('action').disabled = true
-          $('cancel').disabled = true
           show('removeOptions', false)
           show('progress', true)
           show('big', false)
@@ -350,7 +341,6 @@
           } catch (err) {
             busy = false
             $('action').disabled = false
-            $('cancel').disabled = false
             show('progress', false)
             show('removeOptions', true)
             setError((err && err.message) || 'Не вдалося видалити. Спробуйте ще раз.')
@@ -381,7 +371,6 @@
           busy = true
           setError('')
           $('action').disabled = true
-          $('cancel').disabled = true
           startProgress(`${same ? 'Перевстановлюємо' : update ? 'Оновлюємо' : 'Встановлюємо'} EBox ${version}`)
           try {
             await window.setup.install({ desktopShortcut: $('desktop').checked, autoStart: $('autostart').checked, dir })
@@ -392,7 +381,6 @@
             $('info').textContent = `Версія ${version} · ${dir}`
             show('launchOptions', true)
             show('action', true)
-            show('cancel', false)
             $('action').disabled = false
             $('action').textContent = 'Готово'
             $('action').onclick = () => ($('launchNow').checked ? window.setup.launch() : window.setup.close())
@@ -400,10 +388,8 @@
           } catch (err) {
             busy = false
             $('action').disabled = false
-            $('cancel').disabled = false
             show('progress', false)
             show('steps', false)
-            show('cancel', true)
             show('action', true)
             $('heading').textContent = same ? 'Перевстановлення EBox' : update ? 'Оновлення EBox' : 'Встановлення EBox'
             $('sub').textContent = ''

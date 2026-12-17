@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { BellRing, Building2, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Plus, Store, Users, Warehouse, X } from 'lucide-react'
+import { BedDouble, BellRing, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CirclePause, Clock, Cross, Plus, Repeat, Store, Sun, Users, Warehouse, X } from 'lucide-react'
 
 import { Breadcrumbs } from '@/components/breadcrumbs'
 import { DateField, isoOf, parseIso } from '@/components/date-picker'
@@ -13,33 +13,32 @@ import { NotFound } from '@/components/not-found'
 import { PanelIconButton } from '@/components/panel-icon-button'
 import { Pill, PillRow } from '@/components/pill'
 import { QuantityStepper } from '@/components/quantity-stepper'
-import { StoreLayout } from '@/components/store/side-panel'
+import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { SummaryList, SummaryRow } from '@/components/summary'
 import { TimeField } from '@/components/time-field'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import { Hint } from '@/components/ui/tooltip'
 import { UserAvatar } from '@/components/user-avatar'
 import { useWideScreen } from '@/hooks/use-media-query'
 import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useAuth } from '@/hooks/use-auth'
 import { useNetwork } from '@/hooks/use-networks'
-import { endMemberAway, getNetworkPeople, schedulePlacesOf, setMemberAway, setMemberDates, setMemberWeekday, soloOf, workPlacesOf } from '@/lib/networks'
-import { showNotice } from '@/lib/notices'
+import { endMemberAway, getNetworkPeople, schedulePlacesOf, setMemberAway, setMemberDates, setMemberPlan, soloOf, workPlacesOf } from '@/lib/networks'
 import { pushHint, pushHintSeen } from '@/lib/push'
 import { schedulePath } from '@/lib/routes'
 import { formatShortName } from '@/lib/user-name'
 import { cn } from '@/lib/utils'
-import { addDays, awayOn, clockIn, dayMinutes, daysOf, hasOwnSchedule, hoursSummary, keyOf, pointHoursOf, putAway, staffDayOf, toMinutes, weekdayOfKey } from '@/lib/work-hours'
+import { addDays, awayOn, clockIn, dayMinutes, daysOf, hasOwnSchedule, hoursSummary, keyOf, nextPlan, planOn, planShifts, pointHoursOf, staffDayOf, toMinutes, weekdayOfKey } from '@/lib/work-hours'
 
 /*
  * «Графік» (власник 2026-12-13, варіант B «Місяць»: «видеть свой график: выходные, в каком магазине, до скольки … день на два
  * магазини»; «время работы точек сети и настройку времени работы пользователей удали и перенеси сюда»):
- *   працівник — свій місяць: угорі вибраний день (спершу «Сьогодні»: до скількох, смуга дня, магазини по черзі), під ним календар
- *   на всю ширину — у днях мітки «8–20 Соборній» кольору точки; телефон — той самий календар, ширший, гортається вбік;
- *   власник — «Працівники» (першим — він сам: «он же тоже может быть работником», власник 2026-12-17; зведення → місяць людини, день натискається → вікно дня) і «Магазини й склади» (години роботи мережі
+ *   працівник — свій місяць: угорі «Сьогодні …» і графік одним реченням, під ним календар; день натискається → панель дня;
+ *   власник — «Працівники» (першим — він сам: «он же тоже может быть работником», власник 2026-12-17; зведення → місяць людини, день натискається → змінити лише його, «Змінити графік» → постійний графік) і «Магазини й склади» (години роботи мережі
  *   й точок — раніше в налаштуваннях мережі й точки). Дані — src/lib/work-hours.js (staffDayOf), зберігає lib/networks.
  */
 
@@ -49,15 +48,14 @@ const MONTHS_OF = ['січня', 'лютого', 'березня', 'квітня
 const DAY_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд']
 const DAY_LONG = ['Понеділок', 'Вівторок', 'Середа', 'Четвер', 'П’ятниця', 'Субота', 'Неділя']
 const OFF_LABEL = { off: 'Вихідний', vacation: 'Відпустка', sick: 'Лікарняний', away: 'Не працює' }
-// клітинка місяця: відпустка — жовта, лікарняний — червоний (вихідний — сірий, cellTone); на телефоні — коротко
-const AWAY_TINT = { vacation: 'bg-gs-amber/15 text-gs-amber-fg', sick: 'bg-gs-red-fg/12 text-gs-red-fg' }
-const OFF_SHORT = { off: 'вих.', vacation: 'відп.', sick: 'лік.', away: 'не пр.' }
+// плитка місяця на телефоні — коротко
+const OFF_SHORT = { vacation: 'відп.', sick: 'лік.', away: 'не пр.' }
 const OFF_TEXT = { vacation: 'text-gs-amber-fg', sick: 'text-gs-red-fg', off: 'text-muted-foreground' }
 // кольори точок: синя, зелена, сіра — по черзі (жовта й червона — відпустка й лікарняний)
 const TONES = [
-  { dot: 'bg-gs-accent', chip: 'bg-gs-accent/12 text-gs-accent-ink' },
-  { dot: 'bg-gs-green', chip: 'bg-gs-green/12 text-gs-green-fg' },
-  { dot: 'bg-gs-900', chip: 'bg-gs-a200 text-gs-1000' },
+  { dot: 'bg-gs-accent', chip: 'bg-gs-accent/12', text: 'text-gs-accent-ink' },
+  { dot: 'bg-gs-green', chip: 'bg-gs-green/12', text: 'text-gs-green-fg' },
+  { dot: 'bg-gs-900', chip: 'bg-gs-a200', text: 'text-gs-1000' },
 ]
 
 const parts = (key) => key.split('-').map(Number)
@@ -66,8 +64,6 @@ const dateOf = (key) => `${dayNum(key)} ${MONTHS_OF[parts(key)[1] - 1]}`
 /** «5 січня», а не цього року — «5 січня 2027»: «Тимчасово не працює» буває й на роки. */
 const dateYear = (key) => `${dateOf(key)}${key.slice(0, 4) === clockIn(TZ).date.slice(0, 4) ? '' : ` ${key.slice(0, 4)}`}`
 const longLabel = (key) => `${DAY_LONG[weekdayOfKey(key)]}, ${dateOf(key)}`
-// «08:00» → «8», «12:30» → «12:30»
-const short = (t) => t.replace(/^0(?=\d)/, '').replace(/:00$/, '')
 const plural = (n, one, few, many) => {
   const a = Math.abs(n) % 100
   const b = a % 10
@@ -326,100 +322,28 @@ function ShiftList({ shifts, places, now, self }) {
   )
 }
 
-/** Вибраний день угорі: назва → «Працюєте до» → смуга дня → точки по черзі. Власнику — «Змінити», а в «Тимчасово не працює» — ще й «Знову працює». */
-function DayCard({ dayKey, day, places, now, self, weekless, onEdit, onReturn }) {
-  const today = dayKey === now.date
-  const work = day.kind === 'work'
-  const timed = day.shifts.filter((s) => !s.allDay)
-  const last = timed.length ? timed.reduce((a, s) => (toMinutes(s.to) <= toMinutes(s.from) || toMinutes(s.to) > toMinutes(a.to) ? s : a)) : null
-  const minutes = dayMinutes(day.shifts)
-  // зміна сьогодні вже закінчилась (нічна — ні)
-  const over = today && last && toMinutes(last.to) > toMinutes(last.from) && now.minutes >= toMinutes(last.to)
-  const where = day.shifts.length > 1 ? `${day.shifts.length} ${plural(day.shifts.length, 'точка', 'точки', 'точок')}` : places.get(day.shifts[0]?.at)?.name
-  return (
-    <section aria-label={longLabel(dayKey)} className="glass-card flex flex-col gap-3 p-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="text-base font-semibold">{today ? `Сьогодні, ${DAY_LONG[weekdayOfKey(dayKey)].toLowerCase()}` : longLabel(dayKey)}</h2>
-          <span className="text-sm text-muted-foreground">
-            {today ? `${dateOf(dayKey)} · зараз ${nowText(now.minutes)}` : work ? [minutes ? hoursText(minutes) : null, where].filter(Boolean).join(' · ') : day.kind === 'away' ? backText(day) : day.dated ? 'Так задано на цей день' : weekless ? 'Зміну не задано' : 'Як щотижня'}
-          </span>
-        </div>
-        <div className="flex shrink-0 flex-col items-end gap-1">
-            {work && last ? (
-              <>
-                <span className="text-sm text-muted-foreground">{today ? (self ? (over ? 'Працювали до' : 'Працюєте до') : over ? 'Зміна закінчилась о' : 'Зміна до') : `З ${timed[0].from} до`}</span>
-                <span className="text-2xl leading-none font-semibold tabular-nums">{last.to}</span>
-              </>
-            ) : work ? (
-              <span className="text-2xl leading-none font-semibold">Цілодобово</span>
-            ) : (
-              <span className={cn('text-2xl leading-none font-semibold', OFF_TEXT[day.kind])}>{self && day.kind === 'away' ? 'Не працюєте' : OFF_LABEL[day.kind]}</span>
-            )}
-        </div>
-      </div>
-      {work && (
-        <>
-          <DayBar shifts={day.shifts} places={places} now={today ? now.minutes : null} />
-          <ShiftList shifts={day.shifts} places={places} now={today ? now.minutes : null} self={self} />
-        </>
-      )}
-      {today && day.kind === 'away' && <p className="text-sm text-muted-foreground">{backText(day)}</p>}
-      {/* власнику — змінити цей день (кнопка під змістом, праворуч — власник 2026-12-09) */}
-      {onEdit && (
-        <div className="flex flex-wrap justify-end gap-3">
-          {day.kind === 'away' && dayKey >= now.date && (
-            <Button type="button" variant="secondary" onClick={onReturn}>
-              {self ? 'Знову працюю' : 'Знову працює'}
-            </Button>
-          )}
-          <Button type="button" variant="secondary" onClick={onEdit}>
-            Змінити день
-          </Button>
-        </div>
-      )}
-    </section>
-  )
-}
-
-/* ───────────── календар місяця: «Кольорові дні» ───────────── */
+/* ───────────── календар місяця ───────────── */
 
 /*
- * Варіант C «Кольорові дні» (власник 2026-12-14: «вариант С мне нравится»): робочий день — клітинка кольору точки, час великим,
- * під ним точка; день у двох точках — дві смуги; вихідний — сірий, відпустка — жовта, лікарняний — червоний. Телефон — той самий
- * місяць, компактний, без гортання вбік.
+ * Варіант B «Готові графіки» (власник 2026-12-17: «страницу календаря сделай в стиле сайта более красивее и понятнее» → «Вариант Б»):
+ * угорі — графік одним реченням («2 через 2, 09:00–21:00 · Центр · без кінця») і «Змінити графік»; під ним місяць: робочий день —
+ * плитка кольору точки з годинами, вихідний — лише число, змінений окремо день і відпустка — жовті, лікарняний — червоний. День
+ * натискається → панель дня (ПК — праворуч, телефон — шторка): лише цей день. Без карток і рамок.
  */
 
-/** Вміст клітинки. compact — телефон: число й час дрібно, точки — лише кольором. */
-function CellBody({ dayKey, day, places, compact }) {
-  if (day.kind === 'work')
-    return day.shifts.map((s, i) => (
-      <span key={i} className={cn('flex min-w-0 flex-1 flex-col justify-center gap-0.5', compact ? 'items-center px-0.5 py-1' : 'px-2 py-1.5', places.get(s.at)?.tone.chip ?? 'bg-gs-a200')}>
-        {i === 0 && <span className={cn('font-medium tabular-nums opacity-80', compact ? 'text-[11px]' : 'text-xs')}>{dayNum(dayKey)}</span>}
-        <ShiftTime s={s} compact={compact} />
-        {!compact && <span className="truncate text-xs">{places.get(s.at)?.short ?? 'Точку видалено'}</span>}
-      </span>
-    ))
-  const grey = !AWAY_TINT[day.kind]
-  return (
-    <span className={cn('flex min-w-0 flex-1 flex-col justify-center gap-0.5', compact ? 'items-center px-0.5 py-1' : 'px-2 py-1.5')}>
-      <span className={cn('font-medium tabular-nums opacity-80', compact ? 'text-[11px]' : 'text-xs', grey && 'text-muted-foreground')}>{dayNum(dayKey)}</span>
-      <span className={cn('font-semibold', compact ? 'text-[11px]' : 'text-sm', grey && 'text-muted-foreground')}>{compact ? OFF_SHORT[day.kind] : OFF_LABEL[day.kind]}</span>
-    </span>
-  )
-}
+// «09:00» → «09», «09:30» → «09:30»
+const brief = (t) => t.replace(/:00$/, '')
 
-/** Час зміни в клітинці. Телефон: «8–20» — рядком; довше («12:30–20») — двома рядками «12:30» / «–20», без випадкового переносу. */
-function ShiftTime({ s, compact }) {
-  const text = s.allDay ? '0–24' : `${short(s.from)}–${short(s.to)}`
-  if (!compact) return <span className="text-base font-semibold tabular-nums">{text}</span>
-  const two = !s.allDay && text.length > 5
+/** Час зміни в плитці. Телефон: довше за «09–21» — двома рядками, без випадкового переносу. */
+function CellTime({ s, compact, className }) {
+  const text = s.allDay ? '0–24' : `${brief(s.from)}–${brief(s.to)}`
+  const two = compact && !s.allDay && text.length > 5
   return (
-    <span className="flex flex-col items-center text-[11px] leading-tight font-semibold whitespace-nowrap tabular-nums">
+    <span className={cn('font-semibold whitespace-nowrap tabular-nums', compact ? 'flex flex-col items-center text-[11px] leading-tight' : 'truncate text-sm', className)}>
       {two ? (
         <>
-          <span>{short(s.from)}</span>
-          <span>–{short(s.to)}</span>
+          <span>{brief(s.from)}</span>
+          <span>–{brief(s.to)}</span>
         </>
       ) : (
         text
@@ -428,10 +352,16 @@ function ShiftTime({ s, compact }) {
   )
 }
 
-/** Тло клітинки: вихідний — сірий, відпустка — жовта, лікарняний — червоний; робочий — тло дають смуги точок. */
-const cellTone = (day) => (day.kind === 'work' ? null : AWAY_TINT[day.kind] ?? 'bg-gs-a200')
+// точка цілодобова, а свого графіка немає — годин не знаємо
+const noHours = (day) => day.shifts.length > 0 && day.shifts.every((s) => s.allDay)
 
-function MonthCell({ dayKey, day, places, selected, today, compact, onPick }) {
+/** Тло плитки: вихідний — без тла; changed — день, змінений окремо від постійного графіка. */
+const cellTone = (day, places, changed) => {
+  if (day.kind === 'work') return noHours(day) ? 'bg-gs-a100' : changed ? 'bg-gs-amber/15' : places.get(day.shifts[0]?.at)?.tone.chip ?? 'bg-gs-a200'
+  return { vacation: 'bg-gs-amber/15', sick: 'bg-gs-red-fg/12', away: 'bg-gs-a200' }[day.kind] ?? 'hover:bg-gs-a100'
+}
+
+function MonthCell({ dayKey, day, changed, places, selected, today, compact, onPick }) {
   const work = day.kind === 'work'
   const label = work ? day.shifts.map((s) => `${places.get(s.at)?.name ?? ''} ${s.allDay ? 'цілодобово' : `${s.from}–${s.to}`}`).join(', ') : OFF_LABEL[day.kind].toLowerCase()
   return (
@@ -440,101 +370,105 @@ function MonthCell({ dayKey, day, places, selected, today, compact, onPick }) {
       onClick={() => onPick(dayKey)}
       aria-pressed={selected}
       aria-current={today ? 'date' : undefined}
-      aria-label={`${longLabel(dayKey)}: ${label}`}
+      aria-label={`${longLabel(dayKey)}: ${label}${changed ? ' (змінено)' : ''}`}
       className={cn(
-        'flex min-w-0 flex-col overflow-hidden rounded-md text-left outline-none transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
-        compact ? 'min-h-14 rounded-[0.75rem]' : 'min-h-24',
-        cellTone(day),
-        // вибраний — синя рамка, сьогодні — темна (рамка — навколо клітинки, з проміжком, щоб не зливалась з кольором дня)
-        selected ? 'ring-2 ring-gs-accent ring-offset-2 ring-offset-card' : today && 'ring-2 ring-gs-900 ring-offset-2 ring-offset-card'
+        'flex min-w-0 flex-col overflow-hidden rounded-[1rem] outline-none transition-[opacity,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
+        compact ? 'min-h-13 items-center justify-center gap-0.5 px-0.5 py-1' : 'min-h-21 justify-between gap-1 px-3 py-2.5 text-left',
+        cellTone(day, places, changed),
+        day.kind !== 'off' && 'hover:opacity-80',
+        (selected || (compact && today)) && 'ring-2 ring-gs-accent ring-inset'
       )}
     >
-      <CellBody dayKey={dayKey} day={day} places={places} compact={compact} />
+      <span
+        className={cn(
+          'text-sm font-semibold tabular-nums',
+          today && !compact ? 'accent-fill -mt-1 -ml-1.5 flex size-7 items-center justify-center rounded-full' : day.kind === 'off' ? 'text-muted-foreground' : 'text-foreground'
+        )}
+      >
+        {dayNum(dayKey)}
+      </span>
+      {work ? (
+        <span className={cn('flex min-w-0 flex-col', compact && 'items-center')}>
+          {(noHours(day) ? day.shifts.slice(0, 1) : day.shifts).map((s, i) => (
+            // колір часу — колір точки; змінений день — жовтий
+            <CellTime key={i} s={s} compact={compact} className={noHours(day) ? 'text-muted-foreground' : changed ? 'text-gs-amber-fg' : places.get(s.at)?.tone.text} />
+          ))}
+        </span>
+      ) : (
+        day.kind !== 'off' && (
+          <span className={cn('truncate font-semibold', compact ? 'max-w-full text-[11px] leading-tight' : '-mx-1.5 text-xs', OFF_TEXT[day.kind] ?? 'text-muted-foreground')}>{compact ? OFF_SHORT[day.kind] : day.kind === 'away' ? 'Не працює' : OFF_LABEL[day.kind]}</span>
+        )
+      )}
     </button>
   )
 }
 
-/** Підпис кольорів: точки, що є в місяці, і відпустка / лікарняний, якщо є. */
+/** Підпис кольорів: точки (коли їх кілька) і «змінений день». */
 function Legend({ days, places }) {
-  const ids = [...new Set(days.flatMap((d) => (d.day.kind === 'work' ? d.day.shifts.map((s) => s.at) : [])))]
-  const away = ['vacation', 'sick'].filter((k) => days.some((d) => d.day.kind === k))
-  if (!ids.length && !away.length) return null
+  const ids = [...new Set(days.flatMap((d) => (d.day.kind === 'work' && !noHours(d.day) ? d.day.shifts.map((s) => s.at) : [])))]
+  const changed = days.some((d) => d.changed && d.day.kind === 'work')
+  if (ids.length < 2 && !changed) return null
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
-      {ids.map((id) => (
-        <span key={id} className="flex items-center gap-2">
-          <Dot place={places.get(id)} />
-          {places.get(id)?.name ?? 'Точку видалено'}
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+      {ids.length > 1 &&
+        ids.map((id) => (
+          <span key={id} className="flex items-center gap-2">
+            <Dot place={places.get(id)} />
+            {places.get(id)?.name ?? 'Точку видалено'}
+          </span>
+        ))}
+      {changed && (
+        <span className="flex items-center gap-2">
+          <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-gs-amber" />
+          Змінений день
         </span>
-      ))}
-      {away.map((k) => (
-        <span key={k} className="flex items-center gap-2">
-          <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full', k === 'vacation' ? 'bg-gs-amber' : 'bg-gs-red-fg')} />
-          {OFF_LABEL[k]}
-        </span>
-      ))}
+      )}
     </div>
   )
 }
 
-/** Місяць: дні тижня → клітинки; legend — під ним на телефоні, над ним на ПК. */
+/** Місяць: дні тижня → плитки. */
 function MonthGrid({ month, days, places, selected, now, compact, onPick }) {
   const [y, m] = month
-  const lead = weekdayOfKey(keyOf(y, m, 1))
   return (
-    <section aria-label={`${MONTHS[m - 1]} ${y}`} className="glass-card flex flex-col gap-3 p-3">
-      {!compact && <Legend days={days} places={places} />}
-      <div className={cn('grid grid-cols-7', compact ? 'gap-2' : 'gap-3')}>
-        {DAY_SHORT.map((x, i) => (
-          <span key={x} className={cn('text-center text-xs font-medium', i >= 5 ? 'text-muted-foreground' : 'text-gs-900')}>
-            {x}
-          </span>
-        ))}
-        {Array.from({ length: lead }, (_, i) => (
-          <span key={`e${i}`} />
-        ))}
-        {days.map((d) => (
-          <MonthCell key={d.key} dayKey={d.key} day={d.day} places={places} selected={d.key === selected} today={d.key === now.date} compact={compact} onPick={onPick} />
-        ))}
-      </div>
-      {compact && <Legend days={days} places={places} />}
+    <section aria-label={`${MONTHS[m - 1]} ${y}`} className={cn('grid grid-cols-7', compact ? 'gap-1.5' : 'gap-2')}>
+      {DAY_SHORT.map((x) => (
+        <span key={x} className="pb-1 text-center text-xs text-muted-foreground">
+          {x}
+        </span>
+      ))}
+      {Array.from({ length: weekdayOfKey(keyOf(y, m, 1)) }, (_, i) => (
+        <span key={`e${i}`} />
+      ))}
+      {days.map((d) => (
+        <MonthCell key={d.key} dayKey={d.key} day={d.day} changed={d.changed} places={places} selected={d.key === selected} today={d.key === now.date} compact={compact} onPick={onPick} />
+      ))}
     </section>
   )
 }
 
-/** Відпустка / лікарняний / «Не працює» місяця: «28–31 грудня», «3, 10–12 грудня». */
-function runsText(month, days, kinds) {
-  const runs = []
-  for (const d of days) {
-    if (!kinds.includes(d.day.kind)) continue
-    const last = runs[runs.length - 1]
-    if (last && last.end === dayNum(d.key) - 1) last.end = dayNum(d.key)
-    else runs.push({ start: dayNum(d.key), end: dayNum(d.key) })
-  }
-  return runs.length ? `${runs.map((r) => (r.start === r.end ? r.start : `${r.start}–${r.end}`)).join(', ')} ${MONTHS_OF[month[1] - 1]}` : '—'
-}
-
-/** Підсумки місяця великими цифрами — як у «Звітах». */
-function MonthFigures({ month, days, self }) {
-  const work = days.filter((d) => d.day.kind === 'work')
-  const minutes = work.reduce((a, d) => a + dayMinutes(d.day.shifts), 0)
-  const sick = days.some((d) => d.day.kind === 'sick')
-  const away = days.some((d) => d.day.kind === 'away')
+/** Підсумки місяця: робочих днів, годин, вихідних, відпустка. */
+function MonthFigures({ days, className }) {
+  const count = (...kinds) => days.filter((d) => kinds.includes(d.day.kind)).length
+  // дні без годин (графік задано з середини місяця) — не рахуємо, якщо є дні з годинами
+  const timed = days.filter((d) => d.day.kind === 'work' && !noHours(d.day)).length
+  const work = timed || count('work')
+  const off = count('off')
+  const free = ['vacation', 'sick', 'away'].filter((k) => count(k))
+  const hours = Math.round((days.reduce((a, d) => a + dayMinutes(d.day.shifts), 0) / 60) * 10) / 10
   const figures = [
-    { label: 'Робочих днів', value: work.length },
+    [work, plural(work, 'робочий день', 'робочі дні', 'робочих днів')],
     // цілодобова точка без свого часу — годин не знаємо: «—», а не 0
-    { label: 'Годин', value: !minutes && work.length ? '—' : hoursText(minutes).replace(' год', '') },
-    { label: 'Вихідних', value: days.filter((d) => d.day.kind === 'off').length },
-    away
-      ? { label: self ? 'Не працюєте' : 'Не працює', value: runsText(month, days, ['away']) }
-      : { label: sick ? 'Відпустка й лікарняний' : 'Відпустка', value: runsText(month, days, ['vacation', 'sick']) },
+    [!hours && work ? '—' : String(hours).replace('.', ','), Number.isInteger(hours) ? plural(hours, 'година', 'години', 'годин') : 'години'],
+    [off, plural(off, 'вихідний', 'вихідні', 'вихідних')],
+    [count('vacation', 'sick', 'away'), free.length > 1 || free[0] === 'away' ? 'не працює' : free[0] === 'sick' ? 'лікарняний' : 'відпустка'],
   ]
   return (
-    <section aria-label="Підсумки місяця" className="glass-card grid grid-cols-2 gap-3 p-3 lg:grid-cols-4">
-      {figures.map((f) => (
-        <div key={f.label} className="flex min-w-0 flex-col gap-1">
-          <span className="truncate text-sm text-muted-foreground">{f.label}</span>
-          <span className="truncate text-2xl leading-tight font-semibold tracking-tight tabular-nums">{f.value}</span>
+    <section aria-label="Підсумки місяця" className={cn('flex gap-12 max-sm:justify-between max-sm:gap-2', className)}>
+      {figures.map(([value, label], i) => (
+        <div key={i} className="flex min-w-0 flex-col">
+          <span className="text-xl leading-7 font-bold tracking-tight tabular-nums">{value}</span>
+          <span className="truncate text-xs text-muted-foreground">{label}</span>
         </div>
       ))}
     </section>
@@ -572,7 +506,7 @@ function MonthSwitch({ month, onChange, className }) {
           <button
             type="button"
             aria-label={`${MONTHS[m - 1]} ${y} — обрати місяць`}
-            className="flex h-10 min-w-36 flex-1 items-center justify-center gap-1 rounded-ctl px-3 text-sm font-semibold whitespace-nowrap tabular-nums max-lg:min-w-0 max-lg:px-2 outline-none transition-colors hover:bg-gs-a200 focus-visible:outline-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-a200 lg:flex-none"
+            className="flex h-10 min-w-36 flex-1 items-center justify-center gap-1 rounded-ctl px-3 text-sm font-semibold whitespace-nowrap tabular-nums max-lg:min-w-0 max-lg:px-2 outline-none transition-colors hover:bg-gs-a200 active:bg-gs-a200 focus-visible:outline-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-a200 lg:flex-none"
           >
             {MONTHS[m - 1]} {y}
             <ChevronDown className={cn('size-4 text-gs-900 transition-transform', open && 'rotate-180')} aria-hidden="true" />
@@ -624,7 +558,102 @@ function MonthSwitch({ month, onChange, className }) {
   )
 }
 
-/** Місяць людини: угорі підсумки й вибраний день, під ними календар. editable — власник змінює графік (вікно). */
+/* ───────────── графік одним реченням ───────────── */
+
+const sameShifts = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+const plainShifts = (list) => list.filter((s) => !s.allDay).map(({ at, from, to }) => ({ at, from, to }))
+const timesText = (shifts) => shifts.map((s) => `${s.from}–${s.to}`).join(', ')
+
+/** Плитки «Як працює». week — дні тижня (Пн…Нд), cycle — [робочих, вихідних]; bar — смужка-приклад. */
+const TEMPLATES = [
+  { value: '5/2', label: '5 / 2', hint: 'Сб і Нд вихідні', bar: '1111100', week: [1, 1, 1, 1, 1, 0, 0], title: 'Пн–Пт' },
+  { value: '6/1', label: '6 / 1', hint: 'Вихідний лише Нд', bar: '1111110', week: [1, 1, 1, 1, 1, 1, 0], title: 'Пн–Сб' },
+  { value: '7/0', label: 'Щодня', hint: 'Без вихідних', bar: '1111111', week: [1, 1, 1, 1, 1, 1, 1], title: 'Щодня' },
+  { value: 'week', label: 'Свій тиждень', hint: 'Кожен день окремо', bar: '1011010' },
+  { value: '2/2', label: '2 / 2', hint: 'Два через два', bar: '11001100', cycle: [2, 2], title: '2 через 2' },
+  { value: '3/3', label: '3 / 3', hint: 'Три через три', bar: '111000', cycle: [3, 3], title: '3 через 3' },
+  { value: '1/1', label: 'Через день', hint: 'День через день', bar: '101010', cycle: [1, 1], title: 'Через день' },
+  { value: 'custom', label: 'Свої зміни', hint: 'Скільки завгодно', bar: '10001000' },
+]
+const templateOf = (value) => TEMPLATES.find((t) => t.value === value)
+
+/** Тиждень (7 × зміни, від понеділка) → плитка, що йому відповідає: однакові години Пн–Пт — «5/2»… */
+function weekTemplate(week) {
+  const first = week.find((x) => x.length)
+  return TEMPLATES.find((t) => t.week && first && t.week.every((on, i) => (on ? sameShifts(week[i], first) : !week[i].length)))?.value ?? 'week'
+}
+
+/** План → { tpl, week | cycle, shifts } — щоб показати й змінити. week — від понеділка. */
+function readPlan(plan) {
+  const days = plan.days.map((_, i) => planShifts(plan, addDays(plan.from, i)))
+  const shifts = days.find((x) => x.length) ?? []
+  const work = days.filter((x) => x.length).length
+  // 7 днів — тиждень, крім «Своїх змін» (напр. 3 через 4)
+  if (days.length === 7 && plan.tpl !== 'custom') {
+    const week = Array.from({ length: 7 }, (_, wd) => days[(wd - weekdayOfKey(plan.from) + 7) % 7])
+    return { tpl: weekTemplate(week), week, shifts }
+  }
+  const off = days.length - work
+  return { tpl: TEMPLATES.find((t) => t.cycle && t.cycle[0] === work && t.cycle[1] === off)?.value ?? 'custom', cycle: [work, off], shifts }
+}
+
+/** Звичайний тиждень без постійного графіка: старий свій тиждень чи години точок. */
+function plainWeek(network, userId, placeIds, key) {
+  const bare = { ...network, staffAccess: { ...network.staffAccess, [userId]: { ...network.staffAccess?.[userId], dates: undefined, away: undefined, plans: undefined } } }
+  const monday = addDays(key, -weekdayOfKey(key))
+  return Array.from({ length: 7 }, (_, i) => staffDayOf(bare, userId, placeIds, addDays(monday, i)).shifts)
+}
+
+/** «Пн–Пт 09:00–18:00 · Сб 10:00–15:00» */
+function weekText(week) {
+  const runs = []
+  week.forEach((shifts, i) => {
+    const last = runs[runs.length - 1]
+    if (last && last.end === i - 1 && sameShifts(last.shifts, shifts)) last.end = i
+    else if (shifts.length) runs.push({ start: i, end: i, shifts })
+  })
+  return runs.map((r) => `${r.start === r.end ? DAY_SHORT[r.start] : `${DAY_SHORT[r.start]}–${DAY_SHORT[r.end]}`} ${timesText(r.shifts)}`).join(' · ')
+}
+
+/** Графік людини одним реченням: { title: «2 через 2, 09:00–21:00», text: «Центр · без кінця» }. */
+function ruleOf(network, userId, placeIds, places, today) {
+  const names = (shifts) => [...new Set(shifts.map((s) => places.get(s.at)?.name).filter(Boolean))].join(', ')
+  const describe = ({ tpl, week, cycle, shifts }) => {
+    if (tpl === 'week') return { title: 'Свій тиждень', text: weekText(week) }
+    return { title: `${tpl === 'custom' ? `${cycle[0]} через ${cycle[1]}` : templateOf(tpl).title}, ${timesText(shifts)}`, text: names(shifts) }
+  }
+  const current = planOn(network, userId, today)
+  const coming = nextPlan(network, userId, today)
+  if (current) {
+    const { title, text } = describe(readPlan(current))
+    const after = current.to == null ? null : planOn(network, userId, addDays(current.to, 1)) ?? coming
+    const end = current.to == null ? 'без кінця' : `до ${dateYear(current.to)}${after ? `, далі\u00a0— ${describe(readPlan(after)).title.split(',')[0]}` : ''}`
+    return { title, text: [text, end].filter(Boolean).join(' · ') }
+  }
+  const soon = coming ? `З ${dateYear(coming.from)} — ${describe(readPlan(coming)).title}` : null
+  const own = Object.values(network.staffAccess?.[userId]?.hoursAt ?? {}).some((h) => h?.days)
+  if (userId === network.ownerId && !own) return { title: soon ? 'Графік ще не почався' : 'Постійного графіка немає', text: soon ?? 'Задано лише окремі дні' }
+  const week = plainWeek(network, userId, placeIds, today)
+  const sure = week.every((x) => x.every((s) => !s.allDay))
+  if (!own || !sure) return { title: 'За годинами роботи точки', text: soon ?? (sure ? weekText(week) || 'Усі дні вихідні' : 'Свій графік не задано') }
+  if (!week.some((x) => x.length)) return { title: 'Усі дні вихідні', text: soon ?? 'Без кінця' }
+  const { title, text } = describe({ tpl: weekTemplate(week), week, shifts: week.find((x) => x.length) })
+  return { title, text: [text, soon ?? 'без кінця'].filter(Boolean).join(' · ') }
+}
+
+/* ───────────── місяць людини ───────────── */
+
+/** Дні місяця людини: [{ key, day, changed }]; changed — задано окремо від постійного графіка. */
+function monthDays(network, userId, placeIds, [y, m]) {
+  const length = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  return Array.from({ length }, (_, i) => {
+    const key = keyOf(y, m, i + 1)
+    const day = staffDayOf(network, userId, placeIds, key)
+    return { key, day, changed: day.dated && Boolean(planOn(network, userId, key)) }
+  })
+}
+
+/** Місяць людини. editable — власник змінює графік; інакше — працівник дивиться свій. */
 function MonthPage({ network, userId, editable = false, self = false }) {
   const wide = useWideScreen()
   const now = useNow()
@@ -636,88 +665,87 @@ function MonthPage({ network, userId, editable = false, self = false }) {
   const person = editable ? [team.owner, ...team.members].find((p) => p?.id === userId) : null
   // власник ще не задав собі графіка — замість порожнього місяця підказка й кнопка
   const blank = userId === network.ownerId && !hasOwnSchedule(network, userId)
-  // …або задав лише окремі дні: звичайного тижня в нього немає
-  const weekless = userId === network.ownerId && !Object.values(network.staffAccess?.[userId]?.hoursAt ?? {}).some((h) => h?.days)
+  // відкритий день — в адресі (?day=…): так його відкриває й сповіщення. Працівнику на ПК — одразу сьогодні
   const asked = /^\d{4}-\d{2}-\d{2}$/.test(params.get('day') ?? '') ? params.get('day') : null
-  const initial = asked ?? now.date
-  const [selected, setSelected] = useState(initial)
-  const [month, setMonth] = useState(() => parts(initial).slice(0, 2))
-  // вікно «Змінити графік»: { day } — з дня (лише цей день), { period } — з кнопки над календарем
-  const [editing, setEditing] = useState(null)
+  const [closed, setClosed] = useState(false)
+  const selected = asked ?? (wide && !editable && !closed ? now.date : null)
+  const [month, setMonth] = useState(() => parts(asked ?? now.date).slice(0, 2))
+  const [planning, setPlanning] = useState(false)
   // натиснули сповіщення, а «Графік» уже відкрито — інший день прийшов адресою
   const [seen, setSeen] = useState(asked)
   if (asked !== seen) {
     setSeen(asked)
-    if (asked && asked !== selected) {
-      setSelected(asked)
-      setMonth(parts(asked).slice(0, 2))
-    }
+    if (asked) setMonth(parts(asked).slice(0, 2))
   }
   const pick = (key) => {
-    setSelected(key)
+    setClosed(!key)
     setParams((p) => {
       const next = new URLSearchParams(p)
-      if (key === now.date) next.delete('day')
-      else next.set('day', key)
+      if (key) next.set('day', key)
+      else next.delete('day')
       return next
     }, { replace: true })
   }
-  const toToday = () => {
-    setMonth(parts(now.date).slice(0, 2))
-    pick(now.date)
-  }
-  const changeMonth = (next) => {
-    setMonth(next)
-    const [ty, tm] = parts(now.date)
-    pick(next[0] === ty && next[1] === tm ? now.date : keyOf(next[0], next[1], 1))
-  }
-
-  const days = monthDays(network, userId, placeIds, month)
-  const selectedDay = staffDayOf(network, userId, placeIds, selected)
 
   if (editable && !person) return <Navigate to={schedulePath(network.id)} replace />
   const name = person ? fullName(person) : null
-  const openPeriod = () => setEditing({ period: true })
-  // «Знову працює» — з вибраного дня, за своїм графіком
-  const comeBack = async () => {
-    try {
-      await endMemberAway(network.id, userId, selected)
-    } catch (err) {
-      showNotice({ title: 'Графік не змінено', text: err?.message || 'Не вдалося зберегти', tone: 'error' })
-    }
-  }
-
-  const bar = (
-    <div className="flex items-center justify-between gap-3">
-      <div className="flex items-center gap-3 max-lg:flex-1 max-[359px]:flex-wrap">
-        <MonthSwitch month={month} onChange={changeMonth} className="max-lg:flex-1" />
-        <Button type="button" variant="secondary" onClick={toToday}>
-          Сьогодні
-        </Button>
-      </div>
-      {editable && wide && <Button onClick={openPeriod}>Змінити графік</Button>}
-      {/* працівник — сповіщення про зміни (власник 2026-12-16); на телефоні місця в рядку немає — там підказка під карткою дня */}
-      {!editable && wide && <PanelIconButton label="Сповіщення про зміни" text="Сповіщення" icon={BellRing} aria-haspopup="dialog" onClick={() => openSettings('notifications')} />}
-    </div>
+  const days = monthDays(network, userId, placeIds, month)
+  const rule = ruleOf(network, userId, placeIds, places, now.date)
+  const thisMonth = month[0] === parts(now.date)[0] && month[1] === parts(now.date)[1]
+  const change = editable && <Button onClick={() => setPlanning(true)}>Змінити графік</Button>
+  const panel = !blank && (
+    <DaySide
+      dayKey={selected}
+      day={selected ? staffDayOf(network, userId, placeIds, selected) : null}
+      network={network}
+      userId={userId}
+      placeIds={placeIds}
+      places={places}
+      now={now}
+      self={self}
+      editable={editable}
+      onClose={() => pick(null)}
+      onSaved={() => !wide && pick(null)}
+    />
   )
   return (
-    <StoreLayout
-      // власнику — шлях першим рядком (правило 5: «угорі — шлях»), місяць — під ним
-      header={name ? <Breadcrumbs items={[{ label: 'Графік', to: schedulePath(network.id) }, { label: name }]} /> : bar}
-    >
-      {name && !wide && <h2 className="text-2xl leading-tight font-bold tracking-tight">{name}</h2>}
-      <h1 className="sr-only">{name ? `Графік · ${name}` : 'Мій графік'}</h1>
+    <StoreLayout narrow hasPanel={Boolean(selected) && !blank} panel={panel} header={name ? <Breadcrumbs items={[{ label: 'Графік', to: schedulePath(network.id) }, { label: name }]} /> : undefined}>
       <div data-glass-body="" className="flex flex-col gap-3">
         {blank ? (
-          <EmptyState icon={CalendarDays} title="Свій графік ще не задано">
-            <p className="w-full">Вкажіть, коли й де ви працюєте. На ваш доступ це не впливає.</p>
-            <Button onClick={openPeriod}>Задати графік</Button>
-          </EmptyState>
+          <>
+            {!wide && <h1 className="text-2xl leading-tight font-bold tracking-tight">{name}</h1>}
+            <EmptyState icon={CalendarDays} title="Свій графік ще не задано">
+              <p className="w-full">Вкажіть, коли й де ви працюєте. На ваш доступ це не впливає.</p>
+              <Button onClick={() => setPlanning(true)}>Задати графік</Button>
+            </EmptyState>
+          </>
         ) : (
           <>
-            {name && bar}
-            <MonthFigures month={month} days={days} self={self} />
-            <DayCard dayKey={selected} day={selectedDay} places={places} now={now} self={self} weekless={weekless} onEdit={editable ? () => setEditing({ day: selected }) : null} onReturn={comeBack} />
+            {/* графік одним реченням; на телефоні власнику великим — ім’я людини, працівнику — його сьогодні */}
+            <div className="flex items-center gap-3">
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <h1 className="text-2xl leading-tight font-bold tracking-tight break-words">{!name ? todayStatus(network, userId, now, places) : wide ? rule.title : name}</h1>
+                <p className="text-sm text-muted-foreground">{name && wide ? rule.text : `${rule.title} · ${rule.text}`}</p>
+              </div>
+              {wide && change}
+              {/* працівник — сповіщення про зміни (власник 2026-12-16); на телефоні — підказка під календарем */}
+              {!editable && wide && <PanelIconButton label="Сповіщення про зміни" text="Сповіщення" icon={BellRing} aria-haspopup="dialog" onClick={() => openSettings('notifications')} />}
+            </div>
+            {!wide && <MonthFigures days={days} />}
+            <div className="flex items-center gap-1 lg:gap-3">
+              <MonthSwitch month={month} onChange={setMonth} className="max-lg:flex-1" />
+              {(wide || !thisMonth) && (
+                <Button type="button" variant="secondary" onClick={() => setMonth(parts(now.date).slice(0, 2))}>
+                  Сьогодні
+                </Button>
+              )}
+            </div>
+            <MonthGrid month={month} days={days} places={places} selected={selected} now={now} compact={!wide} onPick={(key) => pick(key === selected ? null : key)} />
+            <div className="flex flex-wrap items-end justify-between gap-3 empty:hidden">
+              {wide && <MonthFigures days={days} className="pt-1" />}
+              <Legend days={days} places={places} />
+            </div>
+            {!wide && change && <div className="flex justify-end">{change}</div>}
             {!editable && !wide && pushHint() && (
               <button
                 type="button"
@@ -736,75 +764,192 @@ function MonthPage({ network, userId, editable = false, self = false }) {
                 <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
               </button>
             )}
-            <MonthGrid month={month} days={days} places={places} selected={selected} now={now} compact={!wide} onPick={pick} />
-            {editable && !wide && (
-              <div className="flex justify-end">
-                <Button onClick={openPeriod}>Змінити графік</Button>
-              </div>
-            )}
           </>
         )}
       </div>
-      {editing && (
-        <ScheduleDialog
-          self={self}
-          title={blank ? 'Задати графік' : 'Змінити графік'}
-          network={network}
-          userId={userId}
-          name={name}
-          places={places}
-          placeIds={placeIds}
-          month={month}
-          start={editing.day ?? (selected < now.date ? now.date : selected)}
-          single={Boolean(editing.day)}
-          now={now}
-          onClose={() => setEditing(null)}
-        />
-      )}
+      {planning && <PlanDialog network={network} userId={userId} name={name} places={places} placeIds={placeIds} now={now} onClose={() => setPlanning(false)} />}
     </StoreLayout>
   )
 }
 
-/** Дні місяця людини: [{ key, day }]. */
-function monthDays(network, userId, placeIds, [y, m]) {
-  const length = new Date(Date.UTC(y, m, 0)).getUTCDate()
-  return Array.from({ length }, (_, i) => {
-    const key = keyOf(y, m, i + 1)
-    return { key, day: staffDayOf(network, userId, placeIds, key) }
-  })
+/* ───────────── день: панель праворуч (ПК) чи шторка (телефон) ───────────── */
+
+/** Власнику — змінити лише цей день (DayEditor), працівнику — подивитись (DayView). */
+function DaySide({ dayKey, day, editable, ...rest }) {
+  if (!dayKey) return null
+  // key — інший день або щойно збережений: поля починаються заново
+  if (editable) return <DayEditor key={`${dayKey}:${JSON.stringify(day)}`} dayKey={dayKey} day={day} {...rest} />
+  return <DayView dayKey={dayKey} day={day} {...rest} />
 }
 
-/* ───────────── власник: вікно «Змінити графік» ───────────── */
-
-/*
- * Власник 2026-12-14: «чтобы владелец выбивал не каждый день, а как период: хоть 1 день, хоть через день, как угодно»; «гибкой:
- * каждый день, через день, ручная — всё, что реально нужно»; вибрав «В окне». Угорі — місяць-перегляд: обведені дні — як буде
- * після збереження («Вручну» — у ньому натискають дні); далі — які дні, що поставити, де й коли; унизу — «Зміниться N днів».
- */
-const MODES = [
-  { value: 'manual', label: 'Вручну' },
-  { value: 'all', label: 'Кожен день' },
-  { value: 'other', label: 'Через день' },
-  { value: 'week', label: 'Дні тижня' },
-  { value: 'cycle', label: 'Змінами' },
-  { value: 'away', label: 'Тимчасово не працює' },
-]
-const MODE_HINT = {
-  manual: 'Будь-які дні — натискайте їх у місяці вгорі',
-  all: 'Усі дні від першого до останнього',
-  other: 'Перший день, третій, п’ятий…',
-  week: 'Лише вибрані дні тижня',
-  cycle: 'Робочі й вихідні по черзі, від першого дня',
-  away: 'Графік не зникне — після повернення запрацює знову',
+/** Працівник: свій день — години, смуга дня, точки по черзі. */
+function DayView({ dayKey, day, places, now, self, onClose }) {
+  const today = dayKey === now.date
+  const minutes = dayMinutes(day.shifts)
+  return (
+    <SidePanel open onOpenChange={(next) => !next && onClose()} title={longLabel(dayKey)}>
+      {day.kind === 'work' ? (
+        <>
+          <p className="text-sm text-muted-foreground">{[today ? `Сьогодні, зараз ${nowText(now.minutes)}` : null, minutes ? hoursText(minutes) : null].filter(Boolean).join(' · ') || 'Робочий день'}</p>
+          <DayBar shifts={day.shifts} places={places} now={today ? now.minutes : null} />
+          <ShiftList shifts={day.shifts} places={places} now={today ? now.minutes : null} self={self} />
+        </>
+      ) : (
+        <>
+          <p className={cn('text-2xl leading-tight font-semibold', OFF_TEXT[day.kind])}>{self && day.kind === 'away' ? 'Не працюєте' : OFF_LABEL[day.kind]}</p>
+          {day.kind === 'away' && <p className="text-sm text-muted-foreground">{backText(day)}</p>}
+        </>
+      )}
+    </SidePanel>
+  )
 }
-const KINDS = [
-  { value: 'work', label: 'Працює' },
-  { value: 'off', label: 'Вихідний' },
-  { value: 'vacation', label: 'Відпустка' },
-  { value: 'sick', label: 'Лікарняний' },
-  { value: 'week', label: 'Як щотижня' },
-]
+
+const KINDS = {
+  work: { label: 'Працює', icon: Clock },
+  off: { label: 'Вихідний', icon: BedDouble },
+  vacation: { label: 'Відпустка', icon: Sun },
+  sick: { label: 'Лікарняний', icon: Cross },
+  away: { label: 'Тимчасово не працює', icon: CirclePause },
+  // прибрати окремий запис — день знову за постійним графіком
+  plan: { label: 'Повернути за графіком', icon: Repeat },
+  back: { label: 'Знову працює', icon: Repeat },
+}
+
 const MAX_DAYS = 366
+const spanOf = (a, b) => {
+  const keys = [a]
+  while (keys[keys.length - 1] < b && keys.length < MAX_DAYS) keys.push(addDays(keys[keys.length - 1], 1))
+  return keys
+}
+
+/** Останній день поспіль із таким самим станом, заданим на дати (відпустка 28–31 → 31). */
+function runEnd(network, userId, placeIds, key, kind) {
+  let end = key
+  for (let i = 0; i < MAX_DAYS; i += 1) {
+    const next = staffDayOf(network, userId, placeIds, addDays(end, 1))
+    if (next.kind !== kind || !next.dated) break
+    end = addDays(end, 1)
+  }
+  return end
+}
+
+/** День за постійним графіком — без окремих записів на дати. */
+const plannedDay = (network, userId, placeIds, key) =>
+  staffDayOf({ ...network, staffAccess: { ...network.staffAccess, [userId]: { ...network.staffAccess?.[userId], dates: undefined, away: undefined } } }, userId, placeIds, key)
+
+/** Власник: змінити один день — години й магазин, або вихідний, відпустка, лікарняний («по який день»), «Тимчасово не працює». */
+function DayEditor({ dayKey, day, network, userId, placeIds, places, self, onClose, onSaved }) {
+  const mine = schedulePlacesOf(network, userId)
+  const period = day.kind === 'away' ? awayOn(network, userId, dayKey) : null
+  const startEnd = day.dated && day.kind !== 'work' && !period ? runEnd(network, userId, placeIds, dayKey, day.kind) : dayKey
+  const planned = plannedDay(network, userId, placeIds, dayKey)
+  const startShifts = plainShifts(day.kind === 'work' ? day.shifts : planned.shifts)
+  const [kind, setKind] = useState(day.kind)
+  const [shifts, setShifts] = useState(() => (startShifts.length ? startShifts : [{ at: mine[0]?.id ?? [...places.keys()][0], from: '09:00', to: '18:00' }]))
+  const [to, setTo] = useState(period?.to ?? startEnd)
+  const [endless, setEndless] = useState(period ? period.to == null : true)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const same = kind === day.kind
+  const pickKind = (next) => {
+    setError('')
+    setKind(next)
+    // інший стан — лише цей день, поки не продовжать; «за графіком» — увесь період, що був
+    setTo(next === day.kind ? period?.to ?? startEnd : next === 'plan' ? startEnd : dayKey)
+  }
+  const others = Object.keys(KINDS).filter((k) => k !== kind && (k === 'plan' ? day.dated && !period : k === 'back' ? Boolean(period) : true))
+  const ranged = ['off', 'vacation', 'sick', 'plan'].includes(kind) || (kind === 'away' && !endless)
+  const changed = !same || (kind === 'work' ? !sameShifts(shifts, plainShifts(day.shifts)) : kind === 'away' ? endless !== (period.to == null) || (!endless && to !== period.to) : to !== startEnd)
+
+  const save = async () => {
+    const wrong = kind === 'work' ? shiftsError(shifts) : ranged && to < dayKey ? 'Останній день раніше за перший' : null
+    setError(wrong ?? '')
+    if (wrong) return
+    setBusy(true)
+    try {
+      if (kind === 'back') await endMemberAway(network.id, userId, dayKey)
+      else if (kind === 'away') await setMemberAway(network.id, userId, { from: period?.from ?? dayKey, to: endless ? null : to, instead: period?.from })
+      // повернули ті самі години, що й у графіку, — окремий запис не потрібен
+      else if (kind === 'work') await setMemberDates(network.id, userId, { [dayKey]: !period && planned.kind === 'work' && sameShifts(planned.shifts, shifts) ? null : { shifts } })
+      else {
+        const value = kind === 'plan' ? null : { off: kind }
+        // відпустку вкоротили — дні після нового кінця знову за графіком
+        const rest = same && to < startEnd ? spanOf(addDays(to, 1), startEnd).map((k) => [k, null]) : []
+        await setMemberDates(network.id, userId, Object.fromEntries([...spanOf(dayKey, to).map((k) => [k, value]), ...rest]))
+      }
+      setBusy(false)
+      onSaved()
+    } catch (err) {
+      setError(err?.message || 'Не вдалося зберегти')
+      setBusy(false)
+    }
+  }
+
+  const label = (k) => (k === 'back' && self ? 'Знову працюю' : KINDS[k].label)
+  const Icon = KINDS[kind].icon
+  return (
+    <SidePanel
+      open
+      onOpenChange={(next) => !next && onClose()}
+      title={longLabel(dayKey)}
+      footer={
+        <>
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <div className="flex justify-end">
+            <Button type="button" onClick={save} disabled={busy || !changed}>
+              Зберегти
+            </Button>
+          </div>
+        </>
+      }
+    >
+      <FormBox>
+        {kind === 'work' ? (
+          <>
+            <p className="-mt-3 text-sm text-muted-foreground">Лише цей день, решта графіка не зміниться</p>
+            <ShiftsFields id="day" shifts={shifts} onChange={setShifts} mine={mine} places={places} />
+          </>
+        ) : (
+          <>
+            <p className={cn('-mt-3 flex min-h-10 items-center gap-3 text-base font-semibold', OFF_TEXT[kind] ?? 'text-foreground')}>
+              <Icon aria-hidden="true" className="size-4 shrink-0" />
+              {label(kind)}
+            </p>
+            {kind === 'away' && <SwitchRow id="day-endless" label="Без дати повернення" description="Графік не зникне — запрацює після повернення" checked={endless} onChange={setEndless} />}
+            {ranged && <SettingRow label="По який день" hint="Включно" control={<DateField id="day-to" value={parseIso(to)} onChange={(d) => d && setTo(isoOf(d))} min={parseIso(dayKey)} title="По який день" />} />}
+            {kind === 'back' && <p className="text-sm text-muted-foreground">Від цього дня знову діє постійний графік</p>}
+          </>
+        )}
+        <div className="flex flex-col gap-2" role="group" aria-label="Або">
+          <span className="text-sm font-medium">Або</span>
+          <div className="flex flex-col gap-3">
+            {others.map((k) => {
+              const Item = KINDS[k].icon
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => pickKind(k)}
+                  className="flex h-10 w-full items-center gap-3 rounded-ctl px-3 text-left text-sm font-semibold outline-none transition-colors hover:bg-gs-a200 active:bg-gs-a200 focus-visible:bg-gs-a200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
+                >
+                  <Item aria-hidden="true" className="size-4 shrink-0" />
+                  {label(k)}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </FormBox>
+    </SidePanel>
+  )
+}
+
+/* ───────────── зміни: години й магазин ───────────── */
 
 /** Зміни перетинаються? (нічна — до ранку наступного дня) */
 function overlaps(shifts) {
@@ -817,160 +962,253 @@ function overlaps(shifts) {
   return spans.some((x, i) => spans.some((y, j) => i < j && x[0] < y[1] && y[0] < x[1]))
 }
 
-const spanOf = (a, b) => {
-  const keys = [a]
-  while (keys[keys.length - 1] < b && keys.length < MAX_DAYS) keys.push(addDays(keys[keys.length - 1], 1))
-  return keys
+function shiftsError(shifts) {
+  if (shifts.some((s) => !s.at)) return 'Оберіть магазин чи склад для кожної зміни'
+  if (shifts.some((s) => s.from === s.to)) return 'Початок і кінець зміни однакові'
+  if (overlaps(shifts)) return 'Зміни накладаються — одна людина не може бути у двох місцях одночасно'
+  return null
 }
-const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1
-const daysText = (n) => `${n} ${plural(n, 'день', 'дні', 'днів')}`
+
+/** Одна чи кілька змін дня: «Години» → «Де» (коли точок кілька) → «Додати зміну». */
+function ShiftsFields({ id, shifts, onChange, mine, places }) {
+  const set = (i, patch) => onChange(shifts.map((s, j) => (j === i ? { ...s, ...patch } : s)))
+  const add = () => {
+    const last = shifts[shifts.length - 1]
+    const free = mine.find((p) => !shifts.some((s) => s.at === p.id))?.id ?? last.at
+    // наступна зміна — одразу після попередньої, до 3 год (не пізніше 23:00)
+    const a = toMinutes(last.to)
+    const b = Math.min(a + 180, 23 * 60)
+    onChange([...shifts, { at: free, from: nowText(a), to: b > a ? nowText(b) : '23:59' }])
+  }
+  const many = shifts.length > 1
+  // панель дня й телефон — «з» і «до» порівну на всю ширину, як «Де» під ними; у широкому вікні — своєї ширини
+  const time = id === 'day' ? 'min-w-0 flex-1' : 'max-sm:min-w-0 max-sm:flex-1'
+  return (
+    <>
+      {shifts.map((s, i) => (
+        <div key={i} className="flex flex-col gap-6">
+          <div className="flex flex-col gap-2">
+            <span className="text-sm font-medium">{many ? `Години · ${i === 0 ? 'спершу' : 'потім'}` : 'Години'}</span>
+            <div className="flex items-center gap-3">
+              <TimeField id={`${id}-${i}-from`} value={s.from} onChange={(v) => v && set(i, { from: v })} label={`Зміна ${i + 1}: з`} className={time} />
+              <span className="text-muted-foreground" aria-hidden="true">
+                –
+              </span>
+              <TimeField id={`${id}-${i}-to`} value={s.to} onChange={(v) => v && set(i, { to: v })} label={`Зміна ${i + 1}: до`} className={time} />
+              {many && (
+                <Hint label="Прибрати зміну">
+                  <Button type="button" variant="ghost" size="icon" aria-label={`Прибрати зміну ${i + 1}`} className="ml-auto" onClick={() => onChange(shifts.filter((_, j) => j !== i))}>
+                    <X aria-hidden="true" />
+                  </Button>
+                </Hint>
+              )}
+            </div>
+          </div>
+          {(mine.length > 1 || !mine.some((p) => p.id === s.at)) && (
+            <div className="flex flex-col gap-2">
+              <span className="text-sm font-medium">Де</span>
+              <Select value={s.at} onValueChange={(at) => set(i, { at })}>
+                <SelectTrigger className="w-full" aria-label={`Зміна ${i + 1}: де`}>
+                  <SelectValue placeholder="Магазин чи склад" />
+                </SelectTrigger>
+                <SelectContent>
+                  {mine.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      <Dot place={places.get(p.id)} />
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+        </div>
+      ))}
+      {shifts.length < 3 && (
+        <div className="-mt-3 flex justify-end">
+          <Button type="button" variant="secondary" onClick={add}>
+            <Plus aria-hidden="true" />
+            Додати зміну
+          </Button>
+        </div>
+      )}
+    </>
+  )
+}
+
+/* ───────────── вікно «Графік роботи» ───────────── */
+
+/*
+ * Власник 2026-12-17: «настройка графика работы не удобно и не понятно должны быть просто и понятно» → варіант B: плитка, як
+ * працює → години й магазин → перший робочий день → без кінця чи до дати. Унизу — одним реченням, що вийде. Окремі дні — у календарі.
+ */
+
+/** Плитки «Як працює»: вибір одного, стрілки — сусідня. */
+function TemplateCards({ value, onChange }) {
+  const refs = useRef([])
+  const move = (event, i) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
+    if (!step) return
+    event.preventDefault()
+    const next = (i + step + TEMPLATES.length) % TEMPLATES.length
+    onChange(TEMPLATES[next].value)
+    refs.current[next]?.focus()
+  }
+  return (
+    <div role="radiogroup" aria-label="Як працює" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {TEMPLATES.map((t, i) => {
+        const on = t.value === value
+        return (
+          <button
+            key={t.value}
+            ref={(el) => {
+              refs.current[i] = el
+            }}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            tabIndex={on ? 0 : -1}
+            onClick={() => onChange(t.value)}
+            onKeyDown={(event) => move(event, i)}
+            className={cn(
+              'flex min-w-0 flex-col gap-1 rounded-md text-left outline-none transition-colors hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
+              on ? 'border-2 border-gs-accent p-[11px]' : 'border border-gs-line p-3'
+            )}
+          >
+            <span className="flex h-5 w-full min-w-0 items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold">{t.label}</span>
+              {on && (
+                <span aria-hidden="true" className="accent-fill flex size-5 shrink-0 items-center justify-center rounded-full">
+                  <Check className="size-3" />
+                </span>
+              )}
+            </span>
+            <span className="w-full truncate text-xs text-muted-foreground">{t.hint}</span>
+            <span aria-hidden="true" className="mt-2 flex w-full gap-1">
+              {[...t.bar].map((x, j) => (
+                <span key={j} className={cn('h-2 flex-1 rounded-full', x === '1' ? (on ? 'bg-gs-accent' : 'bg-gs-900') : 'bg-gs-a200')} />
+              ))}
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** «Свій тиждень»: сім рядків — перемикач, день, години; години натискаються → години й магазин цього дня під рядком. */
+function WeekRows({ week, onChange, mine, places, spare }) {
+  const [openDay, setOpenDay] = useState(null)
+  const set = (i, shifts) => onChange(week.map((x, j) => (j === i ? shifts : x)))
+  const toggle = (i, on) => {
+    // увімкнули — години попереднього робочого дня
+    const like = week.slice(0, i).reverse().find((x) => x.length) ?? week.find((x) => x.length) ?? spare
+    set(i, on ? like.map((s) => ({ ...s })) : [])
+    if (!on && openDay === i) setOpenDay(null)
+  }
+  return (
+    <div className="flex flex-col gap-3" role="group" aria-label="Дні тижня">
+      {DAY_LONG.map((label, i) => {
+        const shifts = week[i]
+        const on = shifts.length > 0
+        const expanded = on && openDay === i
+        return (
+          <div key={label} className="flex flex-col gap-3">
+            <div className="flex min-h-10 items-center gap-3">
+              <Switch checked={on} onCheckedChange={(next) => toggle(i, next)} aria-label={`${label}: ${on ? 'працює' : 'вихідний'}`} />
+              <span className={cn('min-w-0 flex-1 truncate text-sm font-medium', !on && 'text-muted-foreground')}>{label}</span>
+              {on ? (
+                <button
+                  type="button"
+                  aria-expanded={expanded}
+                  aria-label={`${label}, ${timesText(shifts)} — змінити`}
+                  onClick={() => setOpenDay(expanded ? null : i)}
+                  className="flex h-10 min-w-0 items-center gap-2 rounded-ctl px-3 text-sm font-medium tabular-nums outline-none transition-colors hover:bg-gs-a200 active:bg-gs-a200 focus-visible:outline-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-a200"
+                >
+                  {mine.length > 1 && shifts.map((s, j) => <Dot key={j} place={places.get(s.at)} />)}
+                  <span className="truncate">{timesText(shifts)}</span>
+                  <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-gs-900 transition-transform', expanded && 'rotate-180')} />
+                </button>
+              ) : (
+                <span className="px-3 text-sm text-muted-foreground">Вихідний</span>
+              )}
+            </div>
+            {expanded && (
+              <div className="flex flex-col gap-6 pb-3">
+                <ShiftsFields id={`week-${i}`} shifts={shifts} onChange={(next) => set(i, next)} mine={mine} places={places} />
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** З чого починається вікно: графік, що діє чи скоро почнеться; немає — звичайний тиждень людини. */
+function planStart({ network, userId, placeIds, mine, places, now }) {
+  const spare = [{ at: mine[0]?.id ?? [...places.keys()][0], from: '09:00', to: '18:00' }]
+  const plan = planOn(network, userId, now.date) ?? nextPlan(network, userId, now.date)
+  if (plan) {
+    const { tpl, week, cycle, shifts } = readPlan(plan)
+    const passed = Math.round((Date.parse(now.date) - Date.parse(plan.from)) / 86400000)
+    // зміни 2/2 — з найближчого першого робочого дня, щоб черга днів не зсунулась
+    const left = passed > 0 && cycle ? (plan.days.length - (passed % plan.days.length)) % plan.days.length : 0
+    const from = passed > 0 ? addDays(now.date, left) : plan.from
+    return { tpl, week, shifts: shifts.length ? shifts : spare, cycle: tpl === 'custom' ? cycle : [1, 3], from, to: plan.to != null && plan.to >= from ? plan.to : null, spare }
+  }
+  const raw = plainWeek(network, userId, placeIds, now.date)
+  const sure = raw.some((x) => x.length) && raw.every((x) => x.every((s) => !s.allDay) && !overlaps(x))
+  const week = sure ? raw.map(plainShifts) : null
+  return { tpl: week ? weekTemplate(week) : '5/2', week, shifts: week?.find((x) => x.length) ?? spare, cycle: [1, 3], from: now.date, to: null, spare }
+}
+
 const endOfMonth = (key) => {
   const [y, m] = parts(key)
   return keyOf(y, m, new Date(Date.UTC(y, m, 0)).getUTCDate())
 }
-/** «14, 16 і 18 грудня», «14–20 грудня», «1 грудня – 3 січня». */
-function keysText(keys) {
-  if (!keys.length) return ''
-  if (keys.length === 1) return dateOf(keys[0])
-  const solid = keys.every((k, i) => !i || addDays(keys[i - 1], 1) === k)
-  const first = keys[0]
-  const last = keys[keys.length - 1]
-  const sameMonth = first.slice(0, 7) === last.slice(0, 7)
-  if (solid) return sameMonth ? `${dayNum(first)}–${dateOf(last)}` : `${dateOf(first)} – ${dateOf(last)}`
-  if (!sameMonth) return `${keys.length} днів з ${dateOf(first)} по ${dateOf(last)}`
-  const nums = keys.map(dayNum)
-  return nums.length <= 6 ? `${nums.slice(0, -1).join(', ')} і ${dateOf(last)}` : `${nums.slice(0, 4).join(', ')} … ${dateOf(last)}`
-}
 
-function ScheduleDialog({ network, userId, self, title, name, places, placeIds, month, start, single, now, onClose }) {
+function PlanDialog({ network, userId, name, places, placeIds, now, onClose }) {
   const mine = schedulePlacesOf(network, userId)
-  const ownIds = placeIds.length ? placeIds : mine.map((p) => p.id)
-  const startDay = staffDayOf(network, userId, placeIds, start)
-  // день, як іде за тижнем (без записів на дати) — для «Як щотижня» в перегляді
-  const weekNetwork = useMemo(() => ({ ...network, staffAccess: { ...network.staffAccess, [userId]: { ...network.staffAccess?.[userId], dates: undefined, away: undefined } } }), [network, userId])
-  const weekDayOf = (key) => staffDayOf(weekNetwork, userId, placeIds, key)
-
-  const [mode, setMode] = useState(single ? 'manual' : 'all')
-  const [picked, setPicked] = useState(single ? [start] : [])
-  const [from, setFrom] = useState(start)
-  const [to, setTo] = useState(endOfMonth(start))
-  const [weekdays, setWeekdays] = useState(() => [weekdayOfKey(start)])
-  const [forever, setForever] = useState(false)
-  const [cycle, setCycle] = useState({ work: 2, off: 2 })
-  // «Тимчасово не працює»: без дати повернення — поки власник не натисне «Знову працює»
-  const [endless, setEndless] = useState(true)
-  const [kind, setKind] = useState(() => (startDay.kind === 'away' ? 'work' : single && startDay.dated ? startDay.kind : single && startDay.kind !== 'work' ? 'off' : 'work'))
-  const [shifts, setShifts] = useState(() => {
-    // «Тимчасово не працює» — зміни, що були б за тижнем
-    const base = startDay.kind === 'away' ? weekDayOf(start) : startDay
-    const timed = base.shifts.filter((s) => !s.allDay).map(({ at, from: a, to: b }) => ({ at, from: a, to: b }))
-    return timed.length ? timed : [{ at: base.shifts[0]?.at ?? mine[0]?.id ?? [...places.keys()][0], from: '09:00', to: '18:00' }]
-  })
-  const [view, setView] = useState(() => parts(single ? start : `${month[0]}-${String(month[1]).padStart(2, '0')}-01`).slice(0, 2))
+  const [start] = useState(() => planStart({ network, userId, placeIds, mine, places, now }))
+  const [tpl, setTpl] = useState(start.tpl)
+  const [shifts, setShifts] = useState(start.shifts)
+  const [week, setWeek] = useState(start.week)
+  const [cycle, setCycle] = useState(start.cycle)
+  const [from, setFrom] = useState(start.from)
+  const [endless, setEndless] = useState(start.to == null)
+  const [to, setTo] = useState(start.to ?? endOfMonth(start.from))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  // «Щотижня, без кінця» — лише «Працює» чи «Вихідний»
-  const weekly = mode === 'week' && forever
-  // «Тимчасово не працює» вже діє на цей день — вікно відкриває саме цей період: змінити дати, а не починати новий
-  const [current, setCurrent] = useState(null)
-  const pickMode = (value) => {
-    if (value === mode) return
-    setMode(value)
-    const was = value === 'away' ? awayOn(network, userId, start) : null
-    if (was) {
-      setFrom(was.from)
-      setEndless(was.to == null)
-      setTo(was.to ?? endOfMonth(start))
-    } else if (current) {
-      // інший спосіб — знову від вибраного дня, а не від початку періоду
-      setFrom(start)
-      setTo(endOfMonth(start))
-    }
-    setCurrent(was)
+  const chosen = templateOf(tpl)
+  const turns = tpl === 'custom' ? cycle : chosen.cycle ?? null
+  const pickTpl = (next) => {
+    if (next === tpl) return
+    setError('')
+    // «Свій тиждень» починається з того, що вже вибрано
+    if (next === 'week') setWeek((chosen.week ?? [1, 1, 1, 1, 1, 0, 0]).map((on) => (on ? shifts.map((s) => ({ ...s })) : [])))
+    if (tpl === 'week') setShifts(week.find((x) => x.length) ?? start.spare)
+    setTpl(next)
+    // день не чіпали — новий графік від сьогодні, а той, що був, — зі своєї черги днів
+    if (from === start.from || from === now.date) setFrom(next === start.tpl ? start.from : now.date)
   }
-  const away = mode === 'away'
-  const period = { from, to: endless ? null : to, instead: current?.from }
-  const kinds = weekly ? KINDS.filter((k) => k.value === 'work' || k.value === 'off') : KINDS
-  const kindNow = weekly && !['work', 'off'].includes(kind) ? 'work' : mode === 'cycle' ? 'work' : away ? 'away' : kind
-
-  // що станеться з кожною датою: key → { kind, shifts } (для перегляду) і що зберегти
-  const changes = useMemo(() => {
-    const out = new Map()
-    const valueOf = (k) => (k === 'work' ? { shifts } : k === 'week' ? null : { off: k })
-    const put = (key, k) => out.set(key, { kind: k, value: valueOf(k) })
-    if (mode === 'manual') picked.forEach((key) => put(key, kindNow))
-    else if (weekly || away) return out
-    else {
-      const keys = to >= from ? spanOf(from, to) : []
-      keys.forEach((key, i) => {
-        if (mode === 'all') put(key, kindNow)
-        else if (mode === 'other') i % 2 === 0 && put(key, kindNow)
-        else if (mode === 'week') weekdays.includes(weekdayOfKey(key)) && put(key, kindNow)
-        else if (mode === 'cycle') put(key, i % (cycle.work + cycle.off) < cycle.work ? 'work' : 'off')
+  // дні по колу від першого дня
+  const days = turns
+    ? [...Array.from({ length: turns[0] }, () => shifts), ...Array.from({ length: turns[1] }, () => [])]
+    : Array.from({ length: 7 }, (_, i) => {
+        const wd = (weekdayOfKey(from) + i) % 7
+        return tpl === 'week' ? week[wd] : chosen.week[wd] ? shifts : []
       })
-    }
-    return out
-  }, [mode, picked, weekly, away, from, to, weekdays, cycle, kindNow, shifts])
-
-  // мережа, якою вона стане з «Тимчасово не працює», — для перегляду
-  const awayNetwork = useMemo(() => {
-    if (!away || (!endless && to < from)) return null
-    const access = network.staffAccess?.[userId]
-    return { ...network, staffAccess: { ...network.staffAccess, [userId]: { ...access, away: putAway(access?.away, { from, to: endless ? null : to, instead: current?.from }) } } }
-  }, [away, network, userId, from, to, endless, current])
-
-  /** Як буде день після збереження (перегляд). */
-  const preview = (key, day) => {
-    if (away) {
-      if (!awayNetwork) return null
-      const next = staffDayOf(awayNetwork, userId, placeIds, key)
-      if (next.kind !== day.kind) return next
-      return next.kind === 'away' && key >= from && (endless || key <= to) ? next : null
-    }
-    if (weekly) {
-      // день із записом на дату (відпустка, окрема зміна) лишається як є — запис сильніший за тиждень
-      if (!weekdays.includes(weekdayOfKey(key)) || key < now.date || day.dated) return null
-      return kindNow === 'work' ? { kind: 'work', shifts } : { kind: 'off', shifts: [] }
-    }
-    const c = changes.get(key)
-    if (!c) return null
-    if (c.kind === 'week') return weekDayOf(key)
-    return c.kind === 'work' ? { kind: 'work', shifts } : { kind: c.kind, shifts: [] }
-  }
-  const toggle = (key) => setPicked((list) => (list.includes(key) ? list.filter((k) => k !== key) : [...list, key].sort()))
-  const keys = [...changes.keys()]
-  const count = weekly ? weekdays.length : away ? Number(Boolean(awayNetwork)) : keys.length
-
-  const setShift = (i, patch) => setShifts((list) => list.map((s, j) => (j === i ? { ...s, ...patch } : s)))
-  const addShift = () =>
-    setShifts((list) => {
-      const last = list[list.length - 1]
-      const free = mine.find((p) => !list.some((s) => s.at === p.id))?.id ?? last.at
-      // наступна зміна — одразу після попередньої, до 3 год (не пізніше 23:00)
-      const a = toMinutes(last.to)
-      const b = Math.min(a + 180, 23 * 60)
-      const hm = (x) => `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`
-      return [...list, { at: free, from: hm(a), to: b > a ? hm(b) : '23:59' }]
-    })
 
   const save = async () => {
-    setError('')
-    if (kindNow === 'work') {
-      if (shifts.some((s) => !s.at)) return setError('Оберіть магазин чи склад для кожної зміни')
-      if (shifts.some((s) => s.from === s.to)) return setError('Початок і кінець зміни однакові')
-      if (overlaps(shifts)) return setError('Зміни накладаються — одна людина не може бути у двох місцях одночасно')
-      if (weekly && new Set(shifts.map((s) => s.at)).size < shifts.length) return setError('Щотижня — одна зміна в точці за день. Залиште одну або вимкніть «Щотижня, без кінця»')
-    }
-    if (mode !== 'manual' && !weekly && !(away && endless) && to < from) return setError('Останній день раніше за перший')
+    const hours = tpl === 'week' ? (week.some((x) => x.length) ? week.map(shiftsError).find(Boolean) : 'Увімкніть хоч один робочий день') : shiftsError(shifts)
+    const wrong = hours ?? (!endless && to < from ? 'Останній день раніше за перший' : null)
+    setError(wrong ?? '')
+    if (wrong) return
     setBusy(true)
     try {
-      if (away) await setMemberAway(network.id, userId, period)
-      else if (weekly) {
-        for (const wd of [...weekdays].sort((x, y) => x - y)) await setMemberWeekday(network.id, userId, wd, kindNow === 'work' ? shifts : [], ownIds)
-      } else {
-        await setMemberDates(network.id, userId, Object.fromEntries([...changes].map(([key, c]) => [key, c.value])))
-      }
+      await setMemberPlan(network.id, userId, { from, to: endless ? null : to, tpl, days })
       onClose()
     } catch (err) {
       setError(err?.message || 'Не вдалося зберегти')
@@ -978,213 +1216,78 @@ function ScheduleDialog({ network, userId, self, title, name, places, placeIds, 
     }
   }
 
-  const goView = (n) => {
-    const t = new Date(Date.UTC(view[0], view[1] - 1 + n, 1))
-    setView([t.getUTCFullYear(), t.getUTCMonth() + 1])
-  }
-  const viewDays = monthDays(network, userId, placeIds, view)
-  const lead = weekdayOfKey(keyOf(view[0], view[1], 1))
-  const summary = away
-    ? count
-      ? endless
-        ? `Не працює з ${dateOf(from)}, доки не натиснете «${self ? 'Знову працюю' : 'Знову працює'}»`
-        : `Не працює ${daysText(daysBetween(from, to))}: ${from === to ? '' : from.slice(0, 7) === to.slice(0, 7) ? `${dayNum(from)}–` : `${dateYear(from)} – `}${dateYear(to)}${awayOn(network, userId, addDays(to, 1)) && !awayOn(awayNetwork, userId, addDays(to, 1)) ? `. З ${dateYear(addDays(to, 1))} — знову за графіком` : ''}`
-      : 'Останній день раніше за перший'
-    : weekly
-    ? count
-      ? `${[...weekdays].sort((x, y) => x - y).map((d) => DAY_SHORT[d]).join(', ')} — щотижня, від сьогодні. ${awayOn(network, userId, now.date) ? 'Почне діяти після перерви' : 'Дні з відпусткою чи окремою зміною лишаться як є'}`
-      : 'Оберіть дні тижня'
-    : count
-      ? `Зміниться ${daysText(count)}: ${keysText(keys)}`
-      : mode === 'manual'
-        ? 'Натисніть дні в місяці вгорі'
-        : 'Жодного дня — перевірте перший і останній день'
+  // окремо змінені дні на час нового графіка — підуть за ним (відпустка й лікарняний лишаються)
+  const replaced = Object.entries(network.staffAccess?.[userId]?.dates ?? {}).filter(([key, d]) => key >= from && (endless || key <= to) && d?.off !== 'vacation' && d?.off !== 'sick').length
+  const summary = [
+    turns ? `${turns[0]} ${plural(turns[0], 'робочий', 'робочі', 'робочих')}, ${turns[1]} ${plural(turns[1], 'вихідний', 'вихідні', 'вихідних')}.` : null,
+    `Діє з ${dateYear(from)} ${endless ? 'і повторюється, доки не зміните' : `до ${dateYear(to)}`}.`,
+    awayOn(network, userId, from) ? 'Почне діяти після «Тимчасово не працює».' : null,
+    replaced ? `Окремо змінених днів: ${replaced} — вони підуть за новим графіком.` : null,
+  ].filter(Boolean)
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent className="sm:max-w-2xl" onOpenAutoFocus={(e) => e.preventDefault()}>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
+        <DialogHeader closeDisabled={busy}>
+          <DialogTitle>Графік роботи</DialogTitle>
           <DialogDescription>{name}</DialogDescription>
         </DialogHeader>
         <FormBox>
-          {/* місяць-перегляд: обведені дні — як буде після збереження; «Вручну» — дні натискаються */}
           <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-sm font-medium">Що зміниться</span>
-              <div className="flex items-center gap-1">
-                <Button type="button" variant="secondary" size="icon" aria-label="Попередній місяць" onClick={() => goView(-1)}>
-                  <ChevronLeft aria-hidden="true" />
-                </Button>
-                <span className="w-32 text-center text-sm font-semibold tabular-nums" aria-live="polite">
-                  {MONTHS[view[1] - 1]} {view[0]}
-                </span>
-                <Button type="button" variant="secondary" size="icon" aria-label="Наступний місяць" onClick={() => goView(1)}>
-                  <ChevronRight aria-hidden="true" />
-                </Button>
-              </div>
-            </div>
-            <div className="grid grid-cols-7 gap-2" role="group" aria-label={`${MONTHS[view[1] - 1]} ${view[0]}`}>
-              {DAY_SHORT.map((x) => (
-                <span key={x} className="text-center text-xs text-muted-foreground">
-                  {x}
-                </span>
-              ))}
-              {Array.from({ length: lead }, (_, i) => (
-                <span key={`e${i}`} />
-              ))}
-              {viewDays.map((d) => {
-                const next = preview(d.key, d.day)
-                const day = next ?? d.day
-                const tone = day.kind === 'work' ? places.get(day.shifts[0]?.at)?.tone.chip ?? 'bg-gs-a200' : cellTone(day)
-                const manual = mode === 'manual'
-                return (
-                  <button
-                    key={d.key}
-                    type="button"
-                    disabled={!manual}
-                    onClick={() => toggle(d.key)}
-                    aria-pressed={manual ? picked.includes(d.key) : undefined}
-                    aria-label={`${longLabel(d.key)}${next ? ` — стане: ${day.kind === 'work' ? day.shifts.map((s) => `${s.from}–${s.to}`).join(', ') : OFF_LABEL[day.kind].toLowerCase()}` : ''}`}
-                    className={cn(
-                      'flex h-10 items-center justify-center rounded-ctl text-sm font-medium tabular-nums outline-none transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:cursor-default',
-                      tone,
-                      next ? 'ring-2 ring-gs-accent ring-inset' : 'opacity-40',
-                      manual && !next && 'hover:opacity-70'
-                    )}
-                  >
-                    {dayNum(d.key)}
-                  </button>
-                )
-              })}
-            </div>
-            <p className="text-xs text-muted-foreground">{mode === 'manual' ? 'Натискайте дні — ще раз, щоб прибрати' : 'Обведені дні — так буде після збереження'}</p>
+            <span className="text-sm font-medium">Як працює</span>
+            <TemplateCards value={tpl} onChange={pickTpl} />
           </div>
-
+          {tpl === 'custom' && (
+            <SettingRow
+              label="Скільки днів"
+              control={
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                  {[
+                    [['робочий', 'робочі', 'робочих'], 'Робочих днів'],
+                    [['вихідний', 'вихідні', 'вихідних'], 'Вихідних днів'],
+                  ].map(([words, label], i) => (
+                    <span key={label} className="flex items-center gap-3 text-sm">
+                      <QuantityStepper
+                        label={label}
+                        text={cycle[i]}
+                        onDec={() => setCycle(cycle.map((x, j) => (j === i ? x - 1 : x)))}
+                        onInc={() => setCycle(cycle.map((x, j) => (j === i ? x + 1 : x)))}
+                        decDisabled={cycle[i] <= 1}
+                        incDisabled={cycle[i] >= 14}
+                      />
+                      {plural(cycle[i], ...words)}
+                    </span>
+                  ))}
+                </div>
+              }
+            />
+          )}
+          {tpl === 'week' ? <WeekRows week={week} onChange={setWeek} mine={mine} places={places} spare={start.spare} /> : <ShiftsFields id="plan" shifts={shifts} onChange={setShifts} mine={mine} places={places} />}
+          <SettingRow label={turns ? 'Перший робочий день' : 'З якого дня'} control={<DateField id="plan-from" value={parseIso(from)} onChange={(d) => d && setFrom(isoOf(d))} title={turns ? 'Перший робочий день' : 'З якого дня'} />} />
           <SettingRow
-            label="Які дні"
-            hint={MODE_HINT[mode]}
+            label="Доки діє"
             control={
-              <PillRow label="Які дні" wrap>
-                {MODES.map((x) => (
-                  <Pill key={x.value} selected={mode === x.value} onClick={() => pickMode(x.value)}>
-                    {x.label}
-                  </Pill>
-                ))}
+              <PillRow label="Доки діє" wrap>
+                <Pill selected={endless} onClick={() => setEndless(true)}>
+                  Без кінця
+                </Pill>
+                <Pill selected={!endless} onClick={() => setEndless(false)}>
+                  До дати
+                </Pill>
               </PillRow>
             }
           />
-          {mode === 'week' && (
-            <SettingRow
-              label="Дні тижня"
-              control={
-                <PillRow label="Дні тижня" wrap>
-                  {DAY_SHORT.map((d, i) => (
-                    <Pill key={d} selected={weekdays.includes(i)} onClick={() => setWeekdays((w) => (w.includes(i) ? w.filter((x) => x !== i) : [...w, i]))}>
-                      {d}
-                    </Pill>
-                  ))}
-                </PillRow>
-              }
-            />
-          )}
-          {mode === 'week' && <SwitchRow id="sched-forever" label="Щотижня, без кінця" description={forever ? 'Стане звичайним тижнем' : 'Інакше — лише в цей період'} checked={forever} onChange={setForever} />}
-          {mode !== 'manual' && !weekly && (
-            <>
-              <SettingRow label="З якого дня" control={<DateField id="sched-from" value={parseIso(from)} onChange={(d) => d && setFrom(isoOf(d))} title="З якого дня" />} />
-              {away && <SwitchRow id="sched-endless" label="Без дати повернення" checked={endless} onChange={setEndless} />}
-              {!(away && endless) && <SettingRow label="По який день" hint="Включно" control={<DateField id="sched-to" value={parseIso(to)} onChange={(d) => d && setTo(isoOf(d))} min={parseIso(from)} title="По який день" />} />}
-            </>
-          )}
-          {mode === 'cycle' && (
-            <SettingRow
-              label="Скільки днів"
-              hint={`${cycle.work} ${plural(cycle.work, 'робочий', 'робочі', 'робочих')}, потім ${cycle.off} ${plural(cycle.off, 'вихідний', 'вихідні', 'вихідних')} — і знову`}
-              control={
-                <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-                  <span className="flex items-center gap-3 text-sm">
-                    <QuantityStepper label="Робочих днів" text={cycle.work} onDec={() => setCycle({ ...cycle, work: cycle.work - 1 })} onInc={() => setCycle({ ...cycle, work: cycle.work + 1 })} decDisabled={cycle.work <= 1} incDisabled={cycle.work >= 14} />
-                    робочих
-                  </span>
-                  <span className="flex items-center gap-3 text-sm">
-                    <QuantityStepper label="Вихідних днів" text={cycle.off} onDec={() => setCycle({ ...cycle, off: cycle.off - 1 })} onInc={() => setCycle({ ...cycle, off: cycle.off + 1 })} decDisabled={cycle.off <= 1} incDisabled={cycle.off >= 14} />
-                    вихідних
-                  </span>
-                </div>
-              }
-            />
-          )}
-          {mode !== 'cycle' && !away && (
-            <SettingRow
-              label="Що поставити"
-              hint={kindNow === 'week' ? 'Дні знову підуть за звичайним тижнем' : undefined}
-              control={
-                <PillRow label="Що поставити" wrap>
-                  {kinds.map((k) => (
-                    <Pill key={k.value} selected={kindNow === k.value} onClick={() => setKind(k.value)}>
-                      {k.label}
-                    </Pill>
-                  ))}
-                </PillRow>
-              }
-            />
-          )}
-          {kindNow === 'work' &&
-            shifts.map((s, i) => (
-              <div key={i} className="flex flex-col gap-2">
-                <span className="text-sm font-medium">{shifts.length === 1 ? 'Де й коли' : i === 0 ? 'Спершу' : 'Потім'}</span>
-                <div className="flex flex-col gap-3">
-                  <Select value={s.at} onValueChange={(at) => setShift(i, { at })}>
-                    <SelectTrigger className="w-full" aria-label={`Зміна ${i + 1}: де`}>
-                      <SelectValue placeholder="Магазин чи склад" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {mine.map((p) => (
-                        <SelectItem key={p.id} value={p.id}>
-                          {p.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <div className="flex items-center gap-3">
-                    <TimeField id={`shift-${i}-from`} value={s.from} onChange={(v) => v && setShift(i, { from: v })} label={`Зміна ${i + 1}: з`} />
-                    <span className="text-muted-foreground" aria-hidden="true">
-                      –
-                    </span>
-                    <TimeField id={`shift-${i}-to`} value={s.to} onChange={(v) => v && setShift(i, { to: v })} label={`Зміна ${i + 1}: до`} />
-                    {shifts.length > 1 && (
-                      <Hint label="Прибрати зміну">
-                        <Button type="button" variant="ghost" size="icon" aria-label={`Прибрати зміну ${i + 1}`} className="ml-auto" onClick={() => setShifts((list) => list.filter((_, j) => j !== i))}>
-                          <X aria-hidden="true" />
-                        </Button>
-                      </Hint>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ))}
-          {kindNow === 'work' && shifts.length < 3 && (
-            <div className="flex justify-end">
-              <Button type="button" variant="secondary" onClick={addShift}>
-                <Plus aria-hidden="true" />
-                Додати зміну
-              </Button>
-            </div>
-          )}
+          {!endless && <SettingRow label="Останній день" hint="Далі діє попередній графік" control={<DateField id="plan-to" value={parseIso(to)} onChange={(d) => d && setTo(isoOf(d))} min={parseIso(from)} title="Останній день" />} />}
         </FormBox>
         <DialogFooter>
-          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
-            Скасувати
+          <Button type="button" onClick={save} disabled={busy}>
+            Зберегти
           </Button>
-          <Button type="button" onClick={save} disabled={busy || !count}>
-            {count && !away ? `Зберегти · ${weekly ? `${count} ${plural(count, 'день тижня', 'дні тижня', 'днів тижня')}` : daysText(count)}` : 'Зберегти'}
-          </Button>
-          {/* що зміниться й помилка — у нижній панелі, поза прокруткою: видно одразу після «Зберегти»; ПК — ліворуч від кнопок,
-              телефон — над ними */}
-          <div className="flex min-w-0 flex-col gap-1 text-sm order-first max-sm:basis-full sm:mr-auto sm:flex-1">
-            <span className="text-muted-foreground">{summary}</span>
+          {/* що вийде й помилка — у нижній панелі, поза прокруткою; ПК — ліворуч від кнопок, телефон — над ними */}
+          <div className="order-first flex min-w-0 flex-col gap-1 text-xs max-sm:basis-full sm:mr-auto sm:flex-1">
+            <span className="text-muted-foreground">{summary.join(' ')}</span>
             {error && (
-              <span role="alert" className="text-destructive">
+              <span role="alert" className="text-sm text-destructive">
                 {error}
               </span>
             )}

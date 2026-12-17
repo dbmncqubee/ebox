@@ -521,7 +521,7 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
           title={selected ? docTitle(selected) : ''}
           footer={
             selected && (
-              // кнопки праворуч, значок зі словом: «Скасувати» → «Друк»; не вміщаються — другим рядком
+              // кнопки праворуч, значок зі словом: «Скасувати …» → «Друк»; не вміщаються — другим рядком
               <div className={PANEL_ACTIONS}>
                 {/* у дорозі — скасувати (товар повертається відправнику); кнопка з назвою, на виду */}
                 {onTheWay && (
@@ -532,7 +532,7 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
                 )}
                 {/* надісланий запит — його можна скасувати, поки не відправили */}
                 {selected.type === 'transfer' && selected.status === 'requested' && transferSide(selected, store.id) === 'in' && rule('transferRequest') && (
-                  <PanelIconButton label="Скасувати запит" text="Скасувати" icon={X} aria-haspopup="dialog" onClick={() => setCancelOpen(true)} />
+                  <PanelIconButton label="Скасувати запит" text="Скасувати запит" icon={X} aria-haspopup="dialog" onClick={() => setCancelOpen(true)} />
                 )}
                 {/* проведений прихід — етикетки на все, що прийшло (кожному товару — скільки прийшло) */}
                 {postedReceipt && rule('receipt') && (
@@ -544,7 +544,7 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
                 {selected.type === 'receipt' && selected.status === 'posted' && rule('labelsPrint') && (
                   <PanelIconButton label="Етикетки на прихід" text="Етикетки" icon={Tag} aria-haspopup="dialog" onClick={() => setLabelsFor(selected.id)} />
                 )}
-                {openOrder && <PanelIconButton label={orderPartly ? 'Закрити замовлення' : 'Скасувати замовлення'} text={orderPartly ? 'Закрити' : 'Скасувати'} icon={X} aria-haspopup="dialog" onClick={() => setCloseOpen(true)} />}
+                {openOrder && <PanelIconButton label={orderPartly ? 'Закрити замовлення' : 'Скасувати замовлення'} text={orderPartly ? 'Закрити замовлення' : 'Скасувати замовлення'} icon={X} aria-haspopup="dialog" onClick={() => setCloseOpen(true)} />}
                 {selected.type === 'order' && <PanelIconButton label="Скопіювати список" text="Копіювати" icon={Copy} onClick={copyOrder} />}
                 <PanelIconButton label="Друк" icon={Printer} variant={openOrder ? 'secondary' : 'default'} aria-haspopup="dialog" onClick={print} />
                 {openOrder && (
@@ -559,8 +559,8 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
         >
           {/* закупівля подорожчала, а ціну продажу в приході не міняли — запропонувати переоцінку (власник 2026-12-12) */}
           {pricier.length > 0 && (
-            <Alert className="items-start py-3">
-              <Tag aria-hidden="true" className="mt-0.5" />
+            <Alert className="py-3">
+              <Tag aria-hidden="true" />
               {/* текст угорі, кнопка під ним праворуч (власник 2026-12-09: кнопки — праворуч) */}
               <AlertDescription className="flex flex-col gap-3">
                 <span>Закупівля подорожчала: {plural(pricier.length, PRODUCT_FORMS)}. Ціни продажу ті самі.</span>
@@ -708,7 +708,6 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
         title={selected ? `Скасувати переміщення № ${selected.number}?` : ''}
         description={selected ? `Товар повернеться в залишок «${selected.fromName}», «${selected.toName}» його вже не прийме. Документ лишиться в «Обліку» зі статусом «скасовано».` : ''}
         confirmLabel="Скасувати переміщення"
-        cancelLabel="Ні, залишити"
         onConfirm={async () => {
           const done = cancelTransfer(selected.id)
           showNotice({ title: `Переміщення № ${done.number} скасовано`, text: `Товар знову в залишку «${done.fromName}».` })
@@ -735,7 +734,7 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
         onOpenChange={setCloseOpen}
         title={orderPartly ? 'Закрити замовлення?' : 'Скасувати замовлення?'}
         description={orderPartly ? 'Решта товару вже не очікується. Те, що прийшло, лишається в обліку.' : 'Товар більше не очікується. Залишки не змінювались.'}
-        confirmLabel={orderPartly ? 'Закрити' : 'Скасувати замовлення'}
+        confirmLabel={orderPartly ? 'Закрити замовлення' : 'Скасувати замовлення'}
         onConfirm={async () => {
           closeOrder(selected.id)
         }}
@@ -877,7 +876,7 @@ function DocCards({ docs, infoOf, placeOf, currencies, rates, rounding, empty, o
               className={LIST_ROW}
             >
               <span className="flex items-start gap-2">
-                <Icon className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <Icon className="size-4 shrink-0 self-center text-muted-foreground" aria-hidden="true" />
                 {/* назва документа — завжди повністю: номер і стан, що не вміщаються, переходять під неї */}
                 <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="text-base font-medium">{docLabel(doc, side)}</span>

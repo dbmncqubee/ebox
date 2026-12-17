@@ -172,19 +172,6 @@ export function inviteLetter({ inviter, network, places, role, url, expiresAt })
   }
 }
 
-/** Нагадування працівнику про зміну (server/shift-notices.js) — тим, хто не ввімкнув сповіщень на телефоні. path — «/#/networks/…/schedule». */
-export function shiftLetter({ title, text, path }) {
-  return {
-    subject: [title, text].filter(Boolean).join(': '),
-    ...letter({
-      title,
-      text: text || 'Гарного відпочинку!',
-      button: { label: 'Відкрити графік', href: `${appUrl()}${path}` },
-      after: 'Можна отримувати це сповіщенням на телефон, а не листом, або вимкнути зовсім: «Налаштування» → «Сповіщення».',
-    }),
-  }
-}
-
 /**
  * Електронний чек покупцю (власник 2026-12-12: «на почту приходит сообщение от EBox … название магазина сперва потом фоп сумму
  * чека … но без вложенного чека»): лист від EBox, у темі й тексті — магазин, ФОП, сума; сам чек — на сторінці за кнопкою

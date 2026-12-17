@@ -28,9 +28,13 @@ function SelectValue({
   return <SelectPrimitive.Value data-slot="select-value" {...props} />
 }
 
+// EBox: bare — кнопка вибору, що перемикає, ЩО показано (магазин над списком, розділ налаштувань, «Хто» в журналі): без тла в
+// спокої, тло лише при наведенні, як у всіх кнопок (власник 2026-12-17: «вот такие кнопки тоже без фона только при наведение»).
+// Без bare — поле форми (назва над ним), тло має, як решта полів
 function SelectTrigger({
   className,
   size = "default",
+  bare = false,
   children,
   ...props
 }) {
@@ -39,7 +43,10 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        "flex w-fit items-center justify-between gap-2 rounded-ctl bg-gs-field px-4 text-left text-sm whitespace-nowrap text-gs-1000 transition-colors outline-none hover:bg-gs-field-hover focus-visible:bg-gs-field-hover data-[state=open]:bg-gs-field-hover disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:bg-destructive/10 data-[placeholder]:text-gs-placeholder data-[size=default]:h-10 data-[size=sm]:h-10 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-gs-900",
+        "flex w-fit items-center justify-between gap-2 rounded-ctl px-4 text-left text-sm whitespace-nowrap text-gs-1000 transition-colors outline-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:bg-destructive/10 data-[placeholder]:text-gs-placeholder data-[size=default]:h-10 data-[size=sm]:h-10 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-gs-900",
+        bare
+          ? "bg-transparent font-medium hover:bg-gs-a200 active:bg-gs-a200 focus-visible:bg-gs-a200 data-[state=open]:bg-gs-a200"
+          : "bg-gs-field hover:bg-gs-field-hover focus-visible:bg-gs-field-hover data-[state=open]:bg-gs-field-hover",
         className
       )}
       {...props}

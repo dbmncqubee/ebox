@@ -2,7 +2,7 @@
 //   node scripts/work-hours-selftest.mjs
 import assert from 'node:assert/strict'
 
-import { endAway, exceptAway, putAway, addDays, clockIn, dayMinutes, hasDatesAround, hasOwnSchedule, isOpenAny, isOpenOn, nextShiftStart, pointHoursOf, staffDayOf, staffSchedules, weekdayOfKey } from '../src/lib/work-hours.js'
+import { endAway, exceptAway, putAway, addDays, clockIn, dayMinutes, hasDatesAround, hasOwnSchedule, isOpenAny, isOpenOn, nextPlan, nextShiftStart, planOn, pointHoursOf, putPlan, staffDayOf, staffSchedules, weekdayOfKey } from '../src/lib/work-hours.js'
 
 const week = (from, to) => ({ days: Array.from({ length: 7 }, () => ({ from, to })) })
 const network = {
@@ -117,6 +117,28 @@ assert.deepEqual(staffDayOf(busy, 'boss', [], '2026-12-16').shifts, [{ at: 'b', 
 assert.equal(staffDayOf(busy, 'boss', [], '2026-12-17').kind, 'off')
 assert.equal(hasOwnSchedule(busy, 'boss'), true)
 console.log('✓ графік власника — лише заданий ним самим')
+// постійний графік (2/2, 5/2, «до дати») — без кінця, поки не змінять (власник 2026-12-17)
+const dayAt = (from, to) => [{ at: 'a', from, to }]
+const day12 = dayAt('09:00', '21:00')
+const turns = putPlan(undefined, { from: '2026-12-17', to: null, tpl: '2/2', days: [day12, day12, [], []] })
+const plan = (plans, more = {}) => ({ ...network, staffAccess: { u: { plans, ...more } } })
+const kinds = (net, from, n) => Array.from({ length: n }, (_, i) => (staffDayOf(net, 'u', ['a'], addDays(from, i)).kind === 'work' ? 1 : 0)).join('')
+assert.equal(kinds(plan(turns), '2026-12-17', 9), '110011001')
+assert.equal(kinds(plan(turns), addDays('2026-12-17', 400), 8), '11001100', 'через рік — та сама черга')
+assert.equal(staffDayOf(plan(turns), 'u', ['a'], '2026-12-17').planned, true)
+assert.equal(planOn(plan(turns), 'u', '2026-12-16'), null, 'до початку — як було')
+assert.ok(hasOwnSchedule(plan(turns), 'u') && hasDatesAround(plan(turns), 'u', '2030-01-01'))
+assert.ok(isOpenOn(plan(turns), 'u', ['a'], 'a', now('2026-12-18', '20:00')) && !isOpenOn(plan(turns), 'u', ['a'], 'a', now('2026-12-19', '12:00')), 'вихідний за графіком — зачинено')
+assert.equal(staffDayOf(plan(turns, { dates: { '2026-12-18': { off: 'vacation' } } }), 'u', ['a'], '2026-12-18').kind, 'vacation', 'запис на дату — сильніший')
+// 28-го за 2/2 — вихідний (17, 18, 21, 22, 25, 26, 29, 30 — робочі)
+const newYear = putPlan(turns, { from: '2026-12-27', to: '2026-12-28', tpl: '7/0', days: Array(7).fill(dayAt('10:00', '15:00')) })
+assert.equal(kinds(plan(newYear), '2026-12-25', 8), '11111100', 'до дати — поверх, далі знову 2/2')
+const later = putPlan(newYear, { from: '2026-12-28', to: null, tpl: '1/1', days: [day12, []] })
+assert.deepEqual(later.map((p) => [p.from, p.to]), [['2026-12-17', '2026-12-27'], ['2026-12-27', '2026-12-27'], ['2026-12-28', null]], 'новий без кінця — попередні лише до нього')
+assert.equal(nextPlan(plan(later), 'u', '2026-12-26').from, '2026-12-27')
+assert.equal(putPlan(later, { from: '2027-06-01', to: null, days: [day12] }, '2027-03-01').length, 2, 'давно минулі — забуто')
+assert.ok(!staffDayOf(plan([{ from: '2026-12-17', to: null, days: 'зіпсовано' }]), 'u', ['a'], '2026-12-17').planned)
+console.log('✓ постійний графік: 2/2 без кінця, до дати поверх, зміна графіка')
 const h = (from, to) => ({ from, to })
 assert.equal(dayMinutes([h('09:00', '18:30'), h('09:00', '18:30')]), 570, 'той самий час у двох магазинах — один раз')
 assert.equal(dayMinutes([h('09:00', '13:00'), h('12:00', '15:00'), h('16:00', '18:00')]), 480, 'перетин — один раз, перерва — ні')

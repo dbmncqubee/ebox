@@ -1,6 +1,6 @@
 /**
  * Сповіщення про зміни в дзвіночку (server/shift-notices.js, власник 2026-12-16): працівнику — «Завтра на роботу», «Завтра вихідний»,
- * «Графік змінено»; власнику, якщо ввімкнув, — «Завтра працюють: 3», «Графік змінено: Лисенко О.». Програма для Windows ще й показує їх сповіщенням Windows (пушів у програмі немає).
+ * «Графік змінено»; власнику, якщо ввімкнув, — «Завтра працюють: 3», «Графік змінено: Лисенко О.». Програма для Windows ще й показує їх сповіщенням Windows (пушів у програмі немає) — за налаштуваннями цього комп’ютера.
  */
 import { useSyncExternalStore } from 'react'
 
@@ -8,7 +8,7 @@ import { apiFetch } from '@/lib/api'
 import { getAccountToken, getCurrentUser, subscribe as subscribeAuth } from '@/lib/auth'
 import { getNetworksSnapshot } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
-import { isDesktopApp } from '@/lib/push'
+import { isDesktopApp, saveShiftSettings } from '@/lib/push'
 import { schedulePath } from '@/lib/routes'
 import { onNoticeChange } from '@/lib/sync'
 
@@ -20,18 +20,14 @@ export const shiftNoticePath = (n) => {
   return n.kind === 'team' || n.kind === 'staff' ? schedulePath(n.networkId) : `${schedulePath(n.networkId)}?day=${n.day}`
 }
 
-/* ---------- сповіщення Windows (лише програма): увімкнено, доки людина не вимкне на цьому комп’ютері ---------- */
+/* ---------- сповіщення Windows (лише програма): коли й що показувати, вирішує сервер за налаштуваннями цього комп’ютера ---------- */
 
-const toastKey = () => `ebox.shiftToast.${getCurrentUser()?.id ?? ''}`
-export function windowsToastOn() {
-  try {
-    return localStorage.getItem(toastKey()) !== 'off'
-  } catch {
-    return true
-  }
-}
-export function setWindowsToast(on) {
-  localStorage.setItem(toastKey(), on ? 'on' : 'off')
+// до 2026-12-17 «вимкнено на цьому комп’ютері» жило лише тут — перенести на сервер
+function moveOldToast() {
+  const key = `ebox.shiftToast.${getCurrentUser()?.id ?? ''}`
+  if (localStorage.getItem(key) !== 'off') return false
+  saveShiftSettings({ on: false }).then(() => localStorage.removeItem(key), () => {})
+  return true
 }
 
 // що вже показали на цьому комп’ютері — щоб після перезапуску програми не показувати вдруге
@@ -56,8 +52,10 @@ function takeNew(list) {
 
 function announce(list) {
   if (!isDesktopApp()) return
-  const fresh = takeNew(list)
-  if (!windowsToastOn()) return
+  const off = moveOldToast()
+  // later — час нагадування ще не настав (покажемо, коли настане), quiet — на цьому комп’ютері вимкнено
+  const fresh = takeNew(list.filter((n) => !n.later)).filter((n) => !n.quiet)
+  if (off) return
   // по одному кожного виду — найновіше
   for (const n of fresh.filter((x, i) => fresh.findIndex((y) => y.kind === x.kind) === i)) {
     try {

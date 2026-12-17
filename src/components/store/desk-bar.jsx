@@ -146,7 +146,7 @@ export function DeskBar({ storeId, desks, canClear, sellerOf = null, sellers = n
         onOpenChange={(open) => !open && setClosing(null)}
         title={`Закрити стіл ${closing?.number ?? ''}?`}
         description={`На ньому товарів: ${amount.format(closing?.count ?? 0)} — кошик цього столу очиститься.`}
-        confirmLabel="Закрити"
+        confirmLabel="Закрити стіл"
         onConfirm={() => closing && removeDesk(storeId, closing.desk)}
       />
     </div>

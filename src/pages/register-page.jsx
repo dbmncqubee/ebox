@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { AlertCircle, Loader2 } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -78,11 +78,13 @@ export function RegisterPage() {
     if (getFieldState('confirmPassword').isTouched) trigger('confirmPassword')
   }
 
-  if (challenge) return <CodeStep challenge={challenge} onBack={() => setChallenge(null)} />
+  if (challenge) return <CodeStep challenge={challenge} onBack={() => setChallenge(null)} onClose={addMode ? () => navigate('/') : undefined} />
 
   return (
     <AuthLayout width="max-w-xl">
       <AuthCard
+        onClose={addMode ? () => navigate('/') : undefined}
+        closeDisabled={isSubmitting}
         className="max-w-xl"
         title="Реєстрація"
         footer={
@@ -214,11 +216,6 @@ export function RegisterPage() {
               </a>
               .
             </p>
-            {addMode && (
-              <Button asChild variant="secondary" className="w-full">
-                <Link to="/">Скасувати</Link>
-              </Button>
-            )}
           </div>
         </form>
       </AuthCard>

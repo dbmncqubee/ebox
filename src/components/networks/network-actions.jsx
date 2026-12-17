@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Loader2, Pencil } from 'lucide-react'
+import { Loader2, Pencil, X } from 'lucide-react'
 
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { FormField } from '@/components/form-field'
@@ -15,7 +15,7 @@ import { networksPath } from '@/lib/routes'
 
 /*
  * Назва й видалення мережі, магазину й складу — на їхніх сторінках (рішення власника 2026-11-26, варіант «В», як Shopify, GitHub,
- * Google): «✎» біля назви в заголовку — назва (й адреса) стають полями прямо там, «Зберегти» / «Скасувати»; унизу сторінки —
+ * Google): «✎» біля назви в заголовку — назва (й адреса) стають полями прямо там, «Зберегти», закрити — ×; унизу сторінки —
  * червоний блок «Видалення» (магазин і склад — «В архів» або назавжди).
  */
 
@@ -69,7 +69,7 @@ export function EditTitleButton({ label, onClick }) {
   )
 }
 
-/** Назва (й адреса) полями замість заголовка — на всю ширину сторінки, одне під одним через 24px (власник 2026-12-09); Enter — зберегти, Esc — скасувати. */
+/** Назва (й адреса) полями замість заголовка — на всю ширину сторінки, одне під одним через 24px (власник 2026-12-09); Enter — зберегти, × або Esc — закрити. */
 export function TitleForm({ edit, onDone }) {
   const [values, setValues] = useState(() => Object.fromEntries(edit.fields.map((f) => [f.key, f.value ?? ''])))
   const [error, setError] = useState('')
@@ -87,7 +87,15 @@ export function TitleForm({ edit, onDone }) {
     }
   }
   return (
-    <form noValidate onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && !busy && onDone()} aria-label={edit.label} className="flex w-full flex-col gap-6">
+    <form noValidate onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && !busy && onDone()} aria-label={edit.label} className="flex w-full flex-col gap-3">
+      {/* як шапка вікна: що змінюємо — × праворуч (власник 2026-12-17: закривати лише ×, «Скасувати» немає) */}
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="min-w-0 text-2xl leading-tight font-semibold tracking-tight">{edit.label}</h1>
+        <Button type="button" variant="secondary" size="icon" className="shrink-0" aria-label="Закрити" disabled={busy} onClick={onDone}>
+          <X aria-hidden="true" />
+        </Button>
+      </div>
+      <div className="flex flex-col gap-6">
       {edit.fields.map((f, i) => (
         <FormField key={f.key} id={`title-${f.key}`} label={f.label} optional={f.optional} error={i === 0 ? error : ''}>
           {(fieldProps) => (
@@ -105,11 +113,8 @@ export function TitleForm({ edit, onDone }) {
           )}
         </FormField>
       ))}
-      {/* як у вікнах: у правому краю, другорядна ліворуч, головна — остання; між кнопками 12px */}
-      <div className="flex justify-end gap-3">
-        <Button type="button" variant="secondary" disabled={busy} onClick={onDone}>
-          Скасувати
-        </Button>
+      </div>
+      <div className="mt-3 flex justify-end">
         <Button type="submit" disabled={busy}>
           {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
           {busy ? 'Зберігаємо…' : 'Зберегти'}

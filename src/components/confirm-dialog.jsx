@@ -4,7 +4,6 @@ import { Loader2 } from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogAction,
-  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
@@ -13,10 +12,10 @@ import {
 } from '@/components/ui/alert-dialog'
 
 /**
- * Маленьке вікно підтвердження (AlertDialog) з «Скасувати» і головною дією; помилку дії показує тут же.
+ * Маленьке вікно підтвердження (AlertDialog) з × і головною дією; помилку дії показує тут же.
  * details — цифри рядками замість тексту: [[назва, значення, головне?]] (закриття зміни); description тоді лише для читачів екрана.
  */
-export function ConfirmDialog({ open, onOpenChange, title, description, details = null, confirmLabel, cancelLabel = 'Скасувати', confirmVariant = 'default', onConfirm }) {
+export function ConfirmDialog({ open, onOpenChange, title, description, details = null, confirmLabel, confirmVariant = 'default', onConfirm }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   // кожне відкриття — без помилки минулої спроби
@@ -42,7 +41,7 @@ export function ConfirmDialog({ open, onOpenChange, title, description, details 
 
   return (
     <AlertDialog open={open} onOpenChange={(value) => !busy && onOpenChange(value)}>
-      <AlertDialogContent className="gap-3">
+      <AlertDialogContent className="gap-3" closeDisabled={busy}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription className={details ? 'sr-only' : undefined}>{description}</AlertDialogDescription>
@@ -63,9 +62,6 @@ export function ConfirmDialog({ open, onOpenChange, title, description, details 
           </p>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel size="lg" disabled={busy}>
-            {cancelLabel}
-          </AlertDialogCancel>
           <AlertDialogAction size="lg" variant={confirmVariant} disabled={busy} onClick={confirm}>
             {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
             {confirmLabel}

@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useNetworks } from '@/hooks/use-networks'
 import { disablePush, enablePush, fetchShiftSettings, pushSupport, saveShiftSettings } from '@/lib/push'
-import { setWindowsToast, windowsToastOn, worksForOthers } from '@/lib/shift-notices'
+import { worksForOthers } from '@/lib/shift-notices'
 
 const TIMES = ['17:00', '18:00', '19:00', '20:00', '21:00', '22:00']
 const phone = () => /iPhone|Android.*Mobile/.test(navigator.userAgent)
@@ -37,9 +37,9 @@ function TimeSelect({ id, value, onChange }) {
 }
 
 /**
- * Вкладка «Сповіщення» — однакова в усіх, кожен налаштовує собі (власник 2026-12-16: «не у владельца а абсолютно у всех пользователей
- * просто чтобы он мог настроить себе напоминания»). Перший перемикач — про ЦЕЙ пристрій (браузер питає дозвіл), решта — про акаунт.
- * Працівнику приходить про його зміни (і лист, якщо сповіщень не ввімкнув), власнику — про його людей. Час — рівно під своїм перемикачем; вимкнули — поле сховалось («если переключатель выключить то поле скроетя»).
+ * Вкладка «Сповіщення» — усе лише про ЦЕЙ пристрій: на кожному свої налаштування, листів немає (власник 2026-12-17: «только пуш на
+ * устрйове! при чем на каждом устройстве своя настройка уведомления!»). Однакова в усіх: працівнику приходить про його зміни, власнику —
+ * про його людей. Вимкнули перемикач — те, що під ним, сховалось («если переключатель выключить то поле скроетя»).
  */
 export function NotificationsTab() {
   const networks = useNetworks()
@@ -47,7 +47,6 @@ export function NotificationsTab() {
   const owner = !employee || networks.some((n) => n.access?.isOwner)
   const [state, setState] = useState(null)
   const [support, setSupport] = useState(pushSupport)
-  const [toast, setToast] = useState(windowsToastOn)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -74,11 +73,10 @@ export function NotificationsTab() {
     setBusy(true)
     setError('')
     try {
-      if (on) await enablePush(state.key)
+      if (support === 'app') await saveShiftSettings({ on })
+      else if (on) await enablePush(state.key)
       else await disablePush()
-      // увімкнули вперше — одразу обидва: інакше пристрій увімкнено, а приходити нема чому
-      const first = on && !state.chosen ? await saveShiftSettings({ evening: true, changes: true }) : {}
-      setState((s) => ({ ...s, ...first, on }))
+      setState((s) => ({ ...s, on }))
     } catch (err) {
       setError(err.message)
     } finally {
@@ -111,6 +109,7 @@ export function NotificationsTab() {
   }
 
   const here = phone() ? 'На цьому телефоні' : support === 'app' ? 'На цьому комп’ютері' : 'На цьому пристрої'
+  const can = support === 'ready' || support === 'app'
   return (
     <div className={PAGE}>
       <Blocks
@@ -119,19 +118,14 @@ export function NotificationsTab() {
             title: 'Сповіщення про зміни',
             content: (
               <FormBox>
-                {support === 'ready' && (
-                  <SwitchRow id="push-here" label={here} description="Приходять, навіть коли EBox закрито" checked={state.on} disabled={busy} onChange={toggleDevice} />
-                )}
-                {support === 'app' && (
+                {can && (
                   <SwitchRow
                     id="push-here"
                     label={here}
-                    description="Сповіщення Windows, коли програма відкрита або в треї"
-                    checked={toast}
-                    onChange={(on) => {
-                      setWindowsToast(on)
-                      setToast(on)
-                    }}
+                    description={`${support === 'app' ? 'Коли програма відкрита або в треї' : 'Навіть коли EBox закрито'}. На кожному пристрої — свої налаштування`}
+                    checked={state.on}
+                    disabled={busy}
+                    onChange={toggleDevice}
                   />
                 )}
                 {support === 'denied' && <SettingRow label={here} hint="Сповіщення заборонено в браузері. Дозвольте їх для ebox.org.ua у налаштуваннях сайту й відкрийте цю сторінку знову." />}
@@ -145,18 +139,19 @@ export function NotificationsTab() {
                     </ol>
                   </SettingRow>
                 )}
-                <SwitchRow
-                  id="shift-evening"
-                  label="Нагадувати про завтра"
-                  description={owner ? (employee ? 'Увечері: ваша зміна і хто ще працює' : 'Увечері: хто працює, о котрій і де') : 'Увечері перед робочим днем і перед першим вихідним'}
-                  checked={state.evening}
-                  onChange={(evening) => save({ evening })}
-                >
-                  {state.evening && <TimeSelect id="shift-at" value={state.at} onChange={(at) => save({ at })} />}
-                </SwitchRow>
-                <SwitchRow id="shift-changes" label="Зміни в графіку" description="Одразу, коли графік змінили" checked={state.changes} onChange={(changes) => save({ changes })} />
-                {employee && state.mailReady && (
-                  <SwitchRow id="shift-mail" label="Лист на пошту" description="Лише коли сповіщення не ввімкнено на жодному телефоні чи в браузері" checked={state.mail} onChange={(mail) => save({ mail })} />
+                {can && state.on && (
+                  <>
+                    <SwitchRow
+                      id="shift-evening"
+                      label="Нагадувати про завтра"
+                      description={owner ? (employee ? 'Увечері: ваша зміна і хто ще працює' : 'Увечері: хто працює, о котрій і де') : 'Увечері перед робочим днем і перед першим вихідним'}
+                      checked={state.evening}
+                      onChange={(evening) => save({ evening })}
+                    >
+                      {state.evening && <TimeSelect id="shift-at" value={state.at} onChange={(at) => save({ at })} />}
+                    </SwitchRow>
+                    <SwitchRow id="shift-changes" label="Зміни в графіку" description="Одразу, коли графік змінили" checked={state.changes} onChange={(changes) => save({ changes })} />
+                  </>
                 )}
               </FormBox>
             ),

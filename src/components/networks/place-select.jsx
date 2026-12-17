@@ -31,7 +31,7 @@ export function AwayPlace({ choice }) {
 export function PlaceSelect({ places, value, onChange, all = true, allLabel = 'Уся мережа', label = 'Магазин або склад', className }) {
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger aria-label={label} className={cn('w-full sm:w-56', className)}>
+      <SelectTrigger bare aria-label={label} className={cn('w-full sm:w-56', className)}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent position="popper">

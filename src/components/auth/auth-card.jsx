@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
  * Край карточки → содержимое: 16px (p-4).
  * Шапка → форма → подвал: 24px (gap-4). Заголовок → подзаголовок: 6px (gap-1.5).
  */
-export function AuthCard({ title, footer, onClose, className, children }) {
+export function AuthCard({ title, footer, onClose, closeDisabled = false, className, children }) {
   return (
     <Card className={cn('w-full gap-3 p-3', className)}>
       <CardHeader className="gap-1.5 px-0">
@@ -25,7 +25,7 @@ export function AuthCard({ title, footer, onClose, className, children }) {
             <h1 className="text-xl leading-tight font-semibold tracking-tight">{title}</h1>
           </CardTitle>
           {onClose && (
-            <Button type="button" variant="secondary" size="icon-sm" className="shrink-0" aria-label="Закрити" onClick={onClose}>
+            <Button type="button" variant="secondary" size="icon-sm" className="shrink-0" aria-label="Закрити" disabled={closeDisabled} onClick={onClose}>
               <XIcon aria-hidden="true" />
             </Button>
           )}

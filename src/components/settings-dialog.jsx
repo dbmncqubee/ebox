@@ -177,6 +177,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
         {place && <PlaceHeading place={place} className="pr-12" />}
         <Select value={tab} onValueChange={onSelectTab}>
           <SelectTrigger
+            bare
             aria-label="Розділ налаштувань"
             className="w-full"
           >

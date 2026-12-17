@@ -440,7 +440,7 @@ function hoursState(network, userId, now = clockIn(TZ)) {
   const allowUntil = network.staffAccess?.[userId]?.allowUntil
   if (allowUntil && new Date(allowUntil) > new Date()) return { all: false, closed: [] }
   const places = placesOf(network, userId)
-  // графік за датами (вихідний, відпустка, день у двох точках — staffAccess[id].dates, власник 2026-12-13): є записи на
+  // графік за датами (вихідний, відпустка, день у двох точках — staffAccess[id].dates, власник 2026-12-13; постійний графік 2/2, 5/2 — plans): є записи на
   // вчора, сьогодні чи завтра — перевіряємо по днях; інакше — як раніше, за тижнем
   if (now.date && hasDatesAround(network, userId, now.date)) {
     const list = places.length ? places : [...(network.stores ?? []), ...(network.warehouses ?? [])].map((p) => p.id)
@@ -502,7 +502,7 @@ export async function restrictionsOf(user) {
         result[id] = { code: 'OUT_OF_HOURS', message: `Зараз неробочий час. Ви тимчасово не працюєте${until}.` }
         continue
       }
-      const next = data.staffAccess?.[user.id]?.dates || data.staffAccess?.[user.id]?.away
+      const next = data.staffAccess?.[user.id]?.dates || data.staffAccess?.[user.id]?.away || data.staffAccess?.[user.id]?.plans
         ? nextShiftStart(data, user.id, placesOf(data, user.id), clock)
         : nextOpening(schedulesOf(data, user.id).filter(Boolean), clock.weekday, clock.minutes)
       result[id] = { code: 'OUT_OF_HOURS', message: next ? `Зараз неробочий час. Робота — ${next}.` : 'Зараз неробочий час.' }

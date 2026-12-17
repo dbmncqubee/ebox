@@ -17,7 +17,7 @@ import { cn, newId } from '@/lib/utils'
  * Немає зв’язку з терміналом (не відповідає / вимкнено / обрив) — вікно «Термінал не відповідає» (рішення власника
  * 2026-12-02): «Перевірити з’єднання ще раз» або «Ручне введення», ✕ у куті — скасувати; якщо вже відомо, що термінал не
  * на зв’язку (значок у шапці кошика червоний), — це вікно одразу, без спроби з’єднатися. Обрив, коли сума вже на
- * терміналі, — ще й попередження перевірити чек термінала. Відмова банку — «Скасувати» або «Спробувати ще раз».
+ * терміналі, — ще й попередження перевірити чек термінала. Відмова банку — × або «Спробувати ще раз».
  *
  * Телефон і браузер (terminal.connection 'remote'): сума йде сама на термінал каси, до якої підключено цей пристрій, — вибору
  * немає (власник 2026-12-16; lib/terminal-remote). Не на зв’язку чи зайнятий — «Термінал не знайдено» / «Термінал зайнятий»:
@@ -271,8 +271,9 @@ function TerminalPayDialog({ state, ...props }) {
   return (
     <AlertDialog open={Boolean(state)}>
       <AlertDialogContent
+        showCloseButton={false}
         onEscapeKeyDown={(event) => event.preventDefault()}
-        className="relative flex flex-col items-center gap-3 rounded-window p-2 text-center sm:max-w-sm"
+        className="flex flex-col items-center gap-3 rounded-window p-2 text-center sm:max-w-sm"
       >
         <TerminalPayView view={view} {...props} />
       </AlertDialogContent>
@@ -285,7 +286,7 @@ function TerminalPayDialog({ state, ...props }) {
  *   з’єднання → «Прикладіть картку до термінала» і сума → (скасування) → відповідь;
  *   не відповідає / не знайдено / зайнятий — ✕ у куті (скасувати) і кнопки одна під одною: «Перевірити з’єднання
  *   ще раз» (головна) і «Ручне введення» («Оплата на терміналі вручну» на телефоні);
- *   відмова банку — «Скасувати» / «Спробувати ще раз».
+ *   відмова банку — × у куті (закрити) і «Спробувати ще раз».
  */
 function TerminalPayView({ view, inline = false, onInterrupt, onRetry, onManual, onCancel, onNotPaid, remote = false }) {
   // у панелі — звичайні елементи (заголовок, опис і кнопки вікна працюють лише всередині вікна)
@@ -340,8 +341,8 @@ function TerminalPayView({ view, inline = false, onInterrupt, onRetry, onManual,
     text = view.error?.message || 'Термінал відхилив операцію.'
   }
   const Icon = icon
-  // ✕ у куті — скасувати (вікна з вибором: не відповідає, не знайдено)
-  const closable = unavailable || notFound
+  // ✕ у куті — скасувати (не відповідає, не знайдено, відмова банку)
+  const closable = unavailable || notFound || failed
   const manualLabel = remote ? (refund ? 'Повернення на терміналі вручну' : 'Оплата на терміналі вручну') : 'Ручне введення'
 
   // у панелі (власник 2026-12-05: «в стиле всего сайта… по центру панели, а не вверху, с кнопкой отменить»; «не должно остаться
@@ -357,7 +358,7 @@ function TerminalPayView({ view, inline = false, onInterrupt, onRetry, onManual,
   return (
       <Box {...boxProps}>
         {closable && !inline && (
-          <Button type="button" variant="secondary" size="icon-sm" aria-label={refund ? 'Скасувати повернення' : 'Скасувати оплату'} className="absolute top-3 right-3 z-20" onClick={onCancel}>
+          <Button type="button" variant="secondary" size="icon-sm" aria-label={failed ? 'Закрити' : refund ? 'Скасувати повернення' : 'Скасувати оплату'} className="absolute top-3 right-3 z-20" onClick={onCancel}>
             <XIcon aria-hidden="true" />
           </Button>
         )}
@@ -366,12 +367,12 @@ function TerminalPayView({ view, inline = false, onInterrupt, onRetry, onManual,
           <Icon className="size-7" aria-hidden="true" />
         </span>
         <div className="flex flex-col items-center gap-3">
-          <Title className="text-lg leading-snug font-semibold">{title}</Title>
+          <Title className={cn('text-lg leading-snug font-semibold', !inline && 'p-0')}>{title}</Title>
           <span className="text-3xl leading-tight font-bold tracking-tight tabular-nums">{formatUah(view.amount)}</span>
         </div>
         <Describe asChild>
-          <div role="status" className="flex items-start justify-center gap-2 text-sm text-muted-foreground">
-            {working && <Loader2 className={cn('mt-0.5 size-4 shrink-0 animate-spin', view.stage === 'waiting' && 'text-primary')} aria-hidden="true" />}
+          <div role="status" className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+            {working && <Loader2 className={cn('size-4 shrink-0 animate-spin', view.stage === 'waiting' && 'text-primary')} aria-hidden="true" />}
             <span>{text}</span>
           </div>
         </Describe>
@@ -425,16 +426,13 @@ function TerminalPayView({ view, inline = false, onInterrupt, onRetry, onManual,
             </>
           ) : (
             <>
-              <Button type="button" variant="secondary" onClick={onCancel}>
-                Скасувати
-              </Button>
               <Button type="button" onClick={onRetry}>
                 Спробувати ще раз
               </Button>
             </>
           )}
           {/* у панелі немає ✕ у куті — «Скасувати…» кнопкою внизу */}
-          {inline && closable && (
+          {inline && (unavailable || notFound) && (
             <Button type="button" variant="secondary" className={wide} onClick={onCancel}>
               {cancelLabel}
             </Button>

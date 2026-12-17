@@ -70,7 +70,7 @@ export function ForgotPage() {
         <AuthCard className="max-w-sm" title="Перевірте пошту" footer={<p><TextLink to="/login">Повернутися до входу</TextLink></p>}>
           <div className="flex flex-col gap-3">
             <ServerError message={error} />
-            <div className="flex items-start gap-3">
+            <div className="flex items-center gap-3">
               <span className="flex size-10 shrink-0 items-center justify-center rounded-ctl bg-gs-field">
                 <Mail className="size-5" aria-hidden="true" />
               </span>

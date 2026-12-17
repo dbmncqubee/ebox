@@ -192,7 +192,7 @@ export function JournalPage() {
         />
         {places.length > 1 && (
           <Select value={place} onValueChange={setPlace}>
-            <SelectTrigger aria-label="Місце" className="w-60 max-sm:w-full">
+            <SelectTrigger bare aria-label="Місце" className="w-60 max-sm:w-full">
               <SelectValue>{placeLabel()}</SelectValue>
             </SelectTrigger>
             <SelectContent position="popper" className="max-h-80">
@@ -222,7 +222,7 @@ export function JournalPage() {
         )}
         {people.size > 1 && (
           <Select value={person} onValueChange={setPerson}>
-            <SelectTrigger aria-label="Хто" className="w-52 max-sm:w-full">
+            <SelectTrigger bare aria-label="Хто" className="w-52 max-sm:w-full">
               <SelectValue>{person === ALL ? 'Усі люди' : people.get(person)}</SelectValue>
             </SelectTrigger>
             <SelectContent position="popper" className="max-h-80">

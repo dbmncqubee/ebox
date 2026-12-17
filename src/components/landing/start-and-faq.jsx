@@ -99,8 +99,8 @@ export function FaqSection({ faq, screen, Reveal }) {
         </Reveal>
         <Reveal as="dl" className="flex flex-col divide-y border-y">
           {faq.map(({ q, a, icon: Icon }) => (
-            <div key={q} className="flex gap-3 py-6">
-              {Icon && <Icon className="mt-0.5 size-5 shrink-0 text-gs-accent-ink" />}
+            <div key={q} className="flex items-center gap-3 py-6">
+              {Icon && <Icon className="size-5 shrink-0 text-gs-accent-ink" />}
               <div>
                 <dt className="text-base font-semibold">{q}</dt>
                 <dd className="mt-1 text-sm text-muted-foreground">{a}</dd>

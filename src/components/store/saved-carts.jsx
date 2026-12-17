@@ -486,8 +486,8 @@ function SavedCartDetails({ cart, network, customers, productById, returned, onB
 }
 
 /**
- * Дії внизу панелі для відкладеного кошика: «Відкрити на столі» / «Видати» / «Скасувати». З передоплатою: «Видати — доплатити Z»
- * (кошик на стіл: остаточний чек), «Внести ще…» (стіл: ще частина) і «Скасувати» — спершу повернення кожного чека передоплати
+ * Дії внизу панелі для відкладеного кошика: «Відкрити на столі» / «Видати» / «Скасувати кошик». З передоплатою: «Видати — доплатити Z»
+ * (кошик на стіл: остаточний чек), «Внести ще…» (стіл: ще частина) і «Скасувати кошик» — спершу повернення кожного чека передоплати
  * (onRefund — вікно повернення з цим чеком), коли все повернено — скасувати кошик.
  */
 export function SavedCartActions({ cart, selling, returned = null, onOpen, onIssue, onCancel, onRefund }) {
@@ -501,7 +501,7 @@ export function SavedCartActions({ cart, selling, returned = null, onOpen, onIss
         <div className="flex flex-wrap justify-end gap-3">
           <Button type="button" variant="danger" onClick={() => (next ? onRefund(next.receiptId) : setCancelling(true))}>
             <Undo2 aria-hidden="true" />
-            Скасувати
+            Скасувати кошик
           </Button>
           <Button type="button" variant="outline" disabled={!selling || !(part.left > 0)} onClick={() => onOpen({ next: true })}>
             <Plus aria-hidden="true" />
@@ -514,7 +514,7 @@ export function SavedCartActions({ cart, selling, returned = null, onOpen, onIss
         </div>
         <p className="text-xs text-muted-foreground">
           {next
-            ? `«Скасувати» — спершу повернення чека №${next.number ?? ''} (${formatUah(next.amount)} покупцю)${part.live.length > 1 ? `, далі решти внесеного` : ''}; коли все повернено — кошик скасовано.`
+            ? `«Скасувати кошик» — спершу повернення чека №${next.number ?? ''} (${formatUah(next.amount)} покупцю)${part.live.length > 1 ? `, далі решти внесеного` : ''}; коли все повернено — кошик скасовано.`
             : 'Усе внесене повернено — кошик можна скасувати.'}
         </p>
         {!selling && <p className="text-xs text-muted-foreground">Відкрийте зміну, щоб доплатити й видати.</p>}
@@ -535,7 +535,7 @@ export function SavedCartActions({ cart, selling, returned = null, onOpen, onIss
         // чек оплати повернули (гроші покупцю віддано) — видавати нічого; лише скасувати кошик
         <>
           <Button type="button" variant="danger" className="self-end" onClick={() => setCancelling(true)}>
-            Скасувати
+            Скасувати кошик
           </Button>
           <p className="text-xs text-muted-foreground">Чек оплати повернено — видати кошик не можна.</p>
           <ConfirmDialog
@@ -561,7 +561,7 @@ export function SavedCartActions({ cart, selling, returned = null, onOpen, onIss
         <>
           <div className="flex flex-wrap justify-end gap-3">
             <Button type="button" variant="danger" onClick={() => setCancelling(true)}>
-              Скасувати
+              Скасувати кошик
             </Button>
             <Button type="button" disabled={!selling} onClick={() => onOpen({ next: false })}>
               <ShoppingCart aria-hidden="true" />

@@ -429,7 +429,7 @@ function PlaceTile({ networks, network, onNavigate }) {
   )
 }
 
-/** Значок-кнопка панелі (сповіщення, замок, шестерня): з тлом, як усі кнопки — без тла лише кнопки в полях (власник 2026-11-26). */
+/** Значок-кнопка панелі (сповіщення, замок, шестерня): без тла в спокої, як усі кнопки (власник 2026-12-17). */
 const ICON_BUTTON = cn(buttonVariants({ variant: 'secondary', size: 'icon' }), 'relative')
 
 /** Шестерня внизу — лише налаштування самої людини (рішення власника 2026-11-25). */
@@ -779,7 +779,7 @@ function PhonePlaceRow({ onNavigate }) {
           onNavigate()
           setOpenMobile(true)
         }}
-        className={cn(PHONE_PILL, 'flex-1 text-sm')}
+        className={PHONE_ROW}
       >
         {atWork ? <Store aria-hidden="true" className="size-4 shrink-0" /> : <BusinessIcon network={network} className="size-4 shrink-0" />}
         <span className="min-w-0 shrink truncate text-sm font-medium">{title}</span>
@@ -793,7 +793,7 @@ function PhonePlaceRow({ onNavigate }) {
 }
 
 const PHONE_ROW =
-  'flex h-10 w-full min-w-0 items-center gap-2 rounded-full bg-gs-a200 px-3.5 text-left text-sm font-medium outline-hidden transition-colors hover:bg-gs-a400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-4 [&_svg]:shrink-0'
+  'flex h-10 w-full min-w-0 items-center gap-2 rounded-full px-3.5 text-left text-sm font-medium outline-hidden transition-colors hover:bg-gs-a200 active:bg-gs-a200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-4 [&_svg]:shrink-0'
 // кнопки — прямо на шторці, без панелей-карток (власник 2026-12-10: «удали кнопки из панелей они сразу должны быть на окне
 // меню … оставь группы кнопок мережа продаж»): від краю шторки 12px і між кнопками 12px; групи — підписом над кнопками
 const PHONE_LIST = 'flex flex-col gap-3 text-card-foreground'
@@ -865,86 +865,56 @@ function PhonePlaces({ onNavigate }) {
   )
 }
 
-// «Ще» — «пігулки» 40px у дві колонки, групами, як у панелі ПК (власник 2026-12-17: «в стиле сайта соблюдай отступы» — варіант C);
-// тло — як у всіх кнопок; від краю шторки й між кнопками — 12px, довга назва — у два рядки
-const PHONE_PILL =
-  'flex h-10 min-w-0 items-center gap-2 rounded-full bg-gs-a200 px-3.5 max-[359px]:gap-1.5 max-[359px]:px-2.5 text-left text-small leading-4 font-medium text-gs-1000 outline-hidden transition-colors hover:bg-gs-a400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-4 [&_svg]:shrink-0'
-
-function PhonePill({ item, current, count = 0, onNavigate }) {
-  return (
-    <NavLink to={item.to} end onClick={onNavigate} aria-current={current ? 'page' : undefined} className={cn(PHONE_PILL, current && 'bg-gs-accent font-semibold text-gs-accent-fg hover:bg-gs-accent')}>
-      <item.icon aria-hidden="true" />
-      <span className="line-clamp-2 min-w-0 flex-1">{item.label}</span>
-      <CountBadge count={count} />
-    </NavLink>
-  )
-}
-
-/** Шторка «Ще»: місце → пошук → решта розділів групами → внизу профіль, блокування, сповіщення й налаштування, як у панелі ПК. */
+/**
+ * Шторка «Ще»: місце → решта розділів групами, по одній кнопці в рядку (власник 2026-12-17: «1 кнопка в 1 строчку друг под
+ * другом … группы оставь»; до того — дві колонки) → внизу профіль, блокування, сповіщення й налаштування, як у панелі ПК. Список
+ * довший за екран — прокручується, а місце вгорі й нижній ряд завжди видно. Пошуку тут немає (власник 2026-12-17: «на телефоне удали
+ * поиск в меню»).
+ */
 function PhoneMore({ more, badge, pathname, onNavigate }) {
   const notes = useVisibleNotifications().list
   const { total: settingsDots, first: settingsTab } = useSettingsDots()
-  const navigate = useNavigate()
   const openAccountSettings = useAccountSettings()
   const { enabled: canLock } = useLock()
   const whatsNew = useWhatsNewUnseen()
-  const [query, setQuery] = useState('')
-  const results = useMenuSearch(query)
   const run = (fn) => () => {
     onNavigate()
     fn()
   }
   return (
     <div className="flex flex-col gap-3">
-      <PhonePlaceRow onNavigate={onNavigate} />
-      <SearchInput query={query} setQuery={setQuery} results={results} go={(to) => run(() => navigate(to))()} placeholder="Пошук розділів, точок і товарів" />
-      {results ? (
-        results.length ? (
-          results.map((group) => (
-            <div key={group.title} className="flex flex-col gap-3">
-              <div className={PHONE_LABEL}>{group.title}</div>
-              <div className={PHONE_LIST}>
-                {group.items.map((item) => (
-                  <PhoneLink key={item.key} to={item.to} icon={<item.icon aria-hidden="true" />} label={item.label} sub={item.sub} current={isCurrent(pathname, item)} onNavigate={onNavigate} />
-                ))}
-              </div>
-            </div>
-          ))
-        ) : (
-          <p className="py-3 text-center text-sm text-muted-foreground">Нічого не знайдено</p>
-        )
-      ) : (
-        <>
-          {more.map((group) => (
-            <div key={group.key} role={group.title ? 'group' : undefined} aria-label={group.title} className="flex flex-col gap-3">
-              {group.title && <div className={cn(PHONE_LABEL, 'pt-1')}>{group.title}</div>}
-              <div className="grid grid-cols-2 gap-3">
-                {group.items.map((item) => (
-                  <PhonePill key={item.key} item={item} current={isCurrent(pathname, item)} count={badge(item)} onNavigate={onNavigate} />
-                ))}
-              </div>
-            </div>
-          ))}
-          <div className="flex items-center gap-3">
-            <ProfileMenu pill onNavigate={onNavigate} />
-            {canLock && (
-              <Button variant="outline" size="icon" aria-label="Заблокувати" onClick={run(lockDevice)}>
-                <Lock aria-hidden="true" />
-              </Button>
-            )}
-            <Button variant="outline" size="icon" aria-haspopup="dialog" aria-label={notes.length ? `Сповіщення: ${notes.length}` : whatsNew ? 'Сповіщення, є нове' : 'Сповіщення'} className="relative" onClick={run(openNotifications)}>
-              <Bell aria-hidden="true" />
-              <CountBadge count={notes.length} className="absolute -top-1 -right-1 h-4.5 min-w-4.5 px-1 text-2xs" />
-              {/* «Що нового» — першим рядком у «Сповіщеннях» (власник 2026-12-12: «на телефоне удали новое все также в уведомлениях»); не відкривали — синій кружок */}
-              {whatsNew && notes.length === 0 && <span aria-hidden="true" className="absolute top-2 right-2 size-2 rounded-full bg-gs-accent" />}
-            </Button>
-            <Button variant="outline" size="icon" aria-haspopup="dialog" aria-label={settingsDots ? `Налаштування, чекає справ: ${settingsDots}` : 'Налаштування'} className="relative" onClick={run(() => openAccountSettings(settingsTab))}>
-              <Settings aria-hidden="true" />
-              <CountBadge count={settingsDots} dot className="top-2 right-2" />
-            </Button>
+      {/* магазин і каса — закріплені вгорі, розділи прокручуються під ними (власник 2026-12-17: «поле выбор сети закрепи») */}
+      <div className="sticky -top-3 z-10 -mx-3 -mt-3 -mb-3 bg-popover px-3 pt-3 pb-3">
+        <PhonePlaceRow onNavigate={onNavigate} />
+      </div>
+      {more.map((group) => (
+        <div key={group.key} role={group.title ? 'group' : undefined} aria-label={group.title} className="flex flex-col gap-3">
+          {group.title && <div className={cn(PHONE_LABEL, 'pt-1')}>{group.title}</div>}
+          <div className={PHONE_LIST}>
+            {group.items.map((item) => (
+              <PhoneLink key={item.key} to={item.to} icon={<item.icon aria-hidden="true" />} label={item.label} current={isCurrent(pathname, item)} count={badge(item)} onNavigate={onNavigate} />
+            ))}
           </div>
-        </>
-      )}
+        </div>
+      ))}
+      <div className="sticky -bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-10 -mx-3 -mt-3 -mb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center gap-3 bg-popover px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <ProfileMenu pill onNavigate={onNavigate} />
+        {canLock && (
+          <Button variant="outline" size="icon" aria-label="Заблокувати" onClick={run(lockDevice)}>
+            <Lock aria-hidden="true" />
+          </Button>
+        )}
+        <Button variant="outline" size="icon" aria-haspopup="dialog" aria-label={notes.length ? `Сповіщення: ${notes.length}` : whatsNew ? 'Сповіщення, є нове' : 'Сповіщення'} className="relative" onClick={run(openNotifications)}>
+          <Bell aria-hidden="true" />
+          <CountBadge count={notes.length} className="absolute -top-1 -right-1 h-4.5 min-w-4.5 px-1 text-2xs" />
+          {/* «Що нового» — першим рядком у «Сповіщеннях» (власник 2026-12-12: «на телефоне удали новое все также в уведомлениях»); не відкривали — синій кружок */}
+          {whatsNew && notes.length === 0 && <span aria-hidden="true" className="absolute top-2 right-2 size-2 rounded-full bg-gs-accent" />}
+        </Button>
+        <Button variant="outline" size="icon" aria-haspopup="dialog" aria-label={settingsDots ? `Налаштування, чекає справ: ${settingsDots}` : 'Налаштування'} className="relative" onClick={run(() => openAccountSettings(settingsTab))}>
+          <Settings aria-hidden="true" />
+          <CountBadge count={settingsDots} dot className="top-2 right-2" />
+        </Button>
+      </div>
     </div>
   )
 }
@@ -1004,7 +974,7 @@ export function MobileTabBar() {
           <span>Ще</span>
         </button>
       </nav>
-      <PhoneSheet open={moreOpen} onOpenChange={setMoreOpen} title="Ще" description="Пошук, інші розділи, налаштування й профіль">
+      <PhoneSheet open={moreOpen} onOpenChange={setMoreOpen} title="Ще" description="Інші розділи, налаштування й профіль">
         <PhoneMore more={more} badge={badge} pathname={pathname} onNavigate={() => setMoreOpen(false)} />
       </PhoneSheet>
     </>

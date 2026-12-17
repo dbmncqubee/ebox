@@ -21,11 +21,12 @@ const OverlayContext = createContext(null)
  * ПК (з lg): займає ВСЮ робочу область — відступи робочої області знімаємо, вміст прокручується сам.
  *   overlay (деталі: товар, чек, покупець, документ — рішення власника 2026-11-21): вміст ЗАВЖДИ на всю ширину,
  *     панель 384px виїжджає справа ПОВЕРХ таблиці й нічого не зсуває; закрита — схована за правим краєм.
- *   без overlay (кошик каси, документ обліку — панель потрібна постійно): колонка 384px праворуч, вміст ліворуч.
+ *   без overlay (кошик каси, документ обліку — панель потрібна постійно): колонка 384px праворуч, вміст ліворуч;
+ *     narrow — 320px (день у «Графіку»: календарю потрібна ширина).
  * Телефон і планшет: колонка на висоту екрана (пошук і кнопки на місці, таблиця прокручується сама);
  * панель виїжджає справа на весь екран (SidePanel).
  */
-export function StoreLayout({ children, panel, hasPanel, header, overlay = false }) {
+export function StoreLayout({ children, panel, hasPanel, header, overlay = false, narrow = false }) {
   const wide = useWideScreen()
   // overlay: гортають таблицю (колесо, палець, смуга прокрутки) — відкрита панель ховається сама (рішення власника
   // 2026-11-21). Прокрутка, яку робить сама програма (стрілки ↑ / ↓ ведуть до вибраного рядка), панель НЕ ховає:
@@ -73,7 +74,7 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
       className={cn(
         '-m-3 grid h-dvh',
         // overflow-clip, а не hidden: закрита панель (за правим краєм) не може «прокрутити» сторінку вбік, коли в неї йде фокус
-        overlay ? 'relative grid-cols-1 overflow-clip' : hasPanel ? 'grid-cols-[minmax(0,1fr)_24rem]' : 'grid-cols-1'
+        overlay ? 'relative grid-cols-1 overflow-clip' : hasPanel ? (narrow ? 'grid-cols-[minmax(0,1fr)_20rem]' : 'grid-cols-[minmax(0,1fr)_24rem]') : 'grid-cols-1'
       )}
     >
       {/* блоки не стискаються (рамка таблиці з overflow-hidden інакше обрізала б рядки) — колонка прокручується.

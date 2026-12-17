@@ -297,7 +297,7 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/terminal/result') return send(res, 200, await terminals.result(who, await body(SMALL_BODY))), true
     // сповіщення про зміни й пуш на цей пристрій (server/shift-notices.js, push.js) — і поза робочим часом: саме тоді їх і вмикають
     if (route === 'GET /api/shift-notices') return send(res, 200, await shiftNotices.notices(who)), true
-    if (route === 'POST /api/shift-notices/state') return send(res, 200, { ...(await shiftNotices.readPrefs(who.user)), ...(await push.state(who, await readBody(req, SMALL_BODY))) }), true
+    if (route === 'POST /api/shift-notices/state') return send(res, 200, await shiftNotices.state(who, await readBody(req, SMALL_BODY))), true
     if (route === 'POST /api/shift-notices/prefs') return send(res, 200, await shiftNotices.savePrefs(who, await readBody(req, SMALL_BODY))), true
     if (route === 'POST /api/push/subscribe') return send(res, 200, await push.subscribe(who, await readBody(req, SMALL_BODY))), true
     if (route === 'POST /api/push/unsubscribe') return send(res, 200, await push.unsubscribe(who, await readBody(req, SMALL_BODY))), true
