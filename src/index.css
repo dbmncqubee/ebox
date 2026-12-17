@@ -73,26 +73,21 @@
   --primary: var(--gs-gray-1000);
   --primary-foreground: var(--gs-bg-100);
   --secondary: var(--gs-alpha-100);
-  --muted: var(--gs-gray-100);
   --muted-foreground: var(--gs-gray-900);
   --accent: var(--gs-alpha-100);
   --accent-foreground: var(--gs-gray-1000);
   --destructive: var(--gs-red-fg);
   --border: var(--gs-line);
-  --input: var(--gs-line);
   --ring: var(--gs-blue-700);
   --sidebar: #f4f4f5;
   --sidebar-primary: var(--gs-gray-1000);
   --sidebar-primary-foreground: var(--gs-bg-100);
   --surface: var(--card);
-  --raised: var(--gs-gray-100);
-  --control: var(--gs-bg-100);
 }
 
 /* Темна тема — атрибут data-theme="dark" на <html> (вкладка «Вигляд»: системна / світла / темна; lib/theme.js) */
 :root[data-theme="dark"] {
   --surface: var(--card);
-  --raised: var(--gs-gray-100);
   --gs-bg-100: #131316;
   --gs-bg-200: #09090b;
   --gs-gray-100: #1c1c1f;
@@ -147,13 +142,11 @@
   --primary: var(--gs-gray-1000);
   --primary-foreground: var(--gs-bg-100);
   --secondary: var(--gs-alpha-100);
-  --muted: var(--gs-gray-100);
   --muted-foreground: var(--gs-gray-900);
   --accent: var(--gs-alpha-100);
   --accent-foreground: var(--gs-gray-1000);
   --destructive: var(--gs-red-fg);
   --border: var(--gs-line);
-  --input: var(--gs-line);
   --ring: var(--gs-blue-700);
   --sidebar: #0e0e10;
   --sidebar-primary: var(--gs-gray-1000);
@@ -232,7 +225,6 @@
   /* панель зі своєю лінією краю (права панель, шторки): лише тінь, без кільця — інакше край подвійний, «товстий» */
   --shadow-gs-drop: 0px 1px 1px #00000005, 0px 8px 16px -4px #0000000a, 0px 24px 32px -8px #0000000f;
   --color-surface: var(--surface);
-  --color-control: var(--control);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -242,13 +234,11 @@
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
-  --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
-  --color-input: var(--input);
   --color-ring: var(--ring);
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -351,14 +341,10 @@
  * surface-host — панель оболонки (ліва панель, кошик, спливні списки).
  */
 @layer components {
-  .surface-host {
-    --control: var(--raised);
-  }
   .surface,
   :is(.surface, .surface-host) .surface,
   :is(.surface, .surface-host) .surface .surface {
     background-color: var(--card);
-    --control: var(--gs-bg-100);
     border: 1px solid var(--gs-line);
     box-shadow: none;
   }
