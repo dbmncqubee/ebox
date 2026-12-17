@@ -12,6 +12,7 @@ const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx'
 
 const STEPS = [
   { name: 'Збірка інтерфейсу', cmd: npx, args: ['vite', 'build', '--logLevel', 'error'] },
+  { name: 'Імена, яких ніхто не оголосив (забутий імпорт)', script: 'scripts/undefined-names-selftest.mjs' },
   { name: 'Фіскальні документи (контрольні числа, XML)', script: 'scripts/fiscal-selftest.mjs' },
   { name: 'Помилки ДПС людською мовою: що сталося й що робити', script: 'scripts/dps-errors-selftest.mjs' },
   { name: 'Робочий час: мережа, точки, працівники', script: 'scripts/work-hours-selftest.mjs' },
