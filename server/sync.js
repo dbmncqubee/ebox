@@ -12,7 +12,6 @@ import pg from 'pg'
 
 import { accessOf, forbidden, guardDelete, guardPut, hideCost, isOpening, partialShift, seesForeignReturn, seesHave, seesStock, shiftSight, viewReceipt, viewRecord, withoutPartial } from './access.js'
 import { ApiError, toPublic } from './auth.js'
-import { clientIp } from './login-guard.js'
 import { nextSeq, pool, ssl } from './db.js'
 import { createJournal } from './journal.js'
 import { apart, findReceipts, receiptById, RECEIPTS, receiptsOfShifts, shiftHeaders } from './receipts.js'
@@ -1065,7 +1064,7 @@ export async function announceScopes(scopes) {
 /** Комп’ютери з терміналами (програма для Windows), яким видно область: [{ hostId }] — кожен один раз (server/terminals.js). */
 export function hostsOf(scope) {
   const out = new Map()
-  for (const l of listeners) if (l.hostId && l.scopes.has(scope)) out.set(l.hostId, { hostId: l.hostId, userId: l.userId, ip: l.ip })
+  for (const l of listeners) if (l.hostId && l.scopes.has(scope)) out.set(l.hostId, { hostId: l.hostId, userId: l.userId })
   return [...out.values()]
 }
 /** Подія terminal комп’ютеру каси; true — він на зв’язку. */
@@ -1136,7 +1135,7 @@ export async function events(req, res, { user }) {
   })
   const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
   const hostId = String(new URL(req.url, 'http://x').searchParams.get('host') ?? '')
-  const entry = { userId: user.id, scopes, send, ...(/^[\w-]{16,64}$/.test(hostId) ? { hostId, ip: clientIp(req) } : {}) }
+  const entry = { userId: user.id, scopes, send, ...(/^[\w-]{16,64}$/.test(hostId) ? { hostId } : {}) }
   listeners.add(entry)
   res.write('retry: 5000\n\n')
   send('hello', {})

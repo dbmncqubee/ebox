@@ -52,13 +52,12 @@ export const withoutPartial = (data) => {
  * stamp — відбиток того, ЩО ВИДНО: змінився (власник змінив правила, додав точку) — пристрій отримує мережу заново.
  */
 export function accessOf(network, userId) {
-  if (network.ownerId === userId) return { owner: true, userId, network, stamp: 'owner', has: () => true, hasAny: () => true, any: () => true, net: () => true }
+  if (network.ownerId === userId) return { owner: true, userId, network, stamp: 'owner', has: () => true, any: () => true, net: () => true }
   const member = (network.memberIds ?? []).includes(userId)
   const full = { ...network, stores: network.stores ?? [], warehouses: network.warehouses ?? [] }
   const rules = member ? normalizeRules(network.memberPermissions?.[userId], full) : { network: {}, locations: {} }
   const places = Object.entries(rules.locations)
   const has = (locationId, rule) => Boolean(rules.locations[locationId]?.[rule])
-  const hasAny = (locationId, list) => list.some((rule) => has(locationId, rule))
   const any = (...list) => places.some(([, r]) => list.some((rule) => r[rule]))
   const net = (rule) => Boolean(rules.network[rule])
   const at = (list) => new Set(places.filter(([, r]) => list.some((rule) => r[rule])).map(([id]) => id))
@@ -81,7 +80,6 @@ export function accessOf(network, userId) {
     network,
     rules,
     has,
-    hasAny,
     any,
     net,
     stockAt,

@@ -226,12 +226,12 @@ export async function handleApi(req, res, url) {
       if (limited) throw new ApiError(403, limited.message, { code: limited.code })
       return data
     }
-    // квиток для «живого» каналу (токен — лише в заголовку): підписаний, діє хвилину на будь-якій копії сервера
     // е-чек на пошту покупця — листом від EBox (server/ereceipt.js); 30 листів на годину з акаунта
     if (route === 'POST /api/ereceipt/mail') {
       assertRate(`ereceipt-mail:${who.user.id}`, 30, 60 * 60_000)
       return send(res, 200, await mailReceipt(await readBody(req, SMALL_BODY))), true
     }
+    // квиток для «живого» каналу (токен — лише в заголовку): підписаний, діє хвилину на будь-якій копії сервера
     if (route === 'POST /api/sync/events-ticket') return send(res, 200, auth.issueEventsTicket(who)), true
     if (route === 'GET /api/sync/events') {
       await sync.events(req, res, who)
@@ -284,7 +284,7 @@ export async function handleApi(req, res, url) {
     if (route === 'GET /api/terminal/print') return send(res, 200, tillPrint.printState(who, url)), true
     if (route === 'POST /api/terminal/print/take') return send(res, 200, tillPrint.takePrint(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/terminal/print/result') return send(res, 200, tillPrint.printResult(who, await body(SMALL_BODY))), true
-    if (route === 'POST /api/terminal/find') return send(res, 200, await terminals.find(req, who, await body(SMALL_BODY))), true
+    if (route === 'POST /api/terminal/find') return send(res, 200, await terminals.find(who, await body(SMALL_BODY))), true
     if (route === 'GET /api/terminal/find') return send(res, 200, await terminals.findResult(who, url)), true
     if (route === 'POST /api/terminal/pay') return send(res, 200, await terminals.pay(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/terminal/local-refund') return send(res, 200, await terminals.localRefund(who, await body(SMALL_BODY))), true
@@ -292,7 +292,7 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/terminal/local-paid') return send(res, 200, await terminals.localPaid(who, await body(SMALL_BODY))), true
     if (route === 'GET /api/terminal/job') return send(res, 200, await terminals.job(who, url)), true
     if (route === 'POST /api/terminal/cancel') return send(res, 200, await terminals.cancel(who, await body(SMALL_BODY))), true
-    if (route === 'POST /api/terminal/found') return send(res, 200, await terminals.found(req, who, await body(SMALL_BODY))), true
+    if (route === 'POST /api/terminal/found') return send(res, 200, await terminals.found(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/terminal/take') return send(res, 200, await terminals.take(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/terminal/stage') return send(res, 200, await terminals.stage(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/terminal/result') return send(res, 200, await terminals.result(who, await body(SMALL_BODY))), true
