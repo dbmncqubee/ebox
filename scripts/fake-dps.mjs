@@ -5,7 +5,7 @@
 // локальну нумерацію (помилка 7), стан зміни (4, 5, 6, 8), офлайн пакети — номер у сесії,
 // контрольне число, PREVDOCHASH (з 3-го документа = SHA-256 попереднього), відсутність TESTING у
 // 102/103, REVOKELASTONLINEDOC; на пакет із 103 — нова офлайн сесія.
-// Керування: GET /__control?mode=online|down|lost|crash — «down»: 503 на все; «lost» (503) і «crash» (500): документ
+// Керування: GET /__control?mode=online|slow|down|lost|crash — «slow»: відповідь на документ за 0,8 с; «down»: 503 на все; «lost» (503) і «crash» (500): документ
 // реєструється, але відповідь не доходить (503) — для перевірки відкликання. GET /__state — стан.
 
 import { createHash } from 'node:crypto'
@@ -175,6 +175,7 @@ createServer(async (req, res) => {
   for await (const chunk of req) chunks.push(chunk)
   const body = new Uint8Array(Buffer.concat(chunks))
   if (mode === 'down') return send(res, 503, 'Сервер недоступний', 'text/plain; charset=utf-8')
+  if (mode === 'slow' && url.pathname === '/fs/doc') await new Promise((resolve) => setTimeout(resolve, 800))
 
   try {
     if (url.pathname === '/fs/doc') {

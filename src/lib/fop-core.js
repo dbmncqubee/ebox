@@ -36,13 +36,19 @@ export function orgOfStore(network, storeId) {
 /** Коротко для списків: «ФОП Шевчук Ірина» або запасний підпис. */
 export const fopLabel = (fop) => fop?.name || (fop?.taxId ? `Організація ${fop.taxId}` : 'Організація')
 
+const ADDRESS_SKIP = new Set(['м', 'вул', 'буд'])
+/**
+ * Адреса для порівняння: без регістру, розділових знаків і скорочень «м.», «вул.», «буд.». Проспект лишається («пр.» = «просп.»): вулиця
+ * і проспект Шевченка — різні адреси. Словами, а не \b: у JS \b кирилиці не знає. Перевірка — scripts/address-match-selftest.mjs.
+ */
 export const normalizeAddress = (text = '') =>
   text
     .toLocaleLowerCase('uk')
     .replace(/[«»"'.,]/g, ' ')
-    .replace(/\b(м|вул|просп|пр|буд)\b/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+    .split(/\s+/)
+    .filter((word) => word && !ADDRESS_SKIP.has(word))
+    .map((word) => (word === 'пр' ? 'просп' : word))
+    .join(' ')
 
 /**
  * Нові дані ДПС однієї організації → prro мережі. ГО й касири інших організацій не змінюються; у цієї зберігаються

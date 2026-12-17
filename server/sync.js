@@ -285,7 +285,8 @@ async function readPage(db, user, since, only) {
  * Записи пишуться по одному (pg_advisory_xact_lock) — тоді номери змін ідуть строго по порядку.
  */
 /**
- * Точки, з яких дії запиту можуть забрати товар (списання, повернення постачальнику, відправлене переміщення) → ключі замків
+ * Точки, з яких дії запиту можуть забрати товар (списання, повернення постачальнику, відправлене переміщення — і одразу «прийняте»:
+ * надіслали й прийняли офлайн, обидва кроки прийшли одним, server/stock.js docMoves) → ключі замків
  * stock:<мережа>:<точка> (server/locks.js). Їх тримає й продаж на касі від перевірки залишку до запису чека (server/cash.js), тож
  * списання останньої одиниці не проскочить, поки чек іде в ДПС. Беремо ДО замка бази 4242 — той самий порядок, що й у каси.
  */
@@ -294,7 +295,7 @@ function takingKeys(ops) {
   for (const op of ops) {
     const d = op?.type === 'put' && op.collection === 'stockDocs' ? op.data : null
     if (!d || typeof d.networkId !== 'string') continue
-    const place = d.type === 'transfer' ? (d.status === 'sent' ? d.fromId : null) : (d.type === 'writeoff' || d.type === 'supplierReturn') && d.status === 'posted' ? d.storeId : null
+    const place = d.type === 'transfer' ? (d.status === 'sent' || d.status === 'received' ? d.fromId : null) : (d.type === 'writeoff' || d.type === 'supplierReturn') && d.status === 'posted' ? d.storeId : null
     if (typeof place === 'string' && place) keys.push(`stock:${d.networkId}:${place}`)
   }
   return keys
