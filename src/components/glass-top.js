@@ -4,7 +4,6 @@ import { useLayoutEffect, useState } from 'react'
  * СКЛО ВГОРІ СТОРІНКИ (рішення власника 2026-12-02: «вся верхня панель — як шапка таблиці», для всього дизайну).
  * Пошук, кнопки, «пігулки» над таблицею чи списком і шапка таблиці — ОДНЕ скло з розмиттям (без швів): рядки й картки
  * під час прокрутки заходять під усю панель і розмиваються, а не зникають різко на верхньому краї таблиці.
- * На телефоні й планшеті до скла входить і смуга «де я» вгорі екрана.
  *
  * Те саме — у вікнах з таблицею (ui/dialog.jsx, напр. «Завантаження з Excel»): там скло кольору самого вікна.
  *
@@ -15,17 +14,15 @@ import { useLayoutEffect, useState } from 'react'
  *   data-glass="list" — прокручується колонка: панелі прилипають, скло — шар у колонці (::before).
  * --glass-top — висота панелей (від верху колонки до тіла), --glass-head — шапка таблиці, --glass-pad / --glass-gap —
  * відступ колонки зверху й між блоками, --glass-pad-l / --glass-pad-r — відступи колонки збоку (скло заходить і на них —
- * рішення власника 2026-12-02: «розмиття має заповнювати весь простір, навіть де відступи»), --glass-lift — смуга «де я»
- * (телефон), під яку колонка заходить.
+ * рішення власника 2026-12-02: «розмиття має заповнювати весь простір, навіть де відступи»).
  */
 export const GLASS_BODY = '.table-scroll, ul, [data-glass-body]'
 
 /** → ref-функція для колонки. body — що вважати «тілом» (у вікнах лише таблиця: списки там — частина форми). */
-export function useGlassTop({ off = false, lift = false, body: bodySelector = GLASS_BODY } = {}) {
+export function useGlassTop({ body: bodySelector = GLASS_BODY } = {}) {
   const [col, setCol] = useState(null)
   useLayoutEffect(() => {
-    // off — без скла й прилипання (телефон і планшет, StoreLayout): колонка — звичайний потік
-    if (!col || off) return undefined
+    if (!col) return undefined
     let raf = 0
     let bars = []
     const unstick = (keep = []) => {
@@ -40,8 +37,7 @@ export function useGlassTop({ off = false, lift = false, body: bodySelector = GL
     const reset = () => {
       unstick()
       col.removeAttribute('data-glass')
-      col.removeAttribute('data-lift')
-      for (const name of ['--glass-top', '--glass-head', '--glass-pad', '--glass-pad-l', '--glass-pad-r', '--glass-gap', '--glass-lift', '--glass-out-l', '--glass-out-r'])
+      for (const name of ['--glass-top', '--glass-head', '--glass-pad', '--glass-pad-l', '--glass-pad-r', '--glass-gap'])
         col.style.removeProperty(name)
     }
 
@@ -49,25 +45,6 @@ export function useGlassTop({ off = false, lift = false, body: bodySelector = GL
       raf = 0
       // колонку вже прибрали (ПК ↔ телефон: інша розмітка) — замір, запланований до того, нічого не робить
       if (!col.isConnected || !col.parentElement) return
-      const header = lift ? document.querySelector('header.glass-bar') : null
-      const liftPx = header && getComputedStyle(header).position === 'sticky' ? header.offsetHeight : 0
-      col.style.setProperty('--glass-lift', `${liftPx}px`)
-      col.toggleAttribute('data-lift', liftPx > 0)
-      // під смугою «де я» колонка розширюється на відступи сторінки збоку — скло на всю ширину екрана, як сама смуга
-      if (liftPx) {
-        const parent = col.parentElement
-        const box = parent.getBoundingClientRect()
-        const ps = getComputedStyle(parent)
-        const bar = header.getBoundingClientRect()
-        const left = box.left + (parseFloat(ps.borderLeftWidth) || 0) + (parseFloat(ps.paddingLeft) || 0) - bar.left
-        const right = bar.right - (box.right - (parseFloat(ps.borderRightWidth) || 0) - (parseFloat(ps.paddingRight) || 0))
-        col.style.setProperty('--glass-out-l', `${Math.max(0, Math.round(left))}px`)
-        col.style.setProperty('--glass-out-r', `${Math.max(0, Math.round(right))}px`)
-      } else {
-        col.style.removeProperty('--glass-out-l')
-        col.style.removeProperty('--glass-out-r')
-      }
-
       const children = [...col.children]
       const bodyAt = children.findIndex((el) => el.matches(bodySelector))
       const inFlow = (el) => {
@@ -77,7 +54,6 @@ export function useGlassTop({ off = false, lift = false, body: bodySelector = GL
       const next = bodyAt > 0 ? children.slice(0, bodyAt).filter(inFlow) : []
       if (!next.length) {
         reset()
-        if (liftPx) col.setAttribute('data-lift', '')
         return
       }
       const body = children[bodyAt]
@@ -125,8 +101,6 @@ export function useGlassTop({ off = false, lift = false, body: bodySelector = GL
       for (const el of col.children) sizes.observe(el)
       head = col.querySelector(':scope > .table-scroll thead')
       if (head) sizes.observe(head)
-      const header = lift ? document.querySelector('header.glass-bar') : null
-      if (header) sizes.observe(header)
     }
     // блоки колонки змінились — заново; шапка таблиці з’являється, коли рамка вже на місці (дані довантажились) —
     // у рамці стежимо лише за її появою (рядки під час прокрутки перемір не запускають)
@@ -156,6 +130,6 @@ export function useGlassTop({ off = false, lift = false, body: bodySelector = GL
       frames.disconnect()
       reset()
     }
-  }, [col, off, lift, bodySelector])
+  }, [col, bodySelector])
   return setCol
 }

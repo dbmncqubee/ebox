@@ -819,19 +819,6 @@
   background-color: var(--glass-fill);
   pointer-events: none;
 }
-/* телефон і планшет: колонка заходить під смугу «де я» — смуга стає частиною того самого скла (сама — прозора) */
-[data-glass][data-lift] {
-  margin-top: calc(-1 * var(--glass-lift));
-  padding-top: calc(var(--glass-lift) + 1px);
-  /* і на відступи сторінки збоку (картки — на своїх місцях): скло на всю ширину, як смуга «де я» */
-  margin-inline: calc(-1 * var(--glass-out-l, 0px)) calc(-1 * var(--glass-out-r, 0px));
-  padding-inline: calc(var(--glass-out-l, 0px) + 1px) calc(var(--glass-out-r, 0px) + 1px);
-  width: auto;
-  height: calc(100dvh - var(--phone-bar) - 1.375rem - env(safe-area-inset-top) - env(safe-area-inset-bottom) + var(--glass-lift));
-}
-:root:has([data-glass][data-lift]) header.glass-bar {
-  background-color: transparent;
-}
 
 /*
  * Акцентна заливка (рішення власника 2026-11-30: «акцентні кнопки — такий самий легкий градієнт», як значок EBox):
