@@ -395,7 +395,7 @@ async function runExcelImport({ network, store, items, skipped, newCurrencies, c
     if (!force && Date.now() - shownAt < 250) return
     shownAt = Date.now()
     const text = `Товари ${rowsDone.toLocaleString('uk')} з ${total.toLocaleString('uk')}${photoTotal ? ` · фото ${photosDone.toLocaleString('uk')} з ${photoTotal.toLocaleString('uk')}` : ''}`
-    // поступ — у штуках роботи (рядки + фото); кнопка фонової роботи додає до них відправлення на сервер — одна смуга на все
+    // поступ — у штуках роботи (рядки + фото)
     task.update({ detail: text, done: rowsDone + photosDone, total: total + photoTotal, progress: (rowsDone + photosDone) / Math.max(total + photoTotal, 1) })
     importProgress.set(`${text}…`)
   }
@@ -564,7 +564,7 @@ function untilSent() {
   })
 }
 
-const BACKGROUND_TEXT = 'Спершу в «Товари» з’являться товари, фото — слідом. Хід — кнопка з колом поруч із синхронізацією; коли все буде готово, прийде сповіщення.'
+const BACKGROUND_TEXT = 'Спершу в «Товари» з’являться товари, фото — слідом. Коли все буде готово, прийде сповіщення.'
 
 /**
  * «Завантаження з Excel» — на ВЕСЬ екран (FullscreenView, як шаблон; рішення власника 2026-11-19): спершу видно

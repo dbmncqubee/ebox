@@ -9,6 +9,8 @@ import { useWorkplaceNotices } from '@/lib/workplace'
 import { shiftNoticePath, useShiftNotices } from '@/lib/shift-notices'
 import { useMyCashierKey } from '@/lib/cashier-keys'
 import { canHide, noteKey, useHiddenNotifications } from '@/lib/hidden-notifications'
+import { getQueueSnapshot, subscribeSync } from '@/lib/sync'
+import { plural } from '@/lib/plural'
 
 /**
  * Оновлення програми для Windows як сповіщення (першим): доступне (автозавантаження вимкнено) /
@@ -91,6 +93,26 @@ const shiftNotification = (n) => ({
   summary: n.body,
 })
 
+/**
+ * Зміни, які сервер не прийняв (черга, lib/sync.js) — єдине про синхронізацію, що бачить людина: хід синхронізації в фоні
+ * (власник 2026-12-17: «не нужно показывать пользователю этап синхронизации»), а відмова — це дані, яких немає на сервері.
+ * Список із причинами й «Прибрати» — у самому рядку (components/sync-rejected.jsx), «Повторити» — його дія.
+ */
+const rejectedNotification = (count) =>
+  count > 0 && {
+    id: 'sync-rejected',
+    kind: 'sync-rejected',
+    networkId: null,
+    locationKind: null,
+    locationId: null,
+    place: 'EBox',
+    date: null,
+    to: null,
+    still: true, // відкривати нікуди: рядок — не кнопка, список і дії — в ньому
+    title: `Сервер не прийняв ${plural(count, ['зміну', 'зміни', 'змін'])}`,
+    summary: 'Ці зміни є лише на цьому пристрої',
+  }
+
 /** Власник просить ключ касира (lib/cashier-keys.js) — «Додати ключ» відкриває «Налаштування» → «Ключ касира». */
 const cashierKeyNotification = (r) => ({
   id: `cashier-key-${r.networkId}`,
@@ -119,7 +141,13 @@ export function useNotifications() {
   const fresh = useSyncExternalStore(subscribeFresh, getFresh, getFresh)
   const keys = useMyCashierKey().requests
   const shifts = useShiftNotices()
-  return useMemo(() => notificationsOf(networks, docs, update, requests, workplaces, fresh, keys, shifts), [networks, docs, update, requests, workplaces, fresh, keys, shifts])
+  const queue = useSyncExternalStore(subscribeSync, getQueueSnapshot, getQueueSnapshot)
+  const rejected = queue.filter((op) => op.error).length
+  return useMemo(() => {
+    const list = notificationsOf(networks, docs, update, requests, workplaces, fresh, keys, shifts)
+    const refused = rejectedNotification(rejected)
+    return refused ? [refused, ...list] : list
+  }, [networks, docs, update, requests, workplaces, fresh, keys, shifts, rejected])
 }
 
 /** Для вікна «Сповіщення» й дзвіночка: без схованих (lib/hidden-notifications.js). → { list, hidden } */

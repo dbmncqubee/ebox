@@ -472,7 +472,7 @@ function setStatus(patch) {
 let queueSnapshot = null
 let queueRaw = null
 /**
- * Черга активного профілю (зміни, які сервер не прийняв, — у кнопці фонової роботи, components/app/activity-button.jsx): [{ opId, type, collection, id, at, sending,
+ * Черга активного профілю (зміни, які сервер не прийняв, — у сповіщеннях, components/sync-rejected.jsx): [{ opId, type, collection, id, at, sending,
  * networkId, productId, locationId, delta }] — у порядку відправлення.
  */
 export function getQueueSnapshot() {

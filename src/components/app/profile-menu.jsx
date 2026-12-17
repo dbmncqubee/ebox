@@ -25,7 +25,7 @@ import { useAccessRequestCounts } from '@/lib/members'
 
 /** Підпис профілю — лише ім’я «Шевченко Т. Г.» (рядок 36px, як усі пункти — рішення власника 2026-11-21: без пошти й «працює на…»). */
 function ProfileInfo({ user }) {
-  return <span className="min-w-0 flex-1 truncate text-left font-medium">{formatShortName(user)}</span>
+  return <span className="min-w-0 flex-1 truncate text-left font-medium group-data-[thin]/menu:sr-only">{formatShortName(user)}</span>
 }
 
 /**
@@ -88,7 +88,7 @@ export function ProfileMenu({ compact = false, pill = false, onNavigate }) {
                 // пунктів), лише ім’я — без «Власник»; праворуч ⇅, як у кнопки мережі (кнопка зі списком — завжди зі стрілкою, рішення
                 // власника 2026-12-01); вузька панель — кнопка 36px з аватаром 28px
                 // min-h-10: у меню «Ще» на телефоні кнопка стоїть у стовпчику, і flex-1 стискав її по висоті нижче 40px (власник 2026-12-04)
-                compact ? 'size-10 shrink-0 justify-center rounded-ctl' : pill ? 'h-10 min-h-10 flex-1 gap-2 rounded-full pr-3.5 pl-1 active:bg-gs-a200' : 'h-10 min-h-10 flex-1 gap-2 rounded-ctl pr-3 pl-2.5 group-data-[compact]/menu:pl-2'
+                compact ? 'size-10 shrink-0 justify-center rounded-ctl' : pill ? 'h-10 min-h-10 flex-1 gap-2 rounded-full pr-3.5 pl-1 active:bg-gs-a200' : 'h-10 min-h-10 flex-1 gap-2 rounded-ctl pr-3 pl-2.5 group-data-[compact]/menu:pl-2 group-data-[thin]/menu:w-10 group-data-[thin]/menu:flex-none group-data-[thin]/menu:pr-0'
               )}
               aria-label={`Профіль ${formatShortName(currentUser)} — відкрити меню профілів`}
             >
@@ -96,11 +96,13 @@ export function ProfileMenu({ compact = false, pill = false, onNavigate }) {
                 <UserAvatar user={currentUser} className={pill ? 'size-8' : compact ? 'size-7' : 'size-6'} fallbackClassName="text-2xs" />
                 {/* запити працівників — у вузькій панелі червона крапка на аватарі */}
                 {compact && <CountBadge count={totalRequests} dot />}
+                {/* ліва панель, згорнута до значків (components/app/app-menu.jsx): ім’я сховане — запити крапкою на аватарі */}
+                {!compact && !pill && <CountBadge count={totalRequests} dot className="hidden group-data-[thin]/menu:block" />}
               </span>
               {!compact && <ProfileInfo user={currentUser} />}
               {/* запити працівників — лічильник праворуч, як у пунктів панелі */}
-              {!compact && <CountBadge count={totalRequests} />}
-              {!compact && <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
+              {!compact && <CountBadge count={totalRequests} className="group-data-[thin]/menu:hidden" />}
+              {!compact && <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-data-[thin]/menu:hidden" />}
             </button>
           </DropdownMenuTrigger>
 

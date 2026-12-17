@@ -1105,7 +1105,7 @@ export function cachePhotos(refs) {
           closeBody(res)
           if (res.status === 404) {
             noteMissing(id)
-            // лічильник у кнопці фонової роботи — не на кожне фото (їх тисячі), а раз на 200
+            // лічильник відсутніх фото — не на кожне фото (їх тисячі), а раз на 200
             if (++missed % 200 === 0) emitCache({ failed: failedNow() })
           } else if (res.status >= 502) offline = true
           continue

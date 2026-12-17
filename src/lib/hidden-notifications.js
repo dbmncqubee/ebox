@@ -15,7 +15,8 @@ export const noteKey = (n) => `${n.id}:${n.kind}`
  * Важливі — оновлення сайту й програми для Windows: їх не видаляють, кошика немає (власник 2026-12-11: «для важных уведомлений
  * удали удаление, такие как обновление сайта, программы для ПК»). Сховані раніше — знову видно.
  */
-const IMPORTANT = new Set(['update-ready', 'update-downloading', 'update-available', 'web-ready'])
+// зміни, які сервер не прийняв, — теж: сховати їх означало б загубити дані
+const IMPORTANT = new Set(['sync-rejected', 'update-ready', 'update-downloading', 'update-available', 'web-ready'])
 export const canHide = (n) => !IMPORTANT.has(n.kind)
 
 let cache = { key: null, set: new Set() }

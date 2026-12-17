@@ -1,10 +1,9 @@
-import { useDeferredValue, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { matchPath, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, LogOut, Package, PanelLeftClose, PanelLeftOpen, Plus, Receipt, Settings, Settings2, Store, UserRound, Warehouse, Zap } from 'lucide-react'
 
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { ScanButton } from '@/components/scan-button'
-import { ActivityButton } from '@/components/app/activity-button'
 import { PhoneSheet } from '@/components/app/phone-sheet'
 import { LOCK_TEXT, useStartWork, WorkplaceList, workplaceStatus } from '@/components/app/workplace'
 import { CountBadge } from '@/components/count-badge'
@@ -49,7 +48,7 @@ import { MessagePage } from '@/components/page'
  * і продавець бачать ту саму панель, лише без того, чого їм не дозволено. Розділи належать мережі, а не точці; «Каса» — у робочому
  * місці людини. Окремих «Налаштувань мережі» немає (рішення власника 2026-11-26): керування — групами в тій самій панелі
  * (lib/settings-menu): у «Мережі» — сама мережа й під нею її магазини та склади; назва й видалення — на їхніх сторінках (варіант «В»).
- *   ПК (від 1280px)      — LivePanel 304px: пошук і хмара → плитка «бізнес · де я працюю» → «Каса» головною кнопкою → розділи
+ *   ПК (від 1280px)      — LivePanel 304px: пошук → плитка «бізнес · де я працюю» → «Каса» головною кнопкою → розділи
  *                          групами з назвами → профіль, сповіщення, блокування, свої налаштування одним рядком;
  *                          Згорнута (власник 2026-12-17, варіант C) — лише значки, 64px: та сама панель, nav[data-thin], назви — для читачів екрана;
  *   планшет (1024–1279)  — CompactPanel 88px: кнопка місця (відкриває ту саму панель) → розділи значками з підписами;
@@ -245,6 +244,10 @@ const GROUP_TITLE = 'flex h-8 shrink-0 items-end px-3.5 pb-1 group-data-[compact
 
 // згорнута панель (data-thin): назви не видно (місця немає), але читач екрана їх чує. data-compact — той самий режим, і коли панель
 // виїхала: поле ліворуч 12px, а не 14 — значки стоять рівно там, де були
+// назва групи в режимі значків — не окремим рядком (у згорнутій на її місці була б порожнеча, власник 2026-12-17), а на лінії над
+// групою, як підпис рамки: висоти не забирає, тож значки не зсуваються, коли панель виїжджає; у згорнутій її немає зовсім
+const GROUP_ON_LINE =
+  'group-data-[compact]/menu:absolute group-data-[compact]/menu:-top-px group-data-[compact]/menu:left-0 group-data-[compact]/menu:h-auto group-data-[compact]/menu:-translate-y-1/2 group-data-[compact]/menu:bg-sidebar group-data-[compact]/menu:pb-0 group-data-[compact]/menu:pl-0 group-data-[compact]/menu:pr-2 group-data-[compact]/menu:leading-none group-data-[thin]/menu:hidden'
 const THIN_HIDE = 'group-data-[thin]/menu:sr-only'
 
 function MenuLink({ item, pathname, count = 0, onNavigate }) {
@@ -265,9 +268,12 @@ function MenuGroups({ groups, pathname, badge, onNavigate, line = false }) {
   return groups.map((group, i) => (
     // пункти групи — через 12px, як і від краю панелі до кнопок (власник 2026-12-03: «відступи між кнопками такі самі, як від країв,
     // як було»; «Чіткі групи» стискали до 2px); група з назвою чи після іншої — з лінією згори і 12px під нею
-    <div key={group.key} role={group.title ? 'group' : undefined} aria-label={group.title} className={cn('flex flex-col gap-3', (group.title || i > 0 || line) && 'border-t border-gs-line pt-3')}>
-      {/* згорнута — місце назви лишається порожнім: значки не зсуваються, коли панель виїжджає */}
-      {group.title && <div className={GROUP_TITLE}><span className={THIN_HIDE}>{group.title}</span></div>}
+    <div key={group.key} role={group.title ? 'group' : undefined} aria-label={group.title} className={cn('relative flex flex-col gap-3', (group.title || i > 0 || line) && 'border-t border-gs-line pt-3')}>
+      {group.title && (
+        <div aria-hidden="true" className={cn(GROUP_TITLE, GROUP_ON_LINE)}>
+          {group.title}
+        </div>
+      )}
       {group.items.map((item) => (
         <MenuLink key={item.key} item={item} pathname={pathname} count={badge(item)} onNavigate={onNavigate} />
       ))}
@@ -442,11 +448,16 @@ function PlaceTile({ networks, network, onNavigate }) {
 const ICON_BUTTON = cn(buttonVariants({ variant: 'secondary', size: 'icon' }), 'relative')
 
 /** Шестерня внизу — лише налаштування самої людини (рішення власника 2026-11-25). */
-function SettingsButton({ onNavigate, className, side = 'top' }) {
+function SettingsButton({ onNavigate, className, side = 'top', row = false }) {
   const openAccountSettings = useAccountSettings()
   // справа в налаштуваннях (ключ касира, оновлення програми) — червона крапка, поки не зроблено (і коли сповіщення сховали)
   const { total: dots, first } = useSettingsDots()
   const label = dots ? 'Мої налаштування · є що зробити' : 'Мої налаштування'
+  const open = () => {
+    onNavigate?.()
+    openAccountSettings(first)
+  }
+  if (row) return <FooterRow icon={Settings} label="Мої налаштування" ariaLabel={label} aria-haspopup="dialog" dot={dots ? 'bg-destructive' : ''} onClick={open} />
   return (
     <Hint label={label} side={side}>
       <button
@@ -454,10 +465,7 @@ function SettingsButton({ onNavigate, className, side = 'top' }) {
         aria-haspopup="dialog"
         aria-label={label}
         className={cn('relative', className)}
-        onClick={() => {
-          onNavigate?.()
-          openAccountSettings(first)
-        }}
+        onClick={open}
       >
         <Settings aria-hidden="true" />
         <CountBadge count={dots} dot className="top-2.5 right-2.5" />
@@ -466,8 +474,28 @@ function SettingsButton({ onNavigate, className, side = 'top' }) {
   )
 }
 
-/** Низ панелі одним рядком; відступи — ті самі 12px, що й у панелі над ним, від країв і між кнопками (власник 2026-12-03): профіль (аватар 24, ім’я) → «Сповіщення» → «Заблокувати» (спільний пристрій) → «Мої налаштування». */
-function PanelFooter({ onNavigate, thin = false }) {
+/**
+ * Рядок низу в режимі значків: згорнута — кнопка-значок 40px (крапка на значку), виїхала — значок і назва, як пункт меню, на тому самому
+ * місці. Від наведення панель виїжджає (власник 2026-12-17: «при наведении на эти кнопки панель тоже должна разворачиваться»).
+ */
+function FooterRow({ icon: Icon, label, ariaLabel = label, count = 0, dot = '', onClick, ...props }) {
+  const mark = count > 0 ? 'bg-destructive' : dot
+  return (
+    <button type="button" aria-label={ariaLabel} onClick={onClick} className={cn(NAV_ITEM, NAV_ITEM_IDLE, 'relative pl-3 group-data-[thin]/menu:w-10')} {...props}>
+      <Icon aria-hidden="true" />
+      <span className={cn('min-w-0 flex-1 truncate', THIN_HIDE)}>{label}</span>
+      <CountBadge count={count} className={THIN_HIDE} />
+      {!count && dot && <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full group-data-[thin]/menu:hidden', dot)} />}
+      {mark && <span aria-hidden="true" className={cn('absolute top-2.5 right-2.5 hidden size-2 rounded-full ring-2 ring-sidebar group-data-[thin]/menu:block', mark)} />}
+    </button>
+  )
+}
+
+/**
+ * Низ панелі одним рядком; відступи — ті самі 12px, що й у панелі над ним, від країв і між кнопками (власник 2026-12-03): профіль (аватар 24,
+ * ім’я) → «Сповіщення» → «Заблокувати» (спільний пристрій) → «Мої налаштування». Режим значків (compact) — стовпчиком (FooterRow).
+ */
+function PanelFooter({ onNavigate, compact = false }) {
   const notifications = useVisibleNotifications().list.length
   // «Що нового» ще не відкривали — синя крапка на дзвіночку (сам рядок — угорі «Сповіщень»)
   const whatsNew = useWhatsNewUnseen()
@@ -477,15 +505,22 @@ function PanelFooter({ onNavigate, thin = false }) {
     onNavigate?.()
     fn()
   }
-  const side = thin ? 'right' : 'top'
   const notesLabel = (notifications > 0 ? `Сповіщення: ${notifications}` : 'Сповіщення') + (whatsNew ? ' · є нове в EBox' : '')
+  // режим значків — стовпчиком, однаково й згорнутою, і коли виїхала: висота та сама, нічого не зсувається
+  if (compact) {
+    return (
+      <div className="flex shrink-0 flex-col gap-3 border-t border-gs-line p-3">
+        <FooterRow icon={Bell} label="Сповіщення" ariaLabel={notesLabel} aria-haspopup="dialog" count={notifications} dot={whatsNew ? 'bg-gs-accent' : ''} onClick={run(openNotifications)} />
+        {canLock && <FooterRow icon={Lock} label="Заблокувати" onClick={run(lockDevice)} />}
+        <SettingsButton onNavigate={onNavigate} row />
+        <ProfileMenu onNavigate={onNavigate} />
+      </div>
+    )
+  }
   return (
-    // згорнута панель — ті самі кнопки стовпчиком, профіль унизу (data-menu-still — від наведення на них панель не виїжджає)
-    <div data-menu-still="" className={cn('flex shrink-0 items-center gap-3 border-t border-gs-line p-3', thin && 'flex-col items-start')}>
-      {/* key: профіль — той самий і вгорі рядка, і внизу стовпчика: його вікна («Вийти…», ПІН) не зникають, коли панель ховається */}
-      {!thin && <ProfileMenu key="profile" onNavigate={onNavigate} />}
-      {thin && <ActivityButton compact />}
-      <Hint label={notesLabel} side={side}>
+    <div className="flex shrink-0 items-center gap-3 border-t border-gs-line p-3">
+      <ProfileMenu onNavigate={onNavigate} />
+      <Hint label={notesLabel} side="top">
         <button type="button" aria-haspopup="dialog" aria-label={notesLabel} className={icon} onClick={run(openNotifications)}>
           <Bell aria-hidden="true" />
           <CountBadge count={notifications} className="absolute -top-0.5 -right-0.5 h-4.5 min-w-4.5 px-1 text-2xs" />
@@ -493,14 +528,13 @@ function PanelFooter({ onNavigate, thin = false }) {
         </button>
       </Hint>
       {canLock && (
-        <Hint label="Заблокувати" side={side}>
+        <Hint label="Заблокувати" side="top">
           <button type="button" aria-label="Заблокувати" className={icon} onClick={run(lockDevice)}>
             <Lock aria-hidden="true" />
           </button>
         </Hint>
       )}
-      <SettingsButton onNavigate={onNavigate} className={icon} side={side} />
-      {thin && <ProfileMenu key="profile" compact onNavigate={onNavigate} />}
+      <SettingsButton onNavigate={onNavigate} className={icon} />
     </div>
   )
 }
@@ -588,39 +622,6 @@ function useOpenInView(pathname, compact) {
   return [ref, more]
 }
 
-/** Згорнута панель виїхала: низ став нижчим, список — вищим. Значки лишаються там, де були, навіть коли список прогорнуто до кінця. */
-function useSteadyList(ref, thin, compact) {
-  const was = useRef(null)
-  useEffect(() => {
-    const list = ref.current
-    if (!thin || !list) return
-    const note = () => {
-      was.current = { height: list.clientHeight, top: list.scrollTop }
-    }
-    note()
-    const watch = new ResizeObserver(note)
-    watch.observe(list)
-    list.addEventListener('scroll', note, { passive: true })
-    return () => {
-      watch.disconnect()
-      list.removeEventListener('scroll', note)
-    }
-  }, [ref, thin])
-  useLayoutEffect(() => {
-    const list = ref.current
-    if (thin || !list || !was.current) return
-    const { height, top } = was.current
-    was.current = null
-    // панель розгорнули назовсім — запас знизу не потрібен
-    if (!compact) return
-    list.style.paddingBottom = `${12 + Math.max(0, list.clientHeight - height)}px`
-    list.scrollTop = top
-    return () => {
-      list.style.paddingBottom = ''
-    }
-  }, [ref, thin, compact])
-}
-
 /**
  * Ліва панель ПК (і висувна панель планшета): пошук → місце → «Каса» → розділи → низ.
  * thin — згорнута до значків; onOpen — виїхати повною (Ctrl+K у згорнутій); compact / onCompact — режим і кнопка, що його перемикає
@@ -655,7 +656,6 @@ export function LivePanel({ onNavigate, className, focusSearch = false, thin = f
   const results = useMenuSearch(query)
   const { rest, bottom } = splitGroups(groups)
   const [listRef, more] = useOpenInView(pathname, compact)
-  useSteadyList(listRef, thin, compact)
   const done = () => {
     setQuery('')
     onNavigate?.()
@@ -679,7 +679,6 @@ export function LivePanel({ onNavigate, className, focusSearch = false, thin = f
                 inputRef={searchRef}
                 placeholder={`Пошук · ${SEARCH_KEYS}`}
               />
-              <ActivityButton />
             </>
           )}
           {onCompact && (
@@ -712,7 +711,7 @@ export function LivePanel({ onNavigate, className, focusSearch = false, thin = f
           ))}
         </div>
       )}
-      <PanelFooter onNavigate={onNavigate} thin={thin} />
+      <PanelFooter onNavigate={onNavigate} compact={compact} />
     </nav>
   )
 }
@@ -827,7 +826,6 @@ export function CompactPanel() {
           {whatsNew && notifications === 0 && <span aria-hidden="true" className="absolute top-2.5 right-2.5 size-2 rounded-full bg-gs-accent ring-2 ring-surface" />}
         </button>
       </Hint>
-      <ActivityButton compact />
       <SettingsButton className={iconButton} />
       <ProfileMenu compact />
     </nav>
@@ -865,7 +863,6 @@ function PhonePlaceRow({ onNavigate }) {
         {sub && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{sub}</span>}
         {atWork && workplace.locked ? <Lock aria-hidden="true" className="ml-auto size-4 shrink-0 text-muted-foreground" /> : <ChevronsUpDown aria-hidden="true" className="ml-auto size-4 shrink-0 text-muted-foreground" />}
       </button>
-      <ActivityButton />
     </div>
   )
 }

@@ -16,6 +16,8 @@ import { answerAccessRequest } from '@/lib/members'
 import { answerWorkplaceNotice } from '@/lib/workplace'
 import { receiveTransfer, rejectRequest, sendTransfer } from '@/lib/stock-docs'
 import { EmptyState } from '@/components/empty-state'
+import { SyncRejected } from '@/components/sync-rejected'
+import { retryRejected } from '@/lib/sync'
 import { useWhatsNewUnseen, WHATS_NEW, WHATS_NEW_PATH } from '@/lib/whats-new'
 import { IconBox, ListBox } from '@/components/list-box'
 import { dateTimeShort as dateFormat } from '@/lib/format'
@@ -31,6 +33,7 @@ const ICONS = {
   'workplace-request': UserCheck,
   'workplace-outside': TriangleAlert,
   'cashier-key': KeyRound,
+  'sync-rejected': TriangleAlert,
   shift: CalendarDays,
 }
 
@@ -127,6 +130,18 @@ const ACTIONS = {
           },
           to: null,
         }
+      },
+    },
+  ],
+  // сервер не прийняв зміни — надіслати всі ще раз (кожну окремо прибирають у списку під текстом)
+  'sync-rejected': [
+    {
+      key: 'retry',
+      label: 'Повторити',
+      icon: RotateCw,
+      run: async () => {
+        await retryRejected()
+        return { notice: null, to: null }
       },
     },
   ],
@@ -311,6 +326,7 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
   const [busy, setBusy] = useState(null)
   const [error, setError] = useState('')
   const actions = ACTIONS[n.kind] ?? []
+  const Open = n.still ? 'div' : 'button'
 
   const run = async (action) => {
     setBusy(action.key)
@@ -337,11 +353,10 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
     <li className="flex flex-col gap-1">
       <div className={cn('relative flex items-center gap-3 rounded-md p-3 transition-colors has-[button[data-open]:hover]:bg-gs-100', 'max-sm:flex-wrap')}>
         <IconBox icon={Icon} />
-        <button
-          type="button"
-          data-open=""
-          onClick={onOpen}
-          className="flex min-w-0 flex-1 flex-col gap-1 text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-[3px] focus-visible:after:ring-ring focus-visible:after:ring-inset"
+        {/* still — відкривати нікуди (сервер не прийняв зміни): текст, а не кнопка, інакше натискання просто закривало б вікно */}
+        <Open
+          {...(n.still ? {} : { type: 'button', 'data-open': '', onClick: onOpen })}
+          className={cn('flex min-w-0 flex-1 flex-col gap-1 text-left', !n.still && 'outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-[3px] focus-visible:after:ring-ring focus-visible:after:ring-inset')}
         >
           <span className="text-sm font-medium">{n.title}</span>
           <span className="truncate text-xs text-muted-foreground">
@@ -355,7 +370,7 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
               <span className="block h-full rounded-full bg-primary transition-[width]" style={{ width: `${n.progress}%` }} />
             </span>
           )}
-        </button>
+        </Open>
         {/* дії — словами (власник 2026-12-16), на телефоні — рядком під текстом; «Сховати» (×) — найтихіша, першою: сповіщення просто зникає (власник 2026-12-10: «если удалил оно пропало и все»);
             справа лишається червоною крапкою на своєму місці, доки її не зроблено; важливі (оновлення) — без кошика */}
         <div className={cn('relative z-10 flex shrink-0 items-center gap-3', actions.length > 0 && 'max-sm:w-full max-sm:justify-end')}>
@@ -373,6 +388,12 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
           ))}
         </div>
       </div>
+      {n.kind === 'sync-rejected' && (
+        // під текстом сповіщення, як і помилка нижче; від тексту й до краю — 12px, як усюди в рядку
+        <div className="relative z-10 -mt-1 pr-3 pb-3 pl-11">
+          <SyncRejected />
+        </div>
+      )}
       {error && (
         <p role="alert" className="relative z-10 px-3 pb-1 pl-11 text-sm text-destructive">
           {error}
