@@ -19,6 +19,14 @@ export const WHERE = {
 
 export const WHATS_NEW = [
   {
+    id: '2026-12-17-customer-discount',
+    date: '2026-12-17',
+    where: 'all',
+    icon: Tag,
+    title: 'Знижка покупця — просто в його картці',
+    text: 'Відкрийте покупця й натисніть олівець: поруч з ім’ям і телефоном — його персональна знижка.',
+  },
+  {
     id: '2026-12-17-day-requests',
     date: '2026-12-17',
     where: 'all',
