@@ -13,7 +13,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { CreateNetworkDialog } from '@/components/networks/network-select'
 import { NotFound } from '@/components/not-found'
 import { openNotifications } from '@/components/notifications-dialog'
-import { buttonVariants } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { SearchBox } from '@/components/search-box'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -770,8 +770,7 @@ function PhonePlaceRow({ onNavigate }) {
   const title = atWork ? workplaceLabel(workplace) : network ? placeName(network) : 'Усі мережі'
   const sub = atWork ? (workplace.shiftOpen ? '' : workplaceStatus(workplace)) : network && !soloOf(network) ? 'Мережа' : ''
   return (
-    // та сама група, що й решта шторки (PHONE_LIST): рядок без тла, тло — лише при наведенні
-    <div className={cn(PHONE_LIST, 'flex-row items-center')}>
+    <div className="flex items-center gap-3">
       <button
         type="button"
         aria-haspopup="dialog"
@@ -780,7 +779,7 @@ function PhonePlaceRow({ onNavigate }) {
           onNavigate()
           setOpenMobile(true)
         }}
-        className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-ctl px-3.5 text-left text-sm text-gs-1000 outline-none transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
+        className={cn(PHONE_PILL, 'flex-1 text-sm')}
       >
         {atWork ? <Store aria-hidden="true" className="size-4 shrink-0" /> : <BusinessIcon network={network} className="size-4 shrink-0" />}
         <span className="min-w-0 shrink truncate text-sm font-medium">{title}</span>
@@ -794,7 +793,7 @@ function PhonePlaceRow({ onNavigate }) {
 }
 
 const PHONE_ROW =
-  'flex h-10 w-full min-w-0 items-center gap-2 rounded-ctl px-3.5 text-left text-sm outline-hidden transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-4 [&_svg]:shrink-0'
+  'flex h-10 w-full min-w-0 items-center gap-2 rounded-full bg-gs-a200 px-3.5 text-left text-sm font-medium outline-hidden transition-colors hover:bg-gs-a400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-4 [&_svg]:shrink-0'
 // кнопки — прямо на шторці, без панелей-карток (власник 2026-12-10: «удали кнопки из панелей они сразу должны быть на окне
 // меню … оставь группы кнопок мережа продаж»): від краю шторки 12px і між кнопками 12px; групи — підписом над кнопками
 const PHONE_LIST = 'flex flex-col gap-3 text-card-foreground'
@@ -802,10 +801,10 @@ const PHONE_LABEL = 'px-3.5 text-2xs font-bold tracking-wider text-muted-foregro
 
 function PhoneLink({ to, icon, label, sub, current, count = 0, inset = false, onNavigate }) {
   return (
-    <NavLink to={to} end onClick={onNavigate} aria-current={current ? 'page' : undefined} className={cn(PHONE_ROW, inset && 'pl-9', current && 'bg-accent font-medium text-accent-foreground')}>
+    <NavLink to={to} end onClick={onNavigate} aria-current={current ? 'page' : undefined} className={cn(PHONE_ROW, inset && 'pl-9', current && 'bg-gs-accent font-semibold text-gs-accent-fg hover:bg-gs-accent')}>
       {icon}
       <span className="min-w-0 truncate">{label}</span>
-      {sub && <span className="min-w-0 flex-1 truncate text-right text-xs font-normal text-muted-foreground">{sub}</span>}
+      {sub && <span className={cn('min-w-0 flex-1 truncate text-right text-xs font-normal', !current && 'text-muted-foreground')}>{sub}</span>}
       <span className="ml-auto flex shrink-0 items-center gap-2">
         <CountBadge count={count} />
         {current && <Check aria-label="Відкрито" />}
@@ -854,7 +853,7 @@ function PhonePlaces({ onNavigate }) {
           {listOf ? (
             <PhoneLink to={networksListPath(listOf.id)} icon={<Settings2 aria-hidden="true" />} label="Мережі" current={pathname.startsWith(networksListPath(listOf.id))} onNavigate={onNavigate} />
           ) : (
-            <button type="button" aria-haspopup="dialog" className={cn(PHONE_ROW, 'text-muted-foreground')} onClick={create}>
+            <button type="button" aria-haspopup="dialog" className={PHONE_ROW} onClick={create}>
               <Plus aria-hidden="true" />
               Створити мережу
             </button>
@@ -866,14 +865,14 @@ function PhonePlaces({ onNavigate }) {
   )
 }
 
-// «Ще» — плитки у дві колонки: усі розділи видно одразу, без прокрутки (власник 2026-12-17); 56px, між ними 8px, довга назва — у два
-// рядки; непарна остання — на всю ширину, щоб не лишалось порожнього місця
-const PHONE_TILE =
-  'flex h-14 w-full min-w-0 items-center gap-2 rounded-ctl bg-gs-a100 px-3.5 text-left text-small leading-tight outline-hidden transition-colors hover:bg-gs-a200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-4 [&_svg]:shrink-0'
+// «Ще» — «пігулки» 40px у дві колонки, групами, як у панелі ПК (власник 2026-12-17: «в стиле сайта соблюдай отступы» — варіант C);
+// тло — як у всіх кнопок; від краю шторки й між кнопками — 12px, довга назва — у два рядки
+const PHONE_PILL =
+  'flex h-10 min-w-0 items-center gap-2 rounded-full bg-gs-a200 px-3.5 max-[359px]:gap-1.5 max-[359px]:px-2.5 text-left text-small leading-4 font-medium text-gs-1000 outline-hidden transition-colors hover:bg-gs-a400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-4 [&_svg]:shrink-0'
 
-function PhoneTile({ item, current, count = 0, onNavigate }) {
+function PhonePill({ item, current, count = 0, onNavigate }) {
   return (
-    <NavLink to={item.to} end onClick={onNavigate} aria-current={current ? 'page' : undefined} className={cn(PHONE_TILE, current && 'bg-gs-accent font-semibold text-gs-accent-fg hover:bg-gs-accent')}>
+    <NavLink to={item.to} end onClick={onNavigate} aria-current={current ? 'page' : undefined} className={cn(PHONE_PILL, current && 'bg-gs-accent font-semibold text-gs-accent-fg hover:bg-gs-accent')}>
       <item.icon aria-hidden="true" />
       <span className="line-clamp-2 min-w-0 flex-1">{item.label}</span>
       <CountBadge count={count} />
@@ -881,7 +880,7 @@ function PhoneTile({ item, current, count = 0, onNavigate }) {
   )
 }
 
-/** Шторка «Ще»: пошук → решта розділів, сповіщення, блокування й налаштування плитками → профіль на всю ширину. */
+/** Шторка «Ще»: місце → пошук → решта розділів групами → внизу профіль, блокування, сповіщення й налаштування, як у панелі ПК. */
 function PhoneMore({ more, badge, pathname, onNavigate }) {
   const notes = useVisibleNotifications().list
   const { total: settingsDots, first: settingsTab } = useSettingsDots()
@@ -916,30 +915,34 @@ function PhoneMore({ more, badge, pathname, onNavigate }) {
         )
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-2 [&>:last-child:nth-child(odd)]:col-span-2">
-            {more.flatMap((group) => group.items).map((item) => (
-              <PhoneTile key={item.key} item={item} current={isCurrent(pathname, item)} count={badge(item)} onNavigate={onNavigate} />
-            ))}
-            <button type="button" aria-haspopup="dialog" className={PHONE_TILE} onClick={run(openNotifications)}>
-              <Bell aria-hidden="true" />
-              <span className="min-w-0 flex-1 truncate">Сповіщення</span>
-              <CountBadge count={notes.length} />
-              {/* «Що нового» — першим рядком у «Сповіщеннях» (власник 2026-12-12: «на телефоне удали новое все также в уведомлениях»); не відкривали — синій кружок */}
-              {whatsNew && notes.length === 0 && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-gs-accent" />}
-            </button>
+          {more.map((group) => (
+            <div key={group.key} role={group.title ? 'group' : undefined} aria-label={group.title} className="flex flex-col gap-3">
+              {group.title && <div className={cn(PHONE_LABEL, 'pt-1')}>{group.title}</div>}
+              <div className="grid grid-cols-2 gap-3">
+                {group.items.map((item) => (
+                  <PhonePill key={item.key} item={item} current={isCurrent(pathname, item)} count={badge(item)} onNavigate={onNavigate} />
+                ))}
+              </div>
+            </div>
+          ))}
+          <div className="flex items-center gap-3">
+            <ProfileMenu pill onNavigate={onNavigate} />
             {canLock && (
-              <button type="button" className={PHONE_TILE} onClick={run(lockDevice)}>
+              <Button variant="outline" size="icon" aria-label="Заблокувати" onClick={run(lockDevice)}>
                 <Lock aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate">Заблокувати</span>
-              </button>
+              </Button>
             )}
-            <button type="button" aria-haspopup="dialog" className={PHONE_TILE} onClick={run(() => openAccountSettings(settingsTab))}>
+            <Button variant="outline" size="icon" aria-haspopup="dialog" aria-label={notes.length ? `Сповіщення: ${notes.length}` : whatsNew ? 'Сповіщення, є нове' : 'Сповіщення'} className="relative" onClick={run(openNotifications)}>
+              <Bell aria-hidden="true" />
+              <CountBadge count={notes.length} className="absolute -top-1 -right-1 h-4.5 min-w-4.5 px-1 text-2xs" />
+              {/* «Що нового» — першим рядком у «Сповіщеннях» (власник 2026-12-12: «на телефоне удали новое все также в уведомлениях»); не відкривали — синій кружок */}
+              {whatsNew && notes.length === 0 && <span aria-hidden="true" className="absolute top-2 right-2 size-2 rounded-full bg-gs-accent" />}
+            </Button>
+            <Button variant="outline" size="icon" aria-haspopup="dialog" aria-label={settingsDots ? `Налаштування, чекає справ: ${settingsDots}` : 'Налаштування'} className="relative" onClick={run(() => openAccountSettings(settingsTab))}>
               <Settings aria-hidden="true" />
-              <span className="min-w-0 flex-1 truncate">Налаштування</span>
-              <CountBadge count={settingsDots} dot className="static ring-0" />
-            </button>
+              <CountBadge count={settingsDots} dot className="top-2 right-2" />
+            </Button>
           </div>
-          <ProfileMenu tile onNavigate={onNavigate} />
         </>
       )}
     </div>
@@ -967,16 +970,16 @@ export function MobileTabBar() {
   const moreCount = moreItems.reduce((n, item) => n + badge(item), 0) + notes.length + settingsDots
   // Смуга — «пігулка» над краєм екрана: у світлій темі біла з тонкою рамкою, як картки (власник 2026-12-09: варіант A),
   // рамка — від shadow-gs-menu (index.css); у темній — як була (#1c1c1f); вибраний пункт — акцентна «пігулка».
-  // Між вкладками — той самий відступ, що й від країв смуги, 8px (власник 2026-12-08: «отступы между кнопками должны быть
-  // такие самые как отступы от краев»); 8px — як усередині смуги кошика над нею, від країв екрана й між смугами — 12px (2026-12-09)
-  // Власник 2026-12-16 (варіант А «підпис у крузі»): смуга — «пігулка», кнопки в ній — круглі 56px
-  const tab = 'relative flex size-14 flex-col items-center justify-center gap-0.5 justify-self-center rounded-full text-2xs leading-tight font-semibold outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'
+  // Між вкладками — той самий відступ, що й від країв смуги (власник 2026-12-08: «отступы между кнопками должны быть такие самые
+  // как отступы от краев»), 4px — як у кнопки з круглим значком усередині (власник 2026-12-17); від країв екрана — 12px.
+  // Вкладка — «пігулка» 56px на всю свою частку; висота смуги з відступом знизу — --phone-bar (index.css)
+  const tab = 'relative flex h-14 w-full flex-col items-center justify-center gap-0.5 rounded-full text-2xs leading-tight font-semibold outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'
   const tabIcon = 'relative flex size-6 items-center justify-center [&_svg]:size-5'
   return (
     <>
       {/* тло сторінки під смугою: інакше текст видно біля її круглих країв і під нею */}
-      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-0 z-[19] h-[calc(5.375rem+env(safe-area-inset-bottom))] bg-background" />
-      <nav aria-label="Розділи" className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 grid auto-cols-fr grid-flow-col gap-2 rounded-full bg-surface p-2 shadow-gs-menu dark:bg-[#1c1c1f] dark:shadow-gs-modal">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-0 z-[19] h-[calc(var(--phone-bar)+env(safe-area-inset-bottom))] bg-background" />
+      <nav aria-label="Розділи" className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 grid auto-cols-fr grid-flow-col gap-1 rounded-full bg-surface p-1 shadow-gs-menu dark:bg-[#1c1c1f] dark:shadow-gs-modal">
         {tabs.map((item) => {
           const active = isCurrent(pathname, item)
           const count = badge(item)

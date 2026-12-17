@@ -61,7 +61,7 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
     // p-1: рамка фокуса (2px + 2px) й окантовка карток — інакше колонка, що прокручується, обрізає їх по краях;
     // -m-1 повертає вміст на 12px від краю екрана — в одну лінію зі смугами кошика й вкладок (2026-12-09)
     return (
-      <div ref={columnRef} className="flex h-[calc(100dvh-6.875rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)+8px)] w-[calc(100%+8px)] min-w-0 flex-col gap-3 overflow-y-auto -m-1 p-1 [&>*:not([class*=min-h-0])]:shrink-0">
+      <div ref={columnRef} className="flex h-[calc(100dvh-var(--phone-bar)-1.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)+8px)] w-[calc(100%+8px)] min-w-0 flex-col gap-3 overflow-y-auto -m-1 p-1 [&>*:not([class*=min-h-0])]:shrink-0">
         {header}
         {children}
         {panel}

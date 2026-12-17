@@ -1374,11 +1374,11 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
           {/* місце під нижню смугу кошика */}
           {phoneBar && <div className="h-17" aria-hidden="true" />}
           {/* тло сторінки під смугами кошика й вкладок: текст товарів не видно між ними */}
-          <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-0 z-10 bg-background" style={{ height: `calc(${phoneBar ? 9.625 : 5.375}rem + env(safe-area-inset-bottom))` }} />
+          <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-0 z-10 bg-background" style={{ height: `calc(var(--phone-bar) + ${phoneBar ? 4.25 : 0}rem + env(safe-area-inset-bottom))` }} />
           {/* Нижня смуга «Кошик · N · сума»: від країв екрана й від вкладок унизу — 12px (вкладки 74px з рамкою + 12px від низу + 12px = 98px),
               усередині — 8px з усіх боків, як у вкладок (власник 2026-12-09: «от краев и между елементами одинаковые отступы») */}
           {phoneBar && (
-          <div className="fixed inset-x-0 bottom-[calc(6.125rem+env(safe-area-inset-bottom))] z-20 px-3">
+          <div className="fixed inset-x-0 bottom-[calc(var(--phone-bar)+0.75rem+env(safe-area-inset-bottom))] z-20 px-3">
             {/* новий вигляд (рішення власника 2026-12-02 «Все разом»): смуга 56px — кошик → сума жирно, під нею «N товарів · стіл 2 ·
                 знижка …» → праворуч «До оплати →» на світлішому тлі */}
             {phoneBar === 'saved' ? (
