@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { ChevronLeft, XIcon } from 'lucide-react'
 
 import { useGlassTop } from '@/components/glass-top'
@@ -11,9 +11,31 @@ import { Hint } from '@/components/ui/tooltip'
 
 /**
  * overlay-режим StoreLayout: права панель виїжджає поверх вмісту (SidePanel читає це з контексту).
- * Значення — { closeRef }: відкрита панель кладе сюди «закрити», а StoreLayout закриває її, щойно таблицю гортають.
+ * Значення — { closeRef }: відкрита панель кладе сюди «закрити», а StoreLayout закриває її, щойно таблицю гортають;
+ * { hosted: true } — панель уже у виїзній рамці (FloatPanel).
  */
 const OverlayContext = createContext(null)
+const HOSTED = { hosted: true }
+const FLOAT = 'surface-host absolute inset-y-0 right-0 z-30 flex w-96 min-h-0 flex-col border-s border-gs-line bg-gs-bg text-card-foreground shadow-gs-drop transition-[translate,visibility] duration-200 ease-out'
+const floatAt = (open) => (open ? 'translate-x-0' : 'invisible translate-x-full')
+
+/** Виїзна рамка для панелей, що змінюють одна одну («Графік»: день, запит, форма): рамка одна й виїжджає раз, а вміст у ній — будь-який. */
+function FloatPanel({ open, children }) {
+  const last = useRef(null)
+  const [gone, setGone] = useState(!open)
+  if (open) last.current = children
+  useEffect(() => {
+    if (open) return setGone(false)
+    // поки виїжджає назад (200 мс) — показує те, що було
+    const timer = setTimeout(() => setGone(true), 200)
+    return () => clearTimeout(timer)
+  }, [open])
+  return (
+    <div inert={!open} className={cn(FLOAT, floatAt(open))}>
+      <OverlayContext.Provider value={HOSTED}>{open ? children : gone ? null : last.current}</OverlayContext.Provider>
+    </div>
+  )
+}
 
 /**
  * Сторінка магазину з правою панеллю (деталі товару, кошик).
@@ -21,12 +43,13 @@ const OverlayContext = createContext(null)
  * ПК (з lg): займає ВСЮ робочу область — відступи робочої області знімаємо, вміст прокручується сам.
  *   overlay (деталі: товар, чек, покупець, документ — рішення власника 2026-11-21): вміст ЗАВЖДИ на всю ширину,
  *     панель 384px виїжджає справа ПОВЕРХ таблиці й нічого не зсуває; закрита — схована за правим краєм.
- *   без overlay (кошик каси, документ обліку — панель потрібна постійно): колонка 384px праворуч, вміст ліворуч;
- *     narrow — 320px (день у «Графіку»: календарю потрібна ширина).
+ *   overlay="form" (день і запит у «Графіку» — власник 2026-12-17: «не нужно основную панель сужжать а просто правую панел
+ *     показывай повверз»): так само поверх, але від прокрутки не ховається — у панелі поля, які людина заповнює.
+ *   без overlay (кошик каси, документ обліку — панель потрібна постійно): колонка 384px праворуч, вміст ліворуч.
  * Телефон і планшет: колонка на висоту екрана (пошук і кнопки на місці, таблиця прокручується сама);
  * панель виїжджає справа на весь екран (SidePanel).
  */
-export function StoreLayout({ children, panel, hasPanel, header, overlay = false, narrow = false }) {
+export function StoreLayout({ children, panel, hasPanel, header, overlay = false }) {
   const wide = useWideScreen()
   // overlay: гортають таблицю (колесо, палець, смуга прокрутки) — відкрита панель ховається сама (рішення власника
   // 2026-11-21). Прокрутка, яку робить сама програма (стрілки ↑ / ↓ ведуть до вибраного рядка), панель НЕ ховає:
@@ -41,7 +64,7 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
   const mark = () => {
     touched.current = Date.now()
   }
-  const autoHide = overlay
+  const autoHide = overlay === true
     ? {
         onWheelCapture: mark,
         onTouchMoveCapture: mark,
@@ -74,7 +97,7 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
       className={cn(
         '-m-3 grid h-dvh',
         // overflow-clip, а не hidden: закрита панель (за правим краєм) не може «прокрутити» сторінку вбік, коли в неї йде фокус
-        overlay ? 'relative grid-cols-1 overflow-clip' : hasPanel ? (narrow ? 'grid-cols-[minmax(0,1fr)_20rem]' : 'grid-cols-[minmax(0,1fr)_24rem]') : 'grid-cols-1'
+        overlay ? 'relative grid-cols-1 overflow-clip' : hasPanel ? 'grid-cols-[minmax(0,1fr)_24rem]' : 'grid-cols-1'
       )}
     >
       {/* блоки не стискаються (рамка таблиці з overflow-hidden інакше обрізала б рядки) — колонка прокручується.
@@ -87,7 +110,7 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
       ) : (
         <div ref={columnRef} className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto p-3 [&>*]:shrink-0" {...autoHide}>{children}</div>
       )}
-      {overlay ? <OverlayContext.Provider value={overlayRef.current}>{panel}</OverlayContext.Provider> : hasPanel && panel}
+      {overlay === 'form' ? <FloatPanel open={hasPanel}>{panel}</FloatPanel> : overlay ? <OverlayContext.Provider value={overlayRef.current}>{panel}</OverlayContext.Provider> : hasPanel && panel}
     </div>
   )
 }
@@ -106,7 +129,8 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
 export function SidePanel({ open, onOpenChange, title, closable = true, locked = false, actions, subheader, footer, children, onBack, backLabel = 'Назад' }) {
   const wide = useWideScreen()
   const overlayCtx = useContext(OverlayContext)
-  const overlay = Boolean(overlayCtx)
+  const hosted = Boolean(overlayCtx?.hosted)
+  const overlay = Boolean(overlayCtx) && !hosted
   // відкрита — StoreLayout може закрити її, коли таблицю гортають
   const closeRef = overlayCtx?.closeRef
   const close = useRef(onOpenChange)
@@ -194,10 +218,7 @@ export function SidePanel({ open, onOpenChange, title, closable = true, locked =
         aria-hidden={!open || undefined}
         inert={!open}
         data-side-panel=""
-        className={cn(
-          'surface-host absolute inset-y-0 right-0 z-30 flex w-96 min-h-0 flex-col border-s border-gs-line bg-gs-bg text-card-foreground shadow-gs-drop transition-[translate,visibility] duration-200 ease-out',
-          open ? 'translate-x-0' : 'invisible translate-x-full'
-        )}
+        className={cn(FLOAT, floatAt(open))}
       >
         {header}
         {sub}
@@ -213,7 +234,7 @@ export function SidePanel({ open, onOpenChange, title, closable = true, locked =
       <aside
         aria-label={title}
         data-side-panel=""
-        className="surface-host glass-panel flex h-full min-h-0 flex-col border-s border-gs-line text-card-foreground"
+        className={cn('flex h-full min-h-0 flex-col', !hosted && 'surface-host glass-panel border-s border-gs-line text-card-foreground')}
       >
         {header}
         {sub}

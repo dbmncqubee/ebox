@@ -710,12 +710,11 @@ function MonthPage({ network, userId, editable = false, self = false }) {
   const person = editable ? [team.owner, ...team.members].find((p) => p?.id === userId) : null
   // власник ще не задав собі графіка — замість порожнього місяця підказка й кнопка
   const blank = userId === network.ownerId && !hasOwnSchedule(network, userId)
-  // відкритий день — в адресі (?day=…): так його відкриває й сповіщення. Працівнику на ПК — одразу сьогодні
-  const asked = /^\d{4}-\d{2}-\d{2}$/.test(params.get('day') ?? '') ? params.get('day') : null
-  const [closed, setClosed] = useState(false)
-  const selected = asked ?? (wide && !editable && !closed ? now.date : null)
-  const [month, setMonth] = useState(() => parts(asked ?? now.date).slice(0, 2))
+  // відкритий день — в адресі (?day=…): так його відкриває й сповіщення
+  const selected = /^\d{4}-\d{2}-\d{2}$/.test(params.get('day') ?? '') ? params.get('day') : null
+  const [month, setMonth] = useState(() => parts(selected ?? now.date).slice(0, 2))
   const [planning, setPlanning] = useState(false)
+  const placeNow = useRef(null)
   // запити на вихідний цієї людини, що чекають відповіді; asking — відкрито кнопкою «Попросити вихідний» (теж в адресі: сповіщення
   // відкриває свій день і закриває форму); range — дні, які саме обирають
   const networkRequests = useDayRequests(network.id)
@@ -723,10 +722,10 @@ function MonthPage({ network, userId, editable = false, self = false }) {
   const asking = !editable && params.has('ask')
   const [range, setRange] = useState(null)
   // натиснули сповіщення, а «Графік» уже відкрито — інший день прийшов адресою
-  const [seen, setSeen] = useState(asked)
-  if (asked !== seen) {
-    setSeen(asked)
-    if (asked) setMonth(parts(asked).slice(0, 2))
+  const [seen, setSeen] = useState(selected)
+  if (selected !== seen) {
+    setSeen(selected)
+    if (selected) setMonth(parts(selected).slice(0, 2))
   }
   const openAsk = () =>
     setParams((p) => {
@@ -735,7 +734,6 @@ function MonthPage({ network, userId, editable = false, self = false }) {
       return next
     }, { replace: true })
   const pick = (key) => {
-    setClosed(!key)
     setParams((p) => {
       const next = new URLSearchParams(p)
       next.delete('ask')
@@ -765,7 +763,10 @@ function MonthPage({ network, userId, editable = false, self = false }) {
     const free = Array.from({ length: 31 }, (_, i) => addDays(now.date, i + 1)).filter((key) => !requestOn(requests, key))
     return free.find((key) => staffDayOf(network, userId, placeIds, key).kind === 'work') ?? free[0] ?? addDays(now.date, 1)
   }
-  const done = (key) => pick(wide ? key : null)
+  // відповідь сервера прийшла, коли панель уже закрили чи відкрили інший день, — нічого не відкриваємо
+  const place = `${selected}:${asking}`
+  placeNow.current = place
+  const done = (key) => placeNow.current === place && pick(wide ? key : null)
   const shared = { network, places, today: now.date, onRange: setRange, onClose: () => pick(null) }
   const panel = blank ? null : asking ? (
     <AskPanel {...shared} userId={userId} placeIds={placeIds} dayKey={askFrom()} free onSent={done} />
@@ -789,7 +790,7 @@ function MonthPage({ network, userId, editable = false, self = false }) {
     />
   )
   return (
-    <StoreLayout narrow hasPanel={(Boolean(selected) || asking) && !blank} panel={panel} header={name ? <Breadcrumbs items={[{ label: 'Графік', to: schedulePath(network.id) }, { label: name }]} /> : undefined}>
+    <StoreLayout overlay="form" hasPanel={(Boolean(selected) || asking) && !blank} panel={panel} header={name ? <Breadcrumbs items={[{ label: 'Графік', to: schedulePath(network.id) }, { label: name }]} /> : undefined}>
       <div data-glass-body="" className="flex flex-col gap-3">
         {blank ? (
           <>
