@@ -13,7 +13,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 
 import { apiFetch } from '@/lib/api'
 import { getAuthSnapshot, getAccountToken } from '@/lib/auth'
-import { applyServerRecords, getSyncSnapshot, subscribeSync } from '@/lib/sync'
+import { applyServerRecords, getSyncSnapshot, isNewNetworkQueued, subscribeSync } from '@/lib/sync'
 import { kasaTerminalHere } from '@/lib/device-terminals'
 import { isChosenTill } from '@/lib/till-choice'
 
@@ -163,6 +163,8 @@ async function loadCashStatus(networkId, storeId, key) {
 /**
  * Стан каси магазину для активного профілю: { cashier: { cashierId, name, hasKey } | null, canSell,
  * registers: [{ registrarId, shift, offline }], loading, error }. Оновлюється при зміні змін і щохвилини.
+ * Мережу щойно створили, і вона ще не на сервері — не питаємо (сервер відповів би «немає такої мережі», і власник бачив би «Ви не
+ * продаєте в цьому магазині»): loading, а запит — щойно вона дійде.
  */
 const subscribeCash = (listener) => {
   listeners.add(listener)
@@ -171,8 +173,9 @@ const subscribeCash = (listener) => {
 
 export function useCashStatus(networkId, storeId, shiftsVersion) {
   const entry = useSyncExternalStore(subscribeCash, () => cache.get(keyOf(networkId, storeId)) ?? null)
+  const queued = useSyncExternalStore(subscribeSync, () => isNewNetworkQueued(networkId))
   useEffect(() => {
-    if (!networkId || !storeId) return undefined
+    if (!networkId || !storeId || queued) return undefined
     refreshCashStatus(networkId, storeId)
     // щохвилини, поки вкладку видно; кілька місць сторінки з одним магазином — один запит (maxAge)
     const timer = setInterval(() => {
@@ -188,14 +191,14 @@ export function useCashStatus(networkId, storeId, shiftsVersion) {
       window.removeEventListener('online', back)
       document.removeEventListener('visibilitychange', visible)
     }
-  }, [networkId, storeId, shiftsVersion])
+  }, [networkId, storeId, shiftsVersion, queued])
   return {
     cashier: entry?.data?.cashier ?? null,
     canSell: entry?.data?.canSell ?? false,
     registers: entry?.data?.registers ?? [],
     // каси, де відкрита зміна мого касира (той самий ключ КЕП) — для isMyShift
     mineIds: (entry?.data?.registers ?? []).filter((r) => r.shift?.mine).map((r) => r.registrarId),
-    loading: !entry,
+    loading: queued || !entry,
     error: entry?.error ?? null,
     errorCode: entry?.code ?? null,
   }

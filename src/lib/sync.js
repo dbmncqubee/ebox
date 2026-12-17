@@ -487,6 +487,9 @@ export function getQueueSnapshot() {
   return queueSnapshot
 }
 
+/** Щойно створена мережа ще чекає в черзі (запис цілком, без fields): сервер її не знає — питати про неї рано (lib/cash). */
+export const isNewNetworkQueued = (networkId) => getQueueSnapshot().some((o) => o.type === 'put' && o.collection === 'networks' && o.id === networkId && !o.fields)
+
 /** { online, syncing, pending, lastSyncAt, error, round } — для кнопки синхронізації. */
 export function getSyncSnapshot() {
   if (!statusSnapshot) {
