@@ -74,7 +74,7 @@ const KINDS = {
 function KindTiles({ ref, title, kinds, self, value, onChange }) {
   return (
     <div ref={ref} className="flex flex-col gap-2">
-      <span className="text-sm font-medium">{title}</span>
+      <span className="flex min-h-6 items-center text-sm font-medium">{title}</span>
       <div role="radiogroup" aria-label={title} onKeyDown={onRadioKeys} className="grid grid-cols-2 gap-3">
         {kinds.map((kind) => {
           const { label, own, hint, icon: Icon } = KINDS[kind]
@@ -249,7 +249,7 @@ export function EditMode({ network, userId, placeIds, places, sel, onSel, wide, 
         <SwitchRow
           id="edit-endless"
           label="Без дати повернення"
-          description={endless ? 'Доки не натиснете «Знову працює»' : sel ? `До ${rangeText(sel.to)} включно` : 'Останній день виберіть у календарі'}
+          description={endless ? `Доки не натиснете «${(self && KINDS.back.own) || KINDS.back.label}»` : sel ? `До ${rangeText(sel.to)} включно` : 'Останній день виберіть у календарі'}
           checked={endless}
           onChange={setEndless}
         />

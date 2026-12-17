@@ -89,8 +89,8 @@ export function OutOfHours() {
       role="status"
       aria-live="polite"
       data-keep-frame=""
-      // «Графік»: панель праворуч — плашка по центру того, що лишилось; у «Редагуванні» її немає — просити можна будь-коли
-      className="surface fixed bottom-4 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 lg:[body:has([data-float-panel]:not([inert]))_&]:left-[calc(50%-12rem)] [body:has([data-schedule-edit])_&]:hidden max-lg:bottom-[calc(var(--phone-bar)+0.75rem+env(safe-area-inset-bottom))] max-lg:[body:has([data-phone-dock])_&]:bottom-[calc(var(--phone-bar)+5rem+env(safe-area-inset-bottom))] max-sm:w-[calc(100vw-1.5rem)] max-sm:max-w-none max-sm:justify-between items-center gap-2 rounded-xl p-2 shadow-gs-menu"
+      // «Графік»: панель праворуч (384px) — плашка по центру між нею й лівою панеллю (304px); у «Редагуванні» її немає — просити можна будь-коли
+      className="surface fixed bottom-4 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 lg:[body:has([data-float-panel]:not([inert]))_&]:left-[calc(50%-2.5rem)] lg:[body:has([data-float-panel]:not([inert]))_&]:max-w-[calc(100vw-44.5rem)] [body:has([data-schedule-edit])_&]:hidden max-lg:bottom-[calc(var(--phone-bar)+0.75rem+env(safe-area-inset-bottom))] max-lg:[body:has([data-phone-dock])_&]:bottom-[calc(var(--phone-bar)+5rem+env(safe-area-inset-bottom))] max-sm:w-[calc(100vw-1.5rem)] max-sm:max-w-none max-sm:justify-between items-center gap-2 rounded-xl p-2 shadow-gs-menu"
     >
       <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <p className="min-w-0 text-sm">

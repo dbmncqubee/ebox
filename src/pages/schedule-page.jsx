@@ -127,7 +127,7 @@ export function SchedulePage() {
 function OwnerTabs({ network, value }) {
   const navigate = useNavigate()
   return (
-    <PillRow label="Графік">
+    <PillRow label="Графік" wrap>
       <Pill selected={value === 'people'} onClick={() => navigate(schedulePath(network.id))}>
         Працівники
       </Pill>
@@ -443,7 +443,7 @@ function MonthCell({ dayKey, day, changed, asked, places, selected, chosen, toda
       <span
         className={cn(
           'text-sm font-semibold tabular-nums',
-          today ? cn('accent-fill flex items-center justify-center rounded-full', compact ? 'size-6' : '-mt-1 -ml-1.5 size-7') : day.kind === 'off' ? 'text-muted-foreground' : 'text-foreground'
+          today ? cn('accent-fill flex items-center justify-center rounded-full', compact ? 'size-6' : '-mt-1 -ml-1.5 size-7') : day.kind === 'off' && !chosen ? 'text-muted-foreground' : 'text-foreground'
         )}
       >
         {dayNum(dayKey)}
@@ -452,10 +452,10 @@ function MonthCell({ dayKey, day, changed, asked, places, selected, chosen, toda
         <span className={cn('truncate font-semibold text-gs-amber-fg', compact ? 'max-w-full text-[11px] leading-tight' : 'text-sm')}>{asked === 'offer' ? (compact ? '?' : 'нове') : 'запит'}</span>
       ) : work ? (
         <span className={cn('flex min-w-0 flex-col', compact && 'items-center')}>
-          {!compact && shiftName?.(day.shifts[0]) && day.shifts.length === 1 && <span className="truncate text-xs text-muted-foreground">{shiftName(day.shifts[0])}</span>}
+          {!compact && shiftName?.(day.shifts[0]) && day.shifts.length === 1 && <span className="text-xs [overflow-wrap:anywhere] text-muted-foreground">{shiftName(day.shifts[0])}</span>}
           {(noHours(day) ? day.shifts.slice(0, 1) : day.shifts).map((s, i) => (
             // колір часу — колір точки; змінений день — жовтий
-            <CellTime key={i} s={s} compact={compact} className={noHours(day) ? 'text-muted-foreground' : changed ? 'text-gs-amber-fg' : places.get(s.at)?.tone.text} />
+            <CellTime key={i} s={s} compact={compact} className={chosen ? 'text-foreground' : noHours(day) ? 'text-muted-foreground' : changed ? 'text-gs-amber-fg' : places.get(s.at)?.tone.text} />
           ))}
         </span>
       ) : (

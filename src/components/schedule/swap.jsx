@@ -60,7 +60,7 @@ export function SwapPick({ network, sel, free, value, onChange, onPlain }) {
   const { data, error, again } = free
   const shell = (children) => (
     <div className="flex flex-col gap-2">
-      <span className="text-sm font-medium">Кого попросити</span>
+      <span className="flex min-h-6 items-center text-sm font-medium">Кого попросити</span>
       {children}
     </div>
   )

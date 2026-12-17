@@ -34,7 +34,7 @@ export function shiftsError(shifts) {
   return null
 }
 
-/** Одна чи кілька змін дня: «Години» → «Де» (коли точок кілька) → «Додати зміну». */
+/** Одна чи кілька змін дня: «Години» → «Де» (коли точок кілька) → «Ще одна зміна». */
 export function ShiftsFields({ id, shifts, onChange, mine, places }) {
   const set = (i, patch) => onChange(shifts.map((s, j) => (j === i ? { ...s, ...patch } : s)))
   const add = () => {
@@ -93,7 +93,7 @@ export function ShiftsFields({ id, shifts, onChange, mine, places }) {
         <div className="-mt-3 flex justify-end">
           <Button type="button" variant="secondary" onClick={add}>
             <Plus aria-hidden="true" />
-            Додати зміну
+            Ще одна зміна
           </Button>
         </div>
       )}

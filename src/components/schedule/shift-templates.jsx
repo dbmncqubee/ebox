@@ -3,9 +3,9 @@
  * потом сеть магазин А смена 2 и для других содрудников этого магазина»): вкладка «Зміни» в «Графіку» — зміни кожної точки; сторінка
  * зміни — назва, години й хто в ній працює; вибір зміни плитками — у «Змінити графік» і в «Редагуванні». Дані — lib/work-hours «ШАБЛОНИ ЗМІН».
  */
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CalendarClock, Check, Ellipsis, Plus, Trash2, UserPlus } from 'lucide-react'
+import { CalendarClock, Check, Ellipsis, Plus, Trash2, UserPlus, Users } from 'lucide-react'
 
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { EmptyState } from '@/components/empty-state'
@@ -68,6 +68,7 @@ export function ShiftPick({ id, network, value, onChange, places, mine, canAdd =
   const all = shiftsOf(network).filter((s) => mine.some((p) => p.id === s.at))
   const [own, setOwn] = useState(false)
   const [adding, setAdding] = useState(false)
+  const fields = useRef(null)
   const found = value.length === 1 ? all.find((t) => sameShift(t, value[0])) : null
   const picked = own || !found ? 'own' : found.id
   const many = new Set(all.map((t) => t.at)).size > 1
@@ -75,11 +76,13 @@ export function ShiftPick({ id, network, value, onChange, places, mine, canAdd =
   const pick = (t) => {
     setOwn(!t)
     if (t) onChange([{ at: t.at, from: t.from, to: t.to }])
+    // поля «Своїх годин» — нижче за край панелі: показати їх
+    else requestAnimationFrame(() => fields.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
   }
   return (
     <>
       <div className="flex flex-col gap-2">
-        <span className="text-sm font-medium">Зміна</span>
+        <span className="flex min-h-6 items-center text-sm font-medium">Зміна</span>
         <div role="radiogroup" aria-label="Зміна" onKeyDown={onRadioKeys} className={cn('grid grid-cols-2 gap-3', wide && 'sm:grid-cols-4')}>
           {[...all, null].map((t) => {
             const on = picked === (t?.id ?? 'own')
@@ -104,7 +107,11 @@ export function ShiftPick({ id, network, value, onChange, places, mine, canAdd =
           </div>
         )}
       </div>
-      {picked === 'own' && <ShiftsFields id={id} shifts={value} onChange={onChange} mine={mine} places={places} />}
+      {picked === 'own' && (
+        <div ref={fields} className="flex flex-col gap-6">
+          <ShiftsFields id={id} shifts={value} onChange={onChange} mine={mine} places={places} />
+        </div>
+      )}
       {adding && <ShiftDialog network={network} choices={mine} at={value[0]?.at} onClose={() => setAdding(false)} onAdded={pick} />}
     </>
   )
@@ -139,7 +146,7 @@ function ShiftFields({ value, onChange, choices = [], errorOnName }) {
         />
       )}
       <div className="flex flex-col gap-2">
-        <span className="text-sm font-medium">Години</span>
+        <span className="flex min-h-6 items-center text-sm font-medium">Години</span>
         <div className="flex items-center gap-3">
           <TimeField id="shift-from" value={value.from} onChange={(from) => from && set({ from })} label="З" className="min-w-0 flex-1" />
           <span className="text-muted-foreground" aria-hidden="true">
@@ -370,7 +377,9 @@ export function ShiftForm({ network, shift, ruleText }) {
             ))}
           </SummaryList>
         ) : (
-          <p className="text-sm text-muted-foreground">Ще ніхто. Додайте людей тут або виберіть цю зміну в їхньому графіку.</p>
+          <EmptyState icon={Users} title="Ще ніхто">
+            Додайте людей тут або виберіть цю зміну в їхньому графіку.
+          </EmptyState>
         )}
       </section>
       {adding && <PeopleDialog network={network} shift={shift} ruleText={ruleText} onClose={() => setAdding(false)} />}
@@ -423,7 +432,9 @@ function PeopleDialog({ network, shift, ruleText, onClose }) {
             ))}
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">Усі, хто має доступ до цієї точки, вже працюють у цю зміну.</p>
+          <EmptyState icon={Users} title="Додавати нікого">
+            Усі, хто має доступ до цієї точки, вже працюють у цю зміну.
+          </EmptyState>
         )}
         {people.length > 0 && (
           <DialogFooter>
