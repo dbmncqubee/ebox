@@ -605,5 +605,3 @@ function ImportDialog({ data, onOpenChange }) {
     </Dialog>
   )
 }
-
-export default CustomersPage

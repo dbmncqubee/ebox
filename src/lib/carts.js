@@ -303,9 +303,9 @@ export function setCartDiscount(storeId, discount) {
   update(storeId, () => ({ discount: discount ?? null }))
 }
 
-/** Очистити кошик столу (за замовчуванням — вибраного), покупця й знижку — після оплати або «Очистити». */
-export function clearCart(storeId, desk) {
-  update(storeId, () => ({ lines: [], customer: EMPTY_CUSTOMER, discount: null, saved: null }), desk)
+/** Очистити кошик вибраного столу, покупця й знижку — після оплати або «Очистити». */
+export function clearCart(storeId) {
+  update(storeId, () => ({ lines: [], customer: EMPTY_CUSTOMER, discount: null, saved: null }))
 }
 
 /**

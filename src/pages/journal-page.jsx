@@ -335,5 +335,3 @@ function ActionIcon({ entry }) {
   const box = <IconBox icon={ICONS[icon] ?? History} tone={tone} />
   return entry.important ? <Hint label="Важливе">{box}</Hint> : box
 }
-
-export default JournalPage

@@ -625,5 +625,3 @@ function MoneyDialog({ open, type, supplier, network, points, defaultPlace, onOp
     </Dialog>
   )
 }
-
-export default SuppliersPage

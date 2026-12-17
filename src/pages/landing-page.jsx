@@ -284,9 +284,9 @@ function LiveRegister() {
  * Головна кнопка заклику (рішення власника 2026-12-02): гість — «Спробувати безкоштовно» (реєстрація); хто вже ввійшов —
  * «Продовжити роботу» (у програму, туди, де зупинився).
  */
-function MainCta({ signedIn, className, variant }) {
+function MainCta({ signedIn }) {
   return (
-    <Button asChild variant={variant} className={className}>
+    <Button asChild>
       <Link to={signedIn ? '/' : '/register'}>
         {signedIn ? 'Продовжити роботу' : 'Спробувати безкоштовно'}
         <ArrowRight />
@@ -397,9 +397,9 @@ function useFeatureToggle() {
  */
 const SCREEN = 'flex min-h-[calc(100svh-4rem)] scroll-mt-16 flex-col justify-center py-12'
 
-function Section({ id, title, lead, children, className }) {
+function Section({ id, title, lead, children }) {
   return (
-    <section id={id} className={cn('mx-auto w-full max-w-6xl px-3', SCREEN, className)}>
+    <section id={id} className={cn('mx-auto w-full max-w-6xl px-3', SCREEN)}>
       <Reveal className="mx-auto mb-8 max-w-2xl text-center">
         <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h2>
         {lead && <p className="mt-2 text-muted-foreground">{lead}</p>}

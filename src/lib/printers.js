@@ -144,26 +144,17 @@ export async function receiptPrinterHere(kasaId) {
 }
 
 /**
- * Надрукувати сторінку.
- * Програма для комп’ютера: напряму, без вікна — на обраний принтер, а якщо його не обрано,
- * на типовий принтер системи. Браузер / телефон: системне вікно друку (прихована сторінка в iframe).
- * @param {string} html  повна сторінка з @page потрібного розміру
- * @param {{ printer?: string, width: number, height?: number, dpi?: number }} page  розмір, мм (height — для
- *   етикетки); dpi — роздільність головки принтера етикеток. Розмір і dpi передаємо ПРИНТЕРУ (а не папір,
- *   вибраний у системі); орієнтація — завжди книжкова: поворот уже в самій сторінці (напрямок друку).
- */
-/**
  * Друк етикетки. Програма для Windows (з 0.1.16) друкує її картинкою з роздільністю принтера на папір рівно
  * розміру етикетки (драйвер отримує свій розмір паперу, поля 0, поправку на недруковану смугу) — без зсуву
  * на будь-якому принтері. Інакше (сайт, старіша програма) — звичайним друком сторінки.
  * html(copies) — HTML етикетки з потрібною кількістю копій.
  */
-export async function printLabelHtml(html, { printer = '', width, height, dpi, copies = 1 } = {}) {
+export async function printLabelHtml(html, { printer = '', width, height, copies = 1 } = {}) {
   if (typeof window.ebox?.printers?.printLabel === 'function') {
-    await window.ebox.printers.printLabel({ html: html(1), deviceName: printer || undefined, width, height, dpi, copies })
+    await window.ebox.printers.printLabel({ html: html(1), deviceName: printer || undefined, width, height, copies })
     return
   }
-  await printHtml(html(copies), { printer, width, height, dpi })
+  await printHtml(html(copies), { printer, width, height })
 }
 
 /** Сторінка в прихованій рамці: стилі й шрифти Google вже на місці (чекаємо не довше 4 с — без інтернету лишається запасний шрифт). */
@@ -215,7 +206,15 @@ export async function printTape(html, { printer = '', width } = {}) {
   return printHtml(html, { printer, width, height: tapePage(length, width) })
 }
 
-export async function printHtml(html, { printer = '', width, height, dpi } = {}) {
+/**
+ * Надрукувати сторінку.
+ * Програма для комп’ютера: напряму, без вікна — на обраний принтер, а якщо його не обрано,
+ * на типовий принтер системи. Браузер / телефон: системне вікно друку (прихована сторінка в iframe).
+ * @param {string} html  повна сторінка з @page потрібного розміру
+ * @param {{ printer?: string, width: number, height?: number }} page  розмір, мм (height — для етикетки). Розмір передаємо
+ *   ПРИНТЕРУ (а не папір, вибраний у системі); орієнтація — завжди книжкова: поворот уже в самій сторінці (напрямок друку).
+ */
+export async function printHtml(html, { printer = '', width, height } = {}) {
   if (typeof window.ebox?.printers?.print === 'function') {
     await window.ebox.printers.print({
       html,
@@ -224,7 +223,6 @@ export async function printHtml(html, { printer = '', width, height, dpi } = {})
       deviceName: printer || undefined,
       // мікрони — як у Electron webContents.print
       pageSize: height ? { width: Math.round(width * 1000), height: Math.round(height * 1000) } : undefined,
-      dpi: dpi || undefined,
       landscape: false,
     })
     return

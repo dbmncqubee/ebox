@@ -38,6 +38,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { blockCard, blockRow, countText, groupPriceText, groupState, RowChevron, useVariantList } from '@/components/products/variant-row'
 import { collapseVariants, isVariant, variantGroups, optionLabel, rowFace, rowKey, variantRows } from '@/lib/variants'
 import { plural, PRODUCT_FORMS, VARIANT_FORMS } from '@/lib/plural'
+import { uahOf } from '@/components/money-text'
 import { StockBadge } from '@/components/stock-badge'
 import { useSidebar } from '@/components/ui/sidebar'
 import { BulkBar } from '@/components/products/bulk-actions'
@@ -68,8 +69,7 @@ const stateAt = (p, id, sv) => stockState(sv.qty(p, id), minAt(p, id, sv))
 /** Залишок товару з варіантами — разом усі варіанти (Infinity — десь лише «є»). */
 const sumStock = (variants, store, places, sv) => round3(variants.reduce((acc, p) => acc + stockIn(p, store, places, sv), 0))
 /** Ціна в гривнях за курсом і заокругленням мережі; не вказано — null. */
-const uahOf = (value, code, { currencies, rates, rounding = null }) =>
-  value == null || value === '' ? null : roundPrice(!code || code === BASE_CURRENCY ? Number(value) : toUah(value, resolveRate(currencies, code, rates)), rounding)
+const priceUah = (value, code, { currencies, rates, rounding = null }) => uahOf(value, code, currencies, rates, rounding)
 /** «мін. N» під міткою — мінімум задано, а кількість на ньому чи нижче. */
 const minNote = (p, id, sv) => {
   const min = minAt(p, id, sv)
@@ -638,7 +638,7 @@ function GroupCard({ entry, ctx, checked, onCheck, onToggle }) {
             <StockDot state={state} text={sv.text(sumStock(group.variants, store, places, sv), group.variants[0].unit, places ? null : store.id)} />
           </span>
         </span>
-        <span className="shrink-0 text-base font-semibold tabular-nums">{groupPriceText(group.variants, (p) => uahOf(p.salePrice, p.saleCurrency, ctx))}</span>
+        <span className="shrink-0 text-base font-semibold tabular-nums">{groupPriceText(group.variants, (p) => priceUah(p.salePrice, p.saleCurrency, ctx))}</span>
       </button>
     </div>
   )
@@ -845,7 +845,7 @@ const GroupRow = memo(function GroupRow({ rowRef, index, entry, selected, check,
   const total = groupState(variants, (p) => (places ? stockState(stockIn(p, store, places, sv)) : stateAt(p, store.id, sv)))
   const sumAt = (id) => round3(variants.reduce((acc, p) => acc + sv.qty(p, id), 0))
   const price = (key, code, options = ctx) => (
-    <span className="tabular-nums">{groupPriceText(variants, (p) => uahOf(p[key], p[code], options))}</span>
+    <span className="tabular-nums">{groupPriceText(variants, (p) => priceUah(p[key], p[code], options))}</span>
   )
   return (
     <TableRow

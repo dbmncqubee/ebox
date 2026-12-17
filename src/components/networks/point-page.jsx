@@ -28,9 +28,6 @@ import { STOCK_RULES } from '@/lib/rules'
  * Рідкісне («Винести в нову мережу», «Закрити або видалити») — у «⋯» біля назви.
  */
 
-// рядки зведення — спільні (components/summary); тут лишились для сторінки «Магазини й склади»
-export { SummaryList, SummaryRow }
-
 const MODE_WORD = { production: 'робоча', test: 'тестова', off: 'вимкнена' }
 const kasyWord = (n) => (n === 1 ? 'каса' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'каси' : 'кас')
 

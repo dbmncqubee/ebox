@@ -23,8 +23,8 @@ const atQuery = (at) => (at ? `?at=${encodeURIComponent(at)}` : '')
 export const networkReceiptsPath = (networkId, at) => `/networks/${networkId}/receipts${atQuery(at)}`
 /** «Облік» мережі: усі точки або одна (at = 'stores:<id>' | 'warehouses:<id>'). */
 export const networkStockPath = (networkId, at) => `/networks/${networkId}/stock${atQuery(at)}`
-/** «Працівники» мережі чи окремої точки: хто де працює, що бачить і може (who — відкрита людина). */
-export const peoplePath = (networkId, who) => `/networks/${networkId}/settings/people${who ? `?who=${encodeURIComponent(who)}` : ''}`
+/** «Працівники» мережі чи окремої точки: хто де працює, що бачить і може. */
+export const peoplePath = (networkId) => `/networks/${networkId}/settings/people`
 /** Налаштування мережі: розділ (немає — список; ПК — перший). */
 export const settingsPath = (networkId, section) => `/networks/${networkId}/settings${section ? `/${section}` : ''}`
 /** Налаштування магазину ('stores') / складу ('warehouses') мережі. */
@@ -33,8 +33,8 @@ export const pointSettingsPath = (networkId, kind, itemId) => `/networks/${netwo
 export const pointsPath = (networkId) => `/networks/${networkId}/settings/points`
 /** «Мережі» — усі мережі людини (з переключача мережі вгорі панелі); networkId — відкрита зараз мережа. */
 export const networksListPath = (networkId) => `/networks/${networkId}/settings/networks`
-/** Сторінка мережі targetId у «Мережах»: назва, робочий час, назви товарів, видалення (part: hours — підсторінка графіка). */
-export const networkSettingsPath = (networkId, targetId = networkId, part) => `${networksListPath(networkId)}/${targetId}${part ? `/${part}` : ''}`
+/** Сторінка мережі targetId у «Мережах»: назва, робочий час, назви товарів, видалення. */
+export const networkSettingsPath = (networkId, targetId = networkId) => `${networksListPath(networkId)}/${targetId}`
 /** Підсторінка магазину чи складу (part: cash | people | hours | supply) — зі зведення на сторінці точки. */
 export const pointPartPath = (networkId, kind, itemId, part) => `${pointSettingsPath(networkId, kind, itemId)}/${part}`
 export const storePath = (networkId, storeId) => `/networks/${networkId}/stores/${storeId}`
