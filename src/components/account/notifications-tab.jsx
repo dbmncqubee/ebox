@@ -18,12 +18,12 @@ export function NotificationsTab() {
   const networks = useNetworks()
   const employee = worksForOthers(networks)
   const owner = !employee || networks.some((n) => n.access?.isOwner)
-  const about = [
-    employee && 'О\u00a020:00 напередодні\u00a0— коли й де ваша зміна або які дні вихідні. Зміни в графіку\u00a0— одразу.',
-    owner && 'О\u00a020:00\u00a0— хто завтра працює. Запити на вихідний\u00a0— одразу.',
-  ]
-    .filter(Boolean)
-    .join(' ')
+  const about =
+    employee && owner
+      ? 'О\u00a020:00\u00a0— ваша зміна або вихідні й хто завтра працює. Зміни в графіку й запити\u00a0— одразу.'
+      : employee
+        ? 'О\u00a020:00 напередодні\u00a0— коли й де ваша зміна або які дні вихідні. Зміни в графіку й відповіді на запити\u00a0— одразу.'
+        : 'О\u00a020:00\u00a0— хто завтра працює. Запити на вихідний\u00a0— одразу.'
   const [state, setState] = useState(null)
   const [support, setSupport] = useState(pushSupport)
   const [busy, setBusy] = useState(false)

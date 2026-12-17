@@ -114,7 +114,7 @@ export function AccountSettingsProvider({ children }) {
                 value: 'notifications',
                 group: 'Обліковий запис',
                 label: 'Сповіщення',
-                keywords: ['пуш', 'нагадування', 'графік', 'зміна', 'вихідний', 'телефон', 'лист'],
+                keywords: ['пуш', 'нагадування', 'графік', 'зміна', 'вихідний', 'телефон'],
                 icon: BellRing,
                 description: 'Про роботу й графік на цьому пристрої',
                 content: <NotificationsTab />,
