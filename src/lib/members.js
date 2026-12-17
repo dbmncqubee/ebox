@@ -10,7 +10,7 @@ import { onNoticeChange, syncNow } from '@/lib/sync'
  * по батькові, пошта, точки й роль → одноразове посилання на 24 години (QR) → власник надсилає його сам → людина створює
  * пароль і вже в мережі (lib/auth acceptStaffInvite). Акаунт працівника — лише для цієї мережі; «Звільнити» — акаунт видаляється.
  * Робочий час — графік точки або свій у цій точці network.staffAccess[id].hoursAt, а ще allowUntil (lib/networks
- * setMemberHours, allowStaffNow); поза ним у цій мережі ЛИШЕ ПЕРЕГЛЯД: сервер каже, де саме (X-EBox-Readonly, lib/api),
+ * allowStaffNow); поза ним у цій мережі ЛИШЕ ПЕРЕГЛЯД: сервер каже, де саме (X-EBox-Readonly, lib/api),
  * програма вимикає зміни в цій мережі (lib/networks isReadOnly), унизу — плашка (components/out-of-hours.jsx).
  */
 

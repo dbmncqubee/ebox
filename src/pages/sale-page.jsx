@@ -1984,10 +1984,6 @@ function LastSaleFooter({ sale, atTill, printing, onPrint }) {
 }
 
 /**
- * Рядки кошика — картки (заокруглення 14px, через 8px): назва, артикул і ціна → «прибрати»;
- * нижче кількість (− N +) і сума.
- */
-/**
  * Склад замовлення з передоплатою (позиції чека передоплати): назва, кількість × ціна, знижка, сума — без змін (власник 2026-12-04).
  * cartLines — рядки кошика столу (при «Доплатити»): позиції з маркою акцизу — під рядком те саме поле марки, що й у кошику
  * (StampField; аудит 2026-12-13: раніше «Доплатити» мовчки не йшла далі — поля марки тут не було, і підказці не було де з’явитись).
@@ -2022,6 +2018,10 @@ function OrderLines({ lines, cartLines = null, stampFor = null, onStamp, onStamp
   )
 }
 
+/**
+ * Рядки кошика — картки (заокруглення 14px, через 8px): назва, артикул і ціна → «прибрати»;
+ * нижче кількість (− N +) і сума.
+ */
 function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, canRemove = true, canDiscount = false, onDiscount, canPrice = false, onPrice, stampFor = null, onStamp, onStampRemove }) {
   if (lines.length === 0) {
     return (
