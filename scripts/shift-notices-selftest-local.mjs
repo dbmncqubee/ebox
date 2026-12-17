@@ -258,7 +258,8 @@ try {
   await setAccess({ [a.user.id]: access(A1), [b.user.id]: access({ [d2]: { off: 'vacation' } }) })
   check('немає пуша — лише дзвіночок', (await until(async () => (await noticesOf(b, 'changed')).length === 1)) && /відпустка/.test((await noticesOf(b, 'changed'))[0].body) && pushed.length === 1)
   check('програма: доки не чіпали — працівнику показуємо', (await api('/api/shift-notices/state', { token: pc.token, body: { app: true } })).on === true && !(await noticesOf(pc, 'changed'))[0].quiet)
-  check('програма: власнику — ні', (await api('/api/shift-notices/state', { token: owner.token, body: { app: true } })).on === false)
+  s = await api('/api/shift-notices/state', { token: owner.token, body: { app: true } })
+  check('програма: власнику, доки не чіпав, — лише запити на вихідний', s.on === true && s.requests === true && s.evening === false && s.changes === false, s)
   await prefs(pc, { app: true, on: false })
   check('вимкнули на комп’ютері — мовчить лише він', (await noticesOf(pc, 'changed'))[0].quiet === true && !(await noticesOf(b, 'changed'))[0].quiet)
   await prefs(pc, { app: true, on: true, changes: false })
@@ -287,7 +288,8 @@ try {
   await sleep(700)
   check('вимкнули й увімкнули — теж не вдруге', pushed.length === 2)
   list = await noticesOf(a)
-  check('у дзвіночку — новіше вгорі', list.length === 2 && list[0].kind === 'tomorrow' && list[0].day === d1, list)
+  // після 19:00 «завтра» з’являється раніше за зміни (комп’ютер, де нічого не чіпали), тож перевіряємо час, а не вид
+  check('у дзвіночку — новіше вгорі', list.length === 2 && list[0].createdAt >= list[1].createdAt && list.some((n) => n.kind === 'tomorrow' && n.day === d1), list)
   // до часу планшета графік на завтра змінили — він отримає вже новий
   const A2 = { ...A1, [d1]: { shifts: [{ at: 's1', from: '10:00', to: '16:00' }] } }
   await setAccess({ [a.user.id]: access(A2), [b.user.id]: access({ [d2]: { off: 'vacation' } }) })
@@ -316,6 +318,81 @@ try {
   await sleep(900)
   check('раз на вечір, працівникам — ні', to('/o').length === 1 && (await noticesOf(a)).every((n) => n.kind !== 'team') && (await noticesOf(owner)).length === 1, await noticesOf(owner))
   await prefs(owner, { changes: true })
+
+  /* запит на вихідний (server/day-requests.js): просить → погодити / відхилити / запропонувати інше → згода */
+  const letters = async () => Number((await db.query('SELECT count(*) AS n FROM mail_outbox')).rows[0].n)
+  const c = await person('c') // ще одна людина: її призупинять і звільнять
+  const lettersBefore = await letters()
+  await db.query("UPDATE records SET data = jsonb_set(jsonb_set(data, '{memberIds}', $1::jsonb), '{memberPermissions}', (data->'memberPermissions') || $2::jsonb), seq = nextval('change_seq'), updated_at = now() WHERE collection = 'networks' AND id = 'n1'", [
+    JSON.stringify([a.user.id, b.user.id, c.user.id]), JSON.stringify({ [c.user.id]: { v: 2, network: {}, locations: { s1: SELL } } }),
+  ])
+  const far = (n) => addDays(now.date, n)
+  const ask = (p, body) => api('/api/day-requests', { token: p.token, body: { networkId: 'n1', kind: 'off', ...body } })
+  const reply = (p, request, action, body = {}) => api('/api/day-requests/answer', { token: p.token, body: { id: request.id, rev: request.rev, action, ...body } })
+  const asked = async (p) => (await api('/api/day-requests', { token: p.token })).requests
+  const datesOf = async (id) => (await db.query("SELECT data->'staffAccess'->$1->'dates' AS d FROM records WHERE collection = 'networks' AND id = 'n1'", [id])).rows[0].d ?? {}
+  const changedBefore = [(await noticesOf(a, 'changed')).length, (await noticesOf(owner, 'staff')).length]
+  pushed.length = 0
+  check('запит: без входу, власник собі, чужа людина — відмова', (await api('/api/day-requests', { body: {} })).status === 401 && (await ask(owner, { from: far(10) })).status === 403 && (await ask(await person('stranger'), { from: far(10) })).status === 403)
+  check('запит: минулий день, навпаки, задовгий, неіснуюча дата — відмова', (await ask(a, { from: far(-1) })).code === 'PAST' && (await ask(a, { from: far(11), to: far(10) })).status === 400 && (await ask(a, { from: far(1), to: far(80) })).status === 400 && (await ask(a, { from: '2027-02-31' })).status === 400 && (await ask(a, { kind: 'x', from: far(10) })).status === 400)
+  check('запит: відпустка там, де вже відпустка, — відмова', (await ask(b, { kind: 'vacation', from: d2 })).code === 'NOTHING_TO_CHANGE', await ask(b, { kind: 'vacation', from: d2 }))
+  let r = (await ask(a, { from: far(10), to: far(11), comment: ' Сімейні справи ' })).request
+  check('запит надіслано — чекає власника', r?.status === 'owner' && r.ask.comment === 'Сімейні справи' && r.rev === 1, r)
+  check('власнику — пуш із днями й коментарем', (await until(() => to('/o').length)) && to('/o')[0].message.title === 'a Тест просить вихідний' && /«Сімейні справи»$/.test(to('/o')[0].message.body) && to('/o')[0].message.url === `/#/networks/n1/schedule/people/${a.user.id}?day=${far(10)}`, to('/o')[0])
+  let bell = await noticesOf(owner, 'ask')
+  check('…і дзвіночок, що веде до людини', bell.length === 1 && bell[0].person === a.user.id && bell[0].day === far(10), bell)
+  const till = await api('/api/auth/login', { body: { email: owner.user.email, password, device: device('owner-pc') } }) // програма власника на ПК
+  check('програма на ПК власника показує запит і без налаштувань', (await noticesOf(till, 'ask'))[0] && !(await noticesOf(till, 'ask'))[0].quiet, await noticesOf(till, 'ask'))
+  await prefs(till, { app: true, requests: false })
+  check('вимкнули «Запити на вихідний» лише на ПК', (await noticesOf(till, 'ask'))[0].quiet === true && !(await noticesOf(owner, 'ask'))[0].quiet)
+  check('запит бачать двоє: власник з ім’ям, людина — свій, інші — ні', (await asked(owner))[0]?.name === 'a Тест' && (await asked(a)).length === 1 && (await asked(b)).length === 0, await asked(owner))
+  check('доки не відповіли — графік, як був', !(far(10) in (await datesOf(a.user.id))))
+  check('на ті самі дні вдруге — ні', (await ask(a, { kind: 'vacation', from: far(11), to: far(14) })).code === 'REQUEST_EXISTS')
+  check('чужий запит — ніби його немає; свій не погоджують', (await reply(b, r, 'agree')).status === 404 && (await reply(a, r, 'agree')).status === 400)
+  check('те саме назад — не пропозиція', (await reply(owner, r, 'offer', { kind: 'off', from: far(10), to: far(11) })).code === 'SAME_AS_ASKED')
+  const old = r
+  r = (await reply(owner, r, 'offer', { kind: 'off', from: far(11), comment: '25-го нікого на касі' })).request
+  check('власник запропонував інше — чекає людину', r?.status === 'staff' && r.offer.to === far(11) && r.ask.to === far(11) && r.rev === 2, r)
+  check('людині — пуш із пропозицією', (await until(() => to('/a').length)) && /^Власник пропонує вихідний /.test(to('/a')[0].message.title) && to('/a')[0].message.url === `/#/networks/n1/schedule?day=${far(11)}`, to('/a')[0])
+  check('у власника «просить» зникло, у людини «пропонує» є', (await noticesOf(owner, 'ask')).length === 0 && (await noticesOf(a, 'offer')).length === 1)
+  check('погодитись можна лише з тим, що на екрані', (await reply(a, old, 'agree')).code === 'REQUEST_CHANGED')
+  r = (await reply(a, r, 'agree')).request
+  let dates = await datesOf(a.user.id)
+  check('погодились — графік змінився сам, лише на запропонований день', r?.status === 'agreed' && dates[far(11)]?.off === 'off' && !(far(10) in dates), dates)
+  check('власнику — «погоджується»', (await until(() => to('/o').length === 2)) && to('/o')[1].message.title === 'a Тест погоджується' && /^Вихідний .+\. Графік уже змінено$/.test(to('/o')[1].message.body), to('/o')[1])
+  check('удруге відповісти не можна', (await reply(owner, r, 'decline')).status === 404)
+
+  check('інші години: чужий магазин, накладка, без годин — відмова', (await ask(a, { kind: 'work', from: far(12), shifts: [{ at: 'zz', from: '10:00', to: '14:00' }] })).status === 400 && (await ask(a, { kind: 'work', from: far(12), shifts: [{ at: 's1', from: '10:00', to: '14:00' }, { at: 's1', from: '13:00', to: '15:00' }] })).status === 400 && (await ask(a, { kind: 'work', from: far(12) })).status === 400)
+  r = (await ask(a, { kind: 'work', from: far(12), shifts: [{ at: 's1', from: '12:00', to: '20:00' }] })).request
+  const twice = await Promise.all([reply(owner, r, 'agree'), reply(owner, r, 'agree')])
+  dates = await datesOf(a.user.id)
+  check('погодили двічі водночас — спрацювало раз', twice.filter((x) => x.status === 200 || x.request).length === 1 && dates[far(12)]?.shifts?.[0].from === '12:00' && dates[far(11)]?.off === 'off', twice)
+  check('людині — «Інші години погоджено»', (await until(() => to('/a').length === 2)) && to('/a')[1].message.title === 'Інші години погоджено' && /12:00–20:00 · Центр\. Графік уже змінено$/.test(to('/a')[1].message.body), to('/a')[1])
+  const same = { kind: 'work', from: far(12), shifts: [{ at: 's1', from: '12:00', to: '20:00' }] }
+  check('ті самі години, що вже в графіку, — відмова', (await ask(a, same)).code === 'NOTHING_TO_CHANGE', await ask(a, same))
+  r = (await ask(a, { kind: 'sick', from: now.date, to: d1 })).request
+  r = (await reply(owner, r, 'decline')).request
+  check('відхилили — графік, як був', r?.status === 'declined' && !(now.date in (await datesOf(a.user.id))) && (await until(() => to('/a').length === 3)) && to('/a')[2].message.title === 'Лікарняний не погоджено', to('/a')[2])
+  await prefs(owner, { requests: false })
+  const quietAt = to('/o').length
+  r = (await ask(a, { from: far(20) })).request
+  await until(async () => (await noticesOf(owner, 'ask')).length === 1)
+  check('забрали запит — у власника його немає', (await reply(a, r, 'withdraw')).request?.status === 'withdrawn' && (await asked(owner)).length === 0 && (await noticesOf(owner, 'ask')).length === 0)
+  check('вимкнули запити на телефоні — пуш не прийшов', to('/o').length === quietAt)
+  await prefs(owner, { requests: true })
+  const both = await Promise.all([ask(a, { from: far(21) }), ask(a, { from: far(21) })])
+  check('два однакові запити водночас — лишився один', both.filter((x) => x.request).length === 1 && (await asked(a)).length === 1, both)
+  r = (await reply(owner, (await asked(owner))[0], 'offer', { kind: 'off', from: far(22) })).request
+  r = (await reply(a, r, 'refuse')).request
+  check('«не потрібно» — графік, як був', r?.status === 'refused' && !(far(22) in (await datesOf(a.user.id))) && (await asked(a)).length === 0)
+  await sleep(2600)
+  check('погоджені дні — без окремого «Графік змінено»', (await noticesOf(a, 'changed')).length === changedBefore[0] && (await noticesOf(owner, 'staff')).length === changedBefore[1], await noticesOf(a, 'changed'))
+  await ask(c, { from: far(5) })
+  await api('/api/members/status', { token: owner.token, body: { networkId: 'n1', userId: c.user.id, status: 'paused' } })
+  check('призупинений не просить', (await ask(c, { from: far(8) })).status === 403)
+  await api('/api/members/status', { token: owner.token, body: { networkId: 'n1', userId: c.user.id, status: 'fired' } })
+  check('звільнили — його запит і сповіщення зникли', (await asked(owner)).length === 0 && (await noticesOf(owner, 'ask')).length === 0, await asked(owner))
+  check('запити — без жодного листа', (await letters()) - lettersBefore <= 2, (await letters()) - lettersBefore) // реєстрація сторонньої людини і вхід власника з ПК
 
   /* служба відповіла 410 / вихід */
   pushed.length = 0
@@ -355,7 +432,7 @@ try {
   const head = async (path) => { const r = await fetch(base + path); return [r.status, r.headers.get('content-type')] }
   const dist = await head('/sw.js')
   if (dist[1]?.includes('javascript')) check('маніфест віддається як маніфест', (await head('/site.webmanifest'))[1]?.startsWith('application/manifest+json'), await head('/site.webmanifest'))
-  check('у журналі сервера помилок немає', !/Сповіщення про зміни/.test(stderr), stderr.slice(-600))
+  check('у журналі сервера помилок немає', !/Сповіщення про/.test(stderr), stderr.slice(-600))
 } catch (err) {
   failed += 1
   console.error('FAIL перевірка зупинилась:', err, stderr.slice(-1500))

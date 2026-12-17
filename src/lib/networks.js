@@ -34,7 +34,7 @@ import { grantedRules, allRulesFor, normalizeRules, onlyHaveHere, viewOnlyRules 
 import { storeSellerIds } from '@/lib/sellers'
 import { moveStock } from '@/lib/stock-move'
 import { plural, PRODUCT_FORMS } from '@/lib/plural'
-import { addDays, cleanDay, daysOf, endAway, exceptAway, hasDatesAround, putAway, putPlan, staffSchedules, todayIn } from '@/lib/work-hours'
+import { addDays, daysOf, endAway, hasDatesAround, putAway, putDates, putPlan, staffSchedules, todayIn } from '@/lib/work-hours'
 import { newId } from '@/lib/utils'
 
 const NETWORKS_KEY = 'ebox.mock.networks'
@@ -735,14 +735,10 @@ function patchStaffAccess(network, userId, patch) {
  * byKey — { '2026-12-18': { shifts } | { off } | null }, null — прибрати дату (як щотижня).
  */
 export function setMemberDates(networkId, userId, byKey) {
-  const entries = Object.entries(byKey ?? {})
   const oldest = addDays(todayIn('Europe/Kyiv'), -62)
   return updateOwnNetwork(networkId, (network) => {
-    const dates = Object.fromEntries(Object.entries(network.staffAccess?.[userId]?.dates ?? {}).filter(([key]) => key >= oldest && !(key in byKey)))
-    for (const [key, day] of entries) if (day) dates[key] = cleanDay(day)
-    // дні всередині «Тимчасово не працює», задані окремо, — діють як задано
-    const away = exceptAway(network.staffAccess?.[userId]?.away, Object.keys(byKey ?? {}))
-    return patchStaffAccess(network, userId, { dates: Object.keys(dates).length ? dates : undefined, away: away.length ? away : undefined })
+    const { dates, away } = putDates(network.staffAccess?.[userId], byKey ?? {}, oldest)
+    return patchStaffAccess(network, userId, { dates, away })
   })
 }
 

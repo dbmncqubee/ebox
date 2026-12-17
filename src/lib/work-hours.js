@@ -237,6 +237,18 @@ export const exceptAway = (list, keys) =>
     return inside.length ? { ...p, except: [...new Set([...(p.except ?? []), ...inside])].sort() } : p
   })
 
+/**
+ * Задати людині дні окремо: access — її запис staffAccess, byKey — { дата: { off } | { shifts } | null (прибрати, як у графіку) }.
+ * Дні всередині «Тимчасово не працює» діють як задано; давніші за oldest забуваємо. → новий запис (порожні поля прибрано).
+ */
+export function putDates(access, byKey, oldest = '') {
+  const dates = Object.fromEntries(Object.entries(access?.dates ?? {}).filter(([key]) => key >= oldest && !(key in byKey)))
+  for (const [key, day] of Object.entries(byKey)) if (day) dates[key] = cleanDay(day)
+  const away = exceptAway(access?.away, Object.keys(byKey))
+  const { dates: _d, away: _a, ...rest } = access ?? {}
+  return { ...rest, ...(Object.keys(dates).length ? { dates } : {}), ...(away.length ? { away } : {}) }
+}
+
 /** Запис дня з даних → чистий: { off } | { shifts } | null (немає чи зіпсований). */
 export function cleanDay(day) {
   if (!day || typeof day !== 'object') return null

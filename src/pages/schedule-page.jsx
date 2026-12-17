@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { BedDouble, BellRing, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CirclePause, Clock, Cross, Plus, Repeat, Store, Sun, Users, Warehouse, X } from 'lucide-react'
+import { BedDouble, BellRing, Building2, CalendarDays, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, CirclePause, Clock, Cross, Repeat, Store, Sun, Users, Warehouse } from 'lucide-react'
 
 import { Breadcrumbs } from '@/components/breadcrumbs'
 import { DateField, isoOf, parseIso } from '@/components/date-picker'
@@ -13,13 +13,13 @@ import { NotFound } from '@/components/not-found'
 import { PanelIconButton } from '@/components/panel-icon-button'
 import { Pill, PillRow } from '@/components/pill'
 import { QuantityStepper } from '@/components/quantity-stepper'
+import { AskPanel, OfferCard, RequestCard, RequestPanel } from '@/components/schedule/day-requests'
+import { Dot, nowText, ShiftsFields, shiftsError } from '@/components/schedule/shifts-fields'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { SummaryList, SummaryRow } from '@/components/summary'
-import { TimeField } from '@/components/time-field'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Hint } from '@/components/ui/tooltip'
 import { UserAvatar } from '@/components/user-avatar'
@@ -27,6 +27,8 @@ import { useWideScreen } from '@/hooks/use-media-query'
 import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useAuth } from '@/hooks/use-auth'
 import { useNetwork } from '@/hooks/use-networks'
+import { REQUEST_WANT, whatText } from '@/lib/day-request-text'
+import { proposalOf, requestOn, useDayRequests, waitsForMe } from '@/lib/day-requests'
 import { endMemberAway, getNetworkPeople, schedulePlacesOf, setMemberAway, setMemberDates, setMemberPlan, soloOf, workPlacesOf } from '@/lib/networks'
 import { pushHint, pushHintSeen } from '@/lib/push'
 import { schedulePath } from '@/lib/routes'
@@ -93,8 +95,6 @@ function useNow() {
   return now
 }
 
-const nowText = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
-
 /* ───────────── сторінка ───────────── */
 
 /** /networks/:id/schedule — свій графік (працівник) чи «Працівники» (власник); …/people/:userId, …/places[/…] — власник. */
@@ -142,10 +142,21 @@ function PeoplePage({ network }) {
   const places = useMemo(() => placeMap(network), [network])
   const { owner, members } = getNetworkPeople(network)
   const people = [owner, ...members.filter((p) => p.id !== network.ownerId)].filter(Boolean)
+  // запити на вихідний, що чекають власника, — над людьми (власник 2026-12-17)
+  const waiting = useDayRequests(network.id).filter(waitsForMe)
+  const placeNames = new Map([...places].map(([id, p]) => [id, p.name]))
   return (
     <StoreLayout header={<OwnerTabs network={network} value="people" />}>
       <h1 className="sr-only">Графік · Працівники</h1>
       <div data-glass-body="" className={cn(PAGE, 'gap-3')}>
+        {waiting.map((r) => (
+          <RequestCard
+            key={r.id}
+            title={`${r.name} просить ${REQUEST_WANT[r.ask.kind]}`}
+            hint={`${whatText(r.ask, placeNames)} · чекає вашої відповіді`}
+            to={`${schedulePath(network.id, 'people', r.userId)}?day=${firstDay(r, now.date)}`}
+          />
+        ))}
         {people.length > 0 && (
           <SummaryList label="Працівники">
             {people.map((p) => (
@@ -159,13 +170,18 @@ function PeoplePage({ network }) {
             ))}
           </SummaryList>
         )}
-        {!people.some((p) => p.id !== network.ownerId) && (
+        {people.some((p) => p.id !== network.ownerId) ? (
+          <PushHint title="Сповіщення про запити" text="Працівник просить вихідний — одразу на телефон" />
+        ) : (
           <EmptyState icon={Users} title="Працівників ще немає">Додайте людей у «Працівники» — тут з’явиться їхній графік.</EmptyState>
         )}
       </div>
     </StoreLayout>
   )
 }
+
+/** День, з якого відкрити запит: перший, а якщо він уже минув — сьогодні. */
+const firstDay = (request, today) => (proposalOf(request).from < today ? today : proposalOf(request).from)
 
 /** «Тимчасово не працює до 20 грудня» / «Тимчасово не працює» — дати повернення немає. */
 const awayText = (day) => `Тимчасово не працює${day.until ? ` до ${dateYear(day.until)}` : ''}`
@@ -263,11 +279,6 @@ function PointHoursPage({ network, kind, itemId }) {
 
 /* ───────────── місяць людини ───────────── */
 
-/** Кружок кольору точки. */
-function Dot({ place, className }) {
-  return <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full', place?.tone.dot ?? 'bg-gs-900', className)} />
-}
-
 /** Смуга дня: відрізки кольором точки, риска «зараз»; межі — від 07:00 до 21:00 або ширше, якщо зміни довші. */
 function DayBar({ shifts, places, now }) {
   const ends = shifts.map((s) => (s.allDay ? [0, 1440] : [toMinutes(s.from), toMinutes(s.to) <= toMinutes(s.from) ? 1440 : toMinutes(s.to)]))
@@ -361,7 +372,8 @@ const cellTone = (day, places, changed) => {
   return { vacation: 'bg-gs-amber/15', sick: 'bg-gs-red-fg/12', away: 'bg-gs-a200' }[day.kind] ?? 'hover:bg-gs-a100'
 }
 
-function MonthCell({ dayKey, day, changed, places, selected, today, compact, onPick }) {
+/** asked — запит на цей день чекає відповіді: 'ask' — просить працівник, 'offer' — пропонує власник; доти день жовтий. */
+function MonthCell({ dayKey, day, changed, asked, places, selected, chosen, today, compact, onPick }) {
   const work = day.kind === 'work'
   const label = work ? day.shifts.map((s) => `${places.get(s.at)?.name ?? ''} ${s.allDay ? 'цілодобово' : `${s.from}–${s.to}`}`).join(', ') : OFF_LABEL[day.kind].toLowerCase()
   return (
@@ -370,13 +382,14 @@ function MonthCell({ dayKey, day, changed, places, selected, today, compact, onP
       onClick={() => onPick(dayKey)}
       aria-pressed={selected}
       aria-current={today ? 'date' : undefined}
-      aria-label={`${longLabel(dayKey)}: ${label}${changed ? ' (змінено)' : ''}`}
+      aria-label={`${longLabel(dayKey)}: ${label}${changed ? ' (змінено)' : ''}${asked ? ', запит чекає відповіді' : ''}`}
       className={cn(
         'flex min-w-0 flex-col overflow-hidden rounded-[1rem] outline-none transition-[opacity,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
         compact ? 'min-h-13 items-center justify-center gap-0.5 px-0.5 py-1' : 'min-h-21 justify-between gap-1 px-3 py-2.5 text-left',
-        cellTone(day, places, changed),
-        day.kind !== 'off' && 'hover:opacity-80',
-        (selected || (compact && today)) && 'ring-2 ring-gs-accent ring-inset'
+        asked ? 'bg-gs-amber/15' : cellTone(day, places, changed),
+        (asked || day.kind !== 'off') && 'hover:opacity-80',
+        // жовтий день, який саме обирають (власник пропонує інші дні), — теж із синьою рамкою
+        chosen || (!asked && (selected || (compact && today))) ? 'ring-2 ring-gs-accent ring-inset' : asked && 'ring-2 ring-gs-amber ring-inset'
       )}
     >
       <span
@@ -387,7 +400,9 @@ function MonthCell({ dayKey, day, changed, places, selected, today, compact, onP
       >
         {dayNum(dayKey)}
       </span>
-      {work ? (
+      {asked ? (
+        <span className={cn('truncate font-semibold text-gs-amber-fg', compact ? 'max-w-full text-[11px] leading-tight' : 'text-sm')}>{asked === 'offer' ? (compact ? '?' : 'нове') : 'запит'}</span>
+      ) : work ? (
         <span className={cn('flex min-w-0 flex-col', compact && 'items-center')}>
           {(noHours(day) ? day.shifts.slice(0, 1) : day.shifts).map((s, i) => (
             // колір часу — колір точки; змінений день — жовтий
@@ -428,7 +443,12 @@ function Legend({ days, places }) {
 }
 
 /** Місяць: дні тижня → плитки. */
-function MonthGrid({ month, days, places, selected, now, compact, onPick }) {
+function MonthGrid({ month, days, places, selected, range, requests, now, compact, onPick }) {
+  const askedOn = (key) => {
+    const request = requestOn(requests, key)
+    return request ? (request.status === 'staff' ? 'offer' : 'ask') : null
+  }
+  const chosen = (key) => Boolean(range && range.from <= key && key <= range.to)
   const [y, m] = month
   return (
     <section aria-label={`${MONTHS[m - 1]} ${y}`} className={cn('grid grid-cols-7', compact ? 'gap-1.5' : 'gap-2')}>
@@ -441,7 +461,7 @@ function MonthGrid({ month, days, places, selected, now, compact, onPick }) {
         <span key={`e${i}`} />
       ))}
       {days.map((d) => (
-        <MonthCell key={d.key} dayKey={d.key} day={d.day} changed={d.changed} places={places} selected={d.key === selected} today={d.key === now.date} compact={compact} onPick={onPick} />
+        <MonthCell key={d.key} dayKey={d.key} day={d.day} changed={d.changed} asked={askedOn(d.key)} places={places} selected={d.key === selected || chosen(d.key)} chosen={chosen(d.key)} today={d.key === now.date} compact={compact} onPick={onPick} />
       ))}
     </section>
   )
@@ -641,6 +661,31 @@ function ruleOf(network, userId, placeIds, places, today) {
   return { title, text: [text, soon ?? 'без кінця'].filter(Boolean).join(' · ') }
 }
 
+/** Телефон, де сповіщень ще не вмикали: запропонувати — відкриває їхні налаштування. */
+function PushHint({ title, text }) {
+  const wide = useWideScreen()
+  const openSettings = useAccountSettings()
+  if (wide || !pushHint()) return null
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      onClick={() => {
+        pushHintSeen()
+        openSettings('notifications')
+      }}
+      className="flex w-full items-center gap-3 rounded-md border border-gs-line p-3 text-left outline-none transition-colors hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-gs-blue"
+    >
+      <BellRing aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="text-sm font-medium">{title}</span>
+        <span className="text-xs text-muted-foreground">{text}</span>
+      </span>
+      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+    </button>
+  )
+}
+
 /* ───────────── місяць людини ───────────── */
 
 /** Дні місяця людини: [{ key, day, changed }]; changed — задано окремо від постійного графіка. */
@@ -671,16 +716,29 @@ function MonthPage({ network, userId, editable = false, self = false }) {
   const selected = asked ?? (wide && !editable && !closed ? now.date : null)
   const [month, setMonth] = useState(() => parts(asked ?? now.date).slice(0, 2))
   const [planning, setPlanning] = useState(false)
+  // запити на вихідний цієї людини, що чекають відповіді; asking — відкрито кнопкою «Попросити вихідний» (теж в адресі: сповіщення
+  // відкриває свій день і закриває форму); range — дні, які саме обирають
+  const networkRequests = useDayRequests(network.id)
+  const requests = useMemo(() => networkRequests.filter((r) => r.userId === userId), [networkRequests, userId])
+  const asking = !editable && params.has('ask')
+  const [range, setRange] = useState(null)
   // натиснули сповіщення, а «Графік» уже відкрито — інший день прийшов адресою
   const [seen, setSeen] = useState(asked)
   if (asked !== seen) {
     setSeen(asked)
     if (asked) setMonth(parts(asked).slice(0, 2))
   }
+  const openAsk = () =>
+    setParams((p) => {
+      const next = new URLSearchParams(p)
+      next.set('ask', '1')
+      return next
+    }, { replace: true })
   const pick = (key) => {
     setClosed(!key)
     setParams((p) => {
       const next = new URLSearchParams(p)
+      next.delete('ask')
       if (key) next.set('day', key)
       else next.delete('day')
       return next
@@ -692,8 +750,28 @@ function MonthPage({ network, userId, editable = false, self = false }) {
   const days = monthDays(network, userId, placeIds, month)
   const rule = ruleOf(network, userId, placeIds, places, now.date)
   const thisMonth = month[0] === parts(now.date)[0] && month[1] === parts(now.date)[1]
-  const change = editable && <Button onClick={() => setPlanning(true)}>Змінити графік</Button>
-  const panel = !blank && (
+  const change = editable ? (
+    <Button onClick={() => setPlanning(true)}>Змінити графік</Button>
+  ) : (
+    <Button onClick={openAsk}>
+      <CalendarPlus aria-hidden="true" />
+      Попросити вихідний
+    </Button>
+  )
+  const request = selected ? requestOn(requests, selected) : null
+  // «Попросити вихідний» починається з вибраного дня, а без нього — з найближчого робочого без запиту
+  const askFrom = () => {
+    if (selected && selected > now.date && !request) return selected
+    const free = Array.from({ length: 31 }, (_, i) => addDays(now.date, i + 1)).filter((key) => !requestOn(requests, key))
+    return free.find((key) => staffDayOf(network, userId, placeIds, key).kind === 'work') ?? free[0] ?? addDays(now.date, 1)
+  }
+  const done = (key) => pick(wide ? key : null)
+  const shared = { network, places, today: now.date, onRange: setRange, onClose: () => pick(null) }
+  const panel = blank ? null : asking ? (
+    <AskPanel {...shared} userId={userId} placeIds={placeIds} dayKey={askFrom()} free onSent={done} />
+  ) : request ? (
+    <RequestPanel key={`${request.id}.${request.rev}`} {...shared} request={request} person={person} onDone={(key) => done(key ?? selected)} />
+  ) : (
     <DaySide
       dayKey={selected}
       day={selected ? staffDayOf(network, userId, placeIds, selected) : null}
@@ -706,10 +784,12 @@ function MonthPage({ network, userId, editable = false, self = false }) {
       editable={editable}
       onClose={() => pick(null)}
       onSaved={() => !wide && pick(null)}
+      onRange={setRange}
+      onSent={done}
     />
   )
   return (
-    <StoreLayout narrow hasPanel={Boolean(selected) && !blank} panel={panel} header={name ? <Breadcrumbs items={[{ label: 'Графік', to: schedulePath(network.id) }, { label: name }]} /> : undefined}>
+    <StoreLayout narrow hasPanel={(Boolean(selected) || asking) && !blank} panel={panel} header={name ? <Breadcrumbs items={[{ label: 'Графік', to: schedulePath(network.id) }, { label: name }]} /> : undefined}>
       <div data-glass-body="" className="flex flex-col gap-3">
         {blank ? (
           <>
@@ -721,15 +801,16 @@ function MonthPage({ network, userId, editable = false, self = false }) {
           </>
         ) : (
           <>
+            {/* працівнику — пропозиція власника, що чекає його відповіді */}
+            {!editable && requests.filter(waitsForMe).map((r) => <OfferCard key={r.id} request={r} places={places} onClick={() => pick(firstDay(r, now.date))} />)}
             {/* графік одним реченням; на телефоні власнику великим — ім’я людини, працівнику — його сьогодні */}
             <div className="flex items-center gap-3">
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <h1 className="text-2xl leading-tight font-bold tracking-tight break-words">{!name ? todayStatus(network, userId, now, places) : wide ? rule.title : name}</h1>
                 <p className="text-sm text-muted-foreground">{name && wide ? rule.text : `${rule.title} · ${rule.text}`}</p>
               </div>
-              {wide && change}
-              {/* працівник — сповіщення про зміни (власник 2026-12-16); на телефоні — підказка під календарем */}
-              {!editable && wide && <PanelIconButton label="Сповіщення про зміни" text="Сповіщення" icon={BellRing} aria-haspopup="dialog" onClick={() => openSettings('notifications')} />}
+              {/* вирішують запит — головна кнопка лише в панелі */}
+              {wide && !(editable && request) && change}
             </div>
             {!wide && <MonthFigures days={days} />}
             <div className="flex items-center gap-1 lg:gap-3">
@@ -739,31 +820,20 @@ function MonthPage({ network, userId, editable = false, self = false }) {
                   Сьогодні
                 </Button>
               )}
+              {/* працівник — сповіщення про зміни (власник 2026-12-16); на телефоні — підказка під календарем */}
+              {!editable && wide && (
+                <span className="ml-auto flex">
+                  <PanelIconButton label="Сповіщення про зміни" text="Сповіщення" icon={BellRing} aria-haspopup="dialog" onClick={() => openSettings('notifications')} />
+                </span>
+              )}
             </div>
-            <MonthGrid month={month} days={days} places={places} selected={selected} now={now} compact={!wide} onPick={(key) => pick(key === selected ? null : key)} />
+            <MonthGrid month={month} days={days} places={places} selected={asking ? null : selected} range={range} requests={requests} now={now} compact={!wide} onPick={(key) => pick(key === selected && !asking ? null : key)} />
             <div className="flex flex-wrap items-end justify-between gap-3 empty:hidden">
               {wide && <MonthFigures days={days} className="pt-1" />}
               <Legend days={days} places={places} />
             </div>
             {!wide && change && <div className="flex justify-end">{change}</div>}
-            {!editable && !wide && pushHint() && (
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                onClick={() => {
-                  pushHintSeen()
-                  openSettings('notifications')
-                }}
-                className="flex w-full items-center gap-3 rounded-md border border-gs-line p-3 text-left outline-none transition-colors hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-gs-blue"
-              >
-                <BellRing aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-                <span className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="text-sm font-medium">Нагадувати про зміни</span>
-                  <span className="text-xs text-muted-foreground">Сповіщення увечері напередодні</span>
-                </span>
-                <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-              </button>
-            )}
+            {!editable && <PushHint title="Нагадувати про зміни" text="Сповіщення увечері напередодні" />}
           </>
         )}
       </div>
@@ -774,20 +844,56 @@ function MonthPage({ network, userId, editable = false, self = false }) {
 
 /* ───────────── день: панель праворуч (ПК) чи шторка (телефон) ───────────── */
 
-/** Власнику — змінити лише цей день (DayEditor), працівнику — подивитись (DayView). */
-function DaySide({ dayKey, day, editable, ...rest }) {
+/** Власнику — змінити лише цей день (DayEditor), працівнику — попросити інше чи подивитись (OwnDay). */
+function DaySide({ dayKey, day, editable, onRange, onSent, ...rest }) {
   if (!dayKey) return null
   // key — інший день або щойно збережений: поля починаються заново
   if (editable) return <DayEditor key={`${dayKey}:${JSON.stringify(day)}`} dayKey={dayKey} day={day} {...rest} />
-  return <DayView dayKey={dayKey} day={day} {...rest} />
+  return <OwnDay key={`${dayKey}:${day.kind}`} dayKey={dayKey} day={day} onRange={onRange} onSent={onSent} {...rest} />
+}
+
+/** Працівник: день попереду, коли працює, — одразу запит; сьогодні й вихідні — перегляд, запит кнопкою; минуле — лише перегляд. */
+function OwnDay({ dayKey, day, network, userId, placeIds, places, now, self, onClose, onRange, onSent }) {
+  const direct = dayKey > now.date && day.kind === 'work'
+  const [asking, setAsking] = useState(direct)
+  if (!asking) return <DayView dayKey={dayKey} day={day} places={places} now={now} self={self} onClose={onClose} onAsk={dayKey >= now.date ? () => setAsking(true) : null} />
+  return (
+    <AskPanel
+      network={network}
+      userId={userId}
+      placeIds={placeIds}
+      places={places}
+      dayKey={dayKey}
+      heading={longLabel(dayKey)}
+      today={now.date}
+      onRange={onRange}
+      onBack={direct ? undefined : () => setAsking(false)}
+      onClose={onClose}
+      onSent={onSent}
+    />
+  )
 }
 
 /** Працівник: свій день — години, смуга дня, точки по черзі. */
-function DayView({ dayKey, day, places, now, self, onClose }) {
+function DayView({ dayKey, day, places, now, self, onClose, onAsk }) {
   const today = dayKey === now.date
   const minutes = dayMinutes(day.shifts)
   return (
-    <SidePanel open onOpenChange={(next) => !next && onClose()} title={longLabel(dayKey)}>
+    <SidePanel
+      open
+      onOpenChange={(next) => !next && onClose()}
+      title={longLabel(dayKey)}
+      footer={
+        onAsk && (
+          <div className="flex justify-end">
+            <Button type="button" variant="secondary" onClick={onAsk}>
+              <CalendarPlus aria-hidden="true" />
+              {today ? 'Попросити на сьогодні' : 'Попросити на цей день'}
+            </Button>
+          </div>
+        )
+      }
+    >
       {day.kind === 'work' ? (
         <>
           <p className="text-sm text-muted-foreground">{[today ? `Сьогодні, зараз ${nowText(now.minutes)}` : null, minutes ? hoursText(minutes) : null].filter(Boolean).join(' · ') || 'Робочий день'}</p>
@@ -911,12 +1017,12 @@ function DayEditor({ dayKey, day, network, userId, placeIds, places, self, onClo
       <FormBox>
         {kind === 'work' ? (
           <>
-            <p className="-mt-3 text-sm text-muted-foreground">Лише цей день, решта графіка не зміниться</p>
+            <p className="text-sm text-muted-foreground">Лише цей день, решта графіка не зміниться</p>
             <ShiftsFields id="day" shifts={shifts} onChange={setShifts} mine={mine} places={places} />
           </>
         ) : (
           <>
-            <p className={cn('-mt-3 flex min-h-10 items-center gap-3 text-base font-semibold', OFF_TEXT[kind] ?? 'text-foreground')}>
+            <p className={cn('flex min-h-10 items-center gap-3 text-base font-semibold', OFF_TEXT[kind] ?? 'text-foreground')}>
               <Icon aria-hidden="true" className="size-4 shrink-0" />
               {label(kind)}
             </p>
@@ -946,93 +1052,6 @@ function DayEditor({ dayKey, day, network, userId, placeIds, places, self, onClo
         </div>
       </FormBox>
     </SidePanel>
-  )
-}
-
-/* ───────────── зміни: години й магазин ───────────── */
-
-/** Зміни перетинаються? (нічна — до ранку наступного дня) */
-function overlaps(shifts) {
-  const spans = shifts.map((s) => {
-    const a = toMinutes(s.from)
-    let b = toMinutes(s.to)
-    if (b <= a) b += 1440
-    return [a, b]
-  })
-  return spans.some((x, i) => spans.some((y, j) => i < j && x[0] < y[1] && y[0] < x[1]))
-}
-
-function shiftsError(shifts) {
-  if (shifts.some((s) => !s.at)) return 'Оберіть магазин чи склад для кожної зміни'
-  if (shifts.some((s) => s.from === s.to)) return 'Початок і кінець зміни однакові'
-  if (overlaps(shifts)) return 'Зміни накладаються — одна людина не може бути у двох місцях одночасно'
-  return null
-}
-
-/** Одна чи кілька змін дня: «Години» → «Де» (коли точок кілька) → «Додати зміну». */
-function ShiftsFields({ id, shifts, onChange, mine, places }) {
-  const set = (i, patch) => onChange(shifts.map((s, j) => (j === i ? { ...s, ...patch } : s)))
-  const add = () => {
-    const last = shifts[shifts.length - 1]
-    const free = mine.find((p) => !shifts.some((s) => s.at === p.id))?.id ?? last.at
-    // наступна зміна — одразу після попередньої, до 3 год (не пізніше 23:00)
-    const a = toMinutes(last.to)
-    const b = Math.min(a + 180, 23 * 60)
-    onChange([...shifts, { at: free, from: nowText(a), to: b > a ? nowText(b) : '23:59' }])
-  }
-  const many = shifts.length > 1
-  // панель дня й телефон — «з» і «до» порівну на всю ширину, як «Де» під ними; у широкому вікні — своєї ширини
-  const time = id === 'day' ? 'min-w-0 flex-1' : 'max-sm:min-w-0 max-sm:flex-1'
-  return (
-    <>
-      {shifts.map((s, i) => (
-        <div key={i} className="flex flex-col gap-6">
-          <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium">{many ? `Години · ${i === 0 ? 'спершу' : 'потім'}` : 'Години'}</span>
-            <div className="flex items-center gap-3">
-              <TimeField id={`${id}-${i}-from`} value={s.from} onChange={(v) => v && set(i, { from: v })} label={`Зміна ${i + 1}: з`} className={time} />
-              <span className="text-muted-foreground" aria-hidden="true">
-                –
-              </span>
-              <TimeField id={`${id}-${i}-to`} value={s.to} onChange={(v) => v && set(i, { to: v })} label={`Зміна ${i + 1}: до`} className={time} />
-              {many && (
-                <Hint label="Прибрати зміну">
-                  <Button type="button" variant="ghost" size="icon" aria-label={`Прибрати зміну ${i + 1}`} className="ml-auto" onClick={() => onChange(shifts.filter((_, j) => j !== i))}>
-                    <X aria-hidden="true" />
-                  </Button>
-                </Hint>
-              )}
-            </div>
-          </div>
-          {(mine.length > 1 || !mine.some((p) => p.id === s.at)) && (
-            <div className="flex flex-col gap-2">
-              <span className="text-sm font-medium">Де</span>
-              <Select value={s.at} onValueChange={(at) => set(i, { at })}>
-                <SelectTrigger className="w-full" aria-label={`Зміна ${i + 1}: де`}>
-                  <SelectValue placeholder="Магазин чи склад" />
-                </SelectTrigger>
-                <SelectContent>
-                  {mine.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      <Dot place={places.get(p.id)} />
-                      {p.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-        </div>
-      ))}
-      {shifts.length < 3 && (
-        <div className="-mt-3 flex justify-end">
-          <Button type="button" variant="secondary" onClick={add}>
-            <Plus aria-hidden="true" />
-            Додати зміну
-          </Button>
-        </div>
-      )}
-    </>
   )
 }
 

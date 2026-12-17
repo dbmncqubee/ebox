@@ -7,6 +7,7 @@
  * Власнику мережі — про його людей (і про нього самого, якщо задав собі графік):
  *   team     — увечері: хто завтра працює, о котрій і де;
  *   staff    — чий графік змінено.
+ * Запити на вихідний (server/day-requests.js) — ask, offer, answer — ідуть тим самим каналом (tell).
  *
  * ЛИШЕ пуш на пристрій — листів про роботу чи графік немає (власник 2026-12-17: «уведомелние про работу или график на почту приходить
  * не должны только пуш на устрйове! при чем на каждом устройстве своя настройка уведомления!»). Налаштування — у КОЖНОГО ПРИСТРОЮ свої
@@ -40,7 +41,7 @@ const EVENING_MS = Number(process.env.SHIFT_TICK_MS) || 60_000
 const LATE_MIN = 120 // сервер не працював о 19:00 — надіслати ще протягом двох годин, пізніше вже ні
 const MONTHS_OF = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня']
 
-export const DEFAULT_PREFS = { evening: true, at: '19:00', changes: true }
+export const DEFAULT_PREFS = { evening: true, at: '19:00', changes: true, requests: true }
 
 export const SHIFT_NOTICES_SCHEMA = `
 -- що сказано (дзвіночок — останні дні). state: tomorrow — work/off/vacation/away, staff — чий графік змінено. tomorrow чи team з порожнім title — увечері сказати було нічого, але цей день уже розглянуто
@@ -84,6 +85,8 @@ DO $$ BEGIN
     DELETE FROM mail_outbox WHERE kind = 'shift' AND sent_at IS NULL;
   END IF;
 END $$;
+-- запити на вихідний і відповіді на них (server/day-requests.js) — свій перемикач на кожному пристрої (власник 2026-12-17)
+ALTER TABLE shift_devices ADD COLUMN IF NOT EXISTS requests boolean NOT NULL DEFAULT true;
 -- графік, який людина вже знає; pending — відбиток нового, що чекає, поки власник закінчить правити
 CREATE TABLE IF NOT EXISTS shift_seen (
   user_id    text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -239,7 +242,7 @@ export function changeText(network, before, after, keys) {
 
 /* ---------- надсилання ---------- */
 
-const prefsOf = (row) => ({ evening: row?.evening ?? DEFAULT_PREFS.evening, at: row?.at ?? DEFAULT_PREFS.at, changes: row?.changes ?? DEFAULT_PREFS.changes })
+const prefsOf = (row) => ({ evening: row?.evening ?? DEFAULT_PREFS.evening, at: row?.at ?? DEFAULT_PREFS.at, changes: row?.changes ?? DEFAULT_PREFS.changes, requests: row?.requests ?? DEFAULT_PREFS.requests })
 
 /** Пристрій d увімкнено: підписка на пуш або програма для Windows. */
 const DEVICE_ON = '(d.program OR EXISTS (SELECT 1 FROM push_subscriptions p WHERE p.session_id = d.session_id))'
@@ -249,16 +252,19 @@ const untilMidnight = () => Math.max(60_000, (24 * 60 - clockIn(TZ).minutes) * 6
 
 const aboutChange = (kind) => kind === 'changed' || kind === 'staff'
 
+/** Запит на вихідний (server/day-requests.js): ask — просить працівник, offer — пропонує власник, answer — відповіли. */
+const aboutRequest = (kind) => kind === 'ask' || kind === 'offer' || kind === 'answer'
+
 /** Пуш на пристрої sessions (програма для Windows дізнається «живим» каналом і покаже сама). */
-async function deliver({ userId, sessions, notice, kind, day }) {
+async function deliver({ userId, sessions, notice, kind, day, tag = `shift-${kind}` }) {
   // дзвіночок на відкритих пристроях — одразу
   await announceScopes([`user:${userId}`])
   if (!sessions.length) return
-  const url = `/#/networks/${notice.networkId}/schedule${notice.person ? `/people/${notice.person}` : ''}${kind === 'changed' || notice.person ? `?day=${day}` : ''}`
-  const ttlMs = aboutChange(kind) ? 24 * 60 * 60_000 : untilMidnight()
+  const url = `/#/networks/${notice.networkId}/schedule${notice.person ? `/people/${notice.person}` : ''}${kind === 'changed' || aboutRequest(kind) || notice.person ? `?day=${day}` : ''}`
+  const ttlMs = aboutChange(kind) || aboutRequest(kind) ? 24 * 60 * 60_000 : untilMidnight()
   // пуш має межу 4 КБ: довгий список обрізаємо, повний — у дзвіночку
   const body = notice.body.length > 900 ? `${notice.body.slice(0, 900)}…` : notice.body
-  await sendPush(sessions, { title: notice.title, body, url, tag: `shift-${kind}` }, { ttl: Math.round(ttlMs / 1000) })
+  await sendPush(sessions, { title: notice.title, body, url, tag }, { ttl: Math.round(ttlMs / 1000) })
 }
 
 /** Мережі, де ці люди — власники чи працівники. */
@@ -377,9 +383,20 @@ export async function sendChanges(today = clockIn(TZ).date) {
   return count
 }
 
-/** Пристрої людини, де ввімкнено «Зміни в графіку». */
-const changeDevices = async (userId) =>
-  (await pool.query(`SELECT d.session_id FROM shift_devices d JOIN sessions s ON s.id = d.session_id WHERE s.user_id = $1 AND d.changes AND ${DEVICE_ON}`, [userId])).rows.map((r) => r.session_id)
+/** Пристрої людини, де ввімкнено «Зміни в графіку» (changes) чи «Запити на вихідний» (requests). */
+const devicesWith = async (column, userId) =>
+  (await pool.query(`SELECT d.session_id FROM shift_devices d JOIN sessions s ON s.id = d.session_id WHERE s.user_id = $1 AND d.${column} AND ${DEVICE_ON}`, [userId])).rows.map((r) => r.session_id)
+const changeDevices = (userId) => devicesWith('changes', userId)
+
+/** Запит на вихідний і відповіді на нього: рядок у дзвіночку — завжди, пуш — на пристрої з «Запитами на вихідний». Запит уже записано — збій тут його не скасовує. */
+export async function tell({ id, userId, networkId, kind, title, body, person, day, tag }) {
+  try {
+    await pool.query('INSERT INTO shift_notices (id, user_id, network_id, kind, day, state, title, body) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (id) DO NOTHING', [id, userId, networkId, kind, day, person, title, body])
+    await deliver({ userId, sessions: await devicesWith('requests', userId), notice: { title, body, networkId, person }, kind, day, tag })
+  } catch (err) {
+    console.error('Сповіщення про запит на вихідний', err.message)
+  }
+}
 
 /** Власник увімкнув «Зміни в графіку» хоч на одному пристрої — чий графік змінено (одне повідомлення на всіх, кого правили разом). */
 async function tellOwner(network, changes) {
@@ -452,6 +469,8 @@ export async function notices({ user, sessionId }) {
   const device = await deviceRow(sessionId)
   const prefs = prefsOf(device)
   const about = (r) => {
+    // запити — і власнику, доки сам не вимкнув (власник 2026-12-17: «запроссы и ответы … показывай пуш как на телефоне браузере и пк»)
+    if (aboutRequest(r.kind)) return device?.program === false || !prefs.requests ? { quiet: true } : {}
     const change = aboutChange(r.kind)
     // не вмикали й не вимикали — працівнику показуємо, власнику ні
     if (!(device?.program ?? (r.kind === 'tomorrow' || r.kind === 'changed')) || !(change ? prefs.changes : prefs.evening)) return { quiet: true }
@@ -459,7 +478,9 @@ export async function notices({ user, sessionId }) {
   }
   const { rows } = await pool.query(
     `SELECT *, day::text AS day_text FROM shift_notices WHERE user_id = $1 AND title <> ''
-        AND ((kind IN ('tomorrow', 'team') AND day >= $2) OR (kind IN ('changed', 'staff') AND created_at > now() - interval '3 days')) ORDER BY created_at DESC LIMIT 20`,
+        AND ((kind IN ('tomorrow', 'team') AND day >= $2) OR (kind IN ('changed', 'staff', 'answer') AND created_at > now() - interval '3 days')
+          -- «просить» і «пропонує» — доки на них чекають: запит той самий і з того часу не змінився (id = запит.rev)
+          OR (kind IN ('ask', 'offer') AND EXISTS (SELECT 1 FROM day_requests q WHERE q.id || '.' || q.rev = shift_notices.id AND q.status IN ('owner', 'staff') AND q.last_day >= $2))) ORDER BY created_at DESC LIMIT 20`,
     [user.id, today]
   )
   return {
@@ -468,8 +489,8 @@ export async function notices({ user, sessionId }) {
       kind: r.kind,
       networkId: r.network_id,
       day: r.day_text,
-      ...(r.kind === 'staff' && r.state ? { person: r.state } : {}),
-      title: !aboutChange(r.kind) && r.day_text === today ? r.title.replace(/^Завтра/, 'Сьогодні') : r.title,
+      ...((r.kind === 'staff' || aboutRequest(r.kind)) && r.state ? { person: r.state } : {}),
+      title: !aboutChange(r.kind) && !aboutRequest(r.kind) && r.day_text === today ? r.title.replace(/^Завтра/, 'Сьогодні') : r.title,
       body: r.body,
       createdAt: new Date(r.created_at).toISOString(),
       ...about(r),
@@ -479,28 +500,29 @@ export async function notices({ user, sessionId }) {
 
 const deviceRow = async (sessionId) => (await pool.query('SELECT * FROM shift_devices WHERE session_id = $1', [sessionId])).rows[0]
 
-/** Налаштування ЦЬОГО пристрою. Програмі для Windows (app) — ще й on: доки не чіпали, працівнику ввімкнено, власнику без чужих мереж ні. */
+/** Налаштування ЦЬОГО пристрою. Програмі для Windows (app) — ще й on: доки не чіпали, працівнику ввімкнено все, власнику — лише запити. */
 export async function readPrefs({ user, sessionId }, body) {
   const row = await deviceRow(sessionId)
   if (body?.app !== true) return prefsOf(row)
-  const on = row?.program ?? (await pool.query("SELECT 1 FROM records WHERE collection = 'networks' AND NOT deleted AND data->'memberIds' @> to_jsonb($1::text) LIMIT 1", [user.id])).rowCount > 0
-  return { ...prefsOf(row), on }
+  if (row?.program != null) return { ...prefsOf(row), on: row.program }
+  const staff = (await pool.query("SELECT 1 FROM records WHERE collection = 'networks' AND NOT deleted AND data->'memberIds' @> to_jsonb($1::text) LIMIT 1", [user.id])).rowCount > 0
+  return { ...prefsOf(row), ...(staff ? {} : { evening: false, changes: false }), on: true }
 }
 
 const isTime = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
 
-/** POST /api/shift-notices/state { endpoint, app } → { evening, at, changes, on, key } — цей пристрій. */
+/** POST /api/shift-notices/state { endpoint, app } → { evening, at, changes, requests, on, key } — цей пристрій. */
 export const state = async (who, body) => ({ ...(await pushState(who, body)), ...(await readPrefs(who, body)) })
 
-/** POST /api/shift-notices/prefs { evening?, at?, changes?, app?, on? } → налаштування цього пристрою; зіпсоване — лишається, як було. */
+/** POST /api/shift-notices/prefs { evening?, at?, changes?, requests?, app?, on? } → налаштування цього пристрою; зіпсоване — лишається, як було. */
 export async function savePrefs(who, body) {
   const now = await readPrefs(who, body)
   const flag = (key) => (typeof body?.[key] === 'boolean' ? body[key] : now[key])
-  const next = { evening: flag('evening'), at: isTime(body?.at) ? body.at : now.at, changes: flag('changes'), ...(body?.app === true ? { on: flag('on') } : {}) }
+  const next = { evening: flag('evening'), at: isTime(body?.at) ? body.at : now.at, changes: flag('changes'), requests: flag('requests'), ...(body?.app === true ? { on: flag('on') } : {}) }
   await pool.query(
-    `INSERT INTO shift_devices (session_id, program, evening, at, changes) VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (session_id) DO UPDATE SET program = COALESCE(EXCLUDED.program, shift_devices.program), evening = EXCLUDED.evening, at = EXCLUDED.at, changes = EXCLUDED.changes`,
-    [who.sessionId, next.on ?? null, next.evening, next.at, next.changes]
+    `INSERT INTO shift_devices (session_id, program, evening, at, changes, requests) VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (session_id) DO UPDATE SET program = COALESCE(EXCLUDED.program, shift_devices.program), evening = EXCLUDED.evening, at = EXCLUDED.at, changes = EXCLUDED.changes, requests = EXCLUDED.requests`,
+    [who.sessionId, next.on ?? null, next.evening, next.at, next.changes, next.requests]
   )
   return next
 }

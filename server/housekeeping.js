@@ -22,6 +22,8 @@ const JOBS = [
   ['email_codes', "DELETE FROM email_codes WHERE expires_at < now() - interval '1 day'"],
   ['email_links', "DELETE FROM email_links WHERE expires_at < now() - interval '1 day'"],
   ['mail_outbox', "DELETE FROM mail_outbox WHERE created_at < now() - interval '30 days'"],
+  // запити на вихідний, на які відповіли чи дні яких минули, — через 90 днів
+  ['day_requests', "DELETE FROM day_requests WHERE last_day < now() - interval '90 days' AND updated_at < now() - interval '90 days'"],
   ['shift_notices', "DELETE FROM shift_notices WHERE created_at < now() - interval '30 days'"],
 ]
 

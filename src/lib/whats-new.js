@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { BarChart3, Banknote, BellRing, CalendarDays, Circle, Coins, Building2, FilePlus2, FileSpreadsheet, Globe, Layers, Mail, Monitor, PackageMinus, Pin, ReceiptText, RefreshCw, ScanLine, ShieldCheck, Smartphone, Store, Tag, Undo2, Zap } from 'lucide-react'
+import { BarChart3, Banknote, BellRing, CalendarDays, CalendarPlus, Circle, Coins, Building2, FilePlus2, FileSpreadsheet, Globe, Layers, Mail, Monitor, PackageMinus, Pin, ReceiptText, RefreshCw, ScanLine, ShieldCheck, Smartphone, Store, Tag, Undo2, Zap } from 'lucide-react'
 
 /**
  * «Що нового» (власник 2026-12-12, варіант A «Сторінка»): ОДНА стрічка оновлень для сайту, телефона й програми для Windows.
@@ -18,6 +18,14 @@ export const WHERE = {
 }
 
 export const WHATS_NEW = [
+  {
+    id: '2026-12-17-day-requests',
+    date: '2026-12-17',
+    where: 'all',
+    icon: CalendarPlus,
+    title: 'Попросити вихідний — просто в «Графіку»',
+    text: 'Працівник натискає день і просить вихідний, відпустку, лікарняний чи інші години. Власник бачить, хто лишається в магазині, і погоджує, відхиляє або пропонує інші дні. Графік змінюється сам, щойно згодні обоє. Запит і відповідь приходять сповіщенням на телефон, у браузер і на комп’ютер.',
+  },
   {
     id: '2026-12-17-device-notices',
     date: '2026-12-17',

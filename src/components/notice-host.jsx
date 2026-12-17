@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
-import { ChevronDown, CircleAlert, CircleCheck, X } from 'lucide-react'
+import { CalendarClock, ChevronDown, CircleAlert, CircleCheck, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -29,6 +29,12 @@ export function NoticeHost() {
   )
 }
 
+const TONES = {
+  ok: { icon: CircleCheck, text: 'text-gs-green-fg', fill: 'bg-gs-green/15' },
+  wait: { icon: CalendarClock, text: 'text-gs-amber-fg', fill: 'bg-gs-amber/15' },
+  error: { icon: CircleAlert, text: 'text-gs-red-fg', fill: 'bg-gs-red/15' },
+}
+
 /**
  * Телефон (власник 2026-12-17: «максимально компактное уведомление, чтобы не много места занимало»): «пігулка» 40px угорі, завширшки
  * як текст — не закриває ні нижнього меню, ні «До оплати». Значок → назва → ×. Є пояснення — «⌄»: натиснули — видно повністю,
@@ -39,7 +45,7 @@ function PhoneNotice({ notice }) {
   const [open, setOpen] = useState(error)
   // без пояснення розгортати нічого — довга назва одразу цілком, двома рядками
   const more = Boolean(notice.text) && !open
-  const Icon = error ? CircleAlert : CircleCheck
+  const { icon: Icon, text: color } = TONES[notice.tone] ?? TONES.ok
   return (
     <div className="pointer-events-auto flex max-w-full flex-col surface-host rounded-ctl bg-popover text-popover-foreground shadow-gs-menu">
       <div className="flex min-h-10 items-center">
@@ -53,7 +59,7 @@ function PhoneNotice({ notice }) {
             setOpen(true)
           }}
         >
-          <Icon className={cn('size-4 shrink-0', error ? 'text-gs-red-fg' : 'text-gs-green-fg')} aria-hidden="true" />
+          <Icon className={cn('size-4 shrink-0', color)} aria-hidden="true" />
           <span className={cn('min-w-0 text-small leading-tight font-medium', more && 'truncate')}>{notice.title}</span>
           {more && <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
           {more && <span className="sr-only">{notice.text}</span>}
@@ -80,11 +86,12 @@ function PhoneNotice({ notice }) {
 }
 
 function WideNotice({ notice }) {
+  const { icon: Icon, text: color, fill } = TONES[notice.tone] ?? TONES.ok
   return (
     <div className={cn('pointer-events-auto flex w-full gap-3 surface-host rounded-xl bg-popover p-3 text-popover-foreground shadow-gs-menu sm:w-96', notice.action ? 'items-start' : 'items-center')}>
       {/* помилка — червоне коло зі знаком оклику (не зелена галочка) */}
-      <span className={cn('flex size-10 shrink-0 items-center justify-center self-center rounded-full', notice.tone === 'error' ? 'bg-gs-red/15 text-gs-red-fg' : 'bg-gs-green/15 text-gs-green-fg')}>
-        {notice.tone === 'error' ? <CircleAlert className="size-5" aria-hidden="true" /> : <CircleCheck className="size-5" aria-hidden="true" />}
+      <span className={cn('flex size-10 shrink-0 items-center justify-center self-center rounded-full', fill, color)}>
+        <Icon className="size-5" aria-hidden="true" />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="flex min-h-10 flex-col justify-center gap-1">

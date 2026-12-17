@@ -12,7 +12,8 @@ let paused = false
 const emit = () => listeners.forEach((listener) => listener())
 
 /** Показати сповіщення: { title, text?, action? }. */
-// tone: 'error' — червоне коло зі знаком оклику й довше на екрані (10 с): касир має встигнути прочитати, що не так
+// tone: 'wait' — жовтий годинник: чекає вашої відповіді (запит на вихідний);
+// 'error' — червоне коло зі знаком оклику й довше на екрані (10 с): касир має встигнути прочитати, що не так
 export function showNotice({ title, text = '', action = null, tone = 'ok' }) {
   if (paused) return
   clearTimeout(timer)

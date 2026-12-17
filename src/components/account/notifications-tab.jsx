@@ -151,6 +151,13 @@ export function NotificationsTab() {
                       {state.evening && <TimeSelect id="shift-at" value={state.at} onChange={(at) => save({ at })} />}
                     </SwitchRow>
                     <SwitchRow id="shift-changes" label="Зміни в графіку" description="Одразу, коли графік змінили" checked={state.changes} onChange={(changes) => save({ changes })} />
+                    <SwitchRow
+                      id="shift-requests"
+                      label="Запити на вихідний"
+                      description={owner ? (employee ? 'Одразу: запити працівників і відповіді на ваші' : 'Одразу: запити працівників і їхні відповіді') : 'Одразу, коли власник відповів'}
+                      checked={state.requests !== false}
+                      onChange={(requests) => save({ requests })}
+                    />
                   </>
                 )}
               </FormBox>

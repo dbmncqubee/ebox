@@ -50,16 +50,26 @@ function takeNew(list) {
   return fresh
 }
 
-function announce(list) {
-  if (!isDesktopApp()) return
+// запит на вихідний і відповіді (server/day-requests.js)
+const isRequest = (n) => n.kind === 'ask' || n.kind === 'offer' || n.kind === 'answer'
+
+/** Браузер, де сповіщення не ввімкнено: поки EBox відкрито, запит чи відповідь — спливним повідомленням унизу. */
+function announceHere(list, known) {
+  if (!known || (typeof Notification !== 'undefined' && Notification.permission === 'granted')) return
+  const n = list.find((x) => isRequest(x) && !x.quiet && !known.some((k) => k.id === x.id))
+  if (n) showNotice({ title: n.title, text: n.body, tone: n.kind === 'answer' ? 'ok' : 'wait', action: { label: 'Відкрити', onClick: () => (window.location.hash = `#${shiftNoticePath(n)}`) } })
+}
+
+function announce(list, known) {
+  if (!isDesktopApp()) return announceHere(list, known)
   const off = moveOldToast()
   // later — час нагадування ще не настав (покажемо, коли настане), quiet — на цьому комп’ютері вимкнено
   const fresh = takeNew(list.filter((n) => !n.later)).filter((n) => !n.quiet)
   if (off) return
-  // по одному кожного виду — найновіше
-  for (const n of fresh.filter((x, i) => fresh.findIndex((y) => y.kind === x.kind) === i)) {
+  // по одному кожного виду — найновіше; запити й відповіді — кожен окремо
+  for (const n of fresh.filter((x, i) => isRequest(x) || fresh.findIndex((y) => y.kind === x.kind) === i)) {
     try {
-      const toast = new Notification(n.title, { body: n.body, tag: `shift-${n.kind}` })
+      const toast = new Notification(n.title, { body: n.body, tag: isRequest(n) ? n.id : `shift-${n.kind}` })
       toast.onclick = () => {
         window.focus()
         window.location.hash = `#${shiftNoticePath(n)}`
@@ -85,8 +95,8 @@ export async function refreshShiftNotices() {
   try {
     const { notices: list } = await apiFetch('/api/shift-notices', { token: getAccountToken(user.id) })
     if (getCurrentUser()?.id !== user.id) return
-    announce(list)
-    if (JSON.stringify(notices[user.id] ?? []) === JSON.stringify(list)) return
+    announce(list, notices[user.id])
+    if (notices[user.id] && JSON.stringify(notices[user.id]) === JSON.stringify(list)) return
     notices = { ...notices, [user.id]: list }
     listeners.forEach((l) => l())
   } catch {

@@ -24,6 +24,7 @@ import { useAuth } from '@/hooks/use-auth'
 import { useCustomers } from '@/hooks/use-customers'
 import { useNetwork, useNetworks } from '@/hooks/use-networks'
 import { useNotifications, useSettingsDots, useVisibleNotifications } from '@/hooks/use-notifications'
+import { useDayRequests, waitsForMe } from '@/lib/day-requests'
 import { canSeeJournal, useJournalUnread } from '@/lib/journal'
 import { lockDevice, useLock } from '@/lib/lock'
 import { useWhatsNewUnseen } from '@/lib/whats-new'
@@ -93,11 +94,13 @@ function useBusiness() {
   return { networks, pathname, network, workplace, groups }
 }
 
-/** Лічильники пунктів: «Облік» — що чекає дії в мережі, «Журнал дій» — нові важливі записи, «Магазини й склади» — магазини без каси. */
+/** Лічильники пунктів: «Графік» — запити на вихідний, що чекають моєї відповіді, «Облік» — що чекає дії в мережі, «Журнал дій» — нові важливі записи, «Магазини й склади» — магазини без каси. */
 function useBadges(networks, network, storeId) {
   const notes = useNotifications()
   const unread = useJournalUnread(networks.some(canSeeJournal))
+  const dayRequests = useDayRequests(network?.id)
   return (item) => {
+    if (item.badge === 'schedule') return dayRequests.filter(waitsForMe).length
     if (item.badge === 'journal') return unread
     // «Облік» — поточний магазин і точки з його списку; решта — у сповіщеннях
     if (item.badge === 'network' && network) {

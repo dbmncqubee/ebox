@@ -46,7 +46,7 @@ export async function fetchShiftSettings() {
   const state = await call('/api/shift-notices/state', { endpoint: sub?.endpoint ?? '' })
   return { ...state, on: Boolean(sub && state.on && Notification.permission === 'granted') }
 }
-/** Змінити на цьому пристрої: { evening, at, changes }, у програмі для Windows — ще й on. */
+/** Змінити на цьому пристрої: { evening, at, changes, requests }, у програмі для Windows — ще й on. */
 export const saveShiftSettings = (patch) => call('/api/shift-notices/prefs', { ...patch, ...(isDesktopApp() ? { app: true } : {}) })
 
 const bytesOf = (key) => Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))

@@ -29,6 +29,7 @@ import * as tillPrint from './till-print.js'
 import * as workplace from './workplace.js'
 import * as push from './push.js'
 import * as shiftNotices from './shift-notices.js'
+import * as dayRequests from './day-requests.js'
 import { fetchPhoto, missingPhotos, readRaw, restorePhoto, savePhoto, sendPhoto, startPhotoSweep } from './photos.js'
 import { hasPhotoAdminKey } from './desktop.js'
 import { startHousekeeping } from './housekeeping.js'
@@ -299,6 +300,10 @@ export async function handleApi(req, res, url) {
     if (route === 'GET /api/shift-notices') return send(res, 200, await shiftNotices.notices(who)), true
     if (route === 'POST /api/shift-notices/state') return send(res, 200, await shiftNotices.state(who, await readBody(req, SMALL_BODY))), true
     if (route === 'POST /api/shift-notices/prefs') return send(res, 200, await shiftNotices.savePrefs(who, await readBody(req, SMALL_BODY))), true
+    // запити на вихідний (server/day-requests.js) — теж поза робочим часом: захворіти можна й уночі
+    if (route === 'GET /api/day-requests') return send(res, 200, await dayRequests.list(who)), true
+    if (route === 'POST /api/day-requests') return send(res, 200, await dayRequests.create(who, await readBody(req, SMALL_BODY))), true
+    if (route === 'POST /api/day-requests/answer') return send(res, 200, await dayRequests.answer(who, await readBody(req, SMALL_BODY))), true
     if (route === 'POST /api/push/subscribe') return send(res, 200, await push.subscribe(who, await readBody(req, SMALL_BODY))), true
     if (route === 'POST /api/push/unsubscribe') return send(res, 200, await push.unsubscribe(who, await readBody(req, SMALL_BODY))), true
     // «Моє робоче місце» (server/workplace.js)

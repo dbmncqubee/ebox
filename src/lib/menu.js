@@ -91,7 +91,7 @@ export function menuOf(network, saleStoreId = null) {
     },
     canSeeCustomers(network) && { key: 'customers', to: customersPath(id), label: 'Покупці', icon: Users },
     // «Графік» (власник 2026-12-13): працівник бачить свій графік, власник — графік людей і години роботи точок
-    { key: 'schedule', to: schedulePath(id), label: 'Графік', icon: CalendarDays },
+    { key: 'schedule', to: schedulePath(id), label: 'Графік', icon: CalendarDays, badge: 'schedule' },
   ])
   // ліва панель — як була (рішення власника 2026-11-30)
   const money = own([
