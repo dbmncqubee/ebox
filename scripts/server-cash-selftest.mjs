@@ -859,6 +859,19 @@ try {
   assert.equal(await qtyOf('pw'), 0)
   ok('останній товар з двох кас одночасно: один чек, другому — «залишок лише 0» (до ДПС), залишок 0; ваговий 0,75 кг — продається решта')
 
+  // переміщення, яке надіслали й прийняли офлайн, приходить одразу «прийнятим»: поки чек на останній товар іде в ДПС, воно чекає
+  const netMv = await netOf(owner.token)
+  await push(owner.token, put('networks', { ...netMv, warehouses: [...(netMv.warehouses ?? []), { id: 'w-mv', name: 'Склад' }] }), put('products', { id: 'pmv', networkId, name: 'Мандрівний', unit: 'pcs', salePrice: 30 }), { type: 'stock', v: 2, networkId, productId: 'pmv', locationId: 's1', delta: 1 })
+  await dps('slow')
+  const selling = at2(seller, base, pick('mv-1', 'pmv', 'Мандрівний', 1, 30, { cash: 30, card: 0 }))
+  await new Promise((r) => setTimeout(r, 300))
+  const moving = await push(owner.token, put('stockDocs', { id: 'mv-doc', networkId, type: 'transfer', status: 'received', storeId: 's1', fromId: 's1', toId: 'w-mv', number: 'ПМ-1', seq: 1, sentAt: new Date().toISOString(), receivedAt: new Date().toISOString(), lines: [{ productId: 'pmv', name: 'Мандрівний', quantity: 1, received: 1, price: 10 }] }))
+  await selling
+  await dps('online')
+  assert.equal(await qtyOf('pmv'), 0, 'залишок не в мінусі')
+  assert.match(moving.rejected[0]?.message ?? '', /«Мандрівний»: залишок лише 0/)
+  ok('останній товар: чек іде в ДПС, а прийняте офлайн переміщення чекає й отримує відмову — не мінус')
+
   /* ---------- передоплата (власник 2026-12-12: «предоплату реши»): марки — лише в остаточному чеку; повернення остаточного ---------- */
   // замовлення: 2 × Кава 100 + Горілка 259,90 (акциз 5 %, марка) = 459,90; передоплата 100 готівкою, остаточний 359,90 карткою
   const ORDER = 459.9

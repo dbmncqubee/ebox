@@ -3,19 +3,11 @@ import { useWatch } from 'react-hook-form'
 
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { fetchBarcodeNames, isGlobalBarcode } from '@/lib/barcode-names'
+import { plural } from '@/lib/plural'
 import { cn } from '@/lib/utils'
 
 const ROW =
   'flex min-h-10 w-full shrink-0 items-center gap-3 rounded-ctl px-2 py-2 text-left text-sm outline-none transition-colors hover:bg-gs-a100 data-[active=true]:bg-gs-a100'
-
-const networksLabel = (n) => {
-  const tens = n % 100
-  const last = n % 10
-  if (tens >= 11 && tens <= 14) return `${n} мереж`
-  if (last === 1) return `${n} мережа`
-  if (last >= 2 && last <= 4) return `${n} мережі`
-  return `${n} мереж`
-}
 
 /**
  * Підказка назви за штрихкодом (власник 2026-12-09: «при вписывании шрихкода будет просто список выпадающий который можно
@@ -136,7 +128,7 @@ export function BarcodeNames({ form, networkId, inputId, code: codeProp, childre
               onClick={() => pick(item.name)}
             >
               <span className="min-w-0 flex-1 truncate">{item.name}</span>
-              <span className={cn('shrink-0 text-xs text-muted-foreground tabular-nums')}>{networksLabel(item.networks)}</span>
+              <span className={cn('shrink-0 text-xs text-muted-foreground tabular-nums')}>{plural(item.networks, ['мережа', 'мережі', 'мереж'])}</span>
             </button>
           ))}
         </div>

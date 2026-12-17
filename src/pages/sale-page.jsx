@@ -83,7 +83,7 @@ import { RequestStockDialog } from '@/components/products/stock-elsewhere'
 import { createCustomer, customerDiscountOf, findCustomer, formatPhone, phoneDigits } from '@/lib/customers'
 import { useCustomers } from '@/hooks/use-customers'
 import { can, canSellIn, sellsAtZero } from '@/lib/networks'
-import { kasaPrro } from '@/lib/kasy-core'
+import { kasaPrro, noDpsParts } from '@/lib/kasy-core'
 import { licenseCheck, licenseNotice } from '@/lib/licenses'
 import { exciseOf, exciseProblem, isStampCode, normalizeStamp, stampsMissing, uktzedDigits } from '@/lib/excise'
 import { isFiscalMode } from '@/lib/fiscal/docs'
@@ -102,7 +102,6 @@ import { addReceiptJob, cartsInJobs, jobsHere, soldInJobs, takeBackJob, useReady
 import { networkEvents, openShift, quoteSale, returnsByReceipt, roundCash, saleDraft } from '@/lib/shifts'
 import { linesGross, roundingOf, roundOffOf, roundPrice } from '@/lib/rounding'
 import { autoOpenRegistrar, myShiftOf, pickRegistrar, useCashStatus, useServerOnline } from '@/lib/cash'
-import { noDpsParts } from '@/lib/kasy-core'
 import { getPublicProfile } from '@/lib/auth'
 import { cn, newId } from '@/lib/utils'
 import { StockBadge } from '@/components/stock-badge'
@@ -518,14 +517,13 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
   }
   const saveFormId = useId()
   // вікно «Відкласти кошик»: дані відкладеного / того, що відкладається, або телефон з кошика; ім’я нового клієнта — з кошика
-  // (якщо номер той самий); спосіб оплати — обраний раніше або останній на цьому пристрої
+  // (якщо номер той самий)
   const saveBase = linkedSaved ?? (savingHere ? { name: savingHere.name, phone: savingHere.phone, pickup: savingHere.pickup, payment: savingHere.mode, amount: savingHere.amount } : { phone: customerDraft?.phone ?? '' })
   const sameBuyer = phoneDigits(saveBase.phone ?? '') === phoneDigits(customerDraft?.phone ?? '')
   const saveInitial = {
     ...saveBase,
     firstName: sameBuyer ? (customerDraft?.firstName ?? '') : '',
     lastName: sameBuyer ? (customerDraft?.lastName ?? '') : '',
-    method: savingHere?.method ?? lastPayMethod(),
   }
   const onSaveDraft = (draft) => {
     setSaveDraft(draft)
@@ -547,17 +545,10 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
       ...(draft.payment === 'part' ? { amount: draft.amount ?? 0 } : {}),
     }))
   }
-  const onSaveCart = ({ name, phone, pickup, payment, amount, method, buyer }) => {
+  // лише «Без оплати» (і збереження вже оплаченого): передоплату й повну оплату проводить низ кошика (onSaveDraft)
+  const onSaveCart = ({ name, phone, pickup, buyer }) => {
     // клієнт із вікна — і в кошик («Номер телефону» на «Оплаті»): новий — з ім’ям і прізвищем
     if (buyer) setCustomerDraft((current) => ({ ...current, phone: buyer.phone, firstName: buyer.firstName, lastName: buyer.lastName }))
-    if (payment === 'full' || payment === 'part') {
-      // id запису — одразу: чек посилається на свій відкладений кошик (partPay.savedCartId / savedCartId)
-      const id = linkedSaved?.id ?? newId()
-      // новий клієнт буде створений під час оплати (як звичайний покупець кошика)
-      setPendingSave({ desk: desks.active, name, phone, pickup, mode: payment, method, methodKey: Date.now(), id, ...(payment === 'part' ? { amount } : {}) })
-      setPayDesk(desks.active) // одразу «Оплата» зі способом оплати з вікна: «Прийняти передоплату» / «Оплатити й відкласти»
-      return
-    }
     if (holdCard()) return
     // без оплати — новий клієнт створюється одразу, щоб у «Відкладених кошиках» було видно ім’я
     if (buyer?.isNew && buyer.firstName) {
@@ -899,7 +890,6 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
       costOf={costUah}
       savingAs={savingHere?.name ?? null}
       onCancelSaving={() => setPendingSave(null)}
-      presetMethod={savingHere?.method ? { method: savingHere.method, key: savingHere.methodKey } : null}
       onSave={() => setSaveDesk(desks.active)}
       saveLabel={linkedSaved ? 'Відкласти знову' : 'Відкласти'}
       onChangePart={() => setSaveDesk(desks.active)}
@@ -995,7 +985,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
   const remoteTerminal = terminalsHere() ? null : <RemoteTerminalButton network={network} store={store} till={pickRegistrar(registrars, shifts)} />
   const productsArea = (
     <>
-      <PageHeader title="Каса" description={store.name} />
+      <PageHeader title="Каса" />
       {/* Пошук → «Повернення» праворуч (правило «Оформлювати повернення»; чек — з будь-якого магазину мережі);
           зміна — у кошику (відкрити — по центру кошика, кнопка відкритої зміни — у його шапці) */}
       <div className={cn('flex items-center', wide ? 'flex-wrap gap-3' : 'gap-3')}>
@@ -1296,7 +1286,6 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
               paidAlready={linkedSaved?.paid ? 'full' : linkedPart ? 'part' : false}
               total={toPayNow}
               customers={{ network, canSee: can(network, store.id, 'customersView'), canCreate: can(network, store.id, 'customersCreate') }}
-              payMethods={PAY_METHODS}
               onSave={onSaveCart}
               onClose={closeSave}
               onDraft={onSaveDraft}
@@ -1995,10 +1984,6 @@ function LastSaleFooter({ sale, atTill, printing, onPrint }) {
 }
 
 /**
- * Рядки кошика — картки (заокруглення 14px, через 8px): назва, артикул і ціна → «прибрати»;
- * нижче кількість (− N +) і сума.
- */
-/**
  * Склад замовлення з передоплатою (позиції чека передоплати): назва, кількість × ціна, знижка, сума — без змін (власник 2026-12-04).
  * cartLines — рядки кошика столу (при «Доплатити»): позиції з маркою акцизу — під рядком те саме поле марки, що й у кошику
  * (StampField; аудит 2026-12-13: раніше «Доплатити» мовчки не йшла далі — поля марки тут не було, і підказці не було де з’явитись).
@@ -2033,6 +2018,10 @@ function OrderLines({ lines, cartLines = null, stampFor = null, onStamp, onStamp
   )
 }
 
+/**
+ * Рядки кошика — картки (заокруглення 14px, через 8px): назва, артикул і ціна → «прибрати»;
+ * нижче кількість (− N +) і сума.
+ */
 function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, canRemove = true, canDiscount = false, onDiscount, canPrice = false, onPrice, stampFor = null, onStamp, onStampRemove }) {
   if (lines.length === 0) {
     return (
@@ -2046,7 +2035,7 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
           <span className="text-sm font-medium break-words">{label}</span>
           {/* під назвою — спершу артикул (чи код), потім ціна */}
           {product.sku && (
-            <span className="font-mono text-xs break-all text-muted-foreground">{product.sku || product.code}</span>
+            <span className="font-mono text-xs break-all text-muted-foreground">{product.sku}</span>
           )}
           <span className="text-xs text-muted-foreground tabular-nums">
             {price == null
@@ -2343,7 +2332,7 @@ const PAY_METHODS = [
  * після схвалення банку, з даними оплати. Термінал схвалив, а чек не провівся — оплата пам’ятається (paidCard):
  * повторне «Провести чек» карткою вдруге не списує; можна й «Повернути гроші на картку».
  */
-function CartFooter({ network, store, lines, cartNonce = null, total, discount = 0, buyerDiscount = 0, promoDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onSold, savedCartId = null, sellerId = null, costOf: costUah = () => null, savingAs = null, onCancelSaving, presetMethod = null, onSave, saveLabel = 'Відкласти', part = null, onChangePart, step = 'cart', onStep, onBeforePay = null, onTerminal, onPaying }) {
+function CartFooter({ network, store, lines, cartNonce = null, total, discount = 0, buyerDiscount = 0, promoDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onSold, savedCartId = null, sellerId = null, costOf: costUah = () => null, savingAs = null, onCancelSaving, onSave, saveLabel = 'Відкласти', part = null, onChangePart, step = 'cart', onStep, onBeforePay = null, onTerminal, onPaying }) {
   const cartCustomer = useCartCustomer(network, customerDraft)
   // часткова сплата (власник 2026-12-04): prepay — передоплата з вікна «Відкласти кошик» (сума там); final / next — стіл кошика з
   // передоплатою: склад і знижки — з чека передоплати, до сплати — залишок (або частина, «Внести ще…»); фіскалізація — як у передоплати
@@ -2378,12 +2367,6 @@ function CartFooter({ network, store, lines, cartNonce = null, total, discount =
     setMethod(value)
     setReceived('')
     rememberPayMethod(value)
-  }
-  // спосіб оплати, обраний у вікні «Відкласти кошик» (передоплата / повністю) — одразу на «Оплаті»
-  const [presetSeen, setPresetSeen] = useState(null)
-  if (canChoose && presetMethod && presetMethod.key !== presetSeen) {
-    setPresetSeen(presetMethod.key)
-    chooseMethod(presetMethod.method)
   }
   const [paying, setPaying] = useState(false)
   const [error, setError] = useState('')

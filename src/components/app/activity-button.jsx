@@ -42,7 +42,7 @@ let shownMax = 0
  * У програмі для Windows — завжди (хмара); на сайті (черги без інтернету немає) — лише поки йде фонове завдання.
  * Розташування — як було: у лівій панелі поруч із пошуком, у вузькій панелі, у шапці телефона.
  */
-export function ActivityButton({ compact = false, size = 'icon' }) {
+export function ActivityButton({ compact = false }) {
   const tasks = useBackgroundTasks()
   const sync = useSyncExternalStore(subscribeSync, getSyncSnapshot, getSyncSnapshot)
   const photos = useSyncExternalStore(subscribePhotoCache, getPhotoCacheSnapshot, getPhotoCacheSnapshot)
@@ -53,7 +53,7 @@ export function ActivityButton({ compact = false, size = 'icon' }) {
   const refused = queue.filter((op) => op.error).length
   const failed = Boolean(sync.error) || refused > 0
   const sending = Math.max(0, sync.pending - refused)
-  const photoJob = desktop && photos.loading && !photos.off && photos.total > photos.local
+  const photoJob = desktop && photos.loading && photos.total > photos.local
   // одна спільна смуга на все, що триває: рядки й фото завантаження з Excel (done/total завдання), фото на пристрій і
   // відправлення змін на сервер — у штуках роботи, а не частинами
   const working = tasks.length > 0 || photoJob
@@ -92,7 +92,7 @@ export function ActivityButton({ compact = false, size = 'icon' }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button type="button" variant="secondary" size={size} aria-label={label} className={cn('relative', compact && 'size-10')}>
+        <Button type="button" variant="secondary" size="icon" aria-label={label} className={cn('relative', compact && 'size-10')}>
           <Icon
             aria-hidden="true"
             className={cn(compact ? 'size-4' : 'size-4.5', busy ? 'animate-spin text-primary' : sync.online ? 'text-gs-green-fg' : 'text-destructive')}

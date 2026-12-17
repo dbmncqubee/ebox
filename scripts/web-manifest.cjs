@@ -5,7 +5,7 @@
  *   shell  — потрібна версія «оболочки» програми (package.json → desktopShell): підіймати, коли
  *            інтерфейс починає використовувати нове з electron/ (window.ebox…), інакше стара
  *            програма отримала б інтерфейс, якому чогось бракує.
- * Railway збирає сайт сам (npm run build), тож маніфест є й на сервері: /web-manifest.json.
+ * Збирає й підписує scripts/deploy.mjs на комп’ютері власника, тож маніфест є й на сервері: /web-manifest.json.
  */
 const crypto = require('crypto')
 const fs = require('fs')

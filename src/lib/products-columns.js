@@ -351,7 +351,6 @@ export const COLUMNS = [
     header: 'Загальне фото',
     aliases: ['загальні фото', 'общее фото', 'общие фото'],
     photo: true,
-    variant: true,
   },
 ]
 
@@ -543,6 +542,12 @@ const SOURCES = [
   ['Checkbox', (h) => h.has("ім'я товару") || h.has('податкові ставки') || (h.has('код') && (h.has('уктзед') || h.has('укт зед') || h.has('ваговий товар')))],
 ]
 
+/** Приклад для вікна: true / false з файлів Checkbox — «так» / «ні», не сире англійське. */
+const sampleText = (value) => {
+  const text = String(value ?? '').slice(0, 60)
+  return { true: 'так', false: 'ні', TRUE: 'так', FALSE: 'ні' }[text] ?? text
+}
+
 /**
  * Рядки таблиці → { headerAt, columns, source }:
  *   headerAt — індекс рядка заголовків (інші програми часто мають над таблицею назву звіту, дату, магазин) або -1;
@@ -551,12 +556,6 @@ const SOURCES = [
  *   source   — 'Checkbox' | 'Prom' | … | null.
  * override — [key | null] за номером стовпця (людина виправила у вікні) — замість впізнаного.
  */
-/** Приклад для вікна: true / false з файлів Checkbox — «так» / «ні», не сире англійське. */
-const sampleText = (value) => {
-  const text = String(value ?? '').slice(0, 60)
-  return { true: 'так', false: 'ні', TRUE: 'так', FALSE: 'ні' }[text] ?? text
-}
-
 export function detectColumns(rows, { override = null } = {}) {
   // заголовки — рядок серед перших 15, у якому найбільше наших стовпців (і є назва, артикул, код чи ID)
   const KEYS = ['name', 'id', 'sku', 'code']

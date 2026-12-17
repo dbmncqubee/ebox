@@ -23,7 +23,7 @@
 import { ApiError, apiFetch, apiUrl } from '@/lib/api'
 import { movingStock } from '@/lib/stock-move'
 import { dropAccount, getAccountToken, getAuthSnapshot, rememberUsers, subscribe as subscribeAuth } from '@/lib/auth'
-import { round3 } from '@/lib/utils'
+import { newId, round3 } from '@/lib/utils'
 import { showNotice } from '@/lib/notices'
 import { plural } from '@/lib/plural'
 import { terminalHostId } from '@/lib/terminal'
@@ -78,8 +78,6 @@ const MAX_BATCH_OPS = 500
 const PUSH_TIMEOUT_MS = 120 * 1000
 const PULL_TIMEOUT_MS = 90 * 1000
 const TICKET_TIMEOUT_MS = 30 * 1000
-
-const newId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
 
 /* ---------- сховище без перехоплення ---------- */
 
@@ -486,6 +484,9 @@ export function getQueueSnapshot() {
   }
   return queueSnapshot
 }
+
+/** Щойно створена мережа ще чекає в черзі (запис цілком, без fields): сервер її не знає — питати про неї рано (lib/cash). */
+export const isNewNetworkQueued = (networkId) => getQueueSnapshot().some((o) => o.type === 'put' && o.collection === 'networks' && o.id === networkId && !o.fields)
 
 /** { online, syncing, pending, lastSyncAt, error, round } — для кнопки синхронізації. */
 export function getSyncSnapshot() {

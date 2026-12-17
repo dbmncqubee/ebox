@@ -29,11 +29,9 @@ export function useCartCustomer(network, draft) {
  * (телефон — у полі; «+N бонусів» за чек — унизу кошика). Немає → така сама картка «Новий покупець» і поля «Ім’я» та
  * «Прізвище · необов’язково» (в один ряд, коли картка ширша за 24rem); покупця буде створено під час оплати.
  * У полі одразу «+38» (а не підказка — власник 2026-12-03: «сразу +38 а текст вверх над полем»), назва «Номер телефону» над ним.
- * compact (компактний кошик; зараз не вживається — власник повернув звичний кошик): знайдений
- * покупець — одним рядком тексту під полем: ім’я · знижка → бонуси і gain («+N» за цей чек) праворуч.
  * label / invalid / newTitle — для вікна «Відкласти кошик» («Телефон клієнта», помилка номера, «Новий клієнт»).
  */
-export function CustomerField({ network, draft, onChange, disabled = false, canCreate = true, compact = false, gain = 0, label = 'Номер телефону', invalid = false, newTitle = 'Новий покупець' }) {
+export function CustomerField({ network, draft, onChange, disabled = false, canCreate = true, label = 'Номер телефону', invalid = false, newTitle = 'Новий покупець' }) {
   const id = useId()
   const { full, customer, isNew } = useCartCustomer(network, draft)
 
@@ -46,27 +44,7 @@ export function CustomerField({ network, draft, onChange, disabled = false, canC
         <PhoneInput id={`${id}-phone`} value={draft.phone} disabled={disabled} invalid={invalid || undefined} onChange={(phone) => onChange({ phone })} onClear={() => onChange({ phone: '', firstName: '', lastName: '' })} prefixed />
       </div>
 
-      {full && customer && compact && (
-        <p className="-mt-1 flex items-center gap-2 text-sm">
-          <span className="min-w-0 truncate font-medium">
-            {customerName(customer)}
-            {customerDiscountOf(customer) > 0 && <span className="font-normal text-gs-green-fg"> · знижка {String(customerDiscountOf(customer)).replace('.', ',')}%</span>}
-          </span>
-          <span className="ml-auto flex shrink-0 items-center gap-1 font-semibold tabular-nums">
-            <Gift className="size-4 text-muted-foreground" aria-hidden="true" />
-            <span className="sr-only">Бонусів:</span>
-            {formatBonus(customer.bonus)}
-            {gain > 0 && (
-              <span className="text-gs-green-fg">
-                +{formatBonus(gain)}
-                <span className="sr-only"> за цей чек</span>
-              </span>
-            )}
-          </span>
-        </p>
-      )}
-
-      {full && customer && !compact && (
+      {full && customer && (
         // знайдений клієнт — картка (власник 2026-12-04: «не красиво смотрится блок клиента… в стиле сайта»): рамка, 12px,
         // кружок з ініціалами 32px → ім’я, під ним «Є серед покупців · знижка N%» → бонуси праворуч; телефон — у полі вище
         <div className="flex items-center gap-3 rounded-xl bg-gs-bg p-3 shadow-gs-border">

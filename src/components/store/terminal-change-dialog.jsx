@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
-import { CircleOff, Loader2, Plus, Search, Trash2, Usb, Wifi } from 'lucide-react'
+import { Loader2, Plus, Search, Trash2, Usb, Wifi } from 'lucide-react'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormField } from '@/components/form-field'
@@ -334,12 +334,11 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
 
   if (!kasa || !app) return null
   const bound = kasa.terminal
-  const here = app ? kasaTerminalHere(kasa) : null
+  const here = kasaTerminalHere(kasa)
   const locked = Boolean(busy)
 
   const rows = list.map((t) => ({
     key: `local:${t.id}`,
-    icon: t.connection === 'usb' ? Usb : Wifi,
     title: terminalTitle(t),
     description: terminalAddress(t),
     current: here?.id === t.id,
@@ -386,7 +385,6 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
           {rows.map((row) => (
             <TerminalRow
               key={row.key}
-              icon={row.icon}
               title={row.title}
               description={row.description}
               current={row.current}
@@ -397,7 +395,6 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
             />
           ))}
           <TerminalRow
-            icon={CircleOff}
             title="Без термінала"
             description="Оплату карткою проводять на терміналі вручну"
             current={!bound}
@@ -406,7 +403,7 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
             onPick={() => bound && run(NONE, () => patchKasa(network.id, store.id, kasa.id, { terminal: null }))}
           />
         </TerminalChoices>
-        {app && list.length === 0 && !search && <p className="text-sm text-muted-foreground">До цього комп’ютера ще не під’єднано терміналів — знайдіть їх у мережі.</p>}
+        {list.length === 0 && !search && <p className="text-sm text-muted-foreground">До цього комп’ютера ще не під’єднано терміналів — знайдіть їх у мережі.</p>}
         {search?.loading && (
           <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />
@@ -427,7 +424,6 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
                 return (
                   <TerminalRow
                     key={key}
-                    icon={terminal.connection === 'usb' ? Usb : Wifi}
                     title="Термінал ПриватБанку"
                     description={terminalId ? `${terminalAddress(terminal)} · TID ${terminalId}` : terminalAddress(terminal)}
                     current={false}
@@ -453,18 +449,16 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
             {error}
           </p>
         )}
-        {app && (
-          <DialogFooter>
-            <Button type="button" variant="secondary" disabled={locked} onClick={() => setManual(true)}>
-              <Plus aria-hidden="true" />
-              Додати вручну
-            </Button>
-            <Button type="button" variant="secondary" disabled={locked || Boolean(search?.loading)} onClick={find}>
-              {search?.loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Search aria-hidden="true" />}
-              Знайти в мережі
-            </Button>
-          </DialogFooter>
-        )}
+        <DialogFooter>
+          <Button type="button" variant="secondary" disabled={locked} onClick={() => setManual(true)}>
+            <Plus aria-hidden="true" />
+            Додати вручну
+          </Button>
+          <Button type="button" variant="secondary" disabled={locked || Boolean(search?.loading)} onClick={find}>
+            {search?.loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Search aria-hidden="true" />}
+            Знайти в мережі
+          </Button>
+        </DialogFooter>
       </DialogContent>
       <ConfirmDialog
         open={Boolean(removing)}
@@ -480,18 +474,16 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
         confirmLabel="Видалити"
         onConfirm={() => removeDeviceTerminal(removing.id)}
       />
-      {app && (
-        <ManualTerminalDialog
-          open={manual}
-          onOpenChange={setManual}
-          list={list}
-          onAdded={async (terminal) => {
-            // відповів — до цього комп’ютера й одразу до каси; вікно каси лишається відкритим, новий — вибраний у списку
-            const id = saveDeviceTerminal(terminal)
-            await bindKasaTerminal(network.id, store.id, kasa.id, id)
-          }}
-        />
-      )}
+      <ManualTerminalDialog
+        open={manual}
+        onOpenChange={setManual}
+        list={list}
+        onAdded={async (terminal) => {
+          // відповів — до цього комп’ютера й одразу до каси; вікно каси лишається відкритим, новий — вибраний у списку
+          const id = saveDeviceTerminal(terminal)
+          await bindKasaTerminal(network.id, store.id, kasa.id, id)
+        }}
+      />
     </Dialog>
   )
 }

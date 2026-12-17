@@ -232,7 +232,8 @@ async function checkForUpdates(manual = false) {
     setUpdateState({ status: 'available', version: latestInfo.version, size: latestInfo.size, checkedAt: new Date().toISOString() })
     if (readSettings().autoUpdate) downloadUpdate(manual)
   } catch (err) {
-    setUpdateState({ status: 'error', error: 'Не вдалося перевірити оновлення — немає зв’язку з сервером' })
+    // завантажене раніше оновлення готове й без інтернету — лишається «Перезапустити», а не помилка
+    if (!readyVersion) setUpdateState({ status: 'error', error: 'Не вдалося перевірити оновлення — немає зв’язку з сервером' })
     // немає інтернету — не збій; сервер відповів помилкою — у вікно, якщо перевіряли самі
     if (manual && !isOffline(err)) {
       updateProblem({ title: 'Не вдалося перевірити оновлення', text: `Сервер оновлень EBox відповів помилкою. EBox працює на версії ${app.getVersion()}.`, what: `Перевірка оновлень: ${err?.message}`, err })

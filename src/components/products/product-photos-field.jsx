@@ -27,6 +27,12 @@ export function ProductPhotos({ fieldProps, value = [], onChange, main = 0, onMa
     }
   }, [])
 
+  // список на зараз: поки фото оброблялось, інше могли прибрати — дописуємо до нього, а не до того, що був на початку
+  const current = useRef(value)
+  useEffect(() => {
+    current.current = value
+  }, [value])
+
   const onFiles = async (event) => {
     const files = Array.from(event.target.files ?? [])
     event.target.value = '' // можна вибрати ті самі файли ще раз
@@ -48,7 +54,7 @@ export function ProductPhotos({ fieldProps, value = [], onChange, main = 0, onMa
       problems.push(`Можна додати ще лише ${left} фото — решту пропущено.`)
     }
     if (!alive.current) return
-    onChange([...value, ...added])
+    onChange([...current.current, ...added])
     setError(problems.join(' '))
     setBusy(false)
   }
@@ -117,7 +123,7 @@ export function ProductPhotos({ fieldProps, value = [], onChange, main = 0, onMa
               {...fieldProps}
               disabled={busy}
               onClick={() => inputRef.current?.click()}
-              className="flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-md hover:bg-gs-100 p-2 text-center text-sm text-muted-foreground transition-colors outline-none hover:bg-gs-100 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:opacity-50"
+              className="flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-md p-2 text-center text-sm text-muted-foreground transition-colors outline-none hover:bg-gs-100 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:opacity-50"
             >
               {busy ? (
                 <Loader2 className="size-5 animate-spin" aria-hidden="true" />

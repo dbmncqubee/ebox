@@ -11,10 +11,9 @@ import { CustomerField, useCartCustomer } from '@/components/store/customer-fiel
 import { Segmented } from '@/components/segmented'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { EmptyState } from '@/components/empty-state'
-import { formatUah } from '@/lib/currencies'
+import { formatUah, parseDecimal } from '@/lib/currencies'
 import { customerName, findCustomer, formatPhone, phoneDigits } from '@/lib/customers'
 import { checkSavedCart, partOf, savedCartsOf, SavedCartError } from '@/lib/saved-carts'
-import { parseDecimal } from '@/lib/currencies'
 import { getPublicProfile } from '@/lib/auth'
 import { formatShortName } from '@/lib/user-name'
 import { cn } from '@/lib/utils'
@@ -75,19 +74,6 @@ export function SavedStatus({ cart, className }) {
   )
 }
 
-/**
- * «Відкласти кошик» (кнопка «Відкласти» внизу кошика; власник 2026-12-03): назва → телефон клієнта (обов’язково — без нього
- * не відкласти; з кошика, якщо введено). Клієнт уже є — під номером його картка (ім’я, знижка, бонуси); немає — поля «Ім’я» і
- * «Прізвище» (власник 2026-12-04: «если клиента ещё нету поля для имени и фамилии, если клиент есть показать его данные»)
- * → коли заберуть (необов’язково) → оплата: «Без оплати» (кошик відкладається одразу, стіл порожніє), «Передоплата» (сума)
- * або «Повністю»; для передоплати й повної — тут же спосіб оплати «Готівка · Картка · Змішана» (власник: «где выбор средства
- * оплаты»), далі — сторінка «Оплата» з ним. Сума передоплати — уся сума кошика: перемикач сам стає на «Повністю».
- * Кошик уже відкрито з відкладеного — ті самі дані, «Зберегти» оновлює його.
- * Не вікно, а сторінка в панелі кошика (власник 2026-12-04: «вместо окна для архивировки корзины сделать прямо в ней — удобнее»):
- * «‹ Відкласти кошик» у шапці, поля — на місці товарів, кнопка — унизу панелі (sale-page: footer, `form={formId}`).
- * customers — показувати й створювати покупців: { network, canSee, canCreate }; payMethods — способи оплати каси.
- * formId — id форми (кнопка внизу панелі її надсилає); onLabel(text) — напис цієї кнопки; onClose — після збереження.
- */
 /** Назва й телефон проходять перевірку відкладеного кошика (lib/saved-carts checkSavedCart). */
 function fieldsOk(name, phone) {
   try {
@@ -98,7 +84,19 @@ function fieldsOk(name, phone) {
   }
 }
 
-export function SaveCartForm({ initial, total, update = false, paidAlready = false, customers = null, payMethods = [], onSave, onClose, formId, onLabel, onDraft = null }) {
+/**
+ * «Відкласти кошик» (кнопка «Відкласти» внизу кошика; власник 2026-12-03): назва → телефон клієнта (обов’язково — без нього
+ * не відкласти; з кошика, якщо введено). Клієнт уже є — під номером його картка (ім’я, знижка, бонуси); немає — поля «Ім’я» і
+ * «Прізвище» (власник 2026-12-04: «если клиента ещё нету поля для имени и фамилии, если клиент есть показать его данные»)
+ * → коли заберуть (необов’язково) → оплата: «Без оплати» (кошик відкладається одразу, стіл порожніє), «Передоплата» (сума)
+ * або «Повністю»; спосіб оплати для них — під формою, у низу кошика. Сума передоплати — уся сума кошика: перемикач сам стає на «Повністю».
+ * Кошик уже відкрито з відкладеного — ті самі дані, «Зберегти» оновлює його.
+ * Не вікно, а сторінка в панелі кошика (власник 2026-12-04: «вместо окна для архивировки корзины сделать прямо в ней — удобнее»):
+ * «‹ Відкласти кошик» у шапці, поля — на місці товарів, кнопка — унизу панелі (sale-page: footer, `form={formId}`).
+ * customers — показувати й створювати покупців: { network, canSee, canCreate }.
+ * formId — id форми (кнопка внизу панелі її надсилає); onLabel(text) — напис цієї кнопки; onClose — після збереження.
+ */
+export function SaveCartForm({ initial, total, update = false, paidAlready = false, customers = null, onSave, onClose, formId, onLabel, onDraft }) {
   const id = useId()
   const [name, setName] = useState(initial?.name ?? '')
   // клієнт: телефон і, якщо його ще немає серед покупців, ім’я й прізвище
@@ -108,7 +106,6 @@ export function SaveCartForm({ initial, total, update = false, paidAlready = fal
   const showBuyer = Boolean(customers?.canSee)
   const found = useCartCustomer(customers?.network ?? { id: null }, buyer)
   const needName = showBuyer && customers.canCreate && found.isNew
-  const [method, setMethod] = useState(initial?.method ?? null)
   // сума передоплати — уся сума кошика: перемикач сам перейшов на «Повністю» (власник 2026-12-04)
   const [autoFull, setAutoFull] = useState(false)
   const [pickup, setPickup] = useState(initial?.pickup ?? '')
@@ -121,7 +118,7 @@ export function SaveCartForm({ initial, total, update = false, paidAlready = fal
   const choosePayment = (value) => {
     setPayment(value)
     setAutoFull(false)
-    if (error?.field === 'amount' || error?.field === 'method') setError(null)
+    if (error?.field === 'amount') setError(null)
   }
   const changeAmount = (text) => {
     if (error?.field === 'amount') setError(null)
@@ -142,15 +139,11 @@ export function SaveCartForm({ initial, total, update = false, paidAlready = fal
       const checked = checkSavedCart({ name, phone })
       if (needName && !buyer.firstName.trim()) throw new SavedCartError('Введіть ім’я нового клієнта', { field: 'firstName' })
       if (mode === 'part' && !(amount > 0)) throw new SavedCartError('Введіть суму передоплати', { field: 'amount' })
-      if (paying && !method && !inline) throw new SavedCartError('Оберіть спосіб оплати', { field: 'method' })
       // одна сторінка: з оплатою — лише перевірка полів, оплату проводить кнопка під формою
-      if (paying && inline) return
+      if (paying) return
       onSave({
         ...checked,
         pickup: pickup || null,
-        payment: mode,
-        ...(mode === 'part' ? { amount } : {}),
-        ...(paying ? { method } : {}),
         buyer: { phone: checked.phone, firstName: needName ? buyer.firstName.trim() : '', lastName: needName ? buyer.lastName.trim() : '', isNew: needName },
       })
       onClose()
@@ -159,11 +152,11 @@ export function SaveCartForm({ initial, total, update = false, paidAlready = fal
     }
   }
   const fieldError = (field) => (error?.field === field ? error.message : '')
-  const label = mode === 'full' ? 'Далі — до оплати' : mode === 'part' ? `Далі — прийняти${amount > 0 ? ` ${formatUah(amount)}` : ''}` : update ? 'Зберегти' : 'Відкласти'
+  const label = update ? 'Зберегти' : 'Відкласти'
   useEffect(() => {
     onLabel?.(label)
   }, [label, onLabel])
-  // ОДНА СТОРІНКА (власник 2026-12-04: «зачем повторять страницы? все на 1 странице предоплата и сразу проводит в архив»): з onDraft
+  // ОДНА СТОРІНКА (власник 2026-12-04: «зачем повторять страницы? все на 1 странице предоплата и сразу проводит в архив»): через onDraft
   // передоплату й оплату повністю приймають тут же — спосіб оплати, «Отримано» й кнопка оплати під формою (sale-page CartFooter step 'save')
   const draftRef = useRef(onDraft)
   draftRef.current = onDraft
@@ -177,9 +170,8 @@ export function SaveCartForm({ initial, total, update = false, paidAlready = fal
     buyer: { phone, firstName: needName ? buyer.firstName.trim() : '', lastName: needName ? buyer.lastName.trim() : '', isNew: needName },
   })
   useEffect(() => {
-    draftRef.current?.(JSON.parse(draftKey))
+    draftRef.current(JSON.parse(draftKey))
   }, [draftKey])
-  const inline = Boolean(onDraft)
 
   return (
       <form id={formId} noValidate onSubmit={submit} className="flex flex-col gap-4">
@@ -288,22 +280,6 @@ export function SaveCartForm({ initial, total, update = false, paidAlready = fal
               </div>
             )}
             {fieldError('amount') && <p role="alert" className="text-sm text-destructive">{fieldError('amount')}</p>}
-            {paying && !inline && (
-              // спосіб оплати — тут же (власник 2026-12-04); далі — «Оплата» з ним: «Отримано» · «Решта» і чек
-              <div className="flex flex-col gap-2 pt-2">
-                <span className={cn('text-sm font-medium', fieldError('method') && 'text-destructive')}>Спосіб оплати</span>
-                <Segmented
-                  label="Спосіб оплати"
-                  options={payMethods}
-                  value={method}
-                  onChange={(value) => {
-                    setMethod(value)
-                    if (error?.field === 'method') setError(null)
-                  }}
-                />
-                {fieldError('method') && <p role="alert" className="text-sm text-destructive">{fieldError('method')}</p>}
-              </div>
-            )}
             <p className="text-xs text-muted-foreground tabular-nums">
               {mode === 'full'
                 ? `${autoFull ? 'Передоплата на всю суму — це повна оплата. ' : ''}Чек на ${formatUah(total)} — одразу, кошик відкладається оплаченим; при видачі — лише «Видати».`
@@ -362,7 +338,7 @@ export function SavedCartsBody({ network, store, list, customers, productById, v
         onChange={setTab}
       />
       {rows.length === 0 ? (
-        <EmptyState icon={ShoppingCart} title={q ? 'Нічого не знайдено' : tab === 'waiting' ? 'Відкладених кошиків немає' : 'Поки порожньо'} plain />
+        <EmptyState icon={ShoppingCart} title={q ? 'Нічого не знайдено' : tab === 'waiting' ? 'Відкладених кошиків немає' : 'Поки порожньо'} />
       ) : (
         <ul className="flex flex-col gap-3" aria-label="Відкладені кошики">
           {rows.map((c) => (

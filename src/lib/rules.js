@@ -167,7 +167,7 @@ export const RULE_SHORT = {
   stockView: 'перегляд', receipt: 'прихід', writeoff: 'списання', inventory: 'інвентаризація', stockPost: 'проводити', transferSend: 'відправляти', transferReceive: 'приймати', transferRequest: 'просити товар',
   editLocation: 'назва й адреса', deleteLocation: 'видаляти',
   networkStock: 'товари й залишки всіх точок', suppliers: 'картки, борги й оплати', createStores: 'магазини', createWarehouses: 'склади',
-  members: 'давати свої правила іншим', journal: 'хто що зробив', cash: 'каси', currencies: 'валюти', bonuses: 'бонуси', print: 'друк', productGroups: 'групи й знижки', api: 'ключі й налаштування',
+  members: 'давати свої правила іншим', journal: 'хто що зробив', cash: 'каси', currencies: 'валюти', bonuses: 'бонуси', print: 'друк', productGroups: 'групи й знижки',
 }
 const RULE_BY_KEY = new Map([...LOCATION_RULE_GROUPS.flatMap((g) => g.rules), ...NETWORK_RULES].map((r) => [r.key, r]))
 /** Правила розділу: [{ key, label, … }]. */

@@ -62,20 +62,20 @@ export function SummaryRow({ icon: Icon, media, title, status, tone, to }) {
  * Рядок зведення з перемикачем: значок → назва й пояснення → перемикач; діє одразу. Не SwitchRow: тут ліворуч поле 12px і значок
  * 20px, як у сусідніх рядків; перемикач — 12px від краю, як у кожній формі (власник 2026-12-17). onChange може повернути Promise — помилка стає під назвою.
  */
-export function SummarySwitchRow({ icon: Icon, title, status, checked, onChange, disabled }) {
+export function SummarySwitchRow({ icon: Icon, title, status, checked, onChange }) {
   const id = useId()
   const [error, setError] = useState('')
   const change = (on) => Promise.resolve(onChange(on)).then(() => setError(''), () => setError('Не вдалося зберегти. Спробуйте ще раз.'))
   return (
     <div className={cn(SUMMARY_ROW, 'pr-0')}>
       <Icon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-      <label htmlFor={id} className={cn('flex min-w-0 flex-1 flex-col gap-0.5', !disabled && 'cursor-pointer')}>
+      <label htmlFor={id} className="flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5">
         <span className="text-sm font-medium">{title}</span>
         <span role={error ? 'alert' : undefined} className={cn('text-xs', error ? 'text-destructive' : 'text-muted-foreground')}>
           {error || status}
         </span>
       </label>
-      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={change} />
+      <Switch id={id} checked={checked} onCheckedChange={change} />
     </div>
   )
 }

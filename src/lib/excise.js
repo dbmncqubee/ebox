@@ -65,15 +65,15 @@ export function stampsByCode(raw) {
 }
 
 /**
- * Акциз товару за кодом УКТЗЕД: null — код не підакцизний (чи коду немає); інакше { name, kind, retail5, stamps, perUnit }.
+ * Акциз товару за кодом УКТЗЕД: null — код не підакцизний (чи коду немає); інакше { name, kind, retail5, stamps }.
  * stamps — марка на кожну одиницю, лише за кодом (stampsByCode); старе product.exciseStamps більше не діє (власник 2026-12-12).
- * perUnit — марок на одиницю: завжди 1 (власник 2026-12-10: поля «Марок на одиницю», «Міцність», «Об’єм» прибрано).
+ * Марок на одиницю — завжди 1 (власник 2026-12-10: поля «Марок на одиницю», «Міцність», «Об’єм» прибрано).
  */
 export function exciseOf(product) {
   const heading = exciseHeading(product?.uktzed)
   if (!heading) return null
   const stamps = stampsByCode(product.uktzed)
-  return { ...heading, stamps, perUnit: stamps ? 1 : 0 }
+  return { ...heading, stamps }
 }
 
 /** Вид підакцизного товару: 'alcohol' | 'tobacco' | null — лише за кодом УКТЗЕД (перші 4 цифри). */

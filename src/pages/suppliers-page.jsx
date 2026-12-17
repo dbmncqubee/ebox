@@ -197,7 +197,7 @@ export function SuppliersPage() {
         </SidePanel>
       }
     >
-      <PageHeader title="Постачальники" description={placeName(network)} />
+      <PageHeader title="Постачальники" />
       <div className="flex flex-wrap items-center gap-3">
         {points.length > 1 && <PlaceSelect places={points} value={storeId ?? ALL_PLACES} onChange={setPlace} />}
         <SearchField value={query} onChange={setQuery} placeholder="Назва, телефон або ЄДРПОУ" label="Пошук постачальника" className="flex min-w-64 flex-1 items-center gap-2" />
@@ -625,5 +625,3 @@ function MoneyDialog({ open, type, supplier, network, points, defaultPlace, onOp
     </Dialog>
   )
 }
-
-export default SuppliersPage

@@ -32,7 +32,7 @@ async function inWorker(message, transfer, signal) {
         signal?.removeEventListener('abort', stop)
         reject(Object.assign(new Error('worker'), { worker: true }))
       }
-      worker.postMessage({ id: 1, ...message }, transfer)
+      worker.postMessage(message, transfer)
     })
   } finally {
     worker.terminate()

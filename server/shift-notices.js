@@ -376,7 +376,7 @@ export async function sendChanges(today = clockIn(TZ).date) {
     const changes = []
     for (const userId of network.memberIds) {
       try {
-        const change = await checkPerson(network, userId, seen.get(userId), today)
+        const change = await checkPerson(network, userId, seen.get(userId), today, started)
         if (change) changes.push(change)
       } catch (err) {
         if (err.code !== '23503') console.error('Сповіщення про зміни: графік', err.message) // 23503 — акаунта вже немає
@@ -422,8 +422,11 @@ async function tellOwner(network, changes) {
   await deliver({ userId: network.ownerId, sessions, notice, kind: 'staff', day: notice.day })
 }
 
-/** Графік людини змінився й правки закінчено → сказати їй і повернути { userId, day, text }. */
-async function checkPerson(network, userId, row, today) {
+/**
+ * Графік людини змінився й правки закінчено → сказати їй і повернути { userId, day, text }.
+ * at — час перевірки, один на всіх: кого змінили разом, у тих і очікування скінчиться разом (власнику — одне повідомлення).
+ */
+async function checkPerson(network, userId, row, today, at) {
   const days = scheduleOf(network, userId, today)
   const json = JSON.stringify(days)
   // уперше бачимо людину в мережі — просто запам’ятати
@@ -436,7 +439,7 @@ async function checkPerson(network, userId, row, today) {
   }
   const hash = hashOf(days)
   if (row.pending !== hash) {
-    await pool.query('UPDATE shift_seen SET pending = $3, pending_at = now() WHERE user_id = $1 AND network_id = $2', [userId, network.id, hash])
+    await pool.query('UPDATE shift_seen SET pending = $3, pending_at = $4 WHERE user_id = $1 AND network_id = $2', [userId, network.id, hash, at])
     return
   }
   if (!row.settled) return

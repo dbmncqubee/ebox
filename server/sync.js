@@ -12,7 +12,6 @@ import pg from 'pg'
 
 import { accessOf, forbidden, guardDelete, guardPut, hideCost, isOpening, partialShift, seesForeignReturn, seesHave, seesStock, shiftSight, viewReceipt, viewRecord, withoutPartial } from './access.js'
 import { ApiError, toPublic } from './auth.js'
-import { clientIp } from './login-guard.js'
 import { nextSeq, pool, ssl } from './db.js'
 import { createJournal } from './journal.js'
 import { apart, findReceipts, receiptById, RECEIPTS, receiptsOfShifts, shiftHeaders } from './receipts.js'
@@ -286,7 +285,8 @@ async function readPage(db, user, since, only) {
  * Записи пишуться по одному (pg_advisory_xact_lock) — тоді номери змін ідуть строго по порядку.
  */
 /**
- * Точки, з яких дії запиту можуть забрати товар (списання, повернення постачальнику, відправлене переміщення) → ключі замків
+ * Точки, з яких дії запиту можуть забрати товар (списання, повернення постачальнику, відправлене переміщення — і одразу «прийняте»:
+ * надіслали й прийняли офлайн, обидва кроки прийшли одним, server/stock.js docMoves) → ключі замків
  * stock:<мережа>:<точка> (server/locks.js). Їх тримає й продаж на касі від перевірки залишку до запису чека (server/cash.js), тож
  * списання останньої одиниці не проскочить, поки чек іде в ДПС. Беремо ДО замка бази 4242 — той самий порядок, що й у каси.
  */
@@ -295,7 +295,7 @@ function takingKeys(ops) {
   for (const op of ops) {
     const d = op?.type === 'put' && op.collection === 'stockDocs' ? op.data : null
     if (!d || typeof d.networkId !== 'string') continue
-    const place = d.type === 'transfer' ? (d.status === 'sent' ? d.fromId : null) : (d.type === 'writeoff' || d.type === 'supplierReturn') && d.status === 'posted' ? d.storeId : null
+    const place = d.type === 'transfer' ? (d.status === 'sent' || d.status === 'received' ? d.fromId : null) : (d.type === 'writeoff' || d.type === 'supplierReturn') && d.status === 'posted' ? d.storeId : null
     if (typeof place === 'string' && place) keys.push(`stock:${d.networkId}:${place}`)
   }
   return keys
@@ -856,7 +856,6 @@ function draftLines(old, data, merged) {
   return next
 }
 
-/** Мережа запису (для журналу дій); кошики — особисті, у журнал не йдуть. */
 /**
  * Магазин прибрали з мережі (в архів, видалили, винесли в нову мережу — чи застарілий запис без нього) — не можна, поки в ньому відкрита
  * зміна каси чи чекають відкладені кошики, за які вже взяли гроші (аудит 2026-12-04; пристрій перевіряє те саме — lib/networks storeBusy).
@@ -887,6 +886,7 @@ async function checkRemovedStores(client, networkId, old, data) {
 /** «Спершу прийміть або скасуйте переміщення № ПМ-3» (кілька — через кому). Той самий текст — на пристрої (lib/networks). */
 const transitMessage = (numbers) => `Спершу прийміть або скасуйте переміщення № ${numbers.filter(Boolean).join(', ') || '—'}`
 
+/** Мережа запису (для журналу дій); кошики — особисті, у журнал не йдуть. */
 const networkIdOf = (collection, id, data) => (collection === 'networks' ? id : collection === 'carts' ? null : (data?.networkId ?? null))
 
 /** Точки, яких стосується запис (документ — його точки, зміна й відкладений кошик — магазин); інше — уся мережа ([]). */
@@ -1065,7 +1065,7 @@ export async function announceScopes(scopes) {
 /** Комп’ютери з терміналами (програма для Windows), яким видно область: [{ hostId }] — кожен один раз (server/terminals.js). */
 export function hostsOf(scope) {
   const out = new Map()
-  for (const l of listeners) if (l.hostId && l.scopes.has(scope)) out.set(l.hostId, { hostId: l.hostId, userId: l.userId, ip: l.ip })
+  for (const l of listeners) if (l.hostId && l.scopes.has(scope)) out.set(l.hostId, { hostId: l.hostId, userId: l.userId })
   return [...out.values()]
 }
 /** Подія terminal комп’ютеру каси; true — він на зв’язку. */
@@ -1136,7 +1136,7 @@ export async function events(req, res, { user }) {
   })
   const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
   const hostId = String(new URL(req.url, 'http://x').searchParams.get('host') ?? '')
-  const entry = { userId: user.id, scopes, send, ...(/^[\w-]{16,64}$/.test(hostId) ? { hostId, ip: clientIp(req) } : {}) }
+  const entry = { userId: user.id, scopes, send, ...(/^[\w-]{16,64}$/.test(hostId) ? { hostId } : {}) }
   listeners.add(entry)
   res.write('retry: 5000\n\n')
   send('hello', {})

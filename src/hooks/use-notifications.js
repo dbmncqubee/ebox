@@ -154,6 +154,6 @@ function notificationsOf(networks, docs, update, requests, workplaces, fresh, ke
   const list = buildNotifications(networks, docs)
   const extra = [webNotification(fresh), updateNotification(update), ...requests.map(requestNotification), ...workplaces.map(workplaceNotification), ...keys.map(cashierKeyNotification), ...shifts.map(shiftNotification)].filter(Boolean)
   const result = [...extra, ...list]
-  memo = { networks, docs, update, requests, workplaces, fresh, keys, result }
+  memo = { networks, docs, update, requests, workplaces, fresh, keys, shifts, result }
   return result
 }

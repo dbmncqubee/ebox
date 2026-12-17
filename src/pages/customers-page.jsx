@@ -222,7 +222,7 @@ export function CustomersPage() {
                   onDelete={() => deleteCustomer(selected.id)}
                   onDeleted={() => setSelectedId(null)}
                 />
-                <PanelIconButton label="Змінити" icon={Pencil} variant="default" aria-haspopup="dialog" onClick={() => setDialog({ kind: 'edit', customer: selected })} />
+                <PanelIconButton label="Змінити" icon={Pencil} variant="default" aria-haspopup="dialog" onClick={() => setDialog({ kind: 'edit', customer: selected, network: selectedNet })} />
               </div>
             )
           }
@@ -605,5 +605,3 @@ function ImportDialog({ data, onOpenChange }) {
     </Dialog>
   )
 }
-
-export default CustomersPage

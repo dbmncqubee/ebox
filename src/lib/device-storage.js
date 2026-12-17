@@ -657,8 +657,3 @@ export const storageReady = start()
 export function storageMode() {
   return active ? 'indexeddb' : 'localstorage'
 }
-
-/** Для перевірок: які ключі лежать позаписно і скільки в них записів. */
-export function rowKeys() {
-  return Object.fromEntries([...rowState].map(([key, s]) => [key, s.rows.size]))
-}

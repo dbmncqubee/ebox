@@ -10,11 +10,11 @@ import { cn } from '@/lib/utils'
  *   options — [{ value, label, description?, disabled? }]; label — назва групи для читачів екрана (видима назва — зверху, як у
  *   полів: передайте labelledBy з її id). Картка — рамка 1px, 12px усередині, кружок по центру; вибрана — синя рамка й тло.
  *   Стрілки ↑↓ — сусідня картка (як у звичайних перемикачів).
- *   title / hint — назва над картками й пояснення під ними (як у SettingRow: 8px), коли картки стоять не в SettingRow;
+ *   title — назва над картками (як у SettingRow: 8px), коли картки стоять не в SettingRow;
  *   instant — вибір діє одразу (шторка каси на телефоні): натиснути можна й вибрану, а стрілки лише переводять фокус.
  *   describedBy — id пояснення групи (SettingRow передає сам). Вимкнена група лишається в порядку Tab (aria-disabled).
  */
-export function ChoiceCards({ title, hint, tone, ...props }) {
+export function ChoiceCards({ title, ...props }) {
   const id = useId()
   if (!title) return <ChoiceGroup {...props} />
   return (
@@ -22,12 +22,7 @@ export function ChoiceCards({ title, hint, tone, ...props }) {
       <span id={`${id}-title`} className="flex min-h-6 items-center text-sm font-medium break-words">
         {title}
       </span>
-      <ChoiceGroup {...props} labelledBy={`${id}-title`} describedBy={hint ? `${id}-hint` : props.describedBy} />
-      {hint && (
-        <span id={`${id}-hint`} className={cn("max-w-[42rem] text-xs", tone === "warning" ? "text-gs-amber-fg" : "text-muted-foreground")}>
-          {hint}
-        </span>
-      )}
+      <ChoiceGroup {...props} labelledBy={`${id}-title`} />
     </div>
   )
 }

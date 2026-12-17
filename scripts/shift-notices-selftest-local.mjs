@@ -385,6 +385,9 @@ try {
   pushed.length = 0
   answer = 410
   await setAccess({ [a.user.id]: access({}), [b.user.id]: access({}) }, 'server') // не власник — тож і йому скажемо
+  let waiting = []
+  await until(async () => (waiting = (await db.query('SELECT pending_at::text AS at FROM shift_seen WHERE pending IS NOT NULL')).rows).length === 2)
+  check('змінили двох разом — чекають від одного часу', waiting.length === 2 && waiting[0].at === waiting[1].at, waiting)
   check('410 — підписки більше немає, зміна — у дзвіночку', (await until(() => to('/a').length === 1)) && (await until(async () => (await state(a, address('/a'))).on === false)) && (await noticesOf(a, 'changed')).length === 3, await noticesOf(a, 'changed'))
   check('власнику — чий графік змінено', (await until(async () => (await noticesOf(owner, 'staff')).length)) && (await noticesOf(owner, 'staff'))[0].title === 'Графік змінено: 2 людини' && /^a Т\. — .+\nb Т\. — .+/.test((await noticesOf(owner, 'staff'))[0].body), await noticesOf(owner))
   answer = 201

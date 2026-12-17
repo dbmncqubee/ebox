@@ -71,7 +71,7 @@ function Row({ icon: Icon, name, note, nested = false, locked = false, ...tick }
  * «Уся мережа» (усі точки одразу) → магазин, під ним з відступом — його склади («склад цього магазину») → склади без магазину.
  * picked — Set id; onChange(Set). Мережа з однією точкою — один рядок із галочкою, яку не зняти.
  */
-export function PlacePicker({ network, picked, onChange, label = 'Де працюватиме' }) {
+export function PlacePicker({ network, picked, onChange }) {
   const places = placesOf(network)
   const only = places.length === 1
   const stores = network.stores
@@ -81,7 +81,7 @@ export function PlacePicker({ network, picked, onChange, label = 'Де прац�
   const toggle = (id) => onChange(togglePlace(network, picked, id))
   return (
     <fieldset className="flex min-w-0 flex-col">
-      <legend className="mb-1 text-sm font-medium">{label}</legend>
+      <legend className="mb-1 text-sm font-medium">Де працюватиме</legend>
       <ListBox>
         {places.length > 2 && (
           <div className="flex flex-col">
@@ -110,10 +110,10 @@ export function PlacePicker({ network, picked, onChange, label = 'Де прац�
 /**
  * «Що зможе» — підсумок простими словами під вибором місця й ролі: рядок на кожну вибрану точку.
  * Магазин і склад, де людина працює, — розділи меню («Каса, Чеки, Товари»); склад свого магазину без обліку — «лише залишки».
- * role — роль мережі або null; locations — готові правила (якщо їх рахували інакше, ніж роллю).
+ * role — роль мережі або null.
  */
-export function PlaceSummary({ network, picked, role, locations = null }) {
-  const rules = locations ?? workplaceRules(network, [...picked], role)
+export function PlaceSummary({ network, picked, role }) {
+  const rules = workplaceRules(network, [...picked], role)
   const rows = placesOf(network)
     .filter((p) => picked.has(p.id))
     .map((p) => {

@@ -67,5 +67,3 @@ export function ReceiptPublicPage() {
     </main>
   )
 }
-
-export default ReceiptPublicPage

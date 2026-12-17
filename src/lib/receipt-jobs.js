@@ -8,7 +8,7 @@
  * буде зв’язок, з тим самим id — сервер віддає вже проведений чек, а не проводить другий (server/cash.js sameReceipt).
  *   [{ id (= receipt.id), userId, networkId, storeId, registrarId, mode, receipt (чернетка), quote, needs (записи, що мають дійти раніше),
  *      key, nonce (спроба оплати, lib/pay-attempts), card { amount, info } | null, cart (знімок кошика — повернути товар),
- *      after (що зробити з відкладеним кошиком, коли чек готовий), phone, at, tries, nextAt, reopened,
+ *      after (що зробити з відкладеним кошиком, коли чек готовий), phone, at, tries, nextAt,
  *      state 'queue' | 'done' (чек є, лишилось after) | 'refused', error, result }]
  * refused — сервер чи ДПС відмовили (чека НЕМАЄ): товар повертають у кошик (takeBackJob) з тією самою міткою, тож схвалена картка
  * вдруге не списується — її чек проводять ще раз або повертають гроші.
@@ -108,9 +108,6 @@ export function soldInJobs(jobs, storeId) {
   }
   return sold
 }
-
-/** Скільки чеків профілю ще не дійшло до ДПС (вихід з акаунта). */
-export const unsentReceipts = (userId) => getReceiptJobs().filter((j) => j.userId === userId && j.state !== 'done').length
 
 /* ---------- черга ---------- */
 

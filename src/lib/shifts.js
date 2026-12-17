@@ -33,6 +33,7 @@ import { modeOf, returnModeOk, returnModeText, saleWithoutDps } from '@/lib/fisc
 import { newPublicId } from '@/lib/ereceipt'
 import { attemptFor, attemptKey, finishAttempt } from '@/lib/pay-attempts'
 import { paymentParts, refundSplitOf } from '@/lib/refund-core'
+import { newId, round2 as round } from '@/lib/utils'
 
 import { SHIFTS_KEY } from '@/lib/mock-keys'
 const HISTORY_KEY = 'ebox.mock.shiftsHistory'
@@ -98,10 +99,6 @@ export function getShiftsSnapshot() {
 
 /* ---------- перевірки ---------- */
 
-function newId() {
-  return crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
-}
-
 /** Каса магазину (lib/kasy-core.js). */
 function findRegistrar(networkId, storeId, registrarId) {
   const network = getNetworksSnapshot().find((n) => n.id === networkId)
@@ -152,7 +149,6 @@ export async function quoteSale({ networkId, storeId, registrarId, lines, custom
   const shift = getShiftsSnapshot()[registrarId]
   if (!isServerShift(shift)) return null
   const network = getNetworksSnapshot().find((n) => n.id === networkId)
-  const round = (value) => Math.round(value * 100) / 100
   const customer = customerId ? getCustomer(customerId) : null
   const { sum: manual, buyer, promo } = checkLineDiscounts(network, storeId, lines, customerDiscountOf(customer))
   const spent = round(Number(bonusPay) || 0)
@@ -222,7 +218,6 @@ export async function closeShift(registrarId, { auto = false } = {}) {
  * бонусами (знижка) — гроші повертаються пропорційно сплаченому.
  */
 export function refundAmount(original, linesSum) {
-  const round = (value) => Math.round(value * 100) / 100
   // linesSum — сума позицій уже зі знижками на касі; база — сума чека зі знижками на касі, але до бонусів
   const base = round((original.subtotal ?? original.total) - (original.manualDiscount ?? 0))
   return base > 0 ? round((linesSum * original.total) / base) : round(linesSum)
@@ -238,8 +233,8 @@ export function lineDiscountShare(sold, qty) {
 /**
  * Заокруглення готівки (Положення № 13, розд. II п. 9; монети 1, 2, 5 коп. не в обігу): сума, яку
  * платять ГОТІВКОЮ, — до 10 коп. (1–4 коп. — вниз, 5–9 — вгору). Карткою — до копійки, без заокруглення.
+ * on = false (мережа вимкнула заокруглення) — до копійки.
  */
-/** Готівка до 10 коп.; on = false (мережа вимкнула заокруглення) — до копійки. */
 export function roundCash(value, on = true) {
   if (!on) return Math.round(value * 100) / 100
   return Math.round(Math.round(value * 100) / 10) / 10
@@ -253,13 +248,8 @@ export function cashRoundingOn(networkId) {
 /** Частини оплати чека: { cash, card } (старі чеки — за способом оплати; lib/refund-core — та сама й на сервері). */
 export const receiptParts = paymentParts
 
-/**
- * Підсумок зміни: продажі мінус повернення (усього, готівкою, карткою — зі змішаних теж).
- * count — чеки продажу, returns — чеки повернення.
- */
 /** Службові операції зміни: { in, out } — внесено й видано готівки. */
 export function serviceTotals(shift) {
-  const round = (value) => Math.round(value * 100) / 100
   const sum = (type) => round((shift?.service ?? []).filter((s) => s.type === type).reduce((acc, s) => acc + s.amount, 0))
   return { in: sum('in'), out: sum('out') }
 }
@@ -270,8 +260,11 @@ export function cashInDrawer(shift) {
   return Math.round((shiftTotals(shift).cash + service.in - service.out) * 100) / 100
 }
 
+/**
+ * Підсумок зміни: продажі мінус повернення (усього, готівкою, карткою — зі змішаних теж).
+ * count — чеки продажу, returns — чеки повернення.
+ */
 export function shiftTotals(shift) {
-  const round = (value) => Math.round(value * 100) / 100
   const sign = (receipt) => (receipt.type === 'return' ? -1 : 1)
   let total = 0
   let cash = 0
@@ -326,7 +319,6 @@ export function saleDraft({ networkId, storeId, registrarId, method, cash = null
   const shift = requireShift(registrarId, storeId)
   if (lines.length === 0) throw new ShiftError('Кошик порожній', { code: 'EMPTY' })
 
-  const round = (value) => Math.round(value * 100) / 100
   let subtotal = linesGross(lines)
   const network = getNetworksSnapshot().find((n) => n.id === networkId)
 
@@ -480,7 +472,6 @@ export function saleDraft({ networkId, storeId, registrarId, method, cash = null
  * більше дозволеного (lineCap мінус автоматична частка). → { sum: усі знижки, buyer: з них знижка покупця, promo: акцій }, ₴.
  */
 function checkLineDiscounts(network, storeId, lines, buyerPct = 0) {
-  const round = (value) => Math.round(value * 100) / 100
   const groups = groupsOf(network)
   const products = { get: getProductById } // товар за id — з індексу (lib/products), без Map на весь каталог щоразу
   const memberLimit = memberLimitOf(network, storeId)
@@ -693,7 +684,6 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
   }
 
   const already = returnedQuantities(networkId, originalId)
-  const round = (value) => Math.round(value * 100) / 100
   const chosen = lines.filter((l) => l.quantity > 0)
   if (chosen.length === 0) throw new ShiftError('Оберіть, що повертаєте', { code: 'EMPTY' })
   const returnLines = chosen.map(({ lineIndex, quantity }) => {

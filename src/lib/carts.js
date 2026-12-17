@@ -200,7 +200,7 @@ export function resetSeller(storeId) {
   const his = deskIdsOf(storeId).find((d) => deskSellerOf(storeId, d) === sellerId)
   if (his != null) return setActiveDesk(storeId, his)
   if (getCartSnapshot(storeId, active).lines.length === 0) {
-    writeDeskSeller(base, active, sellerId === getCurrentUser()?.id ? null : sellerId)
+    writeDeskSeller(base, active, null)
     notify()
     return
   }
@@ -303,9 +303,9 @@ export function setCartDiscount(storeId, discount) {
   update(storeId, () => ({ discount: discount ?? null }))
 }
 
-/** Очистити кошик столу (за замовчуванням — вибраного), покупця й знижку — після оплати або «Очистити». */
-export function clearCart(storeId, desk) {
-  update(storeId, () => ({ lines: [], customer: EMPTY_CUSTOMER, discount: null, saved: null }), desk)
+/** Очистити кошик вибраного столу, покупця й знижку — після оплати або «Очистити». */
+export function clearCart(storeId) {
+  update(storeId, () => ({ lines: [], customer: EMPTY_CUSTOMER, discount: null, saved: null }))
 }
 
 /**

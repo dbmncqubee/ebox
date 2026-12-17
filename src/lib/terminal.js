@@ -237,13 +237,6 @@ function declineText(message) {
 }
 
 /**
- * Операція на терміналі: ping | purchase (amount) | refund (amount, rrn).
- * onStage('connecting' | 'waiting' | 'cancelling') — для вікна оплати.
- * → { done: Promise (ping — true; оплата / повернення — дані для чека), interrupt() — скасувати на терміналі }.
- * Відмова — TerminalError: 'declined' (банк чи касир на терміналі) або 'unavailable' (немає зв’язку; midway — сума вже
- * була на терміналі, тож оплата МОГЛА пройти — повторювати лише перевіривши чек термінала).
- */
-/**
  * Хто шукає термінал, якого немає за звичною адресою, і запам’ятовує його номер від банку (lib/device-terminals.js):
  *   relocate(terminal, { force }) → той самий термінал за новою адресою або null;
  *   learn(terminal, { tid, pingTid }) — термінал відповів: запам’ятати TID і адресу.
@@ -277,6 +270,13 @@ export function movedTerminalIn(terminal, found = []) {
   return free.length === 1 ? free[0] : null
 }
 
+/**
+ * Операція на терміналі: ping | purchase (amount) | refund (amount, rrn).
+ * onStage('connecting' | 'waiting' | 'cancelling') — для вікна оплати.
+ * → { done: Promise (ping — true; оплата / повернення — дані для чека), interrupt() — скасувати на терміналі }.
+ * Відмова — TerminalError: 'declined' (банк чи касир на терміналі) або 'unavailable' (немає зв’язку; midway — сума вже
+ * була на терміналі, тож оплата МОГЛА пройти — повторювати лише перевіривши чек термінала).
+ */
 export function runTerminal(terminal, kind, { amount, rrn, onStage, waitMs } = {}) {
   const moneyOp = kind !== 'ping'
   let current = terminal // термінал знайшовся за новою адресою — далі вже з нею

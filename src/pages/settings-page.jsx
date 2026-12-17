@@ -53,8 +53,7 @@ function currenciesStatus(network) {
 }
 
 /**
- * Розділи керування: key → { text — для чого сторінка, blocks: [{ title, text, content, key?, summary? }], actions? — кнопки
- * вгорі праворуч }. summary — розділ у спокої рядком зведення, натиск — його підсторінка «Сторінка › Розділ» (власник 2026-12-09).
+ * Розділи керування: key → { text — для чого сторінка, blocks: [{ title, text, content, key?, summary? }] }. summary — розділ у спокої рядком зведення, натиск — його підсторінка «Сторінка › Розділ» (власник 2026-12-09).
  * Люди, точки, журнал і архів — свої сторінки.
  * Назва мережі, робочий час, «Ділитися назвами товарів» і видалення — на сторінці мережі в «Мережах» (pages/networks-settings-page).
  */
@@ -153,15 +152,15 @@ export function SettingsPage() {
   if (!current) return <Navigate to={homeOf(network, workplaceOf(network).storeId) ?? networkPath(network.id)} replace />
   // магазин чи склад — зведення (без part) чи підсторінка; key: інша точка чи підсторінка — з нуля (не лишається відкритим поле назви)
   if (point) return <PointView key={`${network.id}:${key}`} network={network} kind={kind} item={point} partKey={part} subKey={sub} rootLabel={current.label} />
-  const { text, blocks: all, actions = null } = SECTIONS[section](network)
-  return <SectionPage key={`${network.id}:${key}`} title={title} text={text} actions={actions} blocks={all.filter(Boolean)} />
+  const { text, blocks: all } = SECTIONS[section](network)
+  return <SectionPage key={`${network.id}:${key}`} title={title} text={text} blocks={all.filter(Boolean)} />
 }
 
 /**
  * Сторінка розділу: назва → речення → розділи (зі summary — рядками зведення). Відкрито розділ (?sub) — його підсторінка:
  * шлях «Сторінка › Розділ» → назва розділу → вміст (кнопка розділу, напр. «Додати валюту», — праворуч від назви).
  */
-function SectionPage({ title, text, actions, blocks }) {
+function SectionPage({ title, text, blocks }) {
   const [slot, setSlot] = useState(null)
   const open = useOpenBlock(blocks)
   const crumbs = useSubCrumbs(title, open ?? { title: '' })
@@ -173,7 +172,7 @@ function SectionPage({ title, text, actions, blocks }) {
       {open ? (
         <SettingsHeader key={`sub:${open.key}`} title={open.title} text={open.text ?? ''} crumbs={crumbs} slotRef={setSlot} />
       ) : (
-        <SettingsHeader key="head" title={title} text={text} actions={actions} slotRef={setSlot} />
+        <SettingsHeader key="head" title={title} text={text} slotRef={setSlot} />
       )}
       {/* кнопки розділів (HeaderAction) — у шапці праворуч */}
       <HeaderSlotProvider value={slot}>{open ? open.content : <Blocks blocks={blocks} />}</HeaderSlotProvider>

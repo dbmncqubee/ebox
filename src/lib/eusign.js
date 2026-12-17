@@ -125,10 +125,6 @@ function wrapError(error, fallback) {
   return new SignError(text ? `${fallback}: ${text}` : fallback, { code: 'LIBRARY' })
 }
 
-/**
- * Зчитати ключ (перевіряє пароль) і виконати дію з ним; ключ одразу «забувається».
- * certificates — сертифікати власника (для Key-6.dat, у якому їх немає).
- */
 /** Додати сертифікат у сховище бібліотеки; повтор або чужий сертифікат — не помилка. */
 function saveCert(eu, certificate) {
   try {
@@ -159,6 +155,10 @@ function jksKeys(eu, container) {
   return keys
 }
 
+/**
+ * Зчитати ключ (перевіряє пароль) і виконати дію з ним; ключ одразу «забувається».
+ * certificates — сертифікати власника (для Key-6.dat, у якому їх немає).
+ */
 async function withKey({ key, password, certificates = [] }, action) {
   const eu = await getLibrary()
   try {

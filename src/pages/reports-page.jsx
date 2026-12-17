@@ -22,6 +22,7 @@ import { groupsOf } from '@/lib/discounts-core'
 import { qtyFormat } from '@/lib/format'
 import { placesWith } from '@/lib/menu'
 import { can, soloOf } from '@/lib/networks'
+import { pluralWord, PRODUCT_FORMS } from '@/lib/plural'
 import {
   REPORT_PERIODS, addPrevious, buildReport, dayText, periodRange, productDetails, receiptsIn, totalsOf, trimHours,
 } from '@/lib/reports'
@@ -35,12 +36,7 @@ const money0 = (v) => uah0.format(Math.round(v) || 0)
 const pct = (v) => `${qtyFormat.format(Math.round(v * 10) / 10)}%`
 const qtyText = (x) => `${qtyFormat.format(x.qty)} ${x.unit}`.trim()
 const change = (cur, prev) => (prev > 0 ? ((cur - prev) / prev) * 100 : null)
-const plural = (n, one, few, many) => {
-  const a = Math.abs(n) % 100
-  const b = a % 10
-  return a > 10 && a < 20 ? many : b === 1 ? one : b >= 2 && b <= 4 ? few : many
-}
-const checksText = (n) => `${qtyFormat.format(n)} ${plural(n, 'чек', 'чеки', 'чеків')}`
+const checksText = (n) => `${qtyFormat.format(n)} ${pluralWord(n, ['чек', 'чеки', 'чеків'])}`
 
 /** Скільки товарів показати в рейтингу (решта — одним рядком «Інші товари»). */
 const TOP = 50
@@ -139,7 +135,7 @@ function Reports({ network, stores, at, picker }) {
       value: noCostAll ? '—' : money0(t.profit),
       d: change(t.profit, r.p.profit),
       // без ціни закупівлі прибуток товару невідомий — кажемо, скільки таких
-      note: r.report.noCost > 0 ? `${qtyFormat.format(r.report.noCost)} ${plural(r.report.noCost, 'товар', 'товари', 'товарів')} без ціни закупівлі` : null,
+      note: r.report.noCost > 0 ? `${qtyFormat.format(r.report.noCost)} ${pluralWord(r.report.noCost, PRODUCT_FORMS)} без ціни закупівлі` : null,
     },
     { label: 'Чеків', value: qtyFormat.format(t.count), d: change(t.count, r.p.count) },
     { label: 'Середній чек', value: money0(t.avg), d: change(t.avg, r.p.avg) },
@@ -662,7 +658,7 @@ function periodText(range, short) {
   if (!range.from) return <span className="text-gs-1000">Оберіть перший день</span>
   if (!range.to) return <>{fmt(range.from)} — <span className="text-gs-1000">оберіть останній день</span></>
   const n = daysBetween(range.from, range.to)
-  return <>{fmt(range.from)} — {fmt(range.to)} · {qtyFormat.format(n)} {plural(n, "день", "дні", "днів")}</>
+  return <>{fmt(range.from)} — {fmt(range.to)} · {qtyFormat.format(n)} {pluralWord(n, ['день', 'дні', 'днів'])}</>
 }
 
 function PeriodForm({ value, now, onApply, formId, wide }) {

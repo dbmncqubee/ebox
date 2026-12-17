@@ -98,8 +98,7 @@ export function AccountSettingsProvider({ children }) {
                 label: 'Профіль',
                 keywords: ['ім’я', 'прізвище', 'пошта'],
                 icon: UserRound,
-                description: 'Ваше ім’я та дані акаунта',
-                content: <ProfileTab user={user} onClose={() => setOpen(false)} />,
+                content: <ProfileTab user={user} />,
               },
               {
                 value: 'security',
@@ -107,7 +106,6 @@ export function AccountSettingsProvider({ children }) {
                 label: 'Безпека',
                 keywords: ['пароль', 'пристрої', 'вихід', 'сесії'],
                 icon: ShieldCheck,
-                description: 'Пароль і пристрої, на яких виконано вхід',
                 content: <SecurityTab user={user} />,
               },
               {
@@ -116,7 +114,6 @@ export function AccountSettingsProvider({ children }) {
                 label: 'Сповіщення',
                 keywords: ['пуш', 'нагадування', 'графік', 'зміна', 'вихідний', 'телефон'],
                 icon: BellRing,
-                description: 'Про роботу й графік на цьому пристрої',
                 content: <NotificationsTab />,
               },
               ...(user.staffOf && (keyAsked || cashierKey.key)
@@ -140,7 +137,6 @@ export function AccountSettingsProvider({ children }) {
                       group: 'Обліковий запис',
                       label: 'Організації',
                       keywords: ['ключ', 'КЕП', 'підпис', 'сертифікат', 'ФОП', 'РНОКПП', 'ЄДРПОУ', 'ДПС'],
-                      description: 'Один ключ КЕП — одна організація (ФОП)',
                       icon: FileKey,
                       content: <KepTab user={user} />,
                     },

@@ -275,18 +275,13 @@ function LiveRegister() {
 
 /* ── можливість: картка розгортається на місці ───────────────────────────────── */
 
-/*
- * Натиснули картку — вона сама збільшується на всю ширину сітки (інші плавно розсуваються), а вміст — що вміє й приклад —
- * м’яко з’являється (рішення власника 2026-12-02: «не окреме вікно, а картка збільшується; відкрили іншу — ця повертається»).
- * Рух — View Transitions (index.css, клас feature-card); де їх немає чи в системі «менше руху» — одразу, без анімації.
- */
 /**
  * Головна кнопка заклику (рішення власника 2026-12-02): гість — «Спробувати безкоштовно» (реєстрація); хто вже ввійшов —
  * «Продовжити роботу» (у програму, туди, де зупинився).
  */
-function MainCta({ signedIn, className, variant }) {
+function MainCta({ signedIn }) {
   return (
-    <Button asChild variant={variant} className={className}>
+    <Button asChild>
       <Link to={signedIn ? '/' : '/register'}>
         {signedIn ? 'Продовжити роботу' : 'Спробувати безкоштовно'}
         <ArrowRight />
@@ -295,6 +290,11 @@ function MainCta({ signedIn, className, variant }) {
   )
 }
 
+/**
+ * Натиснули картку — вона сама збільшується на всю ширину сітки (інші плавно розсуваються), а вміст — що вміє й приклад —
+ * м’яко з’являється (рішення власника 2026-12-02: «не окреме вікно, а картка збільшується; відкрили іншу — ця повертається»).
+ * Рух — View Transitions (index.css, клас feature-card); де їх немає чи в системі «менше руху» — одразу, без анімації.
+ */
 function FeatureCard({ feature, index, open, onToggle, signedIn }) {
   const { icon: Icon, title, text, extra } = feature
   const openRef = useRef(null)
@@ -397,9 +397,9 @@ function useFeatureToggle() {
  */
 const SCREEN = 'flex min-h-[calc(100svh-4rem)] scroll-mt-16 flex-col justify-center py-12'
 
-function Section({ id, title, lead, children, className }) {
+function Section({ id, title, lead, children }) {
   return (
-    <section id={id} className={cn('mx-auto w-full max-w-6xl px-3', SCREEN, className)}>
+    <section id={id} className={cn('mx-auto w-full max-w-6xl px-3', SCREEN)}>
       <Reveal className="mx-auto mb-8 max-w-2xl text-center">
         <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h2>
         {lead && <p className="mt-2 text-muted-foreground">{lead}</p>}

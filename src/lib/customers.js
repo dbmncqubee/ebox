@@ -11,6 +11,7 @@
 import { getCurrentUser } from '@/lib/auth'
 import { can, getNetworksSnapshot, hasRule } from '@/lib/networks'
 import { parsedOf, rememberParsed } from '@/lib/json-cache'
+import { newId } from '@/lib/utils'
 
 const KEY = 'ebox.mock.customers'
 
@@ -121,8 +122,7 @@ export function findCustomer(customers, networkId, digits) {
   return customers.find((c) => c.networkId === networkId && c.phone === digits) ?? null
 }
 
-/** Новий покупець мережі (телефон унікальний у мережі). */
-/** storeId — точка, де створюють (потрібне правило «Створювати нових покупців»). */
+/** Новий покупець мережі (телефон унікальний у мережі). storeId — точка, де створюють (потрібне правило «Створювати нових покупців»). */
 export function createCustomer(networkId, { phone, firstName, lastName = '' }, storeId) {
   if (!getCurrentUser()) throw new CustomerError('Увійдіть в акаунт', { code: 'UNAUTHORIZED' })
   if (storeId && !hasRule(networkId, storeId, 'customersCreate')) {
@@ -137,7 +137,7 @@ export function createCustomer(networkId, { phone, firstName, lastName = '' }, s
     throw new CustomerError('Покупець із таким номером уже є', { code: 'EXISTS', field: 'phone' })
   }
   const customer = {
-    id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    id: newId(),
     networkId,
     phone: digits,
     firstName: first,
@@ -169,8 +169,6 @@ export function canEditCustomers(network) {
 export function canCreateCustomers(network) {
   return canEditCustomers(network) || Boolean(network?.stores?.some((s) => can(network, s.id, 'customersCreate')))
 }
-
-const newCustomerId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
 
 function requireEdit(networkId) {
   const network = getNetworksSnapshot().find((n) => n.id === networkId)
@@ -222,7 +220,7 @@ export function addCustomer(networkId, fields) {
   if (!canEditCustomers(network)) fields = { ...fields, discount: '' }
   const all = readAll()
   const clean = cleanFields(all, { networkId }, fields)
-  const customer = { id: newCustomerId(), networkId, ...clean, bonus: 0, createdAt: new Date().toISOString() }
+  const customer = { id: newId(), networkId, ...clean, bonus: 0, createdAt: new Date().toISOString() }
   writeAll([...all, customer])
   return customer
 }
@@ -274,7 +272,7 @@ export function importCustomers(networkId, rows) {
         const clean = cleanFields(all, { networkId }, row)
         const opening = openingBonus(row.bonus)
         const createdAt = new Date().toISOString()
-        all = [...all, { id: newCustomerId(), networkId, ...clean, bonus: opening, ...(opening ? { opening: { bonus: opening, at: createdAt } } : {}), createdAt }]
+        all = [...all, { id: newId(), networkId, ...clean, bonus: opening, ...(opening ? { opening: { bonus: opening, at: createdAt } } : {}), createdAt }]
         added++
         bonus += opening
       }

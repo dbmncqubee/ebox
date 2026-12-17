@@ -17,7 +17,6 @@ import { createHash } from 'node:crypto'
 
 import { ApiError, toAccount } from './auth.js'
 import { loadNetwork, pool } from './db.js'
-import { clientIp } from './login-guard.js'
 import { hostsOf, sendToHost } from './sync.js'
 import { canSell, tillOf } from './till.js'
 import { findReceipts } from './receipts.js'
@@ -153,14 +152,14 @@ const keyOf = (networkId, terminal, hostId) => (terminal.connection === 'usb' ? 
 
 /* ---------- пошук ---------- */
 
-const finds = new Map() // id → { userId, network, storeId, kasaId, expect: Map(hostId → userId), answers: Map(hostId → { ip, name, items, printer }), at }
+const finds = new Map() // id → { userId, network, storeId, kasaId, expect: Map(hostId → userId), answers: Map(hostId → { name, items, printer }), at }
 
 /**
  * POST /api/terminal/find { networkId, storeId, kasaId, only? } → { id, configured, kasaId, hosts }: спитати комп’ютери мережі про
  * термінал і принтер вибраної каси (only: 'printer' — лише принтер, термінал не чіпаємо: швидко). Доступ — за роллю
  * (saleNetwork). hosts — скільки комп’ютерів з програмою EBox мережі на зв’язку. paired — для сторінок, відкритих до оновлення.
  */
-export async function find(_req, who, body) {
+export async function find(who, body) {
   const { network, storeId } = await saleNetwork(who, body)
   const now = Date.now()
   for (const [key, value] of finds) if (now - value.at > FIND_MS) finds.delete(key)
@@ -175,7 +174,7 @@ export async function find(_req, who, body) {
 }
 
 /** POST /api/terminal/found { id, hostId, name, terminals: [{ registrarId, state: 'ok' | 'busy' }] } — відповідь комп’ютера. */
-export async function found(req, who, body) {
+export async function found(who, body) {
   const entry = finds.get(str(body?.id))
   const hostId = str(body?.hostId)
   if (!entry || !entry.expect.has(hostId) || entry.expect.get(hostId) !== who.user.id) return { ok: false }
@@ -183,7 +182,6 @@ export async function found(req, who, body) {
   const list = Array.isArray(body?.terminals) ? body.terminals.slice(0, 50) : []
   const printer = body?.printer && typeof body.printer === 'object' ? body.printer : null
   entry.answers.set(hostId, {
-    ip: clientIp(req),
     // комп’ютер, на якому працює каса пристрою: який принтер чеків на ньому вибрано (rank — наскільки каса «його»)
     printer: printer ? { rank: Number(printer.rank) || 0, name: str(printer.name, 100), state: printer.state === 'ok' ? 'ok' : printer.state === 'missing' ? 'missing' : 'none' } : null,
     name: str(body?.name, 60),

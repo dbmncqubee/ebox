@@ -23,6 +23,7 @@ import { useSyncExternalStore } from 'react'
 import { getCurrentUser } from '@/lib/auth'
 import { isFullPhone, phoneDigits } from '@/lib/customers'
 import { SAVED_CARTS_KEY as KEY } from '@/lib/mock-keys'
+import { newId } from '@/lib/utils'
 
 export class SavedCartError extends Error {
   constructor(message, { field } = {}) {
@@ -94,8 +95,6 @@ export function savedCartsOf(list, storeId) {
 
 /* ---------- дії ---------- */
 
-const uid = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
-
 /** Наступний номер «ВК-N» у магазині (за найбільшим відомим). */
 function nextNumber(list, storeId) {
   const max = list.filter((c) => c.storeId === storeId).reduce((m, c) => Math.max(m, Number(String(c.number ?? '').replace(/\D/g, '')) || 0), 0)
@@ -125,7 +124,7 @@ export function saveCart({ id = null, networkId, storeId, name, phone, pickup = 
   const now = new Date().toISOString()
   const old = id ? list.find((c) => c.id === id) : null
   const record = {
-    ...(old ?? { id: id || uid(), networkId, storeId, number: nextNumber(list, storeId), createdBy: user.id, createdAt: now, status: 'waiting', paid: null }),
+    ...(old ?? { id: id || newId(), networkId, storeId, number: nextNumber(list, storeId), createdBy: user.id, createdAt: now, status: 'waiting', paid: null }),
     ...checked,
     pickup: /^\d{4}-\d{2}-\d{2}$/.test(pickup ?? '') ? pickup : null,
     // покупець кошика (знижка, бонуси) — лише якщо його ввели в кошику; номер клієнта відкладеного кошика — окремо (phone):

@@ -51,16 +51,14 @@ const at = (iso) => {
   const { date, time } = kyivStamp(new Date(iso ?? Date.now()))
   return `${date.slice(0, 2)}.${date.slice(2, 4)}.${date.slice(4)} ${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4)}`
 }
-/** Сума з валютою (Положення № 13: суми зазначаються з валютою) — «1 234,50 грн». */
 /** Тестова каса (порожній режим — тестова, як до трьох положень); вимкнена й робоча — ні. */
 const isTestMode = (mode) => mode !== 'production' && mode !== 'off'
 
+/** Сума з валютою (Положення № 13: суми зазначаються з валютою) — «1 234,50 грн». */
 const uah = (value) => `${money2.format(Math.round((value ?? 0) * 100) / 100)} грн`
 /** Вид часткової сплати (receipt.partPay.kind) — рядком над СУМОЮ. */
 const PART_LABEL = { prepay: 'ПЕРЕДОПЛАТА', next: 'ЧЕРГОВА СПЛАТА', final: 'ОСТАТОЧНИЙ РОЗРАХУНОК' }
 const signed = (value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${uah(Math.abs(value))}`
-
-export { checkUrl }
 
 /** «Локальний №» — лише нефіскального документа (тестовий, без ДПС); номер документа ПРРО, а старі — номер EBox. */
 const localNo = (doc) => {
@@ -118,12 +116,12 @@ export function sheetHeight(bottom, place) {
 }
 
 /** Реквізити продавця: суб’єкт → ГО → адреса → ПН/ІД (рядки 1–5). */
-function sellerLines(place, align = 'center') {
+function sellerLines(place) {
   return [
-    place.subject && `<div class="${align} bold">${escapeHtml(place.subject)}</div>`,
-    place.unitName && `<div class="${align}">${escapeHtml(place.unitName)}</div>`,
-    place.address && `<div class="${align}">${escapeHtml(place.address)}</div>`,
-    place.taxLine && `<div class="${align}">${escapeHtml(place.taxLine)}</div>`,
+    place.subject && `<div class="center bold">${escapeHtml(place.subject)}</div>`,
+    place.unitName && `<div class="center">${escapeHtml(place.unitName)}</div>`,
+    place.address && `<div class="center">${escapeHtml(place.address)}</div>`,
+    place.taxLine && `<div class="center">${escapeHtml(place.taxLine)}</div>`,
   ]
 }
 
@@ -174,9 +172,7 @@ function tapeHtml(title, parts, place) {
          display: flex; flex-direction: column; gap: 0.5mm; }
   .blk { display: flex; flex-direction: column; }
   .text { white-space: pre-line; overflow-wrap: anywhere; }
-  .left { text-align: left; }
   .center { text-align: center; }
-  .right { text-align: right; }
   .bold { font-weight: 800; }
   .big { font-size: 1.4em; font-weight: 800; }
   .title { font-size: 1.2em; font-weight: 800; }

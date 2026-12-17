@@ -19,24 +19,20 @@ const noRate = (rates) => (rates?.loading ? 'курс оновлюється…'
 const signOf = (value) => (value > 0.004 ? '+' : value < -0.004 ? '−' : '')
 
 /**
- * Одна сума: value у валюті code. sign — показувати «+» / «−» (переоцінка); align — 'end' | 'start'.
+ * Одна сума: value у валюті code.
  * rounding — заокруглення мережі (лише для цін продажу).
  */
-export function MoneyText({ value, code = BASE_CURRENCY, currencies = [], rates, rounding = null, sign = false, strong = false, align = 'end', className }) {
+export function MoneyText({ value, code = BASE_CURRENCY, currencies = [], rates, rounding = null, strong = false, className }) {
   if (value == null || value === '') return <span className={cn('text-muted-foreground', className)}>—</span>
   const number = Number(value)
-  const mark = sign ? signOf(number) : ''
-  const abs = sign ? Math.abs(number) : number
   const isBase = !code || code === BASE_CURRENCY
-  const own = `${mark}${isBase ? formatUah(roundPrice(abs, rounding)) : formatAmount(abs, code, kindOf(currencies, code))}`
+  const own = isBase ? formatUah(roundPrice(number, rounding)) : formatAmount(number, code, kindOf(currencies, code))
   if (isBase) return <span className={cn('tabular-nums', strong && 'font-medium', className)}>{own}</span>
-  const uah = uahOf(abs, code, currencies, rates, rounding)
-  const uahText = uah == null ? noRate(rates) : `${mark}${formatUah(uah)}`
-  const items = align === 'start' ? 'items-start text-left' : 'items-end text-right'
+  const uah = uahOf(number, code, currencies, rates, rounding)
   return (
-    <span className={cn('flex flex-col gap-1 tabular-nums', items, className)}>
+    <span className={cn('flex flex-col items-end gap-1 text-right tabular-nums', className)}>
       <span className={cn(strong && 'font-medium')}>{own}</span>
-      <span className="text-xs text-muted-foreground">{uah == null ? uahText : `≈ ${uahText}`}</span>
+      <span className="text-xs text-muted-foreground">{uah == null ? noRate(rates) : `≈ ${formatUah(uah)}`}</span>
     </span>
   )
 }

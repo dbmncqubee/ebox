@@ -298,7 +298,7 @@ const currencyCode = (raw, network) => {
   if (!text) return null
   const upper = text.toUpperCase()
   if (['UAH', 'ГРН', '₴', 'ГРН.'].includes(upper)) return { code: BASE_CURRENCY, add: false }
-  const found = (network.currencies ?? []).find((c) => c.code.toUpperCase() === upper || c.symbol === text)
+  const found = (network.currencies ?? []).find((c) => c.code.toUpperCase() === upper)
   if (found) return { code: found.code, add: false }
   const code = SIGNS[upper] ?? upper
   return catalogCurrency(code) ? { code, add: true } : undefined

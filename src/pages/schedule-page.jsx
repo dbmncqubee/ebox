@@ -31,6 +31,7 @@ import { useNetwork } from '@/hooks/use-networks'
 import { REQUEST_WANT, whatText } from '@/lib/day-request-text'
 import { firstDay, requestInside, requestOn, useDayRequests, waitsForMe } from '@/lib/day-requests'
 import { getNetworkPeople, schedulePlacesOf, setMemberPlan, soloOf, workPlacesOf } from '@/lib/networks'
+import { pluralWord } from '@/lib/plural'
 import { schedulePath } from '@/lib/routes'
 import { formatShortName } from '@/lib/user-name'
 import { cn } from '@/lib/utils'
@@ -68,11 +69,6 @@ const dateOf = (key) => `${dayNum(key)} ${MONTHS_OF[parts(key)[1] - 1]}`
 /** «5 січня», а не цього року — «5 січня 2027»: «Тимчасово не працює» буває й на роки. */
 const dateYear = (key) => `${dateOf(key)}${key.slice(0, 4) === clockIn(TZ).date.slice(0, 4) ? '' : ` ${key.slice(0, 4)}`}`
 const longLabel = (key) => `${DAY_LONG[weekdayOfKey(key)]}, ${dateOf(key)}`
-const plural = (n, one, few, many) => {
-  const a = Math.abs(n) % 100
-  const b = a % 10
-  return a > 10 && a < 20 ? many : b === 1 ? one : b >= 2 && b <= 4 ? few : many
-}
 const hoursText = (min) => `${String(Math.round((min / 60) * 10) / 10).replace('.', ',')} год`
 const fullName = (p) => [p?.lastName, p?.firstName].filter(Boolean).join(' ') || formatShortName(p) || 'Працівник'
 /** «Магазин на Соборній» → «Соборній», «Кіоск біля парку» → «Біля парку» («парку» — незрозуміло де) — для вузьких міток. */
@@ -527,10 +523,10 @@ function MonthFigures({ days, className }) {
   const free = ['vacation', 'sick', 'away'].filter((k) => count(k))
   const hours = Math.round((days.reduce((a, d) => a + dayMinutes(d.day.shifts), 0) / 60) * 10) / 10
   const figures = [
-    [work, plural(work, 'робочий день', 'робочі дні', 'робочих днів')],
+    [work, pluralWord(work, ['робочий день', 'робочі дні', 'робочих днів'])],
     // цілодобова точка без свого часу — годин не знаємо: «—», а не 0
-    [!hours && work ? '—' : String(hours).replace('.', ','), Number.isInteger(hours) ? plural(hours, 'година', 'години', 'годин') : 'години'],
-    [off, plural(off, 'вихідний', 'вихідні', 'вихідних')],
+    [!hours && work ? '—' : String(hours).replace('.', ','), Number.isInteger(hours) ? pluralWord(hours, ['година', 'години', 'годин']) : 'години'],
+    [off, pluralWord(off, ['вихідний', 'вихідні', 'вихідних'])],
     [count('vacation', 'sick', 'away'), free.length > 1 || free[0] === 'away' ? 'не працює' : free[0] === 'sick' ? 'лікарняний' : 'відпустка'],
   ]
   return (
@@ -1130,7 +1126,7 @@ function PlanDialog({ network, userId, name, places, placeIds, now, onClose }) {
   // окремо змінені дні на час нового графіка — підуть за ним (відпустка й лікарняний лишаються)
   const replaced = Object.entries(network.staffAccess?.[userId]?.dates ?? {}).filter(([key, d]) => key >= from && (endless || key <= to) && d?.off !== 'vacation' && d?.off !== 'sick').length
   const summary = [
-    turns ? `${turns[0]} ${plural(turns[0], 'робочий', 'робочі', 'робочих')}, ${turns[1]} ${plural(turns[1], 'вихідний', 'вихідні', 'вихідних')}.` : null,
+    turns ? `${turns[0]} ${pluralWord(turns[0], ['робочий', 'робочі', 'робочих'])}, ${turns[1]} ${pluralWord(turns[1], ['вихідний', 'вихідні', 'вихідних'])}.` : null,
     `Діє з ${dateYear(from)} ${endless ? 'і повторюється, доки не зміните' : `до ${dateYear(to)}`}.`,
     awayOn(network, userId, from) ? 'Почне діяти після «Тимчасово не працює».' : null,
     replaced ? `Окремо змінених днів: ${replaced} — вони підуть за новим графіком.` : null,
@@ -1166,7 +1162,7 @@ function PlanDialog({ network, userId, name, places, placeIds, now, onClose }) {
                         decDisabled={cycle[i] <= 1}
                         incDisabled={cycle[i] >= 14}
                       />
-                      {plural(cycle[i], ...words)}
+                      {pluralWord(cycle[i], words)}
                     </span>
                   ))}
                 </div>

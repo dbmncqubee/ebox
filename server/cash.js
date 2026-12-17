@@ -373,12 +373,12 @@ async function finishPending(network, p, result) {
 }
 
 /**
- * Чернетки каси (не цього запиту) — до наступної дії каси: у ДПС є — дописати, немає — прибрати. strict (закриття зміни): ДПС не
+ * Чернетки каси — до наступної дії каси: у ДПС є — дописати, немає — прибрати. strict (закриття зміни): ДПС не
  * відповідає чи дописати не вдалося — помилка (Z-звіт без цього документа не зійдеться з ДПС); інакше — продаж не блокуємо.
  */
-async function settlePending(network, registrarId, ctx, { strict = false, except = null } = {}) {
+async function settlePending(network, registrarId, ctx, { strict = false } = {}) {
   for (const p of await pendingFor(registrarId)) {
-    if (p.networkId !== network.id || (except && p.kind === except.kind && p.id === except.id)) continue
+    if (p.networkId !== network.id) continue
     try {
       const settled = await settleFiscal(ctx, p)
       if (settled.state === 'unknown') {
@@ -544,7 +544,7 @@ export async function openShift(who, body) {
   const network = await loadNetwork(body?.networkId)
   const storeId = String(body?.storeId ?? '')
   const registrarId = String(body?.registrarId ?? '')
-  await requireWorkplace(who, network, storeId, registrarId)
+  await requireWorkplace(who, network, storeId)
   const { kasa, cashier } = await requireSeller(network, user, storeId, registrarId)
   // вчорашня зміна ще відкрита, а їй уже пора (сервер не встиг) — спершу закрити її, тоді відкрити нову, а не «приєднатися»
   const stale = await openShiftOf(registrarId, network.id)
@@ -1235,7 +1235,7 @@ export async function checkReceiptDraft(who, body) {
   const network = await loadNetwork(body?.networkId)
   const storeId = String(body?.storeId ?? '')
   const draft = body?.receipt
-  await requireWorkplace(who, network, storeId, String(body?.registrarId ?? ''))
+  await requireWorkplace(who, network, storeId)
   await requireSeller(network, user, storeId, String(body?.registrarId ?? ''))
   if (draft?.type === 'return') return checkReturnDraft(network, user, storeId, String(body?.registrarId ?? ''), draft)
   if (draft?.type !== 'sale') throw new ApiError(400, 'Перевіряється лише продаж чи повернення')
@@ -1296,7 +1296,7 @@ export async function addReceipt(who, body) {
   const storeId = String(body?.storeId ?? '')
   const registrarId = String(body?.registrarId ?? '')
   const draft = body?.receipt
-  await requireWorkplace(who, network, storeId, registrarId)
+  await requireWorkplace(who, network, storeId)
   // галочки «Фіскалізувати чек» більше немає (власник 2026-12-12: «фискальный чек галочку удаляй она не нужна у нас для этого
   // тестовый режим есть!»): на робочій касі кожен продаж і передоплата — через ДПС. Старий пристрій, що просить «без ДПС», —
   // відмова (а не тихо фіскальний чек, якого касир не чекав); для перевірок — тестовий режим каси
@@ -1576,7 +1576,7 @@ export async function serviceCash(who, body) {
   const network = await loadNetwork(body?.networkId)
   const storeId = String(body?.storeId ?? '')
   const registrarId = String(body?.registrarId ?? '')
-  await requireWorkplace(who, network, storeId, registrarId)
+  await requireWorkplace(who, network, storeId)
   return inQueue(registrarId, async () => {
     const { cashier, shift: opened } = await requireShiftSeller(network, user, storeId, registrarId)
     let shift = opened

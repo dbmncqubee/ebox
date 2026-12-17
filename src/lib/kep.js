@@ -109,7 +109,7 @@ let cachedInfo = null
 export function getKepSnapshot() {
   const orgs = getOrgsSnapshot()
   if (orgs !== cachedKeyOf) {
-    cachedInfo = orgs[0] ? { ...orgs[0].info, taxId: orgs[0].taxId, onServer: true } : null
+    cachedInfo = orgs[0] ? { ...orgs[0].info, taxId: orgs[0].taxId } : null
     cachedKeyOf = orgs
   }
   return cachedInfo
@@ -329,7 +329,7 @@ export function getKepDirectorySnapshot() {
   const orgs = getOrgsSnapshot()
   if (orgs !== cachedDirectoryOf) {
     const userId = getCurrentUser()?.id
-    cachedDirectory = userId && orgs.length ? { [userId]: { owner: orgs[0].info?.owner ?? null, taxId: orgs[0].taxId, taxIds: orgs.map((o) => o.taxId), issuer: orgs[0].info?.issuer ?? null } } : {}
+    cachedDirectory = userId && orgs.length ? { [userId]: { owner: orgs[0].info?.owner ?? null, taxId: orgs[0].taxId, taxIds: orgs.map((o) => o.taxId) } } : {}
     cachedDirectoryOf = orgs
   }
   return cachedDirectory

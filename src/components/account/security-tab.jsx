@@ -1,7 +1,7 @@
-import { useEffect, useState, Fragment } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, Grid3x3, KeyRound, Loader2, LogOut, Monitor, Smartphone } from 'lucide-react'
+import { AlertCircle, Loader2, LogOut, Monitor, Smartphone } from 'lucide-react'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -19,9 +19,6 @@ import { Hint } from '@/components/ui/tooltip'
 import { FieldPair, FieldRow, IconBox, ListBox, RowActions, SettingRow } from '@/components/list-box'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { HeaderAction } from '@/components/networks/settings-header'
-
-// МАКЕТ (тимчасово, не комітити): localStorage 'ebox.mock.settings' = 'A' | 'B'
-const MOCK = typeof localStorage !== 'undefined' ? localStorage.getItem('ebox.mock.settings') : null
 
 const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -53,10 +50,7 @@ export function SecurityTab({ user }) {
   return (
     <div className={PAGE}>
       <Blocks
-        blocks={MOCK === 'A' ? [
-          { title: 'Вхід', content: <LoginRowsA user={user} daysLeft={daysLeft} /> },
-          { title: 'Пристрої', text: devicesText, content: <DevicesSection daysLeft={daysLeft} /> },
-        ] : [
+        blocks={[
           { title: 'Пароль', text: 'Код для зміни прийде на пошту акаунта. Після зміни всі інші пристрої вийдуть з акаунта — там потрібно буде увійти з новим паролем і кодом з пошти.', content: <ListBox className="p-0"><PasswordRow user={user} daysLeft={daysLeft} /></ListBox> },
           { title: 'ПІН-код', text: `${PIN_LENGTH} цифри — вхід на цьому пристрої замість пароля: «Хто працює?», зміна каси. Діє лише на цьому пристрої.`, content: <PinSection user={user} /> },
           { title: 'Пристрої', text: devicesText, content: <DevicesSection daysLeft={daysLeft} /> },
@@ -71,7 +65,7 @@ export function SecurityTab({ user }) {
  * пароль 2 раза и все»): код на пошту акаунта → вікно: 6 клітинок коду → «Новий пароль» і «Повторіть» → «Змінити пароль».
  * Неправильний код — назад до клітинок з помилкою. Усі ІНШІ пристрої виходять самі (власник 2026-12-08) — у підсумку скільки.
  */
-function PasswordRow({ user, daysLeft, media }) {
+function PasswordRow({ user, daysLeft }) {
   const [challenge, setChallenge] = useState(null)
   const [starting, setStarting] = useState(false)
   const [done, setDone] = useState('')
@@ -94,7 +88,6 @@ function PasswordRow({ user, daysLeft, media }) {
   return (
     <>
       <SettingRow
-        media={media}
         label="Пароль"
         tone={error ? 'warning' : undefined}
         hint={error || done || (waiting ? waitText(daysLeft) : `Код прийде на ${user.email}`)}
@@ -237,20 +230,16 @@ function PasswordSteps({ challenge, onDone }) {
  * Немає — «Задати ПІН-код»; є — «Змінити ПІН-код» і «Прибрати». Задають у вікні з чотирма клітинками
  * (SetPinDialog у components/profile-unlock.jsx): новий → повторити.
  */
-function PinSection({ user, asRow = false }) {
+function PinSection({ user }) {
   const has = usePinIds().includes(user.id)
   const [editing, setEditing] = useState(false)
   const [done, setDone] = useState('')
 
-  // у картці «Вхід» (варіант А) — рядок одразу в ListBox, без обгортки: інакше подвійний відступ
-  const Wrap = asRow ? Fragment : ListBox
-  const wrapProps = asRow ? {} : { className: 'p-0' }
   return (
     <>
-      <Wrap {...wrapProps}>
+      <ListBox className="p-0">
         <SettingRow
-          media={asRow ? <IconBox icon={Grid3x3} /> : undefined}
-          label={asRow ? 'ПІН-код' : has ? 'ПІН-код задано' : 'ПІН-код не задано'}
+          label={has ? 'ПІН-код задано' : 'ПІН-код не задано'}
           hint={done || (has ? 'Можна змінити або прибрати' : 'Задайте, щоб входити чотирма цифрами')}
           control={
             <RowActions>
@@ -267,7 +256,7 @@ function PinSection({ user, asRow = false }) {
         >
           <p role="status" className="sr-only">{done}</p>
         </SettingRow>
-      </Wrap>
+      </ListBox>
       <SetPinDialog
         userId={user.id}
         open={editing}
@@ -358,15 +347,5 @@ function DeviceRow({ session, disabled, onSignOut }) {
         )
       }
     />
-  )
-}
-
-/** Варіант А: «Вхід» — два рядки однією карткою: «Пароль» → «Змінити пароль» (код з пошти й новий пароль), «ПІН-код» → «Задати». */
-function LoginRowsA({ user, daysLeft }) {
-  return (
-    <ListBox className="p-0">
-      <PasswordRow user={user} daysLeft={daysLeft} media={<IconBox icon={KeyRound} />} />
-      <PinSection user={user} asRow />
-    </ListBox>
   )
 }

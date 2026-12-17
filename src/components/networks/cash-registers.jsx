@@ -137,7 +137,7 @@ function KasaCard({ network, store, kasa, index, count, shift, cashiers, canMana
     // без своєї рамки й відступу: поля каси — по тому ж краю, що й «Податкова» (власник 2026-12-10: «вложенные елементы в кассу
     // имеют отступы дальше чем остальные»)
     <div role="group" className="flex flex-col" aria-label={prro ? `${title} «${kasa.name}»` : title}>
-      <FormBox plain>
+      <FormBox>
         <FieldPair>
           <SettingRow
             label={title}
