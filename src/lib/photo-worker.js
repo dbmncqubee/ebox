@@ -21,7 +21,7 @@ async function sha256(buffer) {
 }
 
 self.onmessage = async ({ data }) => {
-  const { id, file, side, quality, noHash } = data
+  const { id, file, side, quality } = data
   try {
     const bitmap = await createImageBitmap(file)
     const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height))
@@ -42,8 +42,7 @@ self.onmessage = async ({ data }) => {
       blob = await canvas.convertToBlob({ type: 'image/webp', quality: SMALLER_QUALITY })
       if (blob.type !== 'image/webp') blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: SMALLER_QUALITY })
     }
-    // noHash — архів фото (lib/photos.js): id фото вже відомий, рахувати не треба
-    self.postMessage({ id, blob, hash: noHash ? '' : await sha256(await blob.arrayBuffer()) })
+    self.postMessage({ id, blob, hash: await sha256(await blob.arrayBuffer()) })
   } catch (error) {
     self.postMessage({ id, error: String(error?.message || error) })
   }

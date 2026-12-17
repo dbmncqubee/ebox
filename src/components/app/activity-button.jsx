@@ -53,7 +53,7 @@ export function ActivityButton({ compact = false, size = 'icon' }) {
   const refused = queue.filter((op) => op.error).length
   const failed = Boolean(sync.error) || refused > 0
   const sending = Math.max(0, sync.pending - refused)
-  const photoJob = desktop && photos.loading && !photos.off && photos.total > photos.local
+  const photoJob = desktop && photos.loading && photos.total > photos.local
   // одна спільна смуга на все, що триває: рядки й фото завантаження з Excel (done/total завдання), фото на пристрій і
   // відправлення змін на сервер — у штуках роботи, а не частинами
   const working = tasks.length > 0 || photoJob

@@ -663,7 +663,6 @@ async function flushWrites() {
         const tx = db.transaction(['blobs', 'pending'], 'readwrite')
         for (const w of batch) {
           tx.objectStore('blobs').put(w.blob, w.id)
-          noteSize('blobs', w.id, w.blob)
           tx.objectStore('pending').put(true, w.id)
         }
         tx.oncomplete = resolve
@@ -791,11 +790,9 @@ function schedule() {
 /**
  * Відправити на сервер усі фото з черги — по 6 одночасно. Немає зв’язку — ApiError offline (решта чекає наступного
  * разу); сервер відхилив фото (не зображення, завелике) — прибираємо з черги, щоб не заважало.
- * Налаштування «Фото товарів без інтернету» вимкнено — відправлені фото далі йдуть в архів (reconcile).
  */
 export function uploadPendingPhotos() {
   if (uploading) return uploading
-  let sent = 0
   uploading = (async () => {
     let ids
     try {
@@ -811,7 +808,6 @@ export function uploadPendingPhotos() {
       while (queue.length && !stop) {
         try {
           if ((await uploadOne(queue.shift(), token)) === 'later') stop = 'later'
-          else sent++
         } catch (err) {
           stop = err
         }
@@ -821,7 +817,6 @@ export function uploadPendingPhotos() {
     if (stop instanceof Error) throw stop
   })().finally(() => {
     uploading = null
-    if (sent && !getOfflinePhotos()) reconcile()
   })
   return uploading
 }
@@ -885,12 +880,11 @@ async function loadKeys() {
 
 /**
  * Під час запуску: які фото вже є на пристрої й в архіві; фото з черги видно з пристрою одразу (без запиту до
- * сервера); далі — довести сховище до налаштування (reconcile: архівувати або повернути з архіву).
+ * сервера); далі — повернути фото з архіву, якщо вони там є (reconcile).
  */
 export async function loadPendingPhotos() {
   try {
     await loadKeys()
-    emitCache({ off: !getOfflinePhotos() })
     for (const id of pendingIds) {
       if (localUrls.has(id)) continue
       const blob = await idb('blobs', 'readonly', (s) => s.get(id))
@@ -898,46 +892,24 @@ export async function loadPendingPhotos() {
     }
     emit()
     reconcile()
-    // розміри фото — один раз у фоні, щоб вкладка «Без інтернету» відкривалась одразу (не заважаємо запуску: через 5 с)
-    setTimeout(() => photoStorageInfo().catch(() => {}), 5000)
   } catch {
     // немає сховища — фото з сервера
   }
 }
 
-/* ---------- налаштування «Фото товарів без інтернету» (цей пристрій) ---------- */
-
-/*
- * Рішення власника 2026-12-02 (вкладка «Цей пристрій → Без інтернету»): за замовчуванням увімкнено — усі фото товарів
- * лежать на пристрої й видно без інтернету. Вимкнули — фото НЕ видаляються, а сильно стискаються в архів (WebP до 400px,
- * сховище archive) і програма їх не показує: фото — з сервера. Знадобились (увімкнули знову або зник інтернет) — програма
- * дістає їх з архіву й звіряє з товарами: фото, яких у товарах уже немає, прибирає, нових — завантажує, а стиснені копії
- * тихо замінює оригіналами з сервера. Фото, яке ще не відправлено на сервер (черга), не стискається ніколи.
- */
-const SETTING_KEY = 'ebox.offlinePhotos'
+/* ---------- архів фото з часів налаштування «Фото товарів без інтернету» (2026-12-02 … 2026-12-03) ---------- */
 
 /*
  * Власник 2026-12-03: «вкладку „Без інтернету“ й цей функціонал видали, поверни як було — усе автоматично, у фоні, асинхронно».
- * Перемикача більше немає: фото товарів ЗАВЖДИ зберігаються на пристрої самі, у фоні. Хто вимикав раніше — позначку
- * прибираємо, і під час запуску (loadPendingPhotos → reconcile) фото тихо повертаються з архіву й докачуються.
+ * Перемикача більше немає: фото товарів ЗАВЖДИ зберігаються на пристрої самі, у фоні. Хто вимикав раніше (тоді фото сильно
+ * стискались в архів) — позначку прибираємо, і під час запуску (loadPendingPhotos → reconcile) фото тихо повертаються з
+ * архіву, звіряються з товарами, а стиснені копії замінюються оригіналами з сервера.
  */
-export function getOfflinePhotos() {
-  return true
-}
+const SETTING_KEY = 'ebox.offlinePhotos'
 try {
   if (typeof localStorage !== 'undefined' && localStorage.getItem(SETTING_KEY) !== null) localStorage.removeItem(SETTING_KEY)
 } catch {
   /* сховище недоступне — нічого прибирати */
-}
-
-if (typeof window !== 'undefined') {
-  // змінили в іншій вкладці / вікні — тут теж
-  window.addEventListener('storage', (event) => {
-    if (event.key !== SETTING_KEY && event.key !== null) return
-    emitCache({ off: !getOfflinePhotos() })
-    emit()
-    reconcile()
-  })
 }
 
 /** Транзакція на запис у сховища ОДНІЄЇ бази: run(tx) ставить запити, → коли все записано. */
@@ -952,68 +924,14 @@ async function txRun(stores, run) {
   })
 }
 
-const progress = (work) => emitCache({ work })
-
 /**
- * Вимкнено: усі фото пристрою, що вже є на сервері, → стиснені в архів (по 4 одночасно, фонові потоки).
- * Архів — інша база, тож порядок безпечний: спершу копія в архів, потім (якщо фото досі не в черзі) — видалення з пристрою;
- * обірвалось посередині — фото лишається в обох місцях і наступного разу просто доархівується.
- */
-async function archiveLocal() {
-  const queue = [...localIds].filter((id) => !pendingIds.has(id))
-  if (!queue.length) return
-  const { shrinkPhoto } = await import('@/lib/image')
-  const work = { kind: 'archive', done: 0, total: queue.length }
-  progress({ ...work })
-  const worker = async () => {
-    while (queue.length && !getOfflinePhotos()) {
-      const id = queue.shift()
-      const blob = await idb('blobs', 'readonly', (s) => s.get(id))
-      if (blob) {
-        // повернуте з архіву й ще не замінене оригіналом — уже стиснене
-        const small = liteIds.has(id) ? blob : await shrinkPhoto(blob)
-        await txRun(['archive', 'lite'], (tx) => {
-          tx.objectStore('archive').put(small, id)
-          noteSize('archive', id, small)
-          tx.objectStore('lite').delete(id)
-        })
-        archiveIds.add(id)
-        liteIds.delete(id)
-        let moved = false
-        await txRun(['blobs', 'pending'], (tx) => {
-          // фото, яке ще не на сервері (його щойно додали тут чи в іншому вікні), — лишаємо на пристрої
-          const pending = tx.objectStore('pending').get(id)
-          pending.onsuccess = () => {
-            if (pending.result) return
-            tx.objectStore('blobs').delete(id)
-            moved = true
-          }
-        })
-        if (moved) {
-          localIds.delete(id)
-          if (localUrls.has(id)) {
-            URL.revokeObjectURL(localUrls.get(id))
-            localUrls.delete(id)
-          }
-        }
-      }
-      work.done++
-      if (work.done % 20 === 0 || !queue.length) progress({ ...work })
-    }
-  }
-  await Promise.all(Array.from({ length: 4 }, worker))
-}
-
-/**
- * Увімкнено: фото з архіву → назад на пристрій (одразу, і без інтернету); звірка з товарами — у cachePhotos.
+ * Фото з архіву → назад на пристрій (одразу, і без інтернету); звірка з товарами — у cachePhotos.
  * Порядок (дві бази): позначка «стиснене» → фото на пристрій → видалення з архіву; обірвалось — наступного разу доробиться.
  */
 async function restoreArchive() {
   const ids = [...archiveIds]
   if (!ids.length) return
-  const work = { kind: 'restore', done: 0, total: ids.length }
-  progress({ ...work })
-  for (let i = 0; i < ids.length && getOfflinePhotos(); i += 64) {
+  for (let i = 0; i < ids.length; i += 64) {
     const batch = ids.slice(i, i + 64)
     const db = await openDb('ebox-photos-archive')
     const smalls = await new Promise((resolve, reject) => {
@@ -1034,10 +952,7 @@ async function restoreArchive() {
         for (const id of back) {
           const local = tx.objectStore('blobs').get(id)
           local.onsuccess = () => {
-            if (!local.result) {
-              tx.objectStore('blobs').put(smalls.get(id), id)
-              noteSize('blobs', id, smalls.get(id))
-            }
+            if (!local.result) tx.objectStore('blobs').put(smalls.get(id), id)
           }
         }
       })
@@ -1054,15 +969,13 @@ async function restoreArchive() {
       localIds.add(id)
       liteIds.add(id)
     }
-    work.done += batch.length
-    progress({ ...work })
     emit()
   }
 }
 
 let reconciling = null
 let reconcileAgain = false
-/** Довести сховище фото до налаштування: вимкнено — в архів, увімкнено — з архіву й звірити з товарами. Одне вікно за раз. */
+/** Повернути фото з архіву на пристрій і звірити з товарами. Одне вікно за раз. */
 function reconcile() {
   if (reconciling) {
     reconcileAgain = true
@@ -1070,22 +983,20 @@ function reconcile() {
   }
   const run = async () => {
     await loadKeys()
-    if (getOfflinePhotos()) await restoreArchive()
-    else await archiveLocal()
+    await restoreArchive()
   }
   const locked = typeof navigator !== 'undefined' && navigator.locks ? () => navigator.locks.request('ebox-photos-archive', run) : run
   reconciling = locked()
     .catch(() => {
-      // немає сховища / місця — спробуємо під час наступного запуску чи перемикання
+      // немає сховища / місця — спробуємо під час наступного запуску
     })
     .finally(() => {
       reconciling = null
-      progress(null)
       emit()
       if (reconcileAgain) {
         reconcileAgain = false
         reconcile()
-      } else if (getOfflinePhotos() && lastRefs) {
+      } else if (lastRefs) {
         // звірити з товарами: застарілі прибрати, нові завантажити, стиснені замінити оригіналами
         cachePhotos(lastRefs).catch(() => {})
       }
@@ -1093,72 +1004,16 @@ function reconcile() {
   return reconciling
 }
 
-/*
- * Скільки фото й місця (вкладка «Без інтернету»). Раніше щоразу перебирали ВСІ фото сховища (десятки тисяч — секунди), і
- * ще раз після кожної порції завантажених. Тепер (рішення власника 2026-12-02): скільки фото — одразу з пам’яті (множини
- * localIds / archiveIds), а розмір кожного фото рахуємо ОДИН раз — у фоні після запуску (loadPendingPhotos) — і пам’ятаємо;
- * далі дораховуємо лише нові (записані фото кладуть свій розмір самі — noteSize).
- */
-const sizes = { blobs: new Map(), archive: new Map() } // id → байти
-const noteSize = (store, id, blob) => sizes[store].set(id, blob?.size ?? 0)
-let measuring = null
-
-/** Дочитати розміри фото, яких ще немає в пам’яті: порціями по 2000 в одній транзакції (не по одному). */
-async function measureMissing(store, ids) {
-  const known = sizes[store]
-  const missing = [...ids].filter((id) => !known.has(id))
-  if (!missing.length) return
-  const db = await openDb(dbOfStore(store))
-  // дрібними порціями з паузою: тисячі фото одним махом тримали сторінку ~60 мс (ривок, якщо саме гортають таблицю)
-  for (let i = 0; i < missing.length; i += 250) {
-    if (i) await new Promise((resolve) => setTimeout(resolve, 16))
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(store, 'readonly')
-      const os = tx.objectStore(store)
-      for (const id of missing.slice(i, i + 250)) {
-        const request = os.get(id)
-        request.onsuccess = () => request.result && known.set(id, request.result.size ?? 0)
-      }
-      tx.oncomplete = () => resolve()
-      tx.onerror = () => reject(tx.error)
-    })
-  }
-}
-
-const sumOf = (store, ids) => {
-  let bytes = 0
-  for (const id of ids) bytes += sizes[store].get(id) ?? 0
-  return bytes
-}
-
-/** Скільки фото й місця: { local: { count, bytes }, archive: { count, bytes } }. Порахованого не перечитує. */
-export async function photoStorageInfo() {
-  try {
-    measuring ??= Promise.all([measureMissing('blobs', localIds), measureMissing('archive', archiveIds)]).finally(() => {
-      measuring = null
-    })
-    await measuring
-    // поки дораховували, могли додатися нові — їх доберемо наступного разу
-    return {
-      local: { count: localIds.size, bytes: sumOf('blobs', localIds) },
-      archive: { count: archiveIds.size, bytes: sumOf('archive', archiveIds) },
-    }
-  } catch {
-    return { local: { count: localIds.size, bytes: sumOf('blobs', localIds) }, archive: { count: archiveIds.size, bytes: sumOf('archive', archiveIds) } }
-  }
-}
-
 /* ---------- копія всіх фото на пристрої (офлайн) ---------- */
 
 const cacheListeners = new Set()
-let cacheState = { total: 0, local: 0, archived: 0, off: false, loading: false, failed: 0, work: null }
+let cacheState = { total: 0, local: 0, loading: false, failed: 0 }
 function emitCache(patch = {}) {
   cacheState = { ...cacheState, ...patch }
   cacheListeners.forEach((l) => l())
 }
 /**
- * Стан копії фото: { total — фото в товарах, local — уже на пристрої (з архівом), archived — з них в архіві (налаштування
- * вимкнено), off — налаштування вимкнено, loading — завантажуємо, failed, work — { kind: 'archive' | 'restore', done, total }: стискаємо / дістаємо }.
+ * Стан копії фото: { total — фото в товарах, local — уже на пристрої (з архівом), loading — завантажуємо, failed }.
  */
 export const getPhotoCacheSnapshot = () => cacheState
 export function subscribePhotoCache(listener) {
@@ -1167,7 +1022,7 @@ export function subscribePhotoCache(listener) {
 }
 
 let caching = null
-let lastRefs = null // фото товарів з останньої синхронізації — щоб звірити архів, коли налаштування увімкнули знову
+let lastRefs = null // фото товарів з останньої синхронізації — щоб звірити з ними фото, повернуті з архіву
 /**
  * Завантажити на пристрій усі фото з refs («ph:…» товарів усіх мереж), яких тут ще немає; по 8 одночасно.
  * Немає зв’язку — зупиняємось (продовжимо після наступної синхронізації). Фото, якого немає й на сервері, —
@@ -1175,7 +1030,7 @@ let lastRefs = null // фото товарів з останньої синхр�
  * (власник 2026-12-03: тисячі загублених фото питали щохвилини по колу — «завантажуємо…» без кінця). Фото на пристрій
  * беремо повз кеш браузера (cache: 'no-store'): копія вже лежить у сховищі пристрою, друга на диску не потрібна.
  * Звірка з товарами після архіву: повернуті з архіву фото, яких у товарах уже немає, — геть; спершу завантажуємо нові,
- * потім стиснені копії замінюємо оригіналами. Налаштування вимкнено — нічого не завантажуємо, лише рахуємо.
+ * потім стиснені копії замінюємо оригіналами.
  */
 const missingOnServer = new Map() // id → { at — коли сервер сказав «немає», tries — скільки разів поспіль }
 const MISSING_RETRY_MS = [60 * 1000, 5 * 60 * 1000, 30 * 60 * 1000, 6 * 60 * 60 * 1000]
@@ -1193,7 +1048,6 @@ export function cachePhotos(refs) {
   lastRefs = refs ?? []
   const ids = refIds(lastRefs)
   fillThumbs(ids)
-  const keep = getOfflinePhotos()
   const wanted = new Set(ids)
   // фото, яких уже немає в товарах або які тим часом з’явились на пристрої, — із «немає на сервері» геть
   for (const id of missingOnServer.keys()) if (!wanted.has(id) || localIds.has(id)) missingOnServer.delete(id)
@@ -1205,11 +1059,9 @@ export function cachePhotos(refs) {
   emitCache({
     total: ids.length,
     local: ids.filter((id) => localIds.has(id) || archiveIds.has(id)).length,
-    archived: keep ? 0 : ids.filter((id) => archiveIds.has(id) && !localIds.has(id)).length,
-    off: !keep,
     failed: failedNow(),
   })
-  if (!keep || reconciling) return Promise.resolve()
+  if (reconciling) return Promise.resolve()
   // сервер загубив фото, а тут воно є — відправити знову (раз на 6 годин; не заважає завантаженню)
   healServerPhotos(ids).catch(() => {})
   if (caching) return caching
@@ -1238,7 +1090,7 @@ export function cachePhotos(refs) {
     let offline = false
     let missed = 0
     const worker = async () => {
-      while (queue.length && !offline && getOfflinePhotos()) {
+      while (queue.length && !offline) {
         const id = queue.shift()
         const upgrade = liteIds.has(id)
         if (!upgrade && localIds.has(id)) continue
@@ -1261,7 +1113,6 @@ export function cachePhotos(refs) {
         try {
           const blob = await res.blob()
           await idb('blobs', 'readwrite', (store) => store.put(blob, id))
-          noteSize('blobs', id, blob)
           missingOnServer.delete(id)
           if (upgrade) await idb('lite', 'readwrite', (store) => store.delete(id))
           if (upgrade) {

@@ -159,28 +159,6 @@ async function onPage(file) {
 }
 
 /**
- * Архів фото на пристрої (lib/photos.js, «Фото товарів без інтернету» вимкнено): фото → сильно стиснене (WebP до 400px,
- * якість 0,5 — у 4–8 разів менше) у фоновому потоці. Без потоків (старий браузер) — фото як є.
- */
-export const ARCHIVE_PHOTO_SIDE = 400
-export function shrinkPhoto(blob) {
-  const list = workers()
-  if (!list) return Promise.resolve(blob)
-  return new Promise((resolve) => {
-    const id = ++nextId
-    const worker = list.reduce((a, b) => (b.busy < a.busy ? b : a))
-    worker.busy++
-    waiting.set(id, {
-      // стиснене вийшло більшим (дрібне фото) — лишаємо як було
-      resolve: (result) => resolve(result.blob.size < blob.size ? result.blob : blob),
-      reject: () => resolve(blob),
-      fallback: () => resolve(blob),
-    })
-    worker.postMessage({ id, file: blob, side: ARCHIVE_PHOTO_SIDE, quality: 0.5, noHash: true })
-  })
-}
-
-/**
  * Файл фото товару → { blob: WebP до 800px, hash: sha256 } — у фоновому потоці (паралельно на всіх ядрах),
  * без потоків — на сторінці, як fileToProductPhoto. Для lib/photos storePhoto(blob, hash).
  */
