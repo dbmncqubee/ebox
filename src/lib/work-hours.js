@@ -133,6 +133,8 @@ export function pointHoursOf(network, item) {
  * порожньо — усі точки мережі): свій графік у цій точці staffAccess[id].hoursAt[точка] → інакше графік точки (pointHoursOf).
  * Старі записи (до 2026-12-04): staffAccess[id].hours = { days } — свій в усіх точках, 'any' — без обмежень; діють, доки власник
  * не збереже графік людини заново (тоді старе поле прибирається — lib/networks setMemberHours).
+ * Власник (власник 2026-12-17: «он же тоже может быть работником»): за годинами точок не працює — лише там і тоді, де задав собі
+ * сам; решта днів — вихідні. Доступу це не обмежує (server/members.js restrictionsOf власника не перевіряє).
  */
 export function staffSchedules(network, userId, locationIds = []) {
   const access = network?.staffAccess?.[userId]
@@ -145,6 +147,7 @@ export function staffSchedules(network, userId, locationIds = []) {
   return mine.map((p) => {
     if (at[p.id]?.days) return at[p.id]
     if (legacy) return legacy
+    if (userId && userId === network.ownerId) return { days: Array(7).fill(null) }
     const { days } = pointHoursOf(network, p)
     return days ? { days } : null
   })
@@ -268,6 +271,12 @@ export function staffDayOf(network, userId, placeIds, key) {
   }
   shifts.sort((a, b) => toMinutes(a.from) - toMinutes(b.from))
   return { kind: shifts.length ? 'work' : 'off', shifts, dated: false }
+}
+
+/** Чи задано людині свій графік (тижнем, на дати чи «Тимчасово не працює») — власник без нього в графіку не показаний робочим. */
+export function hasOwnSchedule(network, userId) {
+  const access = network?.staffAccess?.[userId]
+  return Boolean(access && (Object.values(access.hoursAt ?? {}).some((h) => h?.days) || Object.keys(access.dates ?? {}).length || awayList(access.away).length))
 }
 
 /** Тривалість зміни в хвилинах (нічна — через північ; цілодобово — 0, у підсумки не йде). */

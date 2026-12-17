@@ -28,7 +28,7 @@ import { smartMatch } from '@/lib/smart-search'
 import { listInvites, useAccessRequests } from '@/lib/members'
 import { rolesOf, workplaceOf, workplaceRules } from '@/lib/rules'
 import { formatShortName } from '@/lib/user-name'
-import { clockIn, staffDayOf } from '@/lib/work-hours'
+import { clockIn, hasOwnSchedule, staffDayOf } from '@/lib/work-hours'
 import { cn } from '@/lib/utils'
 
 const untilFormat = new Intl.DateTimeFormat('uk', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
@@ -165,7 +165,7 @@ export function PeoplePage() {
             ? 'Правила довіреного змінює лише власник.'
             : ''
   const state = selected ? stateOf(selected) : null
-  const hours = selected && !selected.owner && !selected.invite ? memberHoursText(network, selected.id) : null
+  const hours = selected && !selected.invite && (!selected.owner || (isOwner && hasOwnSchedule(network, selected.id))) ? memberHoursText(network, selected.id) : null
 
   return (
     <StoreLayout

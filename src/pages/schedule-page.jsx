@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { BellRing, Building2, ChevronDown, ChevronLeft, ChevronRight, Plus, Store, Users, Warehouse, X } from 'lucide-react'
+import { BellRing, Building2, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Plus, Store, Users, Warehouse, X } from 'lucide-react'
 
 import { Breadcrumbs } from '@/components/breadcrumbs'
 import { DateField, isoOf, parseIso } from '@/components/date-picker'
@@ -32,14 +32,14 @@ import { pushHint, pushHintSeen } from '@/lib/push'
 import { schedulePath } from '@/lib/routes'
 import { formatShortName } from '@/lib/user-name'
 import { cn } from '@/lib/utils'
-import { addDays, awayOn, clockIn, dayMinutes, daysOf, hoursSummary, keyOf, pointHoursOf, putAway, staffDayOf, toMinutes, weekdayOfKey } from '@/lib/work-hours'
+import { addDays, awayOn, clockIn, dayMinutes, daysOf, hasOwnSchedule, hoursSummary, keyOf, pointHoursOf, putAway, staffDayOf, toMinutes, weekdayOfKey } from '@/lib/work-hours'
 
 /*
  * «Графік» (власник 2026-12-13, варіант B «Місяць»: «видеть свой график: выходные, в каком магазине, до скольки … день на два
  * магазини»; «время работы точек сети и настройку времени работы пользователей удали и перенеси сюда»):
  *   працівник — свій місяць: угорі вибраний день (спершу «Сьогодні»: до скількох, смуга дня, магазини по черзі), під ним календар
  *   на всю ширину — у днях мітки «8–20 Соборній» кольору точки; телефон — той самий календар, ширший, гортається вбік;
- *   власник — «Працівники» (зведення → місяць людини, день натискається → вікно дня) і «Магазини й склади» (години роботи мережі
+ *   власник — «Працівники» (першим — він сам: «он же тоже может быть работником», власник 2026-12-17; зведення → місяць людини, день натискається → вікно дня) і «Магазини й склади» (години роботи мережі
  *   й точок — раніше в налаштуваннях мережі й точки). Дані — src/lib/work-hours.js (staffDayOf), зберігає lib/networks.
  */
 
@@ -114,9 +114,9 @@ export function SchedulePage() {
   const self = currentUser?.id ?? null
   if (!owner) {
     if (section) return <Navigate to={schedulePath(network.id)} replace />
-    return <MonthPage network={network} userId={self} />
+    return <MonthPage network={network} userId={self} self />
   }
-  if (section === 'people' && a) return <MonthPage network={network} userId={a} editable />
+  if (section === 'people' && a) return <MonthPage network={network} userId={a} editable self={a === self} />
   if (section === 'places' && a === 'network' && !b) return <NetworkHoursPage network={network} />
   if (section === 'places' && (a === 'stores' || a === 'warehouses') && b) return <PointHoursPage network={network} kind={a} itemId={b} />
   if (section === 'places' && !a) return <PlacesPage network={network} />
@@ -144,24 +144,26 @@ function OwnerTabs({ network, value }) {
 function PeoplePage({ network }) {
   const now = useNow()
   const places = useMemo(() => placeMap(network), [network])
-  const people = getNetworkPeople(network).members.filter((p) => p.id !== network.ownerId)
+  const { owner, members } = getNetworkPeople(network)
+  const people = [owner, ...members.filter((p) => p.id !== network.ownerId)].filter(Boolean)
   return (
     <StoreLayout header={<OwnerTabs network={network} value="people" />}>
       <h1 className="sr-only">Графік · Працівники</h1>
       <div data-glass-body="" className={cn(PAGE, 'gap-3')}>
-        {people.length ? (
+        {people.length > 0 && (
           <SummaryList label="Працівники">
             {people.map((p) => (
               <SummaryRow
                 key={p.id}
                 media={<UserAvatar user={p} className="size-10" fallbackClassName="text-sm" />}
-                title={fullName(p)}
-                status={todayStatus(network, p.id, now, places)}
+                title={p.id === network.ownerId ? `${fullName(p)} (ви)` : fullName(p)}
+                status={p.id === network.ownerId && !hasOwnSchedule(network, p.id) ? 'Графік не задано' : todayStatus(network, p.id, now, places)}
                 to={schedulePath(network.id, 'people', p.id)}
               />
             ))}
           </SummaryList>
-        ) : (
+        )}
+        {!people.some((p) => p.id !== network.ownerId) && (
           <EmptyState icon={Users} title="Працівників ще немає">Додайте людей у «Працівники» — тут з’явиться їхній графік.</EmptyState>
         )}
       </div>
@@ -298,8 +300,8 @@ function DayBar({ shifts, places, now }) {
   )
 }
 
-/** Зміни дня: точка · час · стан («Ви тут зараз · до 12:00», «через 1 год 50 хв»). */
-function ShiftList({ shifts, places, now }) {
+/** Зміни дня: точка · час · стан («Ви тут зараз · до 12:00», «через 1 год 50 хв»); власнику про іншу людину — без «Ви». */
+function ShiftList({ shifts, places, now, self }) {
   return (
     <ul className="flex flex-col gap-3">
       {shifts.map((s, i) => {
@@ -313,7 +315,7 @@ function ShiftList({ shifts, places, now }) {
             <Dot place={places.get(s.at)} />
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="font-medium break-words">{places.get(s.at)?.name ?? 'Точку видалено'}</span>
-              {on && <span className="text-xs font-semibold text-gs-accent-ink">{s.allDay ? 'Ви тут сьогодні' : `Ви тут зараз · до ${s.to}`}</span>}
+              {on && <span className="text-xs font-semibold text-gs-accent-ink">{s.allDay ? (self ? 'Ви тут сьогодні' : 'Тут сьогодні') : `${self ? 'Ви тут зараз' : 'Зараз тут'} · до ${s.to}`}</span>}
               {soon > 0 && <span className="text-xs text-muted-foreground">через {soon >= 60 ? `${Math.floor(soon / 60)} год ` : ''}{soon % 60 ? `${soon % 60} хв` : ''}</span>}
             </span>
             <span className="shrink-0 tabular-nums">{s.allDay ? 'Цілодобово' : `${s.from}–${s.to}`}</span>
@@ -325,7 +327,7 @@ function ShiftList({ shifts, places, now }) {
 }
 
 /** Вибраний день угорі: назва → «Працюєте до» → смуга дня → точки по черзі. Власнику — «Змінити», а в «Тимчасово не працює» — ще й «Знову працює». */
-function DayCard({ dayKey, day, places, now, self, onEdit, onReturn }) {
+function DayCard({ dayKey, day, places, now, self, weekless, onEdit, onReturn }) {
   const today = dayKey === now.date
   const work = day.kind === 'work'
   const timed = day.shifts.filter((s) => !s.allDay)
@@ -340,7 +342,7 @@ function DayCard({ dayKey, day, places, now, self, onEdit, onReturn }) {
         <div className="flex min-w-0 flex-col gap-1">
           <h2 className="text-base font-semibold">{today ? `Сьогодні, ${DAY_LONG[weekdayOfKey(dayKey)].toLowerCase()}` : longLabel(dayKey)}</h2>
           <span className="text-sm text-muted-foreground">
-            {today ? `${dateOf(dayKey)} · зараз ${nowText(now.minutes)}` : work ? [minutes ? hoursText(minutes) : null, where].filter(Boolean).join(' · ') : day.kind === 'away' ? backText(day) : day.dated ? 'Так задано на цей день' : 'Як щотижня'}
+            {today ? `${dateOf(dayKey)} · зараз ${nowText(now.minutes)}` : work ? [minutes ? hoursText(minutes) : null, where].filter(Boolean).join(' · ') : day.kind === 'away' ? backText(day) : day.dated ? 'Так задано на цей день' : weekless ? 'Зміну не задано' : 'Як щотижня'}
           </span>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
@@ -359,7 +361,7 @@ function DayCard({ dayKey, day, places, now, self, onEdit, onReturn }) {
       {work && (
         <>
           <DayBar shifts={day.shifts} places={places} now={today ? now.minutes : null} />
-          <ShiftList shifts={day.shifts} places={places} now={today ? now.minutes : null} />
+          <ShiftList shifts={day.shifts} places={places} now={today ? now.minutes : null} self={self} />
         </>
       )}
       {today && day.kind === 'away' && <p className="text-sm text-muted-foreground">{backText(day)}</p>}
@@ -368,7 +370,7 @@ function DayCard({ dayKey, day, places, now, self, onEdit, onReturn }) {
         <div className="flex flex-wrap justify-end gap-3">
           {day.kind === 'away' && dayKey >= now.date && (
             <Button type="button" variant="secondary" onClick={onReturn}>
-              Знову працює
+              {self ? 'Знову працюю' : 'Знову працює'}
             </Button>
           )}
           <Button type="button" variant="secondary" onClick={onEdit}>
@@ -520,7 +522,8 @@ function MonthFigures({ month, days, self }) {
   const away = days.some((d) => d.day.kind === 'away')
   const figures = [
     { label: 'Робочих днів', value: work.length },
-    { label: 'Годин', value: hoursText(minutes).replace(' год', '') },
+    // цілодобова точка без свого часу — годин не знаємо: «—», а не 0
+    { label: 'Годин', value: !minutes && work.length ? '—' : hoursText(minutes).replace(' год', '') },
     { label: 'Вихідних', value: days.filter((d) => d.day.kind === 'off').length },
     away
       ? { label: self ? 'Не працюєте' : 'Не працює', value: runsText(month, days, ['away']) }
@@ -622,14 +625,19 @@ function MonthSwitch({ month, onChange, className }) {
 }
 
 /** Місяць людини: угорі підсумки й вибраний день, під ними календар. editable — власник змінює графік (вікно). */
-function MonthPage({ network, userId, editable = false }) {
+function MonthPage({ network, userId, editable = false, self = false }) {
   const wide = useWideScreen()
   const now = useNow()
   const openSettings = useAccountSettings()
   const [params, setParams] = useSearchParams()
   const places = useMemo(() => placeMap(network), [network])
   const placeIds = useMemo(() => workPlacesOf(network, userId), [network, userId])
-  const person = editable ? getNetworkPeople(network).members.find((p) => p.id === userId) : null
+  const team = getNetworkPeople(network)
+  const person = editable ? [team.owner, ...team.members].find((p) => p?.id === userId) : null
+  // власник ще не задав собі графіка — замість порожнього місяця підказка й кнопка
+  const blank = userId === network.ownerId && !hasOwnSchedule(network, userId)
+  // …або задав лише окремі дні: звичайного тижня в нього немає
+  const weekless = userId === network.ownerId && !Object.values(network.staffAccess?.[userId]?.hoursAt ?? {}).some((h) => h?.days)
   const asked = /^\d{4}-\d{2}-\d{2}$/.test(params.get('day') ?? '') ? params.get('day') : null
   const initial = asked ?? now.date
   const [selected, setSelected] = useState(initial)
@@ -700,36 +708,47 @@ function MonthPage({ network, userId, editable = false }) {
       {name && !wide && <h2 className="text-2xl leading-tight font-bold tracking-tight">{name}</h2>}
       <h1 className="sr-only">{name ? `Графік · ${name}` : 'Мій графік'}</h1>
       <div data-glass-body="" className="flex flex-col gap-3">
-        {name && bar}
-        <MonthFigures month={month} days={days} self={!editable} />
-        <DayCard dayKey={selected} day={selectedDay} places={places} now={now} self={!editable} onEdit={editable ? () => setEditing({ day: selected }) : null} onReturn={comeBack} />
-        {!editable && !wide && pushHint() && (
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            onClick={() => {
-              pushHintSeen()
-              openSettings('notifications')
-            }}
-            className="flex w-full items-center gap-3 rounded-md border border-gs-line p-3 text-left outline-none transition-colors hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-gs-blue"
-          >
-            <BellRing aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-            <span className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="text-sm font-medium">Нагадувати про зміни</span>
-              <span className="text-xs text-muted-foreground">Сповіщення увечері напередодні</span>
-            </span>
-            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-          </button>
-        )}
-        <MonthGrid month={month} days={days} places={places} selected={selected} now={now} compact={!wide} onPick={pick} />
-        {editable && !wide && (
-          <div className="flex justify-end">
-            <Button onClick={openPeriod}>Змінити графік</Button>
-          </div>
+        {blank ? (
+          <EmptyState icon={CalendarDays} title="Свій графік ще не задано">
+            <p className="w-full">Вкажіть, коли й де ви працюєте. На ваш доступ це не впливає.</p>
+            <Button onClick={openPeriod}>Задати графік</Button>
+          </EmptyState>
+        ) : (
+          <>
+            {name && bar}
+            <MonthFigures month={month} days={days} self={self} />
+            <DayCard dayKey={selected} day={selectedDay} places={places} now={now} self={self} weekless={weekless} onEdit={editable ? () => setEditing({ day: selected }) : null} onReturn={comeBack} />
+            {!editable && !wide && pushHint() && (
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => {
+                  pushHintSeen()
+                  openSettings('notifications')
+                }}
+                className="flex w-full items-center gap-3 rounded-md border border-gs-line p-3 text-left outline-none transition-colors hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-gs-blue"
+              >
+                <BellRing aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="text-sm font-medium">Нагадувати про зміни</span>
+                  <span className="text-xs text-muted-foreground">Сповіщення увечері напередодні</span>
+                </span>
+                <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+              </button>
+            )}
+            <MonthGrid month={month} days={days} places={places} selected={selected} now={now} compact={!wide} onPick={pick} />
+            {editable && !wide && (
+              <div className="flex justify-end">
+                <Button onClick={openPeriod}>Змінити графік</Button>
+              </div>
+            )}
+          </>
         )}
       </div>
       {editing && (
         <ScheduleDialog
+          self={self}
+          title={blank ? 'Задати графік' : 'Змінити графік'}
           network={network}
           userId={userId}
           name={name}
@@ -823,7 +842,7 @@ function keysText(keys) {
   return nums.length <= 6 ? `${nums.slice(0, -1).join(', ')} і ${dateOf(last)}` : `${nums.slice(0, 4).join(', ')} … ${dateOf(last)}`
 }
 
-function ScheduleDialog({ network, userId, name, places, placeIds, month, start, single, now, onClose }) {
+function ScheduleDialog({ network, userId, self, title, name, places, placeIds, month, start, single, now, onClose }) {
   const mine = schedulePlacesOf(network, userId)
   const ownIds = placeIds.length ? placeIds : mine.map((p) => p.id)
   const startDay = staffDayOf(network, userId, placeIds, start)
@@ -968,12 +987,12 @@ function ScheduleDialog({ network, userId, name, places, placeIds, month, start,
   const summary = away
     ? count
       ? endless
-        ? `Не працює з ${dateOf(from)}, доки не натиснете «Знову працює»`
+        ? `Не працює з ${dateOf(from)}, доки не натиснете «${self ? 'Знову працюю' : 'Знову працює'}»`
         : `Не працює ${daysText(daysBetween(from, to))}: ${from === to ? '' : from.slice(0, 7) === to.slice(0, 7) ? `${dayNum(from)}–` : `${dateYear(from)} – `}${dateYear(to)}${awayOn(network, userId, addDays(to, 1)) && !awayOn(awayNetwork, userId, addDays(to, 1)) ? `. З ${dateYear(addDays(to, 1))} — знову за графіком` : ''}`
       : 'Останній день раніше за перший'
     : weekly
     ? count
-      ? `${[...weekdays].sort((x, y) => x - y).map((d) => DAY_SHORT[d]).join(', ')} — щотижня, від сьогодні. ${awayOn(network, userId, now.date) ? 'Почне діяти, коли людина повернеться' : 'Дні з відпусткою чи окремою зміною лишаться як є'}`
+      ? `${[...weekdays].sort((x, y) => x - y).map((d) => DAY_SHORT[d]).join(', ')} — щотижня, від сьогодні. ${awayOn(network, userId, now.date) ? 'Почне діяти після перерви' : 'Дні з відпусткою чи окремою зміною лишаться як є'}`
       : 'Оберіть дні тижня'
     : count
       ? `Зміниться ${daysText(count)}: ${keysText(keys)}`
@@ -985,7 +1004,7 @@ function ScheduleDialog({ network, userId, name, places, placeIds, month, start,
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent className="sm:max-w-2xl" onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader>
-          <DialogTitle>Змінити графік</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{name}</DialogDescription>
         </DialogHeader>
         <FormBox>
@@ -1069,7 +1088,7 @@ function ScheduleDialog({ network, userId, name, places, placeIds, month, start,
               }
             />
           )}
-          {mode === 'week' && <SwitchRow id="sched-forever" label="Щотижня, без кінця" description={forever ? 'Стане звичайним тижнем людини' : 'Інакше — лише в цей період'} checked={forever} onChange={setForever} />}
+          {mode === 'week' && <SwitchRow id="sched-forever" label="Щотижня, без кінця" description={forever ? 'Стане звичайним тижнем' : 'Інакше — лише в цей період'} checked={forever} onChange={setForever} />}
           {mode !== 'manual' && !weekly && (
             <>
               <SettingRow label="З якого дня" control={<DateField id="sched-from" value={parseIso(from)} onChange={(d) => d && setFrom(isoOf(d))} title="З якого дня" />} />
@@ -1098,7 +1117,7 @@ function ScheduleDialog({ network, userId, name, places, placeIds, month, start,
           {mode !== 'cycle' && !away && (
             <SettingRow
               label="Що поставити"
-              hint={kindNow === 'week' ? 'Дні знову підуть за звичайним тижнем людини' : undefined}
+              hint={kindNow === 'week' ? 'Дні знову підуть за звичайним тижнем' : undefined}
               control={
                 <PillRow label="Що поставити" wrap>
                   {kinds.map((k) => (

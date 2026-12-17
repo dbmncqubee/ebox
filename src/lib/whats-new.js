@@ -19,6 +19,14 @@ export const WHERE = {
 
 export const WHATS_NEW = [
   {
+    id: '2026-12-17-owner-schedule',
+    date: '2026-12-17',
+    where: 'all',
+    icon: CalendarDays,
+    title: 'Власник теж має свій графік',
+    text: 'У «Графіку» власник — перший у списку: задайте собі дні, години й магазин так само, як працівникам. На доступ це не впливає.',
+  },
+  {
     id: '2026-12-17-one-look',
     date: '2026-12-17',
     where: 'all',

@@ -2,7 +2,7 @@
 //   node scripts/work-hours-selftest.mjs
 import assert from 'node:assert/strict'
 
-import { endAway, exceptAway, putAway, addDays, clockIn, dayMinutes, hasDatesAround, isOpenAny, isOpenOn, nextShiftStart, pointHoursOf, staffDayOf, staffSchedules, weekdayOfKey } from '../src/lib/work-hours.js'
+import { endAway, exceptAway, putAway, addDays, clockIn, dayMinutes, hasDatesAround, hasOwnSchedule, isOpenAny, isOpenOn, nextShiftStart, pointHoursOf, staffDayOf, staffSchedules, weekdayOfKey } from '../src/lib/work-hours.js'
 
 const week = (from, to) => ({ days: Array.from({ length: 7 }, () => ({ from, to })) })
 const network = {
@@ -107,6 +107,16 @@ assert.equal(staffDayOf(paused(pause, ownDay), 'u', ['a'], '2026-12-17').kind, '
 assert.equal(staffDayOf(paused(exceptAway(pause, ['2026-12-17']), ownDay), 'u', ['a'], '2026-12-17').shifts[0].from, '10:00', 'день, заданий окремо, діє')
 assert.equal(staffDayOf(paused('зіпсовано'), 'u', ['a'], '2026-12-16').kind, 'work')
 console.log('✓ «Тимчасово не працює»: без дати й з датою, повернення, окремі дні')
+// власник — лише там і тоді, де задав собі сам (2026-12-17)
+const boss = { stores: [{ id: 'a' }, { id: 'b' }], hours: { days: Array(7).fill({ from: '09:00', to: '21:00' }) }, ownerId: 'boss' }
+assert.equal(staffDayOf(boss, 'boss', [], '2026-12-16').kind, 'off')
+assert.equal(hasOwnSchedule(boss, 'boss'), false)
+assert.equal(staffDayOf(boss, 'u', ['a'], '2026-12-16').kind, 'work', 'працівник — як у точки')
+const busy = { ...boss, staffAccess: { boss: { hoursAt: { b: { days: [null, null, { from: '10:00', to: '14:00' }, null, null, null, null] } } } } }
+assert.deepEqual(staffDayOf(busy, 'boss', [], '2026-12-16').shifts, [{ at: 'b', from: '10:00', to: '14:00' }])
+assert.equal(staffDayOf(busy, 'boss', [], '2026-12-17').kind, 'off')
+assert.equal(hasOwnSchedule(busy, 'boss'), true)
+console.log('✓ графік власника — лише заданий ним самим')
 const h = (from, to) => ({ from, to })
 assert.equal(dayMinutes([h('09:00', '18:30'), h('09:00', '18:30')]), 570, 'той самий час у двох магазинах — один раз')
 assert.equal(dayMinutes([h('09:00', '13:00'), h('12:00', '15:00'), h('16:00', '18:00')]), 480, 'перетин — один раз, перерва — ні')

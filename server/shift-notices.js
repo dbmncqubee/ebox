@@ -5,7 +5,7 @@
  *              «Завтра вихідний» з датою наступної зміни. Довга відпустка — одне повідомлення, а не щовечора;
  *   changed  — графік людини змінили: одразу (за 20 секунд після останньої правки — кілька днів поспіль ідуть одним повідомленням).
  * Налаштування — однакові в усіх (власник 2026-12-16: «не у владельца а абсолютно у всех пользователей просто чтобы он мог настроить
- * себе напоминания»): «Нагадувати про завтра» з часом і «Зміни в графіку». Власник мережі сам не в графіку, тож йому — про його людей:
+ * себе напоминания»): «Нагадувати про завтра» з часом і «Зміни в графіку». Власнику мережі — про його людей (і про нього самого, якщо задав собі графік):
  *   team     — увечері: хто завтра працює, о котрій і де;
  *   staff    — чий графік змінено.
  * Власнику — лише коли сам зберіг налаштування (є рядок у shift_prefs) і без листів: пуш, програма й дзвіночок.
@@ -27,7 +27,7 @@ import { placesOf } from './members.js'
 import { enqueueMail, mailMode } from './outbox.js'
 import { sendPush } from './push.js'
 import { announceScopes } from './sync.js'
-import { addDays, clockIn, DAY_FULL, DAY_SHORT, daysOf, staffDayOf, staffSchedules, toMinutes, weekdayOfKey } from '../src/lib/work-hours.js'
+import { addDays, clockIn, DAY_FULL, DAY_SHORT, daysOf, hasOwnSchedule, staffDayOf, staffSchedules, toMinutes, weekdayOfKey } from '../src/lib/work-hours.js'
 import { formatShortName } from '../src/lib/user-name.js'
 
 const TZ = 'Europe/Kyiv'
@@ -167,8 +167,9 @@ export function teamNotice(networks, ownerId, today, names) {
   const places = new Map() // точка → { name, list: [[з котрої, текст]] }
   let first = null
   for (const network of networks.filter((n) => n.ownerId === ownerId)) {
-    for (const id of activeStaff(network)) {
-      const day = knownDay(network, id, placesOf(network, id), tomorrow)
+    // власник, що задав графік і собі (власник 2026-12-17: «он же тоже может быть работником»), — у тому самому списку
+    for (const id of [...(hasOwnSchedule(network, ownerId) ? [ownerId] : []), ...activeStaff(network)]) {
+      const day = id === ownerId ? staffDayOf(network, id, [], tomorrow) : knownDay(network, id, placesOf(network, id), tomorrow)
       if (day.kind !== 'work') continue
       people.add(id)
       first ??= network
@@ -274,7 +275,7 @@ export async function sendTeam(now = clockIn(TZ)) {
   for (const row of rows.filter((r) => isDue(prefsOf(r).at, now.minutes))) {
     try {
       const networks = await loadNetworks(row.networks)
-      const notice = teamNotice(networks, row.user_id, now.date, await namesOf([...new Set(networks.flatMap((n) => n.memberIds ?? []))]))
+      const notice = teamNotice(networks, row.user_id, now.date, await namesOf([...new Set([row.user_id, ...networks.flatMap((n) => n.memberIds ?? [])])]))
       const claim = await pool.query(
         `INSERT INTO shift_notices (id, user_id, network_id, kind, day, title, body) VALUES ($1, $2, $3, 'team', $4, $5, $6) ON CONFLICT DO NOTHING`,
         [randomUUID(), row.user_id, notice?.networkId ?? null, tomorrow, notice?.title ?? '', notice?.body ?? '']
