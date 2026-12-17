@@ -114,7 +114,7 @@
 ## Робоче місце (2026-11-25, `server/workplace.js`)
 
 Де людина сьогодні продає з пристрою: `workplaces` (людина, пристрій, мережа → магазин, день за Києвом), `store_lans` — зовнішні
-адреси прив’язаних комп’ютерів магазину (14 днів), `workplace_notices` — сповіщення власнику, `shift_devices` — сповіщення про роботу й графік у кожного сеансу: чи ввімкнено в програмі для Windows і про який день уже нагадали (лише пуш, без листів). Прив’язані комп’ютери —
+адреси прив’язаних комп’ютерів магазину (14 днів), `workplace_notices` — сповіщення власнику, `shift_devices` — сповіщення про роботу й графік у кожного сеансу: чи ввімкнено в програмі для Windows і про який день уже нагадали (лише пуш, без листів), `day_requests` — прохання вихідного, `shift_swaps` — підміни (`server/shift-swaps.js`: `POST /api/shift-swaps/free` — хто вільний, `/api/shift-swaps` — попросити, `/answer` — відповісти; список — у `GET /api/day-requests`, поле `swaps`). Прив’язані комп’ютери —
 `network.devices` (правило мережі «Каси»); `memberPermissions[id].outside` — 'allow' / 'deny' (немає — зі сповіщенням);
 `locations[id].until` — доступ на сьогодні. Каса (`server/cash.js`) перед кожною дією кличе `requireWorkplace`.
 Перевірка: `node scripts/workplace-selftest-local.mjs`.

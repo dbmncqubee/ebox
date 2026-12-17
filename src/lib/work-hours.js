@@ -291,6 +291,80 @@ export function putPlan(list, { from, to = null, tpl, days }, oldest = '') {
   return [...kept, { from, to, ...(tpl ? { tpl } : {}), days: days.map(cleanShifts) }]
 }
 
+/*
+ * ШАБЛОНИ ЗМІН (власник 2026-12-17: «можно создавать шаблоны смен свои к примеру смена в сети магазин А и её можно выбрать у
+ * сотрудников потом сеть магазин А смена 2»): network.shifts = [{ id, at: точка, name: 'Перша', from, to }]. Графік людини зберігає самі
+ * години, а не номер шаблону: день належить зміні, коли збігаються точка й години. Тож двох змін з однаковими годинами в точці немає,
+ * а нові години зміни переписуються в графіки людей (replaceShifts).
+ */
+
+/** Чи це та сама зміна: точка й години. */
+export const sameShift = (a, b) => a.at === b.at && a.from === b.from && a.to === b.to
+
+/** Шаблони змін мережі (точок, яких уже немає, — ні), за точкою й початком. */
+export function shiftsOf(network) {
+  const places = allPlaces(network).map((p) => p.id)
+  return (Array.isArray(network?.shifts) ? network.shifts : [])
+    .filter((s) => s?.id && s.name && places.includes(s.at) && toMinutes(s.from) != null && toMinutes(s.to) != null)
+    .sort((a, b) => places.indexOf(a.at) - places.indexOf(b.at) || toMinutes(a.from) - toMinutes(b.from) || toMinutes(a.to) - toMinutes(b.to))
+}
+
+/** Чи працює людина в цю зміну з дня key — за постійним графіком (один змінений день не робить зміну її). */
+export function worksShift(access, shift, key) {
+  const has = (list) => cleanShifts(list).some((s) => sameShift(s, shift))
+  return planList(access?.plans).some((p) => (p.to == null || p.to >= key) && p.days.some(has))
+}
+
+/** Переписати зміни людини з дня key: change(зміни дня) → нові. До того дня — як було. dates — і в днях, заданих окремо. */
+export function replaceShifts(access, key, change, { dates = true } = {}) {
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+  const swap = (list) => {
+    const shifts = cleanShifts(list)
+    return shifts.length ? change(shifts) : shifts
+  }
+  const plans = planList(access?.plans).flatMap((p) => {
+    if (p.to != null && p.to < key) return [p]
+    const days = p.days.map(swap)
+    if (same(days, p.days.map(cleanShifts))) return [p]
+    if (p.from >= key) return [{ ...p, days }]
+    // графік уже діє: до key — старі години, з key — нові, черга днів та сама
+    const at = Math.round((utcOf(key) - utcOf(p.from)) / 86400000) % days.length
+    return [{ ...p, to: addDays(key, -1) }, { ...p, from: key, days: [...days.slice(at), ...days.slice(0, at)] }]
+  })
+  const next = { ...access, ...(plans.length ? { plans } : {}) }
+  if (dates && access?.dates) next.dates = Object.fromEntries(Object.entries(access.dates).map(([k, day]) => [k, k >= key && Array.isArray(day?.shifts) ? { ...day, shifts: swap(day.shifts) } : day]))
+  return next
+}
+
+/**
+ * Постійний графік людини, де з дня key стоїть зміна shift: дні в цій точці, а не працює в ній зовсім — усі робочі дні. Графіка немає —
+ * тиждень за годинами її точок (усе вихідні — Пн–Пт). → plans.
+ */
+export function plansWithShift(network, userId, placeIds, shift, key) {
+  const access = network?.staffAccess?.[userId]
+  const put = { at: shift.at, from: shift.from, to: shift.to }
+  const live = planList(access?.plans).filter((p) => p.to == null || p.to >= key)
+  if (live.length) {
+    const here = live.some((p) => p.days.some((d) => cleanShifts(d).some((s) => s.at === shift.at)))
+    const change = (shifts) => (!here ? [put] : shifts.some((s) => s.at === shift.at) ? [...shifts.filter((s) => s.at !== shift.at), put].sort((a, b) => toMinutes(a.from) - toMinutes(b.from)) : shifts)
+    return replaceShifts(access, key, change, { dates: false }).plans
+  }
+  const bare = { ...network, staffAccess: { ...network.staffAccess, [userId]: { ...access, dates: undefined, away: undefined } } }
+  const keys = Array.from({ length: 7 }, (_, i) => addDays(key, i))
+  const open = keys.map((k) => staffDayOf(bare, userId, placeIds, k).kind === 'work')
+  const days = keys.map((k, i) => ((open.some(Boolean) ? open[i] : weekdayOfKey(k) < 5) ? [put] : []))
+  return putPlan(access?.plans, { from: key, to: null, tpl: 'week', days })
+}
+
+/** Через скільки днів від дня at починається робоча частина графіка змінами (2/2, 1/3): 0 — саме цього дня. */
+export function cycleStart(plan, at) {
+  const on = (key) => planShifts(plan, key).length > 0
+  // на коло раніше — щоб не вийти за початок плану
+  const from = addDays(at, plan.days.length)
+  for (let i = 0; i < plan.days.length; i += 1) if (on(addDays(from, i)) && !on(addDays(from, i - 1))) return i
+  return 0
+}
+
 const allPlaces = (network) => [...(network?.stores ?? []), ...(network?.warehouses ?? [])]
 
 /**

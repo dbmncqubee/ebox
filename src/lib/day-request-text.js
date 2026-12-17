@@ -44,15 +44,21 @@ export function daysText(keys) {
   return texts.length < 2 ? texts.join('') : `${texts.slice(0, -1).join(', ')} і ${texts.at(-1)}`
 }
 
-/** Зміни кількох днів { день: зміни }: однакові — «25–26 грудня, 09:00–21:00 · Центр», різні — кожна зі своїми днями через «; ». */
-export function shiftDaysText(days, names) {
+/** Дні { день: зміни } з однаковими змінами — разом: [['25–26 грудня', '09:00–21:00 · Центр'], …]. */
+export function shiftDayGroups(days, names) {
   const groups = new Map()
   for (const key of Object.keys(days).sort()) {
     const line = shiftsLine(days[key], names)
     groups.set(line, [...(groups.get(line) ?? []), key])
   }
-  return [...groups].map(([line, keys]) => `${daysText(keys)}, ${line}`).join('; ')
+  return [...groups].map(([line, keys]) => [daysText(keys), line])
 }
+
+/** Те саме одним рядком: «25–26 грудня, 09:00–21:00 · Центр», різні зміни — через «; ». */
+export const shiftDaysText = (days, names) =>
+  shiftDayGroups(days, names)
+    .map((group) => group.join(', '))
+    .join('; ')
 
 /** Години змін: «12:00–20:00 · Центр» (names — id точки → назва; без неї — лише час). */
 export const shiftsLine = (shifts, names) => (shifts ?? []).map((s) => [`${s.from}–${s.to}`, names?.get(s.at)].filter(Boolean).join(' · ')).join(', ')

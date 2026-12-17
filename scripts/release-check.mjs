@@ -34,6 +34,7 @@ const STEPS = [
   { name: 'Живі оновлення: канал, квиток, імена, обрив LISTEN', script: 'scripts/live-selftest-local.mjs' },
   { name: 'Робоче місце: магазин, зміна, запит доступу', script: 'scripts/workplace-selftest-local.mjs' },
   { name: 'Сповіщення про роботу: о 20:00 напередодні, вихідні одним повідомленням, зміни графіка одразу', script: 'scripts/shift-notices-selftest-local.mjs' },
+  { name: 'Підміна: хто вільний, згода колеги, підтвердження власника', script: 'scripts/shift-swaps-selftest-local.mjs' },
   { name: 'Електронний чек', script: 'scripts/ereceipt-selftest-local.mjs' },
   { name: 'Живі цифри на головній', script: 'scripts/public-stats-selftest-local.mjs' },
   { name: 'Фото товарів', script: 'scripts/photos-selftest-local.mjs' },

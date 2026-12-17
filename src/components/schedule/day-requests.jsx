@@ -9,14 +9,14 @@ import { SidePanel } from '@/components/store/side-panel'
 import { Button } from '@/components/ui/button'
 import { UserAvatar } from '@/components/user-avatar'
 import { MAX_COMMENT, MAX_REQUEST_AHEAD, MAX_REQUEST_DAYS, rangeText, REQUEST_KINDS, REQUEST_LABEL, REQUEST_WANT, shiftsLine, wantText } from '@/lib/day-request-text'
-import { answerDayRequest, proposalOf, sendDayRequest, waitsForMe } from '@/lib/day-requests'
+import { answerDayRequest, proposalOf, waitsForMe } from '@/lib/day-requests'
 import { getNetworkPeople, schedulePlacesOf, workPlacesOf } from '@/lib/networks'
 import { plural } from '@/lib/plural'
 import { cn } from '@/lib/utils'
 import { addDays, clockIn, DAY_SHORT, hasOwnSchedule, staffDayOf, weekdayOfKey } from '@/lib/work-hours'
 
 /*
- * «Попросити вихідний» (власник 2026-12-17, варіант A «В календарі»): працівник натискає день → просить; власник бачить запит угорі
+ * Запит на вихідний (власник 2026-12-17, варіант A «В календарі»): працівник просить у «Редагуванні» (edit-mode.jsx); власник бачить запит угорі
  * «Працівників» і дні жовтим у місяці людини → погодити, відхилити чи запропонувати інше; працівник погоджується чи ні. Графік
  * змінюється лише коли згодні обоє (server/day-requests.js), доти дні — жовті.
  */
@@ -24,9 +24,9 @@ import { addDays, clockIn, DAY_SHORT, hasOwnSchedule, staffDayOf, weekdayOfKey }
 const ICONS = { off: BedDouble, vacation: Sun, sick: Cross, work: Clock }
 const TZ = 'Europe/Kyiv'
 
-const namesOf = (places) => new Map([...places].map(([id, p]) => [id, p.name]))
-const fullName = (p) => [p?.lastName, p?.firstName].filter(Boolean).join(' ') || 'Працівник'
-const plainShifts = (list) => list.filter((s) => !s.allDay).map(({ at, from, to }) => ({ at, from, to }))
+export const namesOf = (places) => new Map([...places].map(([id, p]) => [id, p.name]))
+export const fullName = (p) => [p?.lastName, p?.firstName].filter(Boolean).join(' ') || 'Працівник'
+export const plainShifts = (list) => list.filter((s) => !s.allDay).map(({ at, from, to }) => ({ at, from, to }))
 const keysOf = (p) => {
   const keys = [p.from]
   while (keys[keys.length - 1] < p.to && keys.length < MAX_REQUEST_DAYS) keys.push(addDays(keys[keys.length - 1], 1))
@@ -34,7 +34,7 @@ const keysOf = (p) => {
 }
 
 /** «сьогодні о 14:20» / «16 грудня о 09:10» — за Києвом. */
-function whenText(iso) {
+export function whenText(iso) {
   const at = clockIn(TZ, new Date(iso))
   const time = `${String(Math.floor(at.minutes / 60)).padStart(2, '0')}:${String(at.minutes % 60).padStart(2, '0')}`
   return `${at.date === clockIn(TZ).date ? 'сьогодні' : rangeText(at.date)} о ${time}`
@@ -77,15 +77,15 @@ export function OfferCard({ request, places, onClick }) {
 /* ───────────── форма: що просять чи пропонують ───────────── */
 
 /** Помилка над кнопками панелі. */
-const Problem = ({ children }) =>
+export const Problem = ({ children }) =>
   children ? (
     <p role="alert" className="text-sm text-destructive">
       {children}
     </p>
   ) : null
 
-/** Вид → дні → години (для «Інших годин») → коментар → «Або». withFrom — і перший день полем. */
-function ProposalFields({ value, onChange, mine, places, today, withFrom, className }) {
+/** Вид → дні → години (для «Інших годин») → коментар → «Або». */
+function ProposalFields({ value, onChange, mine, places, today, className }) {
   const set = (patch) => onChange({ ...value, ...patch })
   const Icon = ICONS[value.kind]
   const farthest = addDays(today, MAX_REQUEST_AHEAD)
@@ -102,7 +102,7 @@ function ProposalFields({ value, onChange, mine, places, today, withFrom, classN
         <Icon aria-hidden="true" className="size-4 shrink-0" />
         {REQUEST_LABEL[value.kind]}
       </p>
-      {withFrom && <SettingRow label="З якого дня" control={<DateField id="request-from" value={parseIso(value.from)} onChange={setFrom} min={parseIso(today)} max={parseIso(farthest)} title="З якого дня" />} />}
+      <SettingRow label="З якого дня" control={<DateField id="request-from" value={parseIso(value.from)} onChange={setFrom} min={parseIso(today)} max={parseIso(farthest)} title="З якого дня" />} />
       <SettingRow label="По який день" hint="Включно" control={<DateField id="request-to" value={parseIso(value.to)} onChange={(d) => d && set({ to: isoOf(d) })} min={parseIso(value.from)} max={parseIso(last)} title="По який день" />} />
       {value.kind === 'work' && <ShiftsFields id="day" shifts={value.shifts} onChange={(shifts) => set({ shifts })} mine={mine} places={places} />}
       <FieldRow id="request-comment" label="Коментар" optional>
@@ -145,14 +145,25 @@ const bodyOf = (v) => ({ kind: v.kind, from: v.from, to: v.to, comment: v.commen
 const wrongOf = (v) => (v.to < v.from ? 'Останній день раніше за перший' : v.kind === 'work' ? shiftsError(v.shifts) : null)
 
 /** Години для «Інших годин»: ті, що вже в графіку на цей день, інакше — звичайний день у першій точці. */
-function startShifts(network, userId, placeIds, key, mine) {
+export function startShifts(network, userId, placeIds, key, mine) {
   const now = plainShifts(staffDayOf(network, userId, placeIds, key).shifts)
   return now.length ? now : [{ at: mine[0]?.id ?? '', from: '09:00', to: '18:00' }]
 }
 
-/** Панель з формою: start — з чого починається, send — що зробити з готовим. Дні, які обирають, видно в календарі (onRange). */
-function ProposalPanel({ title, intro, start, send, action, withFrom, mine, places, today, onRange, onBack, onClose, onDone }) {
-  const [value, setValue] = useState(start)
+/** Власник змінює дні й надсилає назад. Дні, які обирають, видно в календарі (onRange). */
+function OfferPanel({ network, request, person, places, today, onRange, onBack, onClose, onDone }) {
+  const mine = schedulePlacesOf(network, request.userId)
+  const [value, setValue] = useState(() => {
+    const was = request.offer ?? request.ask
+    const from = was.from < today ? today : was.from
+    return {
+      kind: was.kind,
+      from,
+      to: was.to < from ? from : was.to,
+      comment: request.offer?.comment ?? '',
+      shifts: was.shifts ?? startShifts(network, request.userId, workPlacesOf(network, request.userId), from, mine),
+    }
+  })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const { from, to } = value
@@ -166,7 +177,7 @@ function ProposalPanel({ title, intro, start, send, action, withFrom, mine, plac
     if (wrong) return
     setBusy(true)
     try {
-      await send(bodyOf(value))
+      await answerDayRequest(request, 'offer', bodyOf(value))
       onDone(value.from)
     } catch (err) {
       setError(err?.message || 'Не вдалося надіслати')
@@ -178,23 +189,23 @@ function ProposalPanel({ title, intro, start, send, action, withFrom, mine, plac
       open
       onOpenChange={(next) => !next && onClose()}
       onBack={onBack}
-      title={title}
+      title="Ваша пропозиція"
       footer={
         <>
           <Problem>{error}</Problem>
           <div className="flex justify-end">
             <Button type="button" onClick={submit} disabled={busy}>
               <Send aria-hidden="true" />
-              {action}
+              Надіслати
             </Button>
           </div>
         </>
       }
     >
       <FormBox>
-        {intro && <p className="text-sm text-muted-foreground">{intro}</p>}
+        <p className="text-sm text-muted-foreground">{`${person.firstName || fullName(person)} просить ${wantText(request.ask, namesOf(places))}`}</p>
         <ProposalFields
-          className={intro && '-mt-3'}
+          className="-mt-3"
           value={value}
           onChange={(next) => {
             setError('')
@@ -203,62 +214,9 @@ function ProposalPanel({ title, intro, start, send, action, withFrom, mine, plac
           mine={mine}
           places={places}
           today={today}
-          withFrom={withFrom}
         />
       </FormBox>
     </SidePanel>
-  )
-}
-
-/** Працівник просить. dayKey — день, який натиснули; free — відкрито кнопкою «Попросити вихідний»: перший день — теж полем. */
-export function AskPanel({ network, userId, placeIds, places, dayKey, heading, free = false, today, onRange, onBack, onClose, onSent }) {
-  const mine = schedulePlacesOf(network, userId)
-  const day = staffDayOf(network, userId, placeIds, dayKey)
-  const shifts = plainShifts(day.shifts)
-  const planned = shifts.length ? `За графіком ${shiftsLine(shifts, namesOf(places))}` : day.kind === 'work' ? 'За графіком робочий день' : 'За графіком не працюєте'
-  return (
-    <ProposalPanel
-      title={free ? 'Попросити вихідний' : heading}
-      intro={free ? null : planned}
-      start={() => ({ kind: day.kind === 'work' || free ? 'off' : 'work', from: dayKey, to: dayKey, comment: '', shifts: startShifts(network, userId, placeIds, dayKey, mine) })}
-      send={(body) => sendDayRequest(network.id, body)}
-      action="Надіслати запит"
-      withFrom={free}
-      mine={mine}
-      places={places}
-      today={today}
-      onRange={onRange}
-      onBack={onBack}
-      onClose={onClose}
-      onDone={onSent}
-    />
-  )
-}
-
-/** Власник змінює дні й надсилає назад. */
-function OfferPanel({ network, request, person, places, today, ...rest }) {
-  const mine = schedulePlacesOf(network, request.userId)
-  const was = request.offer ?? request.ask
-  const from = was.from < today ? today : was.from
-  return (
-    <ProposalPanel
-      title="Ваша пропозиція"
-      intro={`${person.firstName || fullName(person)} просить ${wantText(request.ask, namesOf(places))}`}
-      start={() => ({
-        kind: was.kind,
-        from,
-        to: was.to < from ? from : was.to,
-        comment: request.offer?.comment ?? '',
-        shifts: was.shifts ?? startShifts(network, request.userId, workPlacesOf(network, request.userId), from, mine),
-      })}
-      send={(body) => answerDayRequest(request, 'offer', body)}
-      action="Надіслати"
-      withFrom
-      mine={mine}
-      places={places}
-      today={today}
-      {...rest}
-    />
   )
 }
 
@@ -290,7 +248,7 @@ function coverOf(network, userId, proposal, places) {
 const SHOWN = 7
 const byDay = (a, b) => (a.key < b.key ? -1 : 1)
 
-function Cover({ network, userId, proposal, places }) {
+export function Cover({ network, userId, proposal, places }) {
   const all = coverOf(network, userId, proposal, places)
   if (!all.length) return <p className="text-sm text-muted-foreground">За графіком у ці дні не працює</p>
   // довга відпустка — спершу дні, коли нікого
@@ -311,7 +269,7 @@ function Cover({ network, userId, proposal, places }) {
           </span>
         </div>
       ))}
-      {rest > 0 && <p className="text-xs text-muted-foreground">{`Ще ${rest} ${plural(rest, ['день', 'дні', 'днів'])}`}</p>}
+      {rest > 0 && <p className="text-xs text-muted-foreground">{`Ще ${plural(rest, ['день', 'дні', 'днів'])}`}</p>}
     </section>
   )
 }

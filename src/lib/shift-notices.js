@@ -50,8 +50,8 @@ function takeNew(list) {
   return fresh
 }
 
-// запит на вихідний і відповіді (server/day-requests.js)
-const isRequest = (n) => n.kind === 'ask' || n.kind === 'offer' || n.kind === 'answer'
+// запит на вихідний і відповіді (server/day-requests.js), прохання підмінити (server/shift-swaps.js)
+const isRequest = (n) => ['ask', 'offer', 'answer', 'swap'].includes(n.kind)
 
 /** Браузер, де сповіщення не ввімкнено: поки EBox відкрито, запит чи відповідь — спливним повідомленням унизу. */
 function announceHere(list, known) {

@@ -31,7 +31,7 @@ function FloatPanel({ open, children }) {
     return () => clearTimeout(timer)
   }, [open])
   return (
-    <div inert={!open} className={cn(FLOAT, floatAt(open))}>
+    <div inert={!open} data-float-panel="" className={cn(FLOAT, floatAt(open))}>
       <OverlayContext.Provider value={HOSTED}>{open ? children : gone ? null : last.current}</OverlayContext.Provider>
     </div>
   )

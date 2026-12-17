@@ -34,7 +34,7 @@ import { grantedRules, allRulesFor, normalizeRules, onlyHaveHere, viewOnlyRules 
 import { storeSellerIds } from '@/lib/sellers'
 import { moveStock } from '@/lib/stock-move'
 import { plural, PRODUCT_FORMS } from '@/lib/plural'
-import { addDays, daysOf, endAway, hasDatesAround, putAway, putDates, putPlan, staffSchedules, todayIn } from '@/lib/work-hours'
+import { addDays, daysOf, endAway, hasDatesAround, plansWithShift, putAway, putDates, putPlan, replaceShifts, sameShift, shiftsOf, staffSchedules, todayIn } from '@/lib/work-hours'
 import { newId } from '@/lib/utils'
 
 const NETWORKS_KEY = 'ebox.mock.networks'
@@ -756,6 +756,36 @@ export function setMemberPlan(networkId, userId, plan) {
     return patchStaffAccess(network, userId, { plans: putPlan(access?.plans, plan, oldest), dates: Object.keys(dates).length ? dates : undefined })
   })
 }
+
+/** День, з якого діє змінена зміна: завтра — сьогоднішня вже йде. */
+const fromTomorrow = () => addDays(todayIn('Europe/Kyiv'), 1)
+
+/**
+ * Зберегти шаблон зміни { id?, at, name, from, to } (без id — нова). Нові години — з завтра в графіках усіх, хто працює в цю зміну.
+ * Повертає збережену зміну.
+ */
+export async function saveShift(networkId, shift) {
+  const saved = { id: shift.id ?? newId(), at: shift.at, name: shift.name.trim(), from: shift.from, to: shift.to }
+  await updateOwnNetwork(networkId, (network) => {
+    const list = shiftsOf(network)
+    const taken = list.find((s) => s.id !== saved.id && sameShift(s, saved))
+    if (taken) throw Object.assign(new Error(`Такі години вже має зміна «${taken.name}»`), { code: 'SHIFT_TAKEN' })
+    const old = list.find((s) => s.id === saved.id)
+    const next = { ...network, shifts: [...list.filter((s) => s.id !== saved.id), saved] }
+    if (!old || sameShift(old, saved)) return next
+    const key = fromTomorrow()
+    const retime = (shifts) => shifts.map((s) => (sameShift(s, old) ? { ...s, from: saved.from, to: saved.to } : s))
+    return { ...next, staffAccess: Object.fromEntries(Object.entries(network.staffAccess ?? {}).map(([id, access]) => [id, replaceShifts(access, key, retime)])) }
+  })
+  return saved
+}
+
+/** Прибрати шаблон: графіки людей лишаються, як є. */
+export const removeShift = (networkId, id) => updateOwnNetwork(networkId, (network) => ({ ...network, shifts: shiftsOf(network).filter((s) => s.id !== id) }))
+
+/** Поставити людей у зміну з завтра: робочі дні лишаються ті самі, години — цієї зміни. */
+export const assignShift = (networkId, shift, userIds) =>
+  updateOwnNetwork(networkId, (network) => userIds.reduce((next, id) => patchStaffAccess(next, id, { plans: plansWithShift(next, id, workPlacesOf(next, id), shift, fromTomorrow()) }), network))
 
 /** «Тимчасово не працює» з from по to (null — без дати повернення): графік лишається й діє знову після періоду. */
 export function setMemberAway(networkId, userId, period) {

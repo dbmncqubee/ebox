@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { BarChart3, Banknote, BellRing, CalendarDays, CalendarPlus, Circle, Coins, Building2, FilePlus2, FileSpreadsheet, Globe, Layers, Mail, Monitor, PackageMinus, Pin, ReceiptText, RefreshCw, ScanLine, ShieldCheck, Smartphone, Store, Tag, Undo2, Zap } from 'lucide-react'
+import { ArrowLeftRight, BarChart3, Banknote, BellRing, CalendarClock, CalendarDays, CalendarPlus, Circle, Coins, Building2, FilePlus2, FileSpreadsheet, Globe, Layers, Mail, Monitor, PackageMinus, Pin, ReceiptText, RefreshCw, ScanLine, ShieldCheck, Smartphone, Store, Tag, Undo2, Zap } from 'lucide-react'
 
 /**
  * «Що нового» (власник 2026-12-12, варіант A «Сторінка»): ОДНА стрічка оновлень для сайту, телефона й програми для Windows.
@@ -19,6 +19,22 @@ export const WHERE = {
 
 export const WHATS_NEW = [
   {
+    id: '2026-12-17-schedule-edit',
+    date: '2026-12-17',
+    where: 'all',
+    icon: ArrowLeftRight,
+    title: 'Графік: редагування й підміна',
+    text: 'Натисніть «Редагувати» і виберіть у календарі один день або перший і останній — вихідний, відпустка, лікарняний чи інша зміна. Працівник може попросити підмінити його: EBox покаже колег, у яких ці дні вихідні. Колега погоджується, власник підтверджує — обидва графіки змінюються самі.',
+  },
+  {
+    id: '2026-12-17-shift-templates',
+    date: '2026-12-17',
+    where: 'all',
+    icon: CalendarClock,
+    title: 'Свої зміни для кожного магазину',
+    text: 'Створіть «Першу» 09:00–15:00 чи «Повний день» у «Графік» → «Зміни» і вибирайте їх у графіку працівників. Змінили години зміни — графік усіх, хто в ній працює, зміниться із завтра.',
+  },
+  {
     id: '2026-12-17-simple-notices',
     date: '2026-12-17',
     where: 'all',
@@ -32,7 +48,7 @@ export const WHATS_NEW = [
     where: 'all',
     icon: CalendarPlus,
     title: 'Попросити вихідний — просто в «Графіку»',
-    text: 'Працівник натискає день і просить вихідний, відпустку, лікарняний чи інші години. Власник бачить, хто лишається в магазині, і погоджує, відхиляє або пропонує інші дні. Графік змінюється сам, щойно згодні обоє. Запит і відповідь приходять сповіщенням на телефон, у браузер і на комп’ютер.',
+    text: 'Працівник вибирає дні й просить вихідний, відпустку, лікарняний чи інші години. Власник бачить, хто лишається в магазині, і погоджує, відхиляє або пропонує інші дні. Графік змінюється сам, щойно згодні обоє. Запит і відповідь приходять сповіщенням на телефон, у браузер і на комп’ютер.',
   },
   {
     id: '2026-12-17-device-notices',

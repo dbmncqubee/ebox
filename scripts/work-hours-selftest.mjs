@@ -2,7 +2,7 @@
 //   node scripts/work-hours-selftest.mjs
 import assert from 'node:assert/strict'
 
-import { endAway, exceptAway, putAway, addDays, clockIn, dayMinutes, hasDatesAround, hasOwnSchedule, isOpenAny, isOpenOn, nextPlan, nextShiftStart, planOn, pointHoursOf, putPlan, staffDayOf, staffSchedules, weekdayOfKey } from '../src/lib/work-hours.js'
+import { cycleStart, plansWithShift, replaceShifts, sameShift, shiftsOf, worksShift, endAway, exceptAway, putAway, addDays, clockIn, dayMinutes, hasDatesAround, hasOwnSchedule, isOpenAny, isOpenOn, nextPlan, nextShiftStart, planOn, pointHoursOf, putPlan, staffDayOf, staffSchedules, weekdayOfKey } from '../src/lib/work-hours.js'
 
 const week = (from, to) => ({ days: Array.from({ length: 7 }, () => ({ from, to })) })
 const network = {
@@ -139,6 +139,35 @@ assert.equal(nextPlan(plan(later), 'u', '2026-12-26').from, '2026-12-27')
 assert.equal(putPlan(later, { from: '2027-06-01', to: null, days: [day12] }, '2027-03-01').length, 2, 'давно минулі — забуто')
 assert.ok(!staffDayOf(plan([{ from: '2026-12-17', to: null, days: 'зіпсовано' }]), 'u', ['a'], '2026-12-17').planned)
 console.log('✓ постійний графік: 2/2 без кінця, до дати поверх, зміна графіка')
+// шаблони змін (2026-12-17): нові години — з завтра, черга днів та сама
+const first = { at: 'a', from: '09:00', to: '21:00' }
+const retime = (list) => list.map((s) => (sameShift(s, first) ? { ...s, to: '20:00' } : s))
+const manned = { plans: turns, dates: { '2026-12-19': { shifts: day12 }, '2026-12-23': { shifts: day12 }, '2026-12-24': { off: 'sick' } } }
+assert.ok(worksShift(manned, first, '2026-12-22') && !worksShift(manned, { ...first, to: '20:00' }, '2026-12-22') && !worksShift({}, first, '2026-12-22'))
+for (const start of ['2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22']) {
+  const moved = replaceShifts(manned, start, retime)
+  assert.equal(kinds(plan(moved.plans), '2026-12-17', 12), kinds(plan(turns), '2026-12-17', 12), 'черга днів не зсунулась')
+  const ends = (key) => staffDayOf(plan(moved.plans), 'u', ['a'], key).shifts[0]?.to
+  assert.equal(ends('2026-12-17'), '21:00', 'до того дня — як було')
+  assert.equal(ends('2026-12-25'), '20:00')
+  assert.equal(moved.dates['2026-12-23'].shifts[0].to, '20:00')
+  assert.equal(moved.dates['2026-12-19'].shifts[0].to, start <= '2026-12-19' ? '20:00' : '21:00')
+  assert.equal(moved.dates['2026-12-24'].off, 'sick')
+  // найближчий перший робочий: 17, 21, 25…
+  const now2 = planOn(plan(moved.plans), 'u', '2026-12-23')
+  assert.deepEqual(['2026-12-23', '2026-12-25', '2026-12-26'].map((k) => cycleStart(now2, k)), [2, 0, 3])
+}
+assert.deepEqual(replaceShifts(manned, '2026-12-20', (x) => x).plans, turns, 'без змін — той самий план')
+assert.equal(replaceShifts(manned, '2026-12-18', retime, { dates: false }).dates['2026-12-23'].shifts[0].to, '21:00')
+assert.deepEqual(shiftsOf({ stores: [{ id: 'a' }, { id: 'b' }], shifts: [{ id: 3, name: 'В', ...first, at: 'b' }, { id: 2, name: 'Д', at: 'a', from: '15:00', to: '21:00' }, { id: 1, name: 'П', at: 'a', from: '09:00', to: '15:00' }, { id: 4, name: 'Ні', ...first, at: 'z' }, null] }).map((s) => s.id), [1, 2, 3])
+// поставити людину в зміну: робочі дні ті самі, години — нові; без графіка — тиждень за годинами точки
+const late = { id: 2, name: 'Друга', at: 'a', from: '15:00', to: '21:00' }
+const placed = plansWithShift(plan(turns), 'u', ['a'], late, '2026-12-19')
+assert.equal(kinds(plan(placed), '2026-12-17', 12), kinds(plan(turns), '2026-12-17', 12))
+assert.deepEqual([staffDayOf(plan(placed), 'u', ['a'], '2026-12-18').shifts[0].from, staffDayOf(plan(placed), 'u', ['a'], '2026-12-21').shifts[0].from], ['09:00', '15:00'])
+const shop = { stores: [{ id: 'a' }], hours: { days: [0, 1, 2, 3, 4, 5, 6].map((i) => (i === 6 ? null : { from: '09:00', to: '21:00' })) } }
+assert.equal(kinds({ ...shop, staffAccess: { u: { plans: plansWithShift(shop, 'u', ['a'], late, '2026-12-19') } } }, '2026-12-21', 7), '1111110', 'неділя — зачинено')
+console.log('✓ шаблони змін: нові години з потрібного дня, черга днів та сама')
 const h = (from, to) => ({ from, to })
 assert.equal(dayMinutes([h('09:00', '18:30'), h('09:00', '18:30')]), 570, 'той самий час у двох магазинах — один раз')
 assert.equal(dayMinutes([h('09:00', '13:00'), h('12:00', '15:00'), h('16:00', '18:00')]), 480, 'перетин — один раз, перерва — ні')
