@@ -17,7 +17,7 @@ export function Dot({ place, className }) {
 /* ───────────── зміни: години й магазин ───────────── */
 
 /** Зміни перетинаються? (нічна — до ранку наступного дня) */
-function overlaps(shifts) {
+export function overlaps(shifts) {
   const spans = shifts.map((s) => {
     const a = toMinutes(s.from)
     let b = toMinutes(s.to)
