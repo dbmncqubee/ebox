@@ -134,7 +134,7 @@ export function NetworkCurrenciesTab({ network, group = 'fiat', switcher }) {
       {empty ? (
         <EmptyState icon={Bitcoin} title="Криптовалют поки немає" />
       ) : (
-        <ListBox as="ul" aria-label={text.list}>
+        <ListBox as="ul" aria-label={text.list} className="p-0">
           {group === 'fiat' && (
             <CurrencyRow
               code={BASE_CURRENCY}

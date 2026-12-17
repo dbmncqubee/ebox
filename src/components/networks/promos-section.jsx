@@ -63,30 +63,6 @@ const addDays = (iso, n) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-/** Картинка порожніх «Акцій»: два цінники зі знижкою на м’якому колі. */
-function TagsArt() {
-  return (
-    <svg aria-hidden="true" width="168" height="104" viewBox="0 0 168 104" fill="none" className="text-gs-accent-ink">
-      <circle cx="84" cy="54" r="46" fill="currentColor" opacity=".14" />
-      <g transform="rotate(-10 62 52)">
-        <rect x="28" y="30" width="68" height="40" rx="9" className="fill-gs-bg" stroke="currentColor" strokeWidth="2.5" />
-        <circle cx="39" cy="50" r="4" fill="currentColor" />
-        <text x="47" y="55" fontSize="14" fontWeight="700" fill="currentColor" fontFamily="inherit">
-          −10%
-        </text>
-      </g>
-      <g transform="rotate(9 110 52)">
-        <rect x="84" y="36" width="54" height="36" rx="9" fill="currentColor" />
-        <text x="94" y="60" fontSize="14" fontWeight="700" fill="#fff" fontFamily="inherit">
-          −50₴
-        </text>
-      </g>
-      <circle cx="30" cy="22" r="4" fill="currentColor" opacity=".5" />
-      <circle cx="146" cy="18" r="3" fill="currentColor" opacity=".6" />
-    </svg>
-  )
-}
-
 /**
  * «Акції» (рішення власника 2026-11-30; сторінка «Знижки й бонуси», правило «Групи товарів і знижки»): автоматична знижка на
  * період — на всі товари, групи (з підгрупами) чи окремі товари, у % чи ₴ за одиницю, у всіх чи вибраних магазинах. На касі
@@ -123,9 +99,9 @@ export function PromosSection({ network }) {
         </Button>
       </HeaderAction>
       {sorted.length === 0 ? (
-        <EmptyState art={<TagsArt />} title="Запустіть першу акцію">
+        <EmptyState icon={BadgePercent} title="Запустіть першу акцію">
           <p>Знижка на період сама ставиться на касі — продавцю нічого натискати не треба. Почніть з готової:</p>
-          <div className="flex flex-wrap justify-center gap-2">
+          <div className="flex flex-wrap justify-center gap-3">
             {PRESETS.map((p) => (
               <Button key={p.name} type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setEditing({ preset: p })}>
                 {p.label}

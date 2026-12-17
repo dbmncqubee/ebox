@@ -192,10 +192,12 @@ export function PeoplePage() {
               />
             ) : selected && !fixed ? (
               // одне вікно «Доступ» — місце роботи, роль і дозволи в кожному магазині (власник 2026-12-10, варіант B)
-              <Button type="button" className="w-full" aria-haspopup="dialog" onClick={() => setEditing(selected)}>
-                <SlidersHorizontal aria-hidden="true" />
-                Доступ
-              </Button>
+              <div className="flex justify-end">
+                <Button type="button" aria-haspopup="dialog" onClick={() => setEditing(selected)}>
+                  <SlidersHorizontal aria-hidden="true" />
+                  Доступ
+                </Button>
+              </div>
             ) : null
           }
         >
@@ -230,7 +232,7 @@ export function PeoplePage() {
       }
     >
       {/* у самому верху праворуч від назви (рішення власника 2026-11-29, як «Додати товар»): «Керувати ролями» → «Запросити»; пошук — серед уже доданих */}
-      <SettingsHeader pin={false} textFirst network={network} title="Працівники" text="Натисніть людину, щоб побачити її меню й змінити, що їй можна." actions={
+      <SettingsHeader pin={false} network={network} title="Працівники" text="Натисніть людину, щоб побачити її меню й змінити, що їй можна." actions={
           <>
             {isOwner && <RolesButton network={network} />}
             <InviteButton network={network} onChanged={reloadInvites} />

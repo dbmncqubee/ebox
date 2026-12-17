@@ -57,7 +57,7 @@ export function SecurityTab({ user }) {
           { title: 'Вхід', content: <LoginRowsA user={user} daysLeft={daysLeft} /> },
           { title: 'Пристрої', text: devicesText, content: <DevicesSection daysLeft={daysLeft} /> },
         ] : [
-          { title: 'Пароль', text: 'Код для зміни прийде на пошту акаунта. Після зміни всі інші пристрої вийдуть з акаунта — там потрібно буде увійти з новим паролем і кодом з пошти.', content: <ListBox><PasswordRow user={user} daysLeft={daysLeft} /></ListBox> },
+          { title: 'Пароль', text: 'Код для зміни прийде на пошту акаунта. Після зміни всі інші пристрої вийдуть з акаунта — там потрібно буде увійти з новим паролем і кодом з пошти.', content: <ListBox className="p-0"><PasswordRow user={user} daysLeft={daysLeft} /></ListBox> },
           { title: 'ПІН-код', text: `${PIN_LENGTH} цифри — вхід на цьому пристрої замість пароля: «Хто працює?», зміна каси. Діє лише на цьому пристрої.`, content: <PinSection user={user} /> },
           { title: 'Пристрої', text: devicesText, content: <DevicesSection daysLeft={daysLeft} /> },
         ]}
@@ -244,9 +244,10 @@ function PinSection({ user, asRow = false }) {
 
   // у картці «Вхід» (варіант А) — рядок одразу в ListBox, без обгортки: інакше подвійний відступ
   const Wrap = asRow ? Fragment : ListBox
+  const wrapProps = asRow ? {} : { className: 'p-0' }
   return (
     <>
-      <Wrap>
+      <Wrap {...wrapProps}>
         <SettingRow
           media={asRow ? <IconBox icon={Grid3x3} /> : undefined}
           label={asRow ? 'ПІН-код' : has ? 'ПІН-код задано' : 'ПІН-код не задано'}
@@ -299,7 +300,7 @@ function DevicesSection({ daysLeft }) {
           </Button>
         </HeaderAction>
       )}
-      <ListBox as="ul">
+      <ListBox as="ul" className="p-0">
         {sessions.map((session) => (
           <DeviceRow key={session.id} session={session} disabled={waiting} onSignOut={() => setConfirming({ kind: 'one', session })} />
         ))}
@@ -363,7 +364,7 @@ function DeviceRow({ session, disabled, onSignOut }) {
 /** Варіант А: «Вхід» — два рядки однією карткою: «Пароль» → «Змінити пароль» (код з пошти й новий пароль), «ПІН-код» → «Задати». */
 function LoginRowsA({ user, daysLeft }) {
   return (
-    <ListBox>
+    <ListBox className="p-0">
       <PasswordRow user={user} daysLeft={daysLeft} media={<IconBox icon={KeyRound} />} />
       <PinSection user={user} asRow />
     </ListBox>

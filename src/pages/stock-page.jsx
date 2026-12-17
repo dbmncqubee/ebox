@@ -21,7 +21,7 @@ import {
 } from '@/components/ui/table'
 import { NotFound } from '@/components/not-found'
 import { PanelIconButton } from '@/components/panel-icon-button'
-import { PANEL_ACTIONS } from '@/components/panel-styles'
+import { LIST_ROW, PANEL_ACTIONS } from '@/components/panel-styles'
 import { DocPreview } from '@/components/store/doc-preview'
 import { dateFormat, timeFormat } from '@/components/store/receipt-details'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
@@ -522,7 +522,7 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
           footer={
             selected && (
               // кнопки праворуч, значок зі словом: «Скасувати» → «Друк»; не вміщаються — другим рядком
-              <div className={cn(PANEL_ACTIONS, 'flex-wrap')}>
+              <div className={PANEL_ACTIONS}>
                 {/* у дорозі — скасувати (товар повертається відправнику); кнопка з назвою, на виду */}
                 {onTheWay && (
                   <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setUndoOpen(true)}>
@@ -631,14 +631,14 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
           </IconBox>
           <span className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="text-sm font-medium">{low.length === 1 ? 'Закінчується' : 'Закінчуються'} {plural(low.length, PRODUCT_FORMS)}</span>
-            <span className="truncate text-xs text-muted-foreground">
+            <span className="line-clamp-2 text-xs text-muted-foreground">
               {low.slice(0, 3).map((p) => p.name).join(', ')}
               {low.length > 3 ? ` і ще ${low.length - 3}` : ''}
               {ordered > 0 ? ` · уже замовлено: ${ordered}` : ''}
             </span>
           </span>
           {/* телефон — обидві кнопки в один ряд на всю ширину (рішення власника 2026-12-02) */}
-          <span className="flex gap-2 max-sm:w-full">
+          <span className="flex gap-3 max-sm:w-full max-[359px]:[&_svg]:hidden">
             {toOrder.length > 0 && (
               <Button type="button" variant="secondary" className="max-sm:min-w-0 max-sm:flex-1" aria-haspopup="dialog" onClick={() => setOrderOpen(true)}>
                 <Truck aria-hidden="true" />
@@ -874,12 +874,13 @@ function DocCards({ docs, infoOf, placeOf, currencies, rates, rounding, empty, o
               type="button"
               aria-label={`${docLabel(doc, side)} ${doc.number ?? status ?? ''} — відкрити`}
               onClick={() => onOpen(doc)}
-              className="surface flex w-full flex-col gap-1 rounded-xl px-3 py-3 text-left outline-none transition-[filter] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue active:brightness-110"
+              className={LIST_ROW}
             >
-              <span className="flex items-center gap-2">
-                <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <span className="flex min-w-0 flex-1 items-center gap-2">
-                  <span className="truncate text-base font-medium">{docLabel(doc, side)}</span>
+              <span className="flex items-start gap-2">
+                <Icon className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                {/* назва документа — завжди повністю: номер і стан, що не вміщаються, переходять під неї */}
+                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="text-base font-medium">{docLabel(doc, side)}</span>
                   {doc.number && <span className="shrink-0 font-mono text-sm text-muted-foreground tabular-nums">{doc.number}</span>}
                   {status && <Badge variant={action ? 'default' : 'outline'}>{status}</Badge>}
                 </span>
@@ -889,7 +890,7 @@ function DocCards({ docs, infoOf, placeOf, currencies, rates, rounding, empty, o
                   {money.sub && <span className="text-xs text-muted-foreground">{money.sub}</span>}
                 </span>
               </span>
-              <span className="truncate text-xs text-muted-foreground tabular-nums">{details.filter(Boolean).join(' · ')}</span>
+              <span className="line-clamp-2 text-xs text-muted-foreground tabular-nums">{details.filter(Boolean).join(' · ')}</span>
             </button>
           </li>
         )

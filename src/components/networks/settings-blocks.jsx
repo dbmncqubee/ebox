@@ -60,7 +60,7 @@ function Block({ title, text, single, danger, className, children }) {
                 {title}
                 {text && <HelpTip text={text} label={`Пояснення: ${title}`} />}
               </h2>
-              <div ref={setSlot} className="flex shrink-0 items-center gap-3 empty:hidden" />
+              <div ref={setSlot} className="ml-auto flex shrink-0 items-center gap-3 empty:hidden" />
             </div>
           )}
           {/* розділ без назви — пояснення рядком (немає біля чого поставити «?») */}

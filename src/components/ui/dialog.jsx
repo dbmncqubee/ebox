@@ -198,7 +198,7 @@ function DialogHeader({
         // як нижня панель: 12px з усіх боків + рядок 40px (висота кнопки й ×) = 64px; назва ліворуч, × праворуч (12px від верху й краю),
         // по центру рядка — верхня й нижня панелі однакові (рішення власника 2026-11-29). Було 60px під кнопку 36px — від × до
         // вмісту лишалось 8px замість 12 (власник 2026-12-10: «отступ от верхней панели окна до елементов меньше чем по бокам»)
-        "relative flex min-h-16 shrink-0 flex-col justify-center gap-3 py-3 pr-15 pl-3 text-left",
+        "relative flex min-h-16 shrink-0 flex-col justify-center gap-3 py-3 pr-16 pl-3 text-left",
         className
       )}
       {...props}
@@ -231,9 +231,10 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "flex shrink-0 flex-col-reverse gap-3 p-3 sm:flex-row sm:flex-wrap sm:items-center",
-        // split — другорядна дія ліворуч, головна праворуч: в один ряд і на телефоні (головна там тягнеться, max-sm:flex-1)
-        split ? "flex-row items-center justify-between" : "sm:justify-end",
+        // кнопки — свого розміру в правому краю, через 12px, на всіх пристроях однаково (власник 2026-12-17); не вміщаються — рядком нижче
+        "flex shrink-0 flex-wrap items-center gap-3 p-3",
+        // split — другорядна дія ліворуч, головна праворуч
+        split ? "justify-between [&>:last-child]:ml-auto" : "justify-end",
         className
       )}
       {...props}

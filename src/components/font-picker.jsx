@@ -186,7 +186,7 @@ function FontDialog({ open, onOpenChange, value, onPick }) {
               <Loader2 className="size-5 animate-spin" aria-label="Завантажуємо шрифти" />
             </div>
           ) : filtered.length === 0 ? (
-            <EmptyState title="Нічого не знайдено" plain />
+            <EmptyState title="Нічого не знайдено" />
           ) : (
             <ul role="listbox" aria-label="Шрифти Google" className="flex flex-col gap-3 pb-2">
               {shown.map((font) => (

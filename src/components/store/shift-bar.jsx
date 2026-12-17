@@ -63,9 +63,9 @@ function openedLabel(iso) {
 // inline — у рядок зліва (у вікні «Повернення»), а не праворуч від пошуку.
 // layout: 'bar' — рядок; 'center' — по центру кошика, поки продавати не можна; 'header' — кнопка зміни
 // з меню в шапці кошика; 'status' — лише офлайн режим над товарами кошика (сторінка «Каса»)
-// onReturn — «Повернення» першим у меню зміни (власник 2026-12-16: «возврат только в открытой смене»); short — «Зміна» (телефон)
+// onReturn — «Повернення» першим у меню зміни (власник 2026-12-16: «возврат только в открытой смене»)
 // onSwitchTill — «Змінити касу» (store/till-picker.jsx), коли кас більше однієї; switchDisabled — йде оплата, касу не міняють
-export function ShiftBar({ network, store, inline = false, layout = 'bar', onSwitchTill, switchDisabled = false, onReturn = null, short = false }) {
+export function ShiftBar({ network, store, inline = false, layout = 'bar', onSwitchTill, switchDisabled = false, onReturn = null }) {
   const shifts = useShifts()
   const { currentUser } = useAuth()
   // «Продавець» у меню зміни — хто продає зараз (хазяїн вибраного столу, lib/sellers), а не обов’язково той, хто ввійшов
@@ -176,7 +176,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', onSwi
     } catch (err) {
       const text = err?.message || 'Не вдалося відкрити зміну. Спробуйте ще раз.'
       setFailed({ till: registrar.id, text, move: err?.code === 'DPS_OTHER_DEVICE' })
-      // меню «Зміна закрита» вже закрилось — причину каже сповіщення
+      // меню «Зміна» вже закрилось — причину каже сповіщення
       if (layout === 'header' && canSwitch) showNotice({ title: 'Зміну не відкрито', text, tone: 'error' })
     } finally {
       setBusy(false)
@@ -201,7 +201,9 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', onSwi
 
   // ---- частини ----
 
-  // кнопка відкритої зміни з меню: зелена крапка → «Зміна відкрита» (тестова — «Тест») → ⌄, ширина за текстом, як кнопка «Excel»
+  // кнопка відкритої зміни з меню: крапка → «Зміна» → ⌄; назва завжди «Зміна», відкрита вона чи ні — стан каже крапка: зелена, жовта
+  // (тестова чи без ДПС — словами в меню), сіра — закрита
+  // (власник 2026-12-17: «просто зміна её название должно быть всегда открыта смена или нет без разницы»), ширина за текстом, як кнопка «Excel»
   // (власник 2026-12-16: «выравнивание текста по центру кнопки сделай и стрелочку»); у шапці меню —
   // «Зміна №…», каса · режим, коли відкрито, чий ключ КЕП підписує; далі касові операції й закриття зміни
   const shiftMenu = selling && (
@@ -213,10 +215,8 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', onSwi
           aria-label={`Зміна відкрита: №${shiftNumberOf(shift)}, ${openedLabel(shift.openedAt)}, ${registrar.name}, ${REGISTRAR_MODES[mode].toLowerCase()} — касові операції`}
         >
           <span className="flex min-w-0 items-center gap-2">
-            <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-gs-green" />
-            <span className="truncate">{short ? 'Зміна' : 'Зміна відкрита'}</span>
-            {mode === 'test' && <ModeMark className="text-muted-foreground">Тест</ModeMark>}
-            {noDps && <ModeMark className="text-gs-amber-fg">Без ДПС</ModeMark>}
+            <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', mode === 'test' || noDps ? 'bg-gs-amber' : 'bg-gs-green')} />
+            <span className="truncate">Зміна</span>
           </span>
           <ChevronDown aria-hidden="true" />
         </Button>
@@ -497,7 +497,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', onSwi
 }
 
 /**
- * Шапка кошика, поки зміни немає (вона відкриється сама з першим чеком): кнопка 40px — сіра крапка → «Зміна закрита».
+ * Шапка кошика, поки зміни немає (вона відкриється сама з першим чеком): кнопка 40px — сіра крапка → «Зміна».
  * Натиснути — відкрити зміну зараз (напр. для службового внесення розмінної монети). Підказка пояснює; помилка — у підказці й червона крапка.
  */
 function AutoOpenButton({ busy, error, onOpen }) {
@@ -509,7 +509,7 @@ function AutoOpenButton({ busy, error, onOpen }) {
         ) : (
           <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', error ? 'bg-destructive' : 'bg-muted-foreground/60')} />
         )}
-        {busy ? 'Відкриваємо…' : 'Зміна закрита'}
+        Зміна
       </Button>
     </Hint>
   )
@@ -517,7 +517,7 @@ function AutoOpenButton({ busy, error, onOpen }) {
 
 /**
  * Те саме, коли кас кілька — тут чи в інших своїх магазинах (власник 2026-12-16: «если касс больше чем 1 и смена закрыта то она не сразу открывается а
- * показывается выпадающий список и там кнопку открыть смену или смену кассу»): «Зміна закрита» ⌄ → каса й режим → дві дії.
+ * показывается выпадающий список и там кнопку открыть смену или смену кассу»): «Зміна» ⌄ → каса й режим → дві дії.
  */
 function ClosedShiftMenu({ registrar, busy, error, onOpen, onSwitch, switchDisabled }) {
   return (
@@ -530,7 +530,7 @@ function ClosedShiftMenu({ registrar, busy, error, onOpen, onSwitch, switchDisab
             ) : (
               <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', error ? 'bg-destructive' : 'bg-muted-foreground/60')} />
             )}
-            <span className="truncate">{busy ? 'Відкриваємо…' : 'Зміна закрита'}</span>
+            <span className="truncate">Зміна</span>
           </span>
           <ChevronDown aria-hidden="true" />
         </Button>

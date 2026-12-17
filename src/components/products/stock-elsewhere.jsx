@@ -233,7 +233,7 @@ export function RequestStockDialog({ network, targets, points, products, asked =
           </p>
         )}
         <DialogFooter>
-          <Button type="button" className="max-sm:flex-1" disabled={busy || bad || !point || !product || !store} onClick={submit}>
+          <Button type="button" disabled={busy || bad || !point || !product || !store} onClick={submit}>
             {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Send aria-hidden="true" />}
             Надіслати запит
           </Button>

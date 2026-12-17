@@ -304,7 +304,7 @@ export function VariantAdd({ names, existing, firstNote, onCreate }) {
         {fresh.length > 0 && !problem && firstNote && <p className="text-sm text-muted-foreground">{firstNote(labelOf(fresh[0]))}</p>}
       </div>
       <div className="flex justify-end">
-        <Button type="button" disabled={!fresh.length || Boolean(problem)} onClick={() => onCreate(fresh, copyFrom || null)} className="max-sm:w-full">
+        <Button type="button" disabled={!fresh.length || Boolean(problem)} onClick={() => onCreate(fresh, copyFrom || null)}>
           {fresh.length ? `Створити ${plural(fresh.length, VARIANT_FORMS)}` : 'Створити варіанти'}
         </Button>
       </div>

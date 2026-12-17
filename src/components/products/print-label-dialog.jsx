@@ -218,7 +218,7 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
           )}
 
           <DialogFooter>
-            <Button ref={printRef} type="button" className="max-sm:flex-1" disabled={busy || !validCopies} onClick={print}>
+            <Button ref={printRef} type="button" disabled={busy || !validCopies} onClick={print}>
               {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Printer aria-hidden="true" />}
               {busy ? 'Друкуємо…' : 'Друк'}
             </Button>

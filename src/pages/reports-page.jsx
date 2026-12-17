@@ -85,10 +85,6 @@ const TABS = [
   // фіскальні, не фіскальні й тестові чеки — окремо (власник 2026-12-12: «отображай все … пометки», варіант 2)
   { value: 'kinds', label: 'Чеки' },
 ]
-// телефон: кнопки на всю ширину, 12px між ними — як від краю (власник 2026-12-12); ширина — за словом, а решту місця ділять
-// порівну: рівні частки довгому слову замалі, воно вилазило за круглі краї
-const STRETCH_ROW = 'max-lg:m-0 max-lg:overflow-x-visible max-lg:p-0 max-lg:[mask-image:none]'
-const STRETCH_PILL = 'max-lg:flex-auto max-lg:px-1'
 
 function Reports({ network, stores, at, picker }) {
   const wide = useWideScreen()
@@ -172,10 +168,10 @@ function Reports({ network, stores, at, picker }) {
           <Popover open={wide && customOpen} onOpenChange={(v) => !v && setCustomOpen(false)}>
           <div className="flex flex-wrap items-center gap-3">
             {picker}
-            <PillRow label="Період" className={cn('max-lg:w-full max-lg:flex-1', STRETCH_ROW)}>
+            <PillRow label="Період" className="max-lg:basis-full">
               {REPORT_PERIODS.map((o) => {
                 const pill = (
-                  <Pill key={o.value} selected={period === o.value} onClick={() => choosePeriod(o.value)} className={STRETCH_PILL} data-custom-period={o.value === 'custom' || undefined}>
+                  <Pill key={o.value} selected={period === o.value} onClick={() => choosePeriod(o.value)} data-custom-period={o.value === 'custom' || undefined}>
                     {o.value === 'custom' && <CalendarDays aria-hidden="true" className="max-sm:hidden" />}
                     {o.value === 'custom' && period === 'custom' ? r.range.label : o.label}
                   </Pill>
@@ -250,7 +246,7 @@ function Reports({ network, stores, at, picker }) {
                 <span className="text-sm text-muted-foreground">{f.label}</span>
                 <span className="truncate text-2xl leading-tight font-semibold tracking-tight tabular-nums lg:text-3xl">{f.value}</span>
                 {f.note ? (
-                  <span className="truncate text-xs text-muted-foreground">{f.note}</span>
+                  <span className="text-xs text-muted-foreground">{f.note}</span>
                 ) : (
                   <Delta value={f.d} vs={r.range.vs} invert={f.invert} />
                 )}
@@ -266,12 +262,12 @@ function Reports({ network, stores, at, picker }) {
           </section>
           <section aria-label="Рейтинг" className="flex flex-col gap-3">
             {/* ПК: «Рейтинг» ліворуч, кнопки праворуч — як «Виручка по днях» і легенда (власник 2026-12-12, варіант C);
-                телефон: кнопки на всю ширину */}
+                телефон: кнопки звичайні, зайві гортаються вбік (власник 2026-12-17) */}
             <div className="flex items-center justify-between gap-3">
               {wide && <h2 className="text-base font-semibold">Рейтинг</h2>}
-              <PillRow label="Що показати" className="overflow-x-visible pr-1 [mask-image:none] max-lg:flex-1">
+              <PillRow label="Що показати" className="max-lg:flex-1 lg:pr-1 lg:[mask-image:none]">
                 {tabs.map((o) => (
-                  <Pill key={o.value} selected={shownTab === o.value} onClick={() => setTab(o.value)} className={STRETCH_PILL}>
+                  <Pill key={o.value} selected={shownTab === o.value} onClick={() => setTab(o.value)}>
                     {o.label}
                   </Pill>
                 ))}
@@ -490,19 +486,19 @@ function Delta({ value, vs, invert = false }) {
   // попереднього періоду немає — порівнювати ні з чим; рядок лишається (нічого не стрибає)
   if (value == null) return <span aria-hidden="true" className="h-4" />
   // без змін — сіро, без стрілки
-  if (Math.abs(value) < 0.05) return <span className="flex min-w-0 gap-1 overflow-hidden text-xs whitespace-nowrap text-muted-foreground tabular-nums">0%<span className="min-w-0 truncate max-xl:hidden">{vs}</span></span>
+  if (Math.abs(value) < 0.05) return <span className="flex min-w-0 flex-wrap gap-x-1 text-xs text-muted-foreground tabular-nums">0%<span className="max-xl:hidden">{vs}</span></span>
   const up = value >= 0
   const good = invert ? !up : up
   const Icon = up ? ArrowUpRight : ArrowDownRight
   return (
-    <span className="flex min-w-0 items-center gap-1 overflow-hidden text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+    <span className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-muted-foreground tabular-nums">
       <span className={cn('inline-flex shrink-0 items-center font-medium', good ? 'text-gs-green-fg' : 'text-destructive')}>
         <Icon aria-hidden="true" className="size-3.5" />
         {up ? '+' : '−'}
         {pct(Math.abs(value))}
       </span>
-      {/* «до минулого тижня» — лише там, де вміщається в рядок (ПК від 1280px) */}
-      <span className="min-w-0 truncate max-xl:hidden">{vs}</span>
+      {/* «до минулого тижня» — на ПК від 1280px; не вміщається поруч — другим рядком, а не обрізано */}
+      <span className="max-xl:hidden">{vs}</span>
     </span>
   )
 }

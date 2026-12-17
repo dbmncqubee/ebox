@@ -66,12 +66,12 @@ export function TemplatePreview({ template, what, doneText, open, onOpenChange, 
       footer={
         <>
           {archive && onArchive && (
-            <Button type="button" variant="secondary" className="max-sm:flex-1" disabled={zipping} onClick={downloadArchive}>
+            <Button type="button" variant="secondary" disabled={zipping} onClick={downloadArchive}>
               {zipping ? <Loader2 className="animate-spin" aria-hidden="true" /> : <FileArchive aria-hidden="true" />}
               {zipping ? 'Створюємо…' : 'Приклад архіву .zip'}
             </Button>
           )}
-          <Button type="button" className="max-sm:flex-1" disabled={busy || !template} onClick={download}>
+          <Button type="button" disabled={busy || !template} onClick={download}>
             {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Download aria-hidden="true" />}
             {busy ? 'Створюємо…' : 'Завантажити шаблон'}
           </Button>

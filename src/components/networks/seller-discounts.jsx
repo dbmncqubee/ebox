@@ -3,6 +3,7 @@ import { AlertCircle, BadgePercent, Folder, Gift, Loader2, Package, Plus, Tag, T
 import { Link } from 'react-router-dom'
 
 import { AddonField, AddonInput, AddonSelect } from '@/components/addon-field'
+import { EmptyState } from '@/components/empty-state'
 import { FIELD_BUTTON } from '@/components/field-button'
 import { FormField } from '@/components/form-field'
 import { FieldPair, FormBox, ListBox, ListRow, NoteRow, SettingRow, SwitchRow } from '@/components/list-box'
@@ -269,9 +270,9 @@ function Exceptions({ network, onEdit }) {
   ]
   if (!items.length) {
     return (
-      <ListBox>
-        <NoteRow icon={Folder}>Винятків немає — межа однакова для всіх товарів. Виняток — коли, наприклад, на тютюн знижок не можна, а на сезонний товар можна більше.</NoteRow>
-      </ListBox>
+      <EmptyState icon={Folder} title="Винятків немає">
+        Межа однакова для всіх товарів. Виняток — коли, наприклад, на тютюн знижок не можна, а на сезонний товар можна більше.
+      </EmptyState>
     )
   }
   return (

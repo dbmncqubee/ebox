@@ -71,7 +71,7 @@ export function AboutTab() {
                     <span className="text-sm font-medium tabular-nums">EBox {version}</span>
                     {webBuilt && <span className="text-xs text-muted-foreground tabular-nums">Інтерфейс від {webBuilt}</span>}
                   </div>
-                  <Button type="button" variant="secondary" className="max-sm:w-full" disabled={busy} onClick={check}>
+                  <Button type="button" variant="secondary" disabled={busy} onClick={check}>
                     {checking || update.status === 'checking' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
                     Перевірити оновлення
                   </Button>
@@ -129,7 +129,7 @@ function UpdateStatus({ update }) {
         <Download className="text-primary" aria-hidden="true" />,
         `Доступна версія ${update.version}${update.size ? ` · ${formatMb(update.size)}` : ''}`,
         '',
-        <Button type="button" className="max-sm:w-full" onClick={downloadUpdate}>
+        <Button type="button" onClick={downloadUpdate}>
           <Download aria-hidden="true" />
           Завантажити
         </Button>
@@ -155,7 +155,7 @@ function UpdateStatus({ update }) {
         <CircleCheck className="text-gs-green-fg" aria-hidden="true" />,
         `Оновлення ${update.version} готове — або встановиться, коли закриєте програму`,
         '',
-        <Button type="button" className="max-sm:w-full" onClick={installUpdate}>
+        <Button type="button" onClick={installUpdate}>
           <RotateCw aria-hidden="true" />
           Перезапустити й оновити
         </Button>

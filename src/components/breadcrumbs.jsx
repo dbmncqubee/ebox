@@ -9,9 +9,9 @@ import { cn } from '@/lib/utils'
  * «Магазини й склади › Магазин на Соборній › Каса». items — [{ label, to | onClick }], останній — поточна сторінка (без to).
  * onClick — крок усередині вікна (вікно товару: «Новий товар › Податки й акциз»), без адреси.
  *
- * Кроки назад — тихі кнопки 40px, сірим (тло й темніший текст лише при наведенні), між ними «›»; поточна — основним кольором.
- * Кнопка першого кроку стоїть рівно з краєм вмісту — тло при наведенні не виходить за відступ 12px від краю вікна
- * (власник 2026-12-09: «отступы не соблюдаются!»; раніше кнопка виступала ліворуч на своє поле). Поточна сторінка не натискається (aria-current).
+ * Кроки назад — слова сірим, 40px заввишки (при наведенні — темніші, без тла), між ними «›»; поточна — основним кольором.
+ * Текст першого кроку стоїть рівно над назвою сторінки — 12px від краю (власник 2026-12-17); нічого не виходить за цей відступ
+ * (власник 2026-12-09: «отступы не соблюдаются!»). Поточна сторінка не натискається (aria-current).
  * Вузько (<640px): поточного кроку немає — він і так назвою сторінки нижче; довгі назви скорочуються «…», крок «назад»
  * (останній натискний) скорочується останнім, тож його завжди видно.
  * Ним користуються й інші сторінки (форми) — лише імпортом.
@@ -35,22 +35,22 @@ export function Breadcrumbs({ items, className }) {
                 last && 'max-sm:hidden'
               )}
             >
-              {i > 0 && <ChevronRight aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground', i === list.length - 1 && 'max-sm:hidden')} />}
+              {i > 0 && <ChevronRight aria-hidden="true" className={cn('mx-2 size-4 shrink-0 text-muted-foreground', i === list.length - 1 && 'max-sm:hidden')} />}
               {!last && item.onClick ? (
                 // у вікні (товар): крок — не адреса, а повернення на зведення вікна
-                <Button type="button" variant="secondary" size="sm" onClick={item.onClick} className="min-w-0 shrink gap-1 bg-transparent px-3 font-medium text-muted-foreground hover:text-gs-1000 has-[>svg:first-child]:pl-3">
-                  {list.length === 2 && <ChevronLeft aria-hidden="true" className="sm:hidden" />}
+                <Button type="button" variant="secondary" size="sm" onClick={item.onClick} className="min-w-0 shrink gap-1 bg-transparent px-0 font-medium text-muted-foreground hover:bg-transparent hover:text-gs-1000 focus-visible:bg-transparent has-[>svg]:px-0">
+                  {list.length === 2 && <ChevronLeft aria-hidden="true" className="-ml-1 sm:hidden" />}
                   <span className="truncate">{item.label}</span>
                 </Button>
               ) : last || !item.to ? (
-                <span aria-current={last ? 'page' : undefined} className="flex h-10 min-w-0 items-center px-3 text-sm font-medium text-gs-1000">
+                <span aria-current={last ? 'page' : undefined} className="flex h-10 min-w-0 items-center text-sm font-medium text-gs-1000">
                   <span className="truncate">{item.label}</span>
                 </span>
               ) : (
-                <Button asChild variant="secondary" size="sm" className="min-w-0 shrink gap-1 bg-transparent px-3 font-medium text-muted-foreground hover:text-gs-1000 has-[>svg:first-child]:pl-3">
+                <Button asChild variant="secondary" size="sm" className="min-w-0 shrink gap-1 bg-transparent px-0 font-medium text-muted-foreground hover:bg-transparent hover:text-gs-1000 focus-visible:bg-transparent has-[>svg]:px-0">
                   <Link to={item.to}>
                     {/* вузько, коли видно лише один крок, — «‹», щоб було видно, що це «назад» */}
-                    {list.length === 2 && <ChevronLeft aria-hidden="true" className="sm:hidden" />}
+                    {list.length === 2 && <ChevronLeft aria-hidden="true" className="-ml-1 sm:hidden" />}
                     <span className="truncate">{item.label}</span>
                   </Link>
                 </Button>

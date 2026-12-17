@@ -771,12 +771,12 @@ function ImportDialog({ network, store, preview, readError, showPurchase, onRema
       footer={
         <>
           {items.length > 0 && !readError && (
-            <span className="text-[13px] text-muted-foreground max-sm:text-center sm:me-auto">Завантаження йде у фоні — можна працювати далі</span>
+            <span className="text-[13px] text-muted-foreground me-auto">Завантаження йде у фоні — можна працювати далі</span>
           )}
           <Button type="button" variant="secondary" className="max-sm:hidden" onClick={() => onOpenChange(false)}>
             Скасувати
           </Button>
-          <Button type="button" className="max-sm:w-full" disabled={busy || loading || items.length === 0 || Boolean(readError)} onClick={apply}>
+          <Button type="button" disabled={busy || loading || items.length === 0 || Boolean(readError)} onClick={apply}>
             {busy || loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
             {busy ? (
               <ProgressText store={importProgress} fallback="Завантажуємо…" />

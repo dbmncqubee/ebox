@@ -170,13 +170,13 @@ export function SuppliersPage() {
           title={selected?.name ?? ''}
           footer={
             selected && (
-              // чотири дії в один ряд; на екрані до 375px — без значків
-              <div className={cn(PANEL_ACTIONS, 'max-[374px]:[&_button:not([data-size=icon])_svg]:hidden')}>
+              // чотири дії в один ряд — без значків, інакше «Оплатити» падала на другий (власник 2026-12-17)
+              <div className={cn(PANEL_ACTIONS, '[&_button:not([data-size=icon])_svg]:hidden')}>
                 <ConfirmDeleteButton
                   iconOnly
                   look="panelIcon"
                   label="Видалити постачальника"
-                  className="mr-auto -ml-2"
+                  className="mr-auto"
                   title={`Видалити ${quoted(selected.name)}?`}
                   description={`Картка й записані оплати зникнуть${owes(selected.ledger) ? `, борг ${sums(selected.ledger.debt, currencies, 1)} більше не рахуватиметься` : ''}. Приходи лишаться. Цю дію не можна скасувати.`}
                   errorMessage="Не вдалося видалити постачальника. Спробуйте ще раз."

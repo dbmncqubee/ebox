@@ -72,7 +72,7 @@ export function DocPrintDialog({ html, title, open, onOpenChange }) {
         </div>
 
         <DialogFooter>
-          <Button ref={printRef} type="button" className="max-sm:flex-1" disabled={busy || !count} onClick={print}>
+          <Button ref={printRef} type="button" disabled={busy || !count} onClick={print}>
             {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Printer aria-hidden="true" />}
             {busy ? 'Друкуємо…' : 'Друк'}
           </Button>

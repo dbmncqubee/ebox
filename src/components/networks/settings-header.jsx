@@ -18,6 +18,9 @@ export function HeaderAction({ children }) {
   return slot ? createPortal(children, slot) : null
 }
 
+// 14px і там, де сторінка збільшує --text-sm для рядків (settings-blocks, PAGE)
+const HINT = 'text-[0.875rem] leading-5 text-muted-foreground'
+
 /**
  * Верх сторінки керування: шлях (crumbs — [{ label, to }], components/breadcrumbs; власник 2026-12-09) → назва 24/600 і «✎» → одне речення (text).
  * Довга назва переноситься, а не обрізається «…» (на телефоні поруч ✎ і ⋯).
@@ -25,12 +28,13 @@ export function HeaderAction({ children }) {
  * (рішення власника 2026-11-26, варіант «В»). Пункти — у лівій панелі, окремих «Налаштувань» немає.
  * actions — головна дія сторінки (помаранчева «Додати …»): у самому верху, праворуч від назви, як «Додати товар» у «Товарах»
  * (рішення власника 2026-11-29). slotRef — місце для HeaderAction блоків сторінки.
- * textFirst — телефон: опис одразу під назвою, кнопки — після нього (власник 2026-12-17), а не між ними.
+ * Телефон — скрізь один порядок: назва → опис → кнопка своїм рядком праворуч (власник 2026-12-17). menu — кнопка-значок («⋯»):
+ * вона лишається поруч із назвою. Опис — 14px на всіх сторінках.
  * pin — шапка прикріплена вгорі: шлях, назва й кнопки не прокручуються (власник 2026-12-12: «все пути … закрепи чтобы нельзя
  * было листать»); тло сторінки на відступ 12px над і під шапкою ховає рядки, що проходять під нею. Сторінки в StoreLayout
  * (прокручується колонка, шапку прикріплює скло вгорі — glass-top) — pin={false}.
  */
-export function SettingsHeader({ title, text = '', crumbs = null, edit = null, actions = null, slotRef = null, pin = true, textFirst = false }) {
+export function SettingsHeader({ title, text = '', crumbs = null, edit = null, actions = null, slotRef = null, pin = true, menu = false }) {
   const [editing, setEditing] = useState(false)
   return (
     <header className={cn('flex flex-col gap-1', pin && 'sticky top-[env(safe-area-inset-top,0px)] z-20 -mx-3 -mt-3 -mb-3 bg-background p-3')}>
@@ -44,14 +48,14 @@ export function SettingsHeader({ title, text = '', crumbs = null, edit = null, a
           <div className="flex min-h-10 min-w-0 flex-wrap items-center gap-x-2 gap-y-3">
             <h1 className="max-w-full min-w-0 text-2xl leading-tight font-semibold tracking-tight [overflow-wrap:anywhere]">{title}</h1>
             {edit && <EditTitleButton label={edit.label} onClick={() => setEditing(true)} />}
-            {text && textFirst && <p className="basis-full text-sm text-muted-foreground max-sm:-mt-2 sm:hidden">{text}</p>}
+            {text && !menu && <p className={cn(HINT, 'basis-full max-sm:-mt-2 sm:hidden')}>{text}</p>}
             {(actions || slotRef) && (
-              <div ref={slotRef} className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3 empty:hidden">
+              <div ref={slotRef} className={cn('ml-auto flex max-w-full flex-wrap items-center justify-end gap-3 empty:hidden', !menu && 'max-sm:basis-full')}>
                 {actions}
               </div>
             )}
           </div>
-          {text && <p className={cn('text-sm text-muted-foreground', textFirst && 'max-sm:hidden')}>{text}</p>}
+          {text && <p className={cn(HINT, !menu && 'max-sm:hidden')}>{text}</p>}
         </>
       )}
     </header>

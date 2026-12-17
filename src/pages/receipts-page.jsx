@@ -44,7 +44,7 @@ import { cn } from '@/lib/utils'
 import { TABLE_FRAME } from '@/components/table-frame'
 import { EmptyState, EmptyTableRow } from '@/components/empty-state'
 import { ListBox } from '@/components/list-box'
-import { PANEL_ACTIONS, PANEL_HEADING } from '@/components/panel-styles'
+import { LIST_ROW, PANEL_ACTIONS, PANEL_HEADING } from '@/components/panel-styles'
 import { Pill, PillRow } from '@/components/pill'
 
 /** Людина працювала в зміні (як server/access.js workedIn): відкрила чи закрила, продала чи повернула, службова операція. */
@@ -627,7 +627,7 @@ function Receipts({ network, stores, picker = null, away = null }) {
 }
 
 /**
- * Чеки на телефоні — картками замість таблиці з 9 стовпців (аудит 2026-12-04), як документи «Обліку»: угорі назва події й
+ * Чеки на телефоні — рядками без рамок (як «Товари», власник 2026-12-17) замість таблиці з 9 стовпців (аудит 2026-12-04), як документи «Обліку»: угорі назва події й
  * позначки, праворуч сума; нижче дрібно сірим — дата, час · магазин · № чека · оплата · касир. Чек і Z-звіт відкриваються
  * (кнопка), інші події (відкриття зміни) — сірі, не натискаються. Між картками 12px; тисячі подій — віртуальний список.
  */
@@ -651,10 +651,9 @@ function EventCards({ events, opens, selectedId, onOpen, eventTitle, badgesOf, a
               </span>
               {amount !== '—' && <span className="shrink-0 text-base font-semibold tabular-nums">{amount}</span>}
             </span>
-            <span className="truncate text-xs text-muted-foreground tabular-nums">{detailsOf(event)}</span>
+            <span className="line-clamp-2 text-xs text-muted-foreground tabular-nums">{detailsOf(event)}</span>
           </>
         )
-        const box = 'surface flex w-full flex-col gap-1 rounded-xl px-3 py-3 text-left'
         return (
           <li key={key} ref={virtual.virtualizer.measureElement} data-index={index} className="pb-3">
             {open ? (
@@ -662,13 +661,12 @@ function EventCards({ events, opens, selectedId, onOpen, eventTitle, badgesOf, a
                 type="button"
                 aria-current={event.id === selectedId ? 'true' : undefined}
                 onClick={() => onOpen(event.id)}
-                className={cn(box, 'outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue active:bg-gs-a100')}
+                className={LIST_ROW}
               >
                 {body}
               </button>
             ) : (
-              // не натискається, але виглядає тією самою карткою (data-keep-frame — рамку не прибирає правило блоків у index.css)
-              <div className={box} data-keep-frame>
+              <div className={LIST_ROW}>
                 {body}
               </div>
             )}

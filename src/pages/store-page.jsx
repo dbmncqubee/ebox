@@ -250,9 +250,9 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
 
 
   // «Додати товар» — одразу вікно нового товару (власник 2026-12-06: товари лише звичайні, «при нажатии добавить товар сразу
-  // окно добавления»; було — список «Звичайний товар / Товар з варіантами»); телефон — коротко «Додати» на всю ширину рядка
+  // окно добавления»; було — список «Звичайний товар / Товар з варіантами»); телефон — коротко «Додати»
   const addButton = canAdd && (
-    <Button type="button" className="max-sm:min-w-0 max-sm:flex-1" aria-haspopup="dialog" onClick={() => setDialog('new')}>
+    <Button type="button" aria-haspopup="dialog" onClick={() => setDialog('new')}>
       <Plus aria-hidden="true" />
       <span className="sm:hidden">Додати</span>
       <span className="max-sm:hidden">Додати товар</span>
@@ -310,7 +310,7 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
           <SearchField
             value={query}
             onChange={setQuery}
-            className="flex min-w-80 flex-1 items-center gap-2"
+            className="flex min-w-[min(20rem,100%)] flex-1 items-center gap-2"
             // камера: точний збіг артикулу чи коду — одразу панель товару; інакше — низький сигнал
             onScan={(code, { source }) => {
               setQuery(code) // замінює вміст поля, а не дописує
@@ -326,7 +326,7 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
             {trimmed || activeGroup !== 'all' || activeStock !== 'all' ? `Знайдено: ${filtered.length} з ${countable.length}` : ''}
           </p>
           {/* «Excel» (вивантажити / завантажити) → «Додати товар», праворуч від пошуку, 8px */}
-          <div className="ml-auto flex flex-wrap justify-end gap-3 max-sm:w-full max-sm:flex-nowrap">
+          <div className="ml-auto flex flex-wrap justify-end gap-3 max-sm:w-full max-[359px]:[&_button>svg:first-child]:hidden">
             {/* «Групи» — правило «Групи товарів і знижки» (власник — завжди) */}
             {canNetwork(network, 'productGroups') && (
               <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setGroupsOpen(true)}>

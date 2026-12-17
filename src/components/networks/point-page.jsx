@@ -203,6 +203,7 @@ function PointSummary({ network, kind, item, rootLabel }) {
         text={item.address || ''}
         crumbs={[{ label: rootLabel, to: pointsPath(network.id) }, { label: item.name }]}
         edit={pointEdit(network, kind, item)}
+        menu
         actions={<PointMenu network={network} kind={kind} item={item} rights={rights} />}
       />
       <SummaryList label={kind === 'stores' ? 'Про магазин' : 'Про склад'}>

@@ -61,7 +61,7 @@ export function NetworkPrintTab({ network }) {
           </Button>
         </div>
 
-        <ListBox as="ul">
+        <ListBox as="ul" className="p-0">
           {templates.map((template) => {
             const isMain = template.id === main.id
             return (
@@ -86,7 +86,7 @@ export function NetworkPrintTab({ network }) {
                       <span className="text-xs text-muted-foreground">{templateSize(template)}</span>
                     </div>
                   </div>
-                  {/* ★ → копія → видалити (4px) → «Редагувати» (16px) */}
+                  {/* ★ → копія → видалити → «Редагувати» — усюди 12px */}
                   <div className="flex items-center justify-end gap-3">
                     <Hint label={isMain ? 'Основний шаблон' : 'Зробити основним'}>
                     <Button
@@ -140,7 +140,6 @@ export function NetworkPrintTab({ network }) {
                     <Button
                       type="button"
                       variant="secondary"
-                      className="ml-3"
                       aria-haspopup="dialog"
                       onClick={() => setDialogFor(template.id)}
                     >

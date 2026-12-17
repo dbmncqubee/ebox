@@ -345,9 +345,9 @@ export function LabelDesigner({ network, template, open, onOpenChange }) {
             {/* кнопки 36px (secondary, як усі): значок → назва; 2 стовпці через 12px (до lg — 2 / з sm 4) */}
             <div className="grid shrink-0 grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2">
               {PALETTE.map(([type, Icon]) => (
-                <Button key={type} type="button" variant="secondary" onClick={() => addElement(type)} className="group min-w-0 justify-start px-3 has-[>svg:first-child]:pl-3">
+                <Button key={type} type="button" variant="secondary" aria-label={ELEMENT_TYPES[type].label} onClick={() => addElement(type)} className="group min-w-0 justify-start px-3 has-[>svg:first-child]:pl-3">
                   <Icon className="text-gs-900 group-hover:text-gs-1000" aria-hidden="true" />
-                  <span className="truncate">{ELEMENT_TYPES[type].label}</span>
+                  <span className="truncate">{ELEMENT_TYPES[type].short ?? ELEMENT_TYPES[type].label}</span>
                 </Button>
               ))}
             </div>
@@ -401,7 +401,7 @@ export function LabelDesigner({ network, template, open, onOpenChange }) {
             <RotateCcw aria-hidden="true" />
             Як за замовчуванням
           </Button>
-          <Button type="button" className="max-sm:flex-1" disabled={busy || !dirty} onClick={save}>
+          <Button type="button" disabled={busy || !dirty} onClick={save}>
             {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
             {busy ? 'Зберігаємо…' : isNew ? 'Створити' : 'Зберегти'}
           </Button>

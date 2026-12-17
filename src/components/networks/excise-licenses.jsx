@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Apple, Check, Cigarette, Droplet, Ellipsis, Loader2, Plus, RefreshCw, Trash2, Wine } from 'lucide-react'
 
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
+import { EmptyState } from '@/components/empty-state'
 import { FieldRow, FormBox } from '@/components/list-box'
 import { HeaderAction } from '@/components/networks/settings-header'
 import { SummaryList, SummaryRow } from '@/components/summary'
@@ -56,7 +57,9 @@ export function licenseBlocks(network, store, canEdit) {
               ))}
             </SummaryList>
           ) : (
-            <p className="text-sm text-muted-foreground">Ліцензій ще немає — касир не пробиває в цьому магазині алкоголь, пиво й тютюн.</p>
+            <EmptyState icon={Wine} title="Ліцензій ще немає">
+              Касир не пробиває в цьому магазині алкоголь, пиво й тютюн.
+            </EmptyState>
           )}
           {canEdit && free && (
             <HeaderAction>

@@ -98,7 +98,7 @@ export function OrderDialog({ network, store, products, onOrder, open, onOpenCha
           <DialogDescription className="sr-only">Товари нижче мінімального залишку за постачальниками</DialogDescription>
         </DialogHeader>
         {products.length === 0 ? (
-          <EmptyState icon={Truck} title="Замовляти нічого" plain />
+          <EmptyState icon={Truck} title="Замовляти нічого" />
         ) : (
           <>
             <Segmented

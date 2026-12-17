@@ -2,29 +2,22 @@ import { TableCell, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
 
 /**
- * «Порожньо» — ОДИН вигляд на всю програму (DESIGN.md; оновлено 2026-11-30 разом зі «склом»): значок у м’якому
- * помаранчевому колі 56px (або своя картинка art) → назва 16px → пояснення й дії (children), по центру.
- *   за замовчуванням — скляна картка (glass-card) з полями 32px зверху й знизу;
- *   plain — без картки (усередині панелі, вікна чи таблиці): лише відступ 32px зверху й знизу.
+ * «Порожньо» — ОДИН вигляд на всю програму (власник 2026-12-17: «Исправь все 12»): без рамки й картки, по центру —
+ * значок у м’якому колі 56px → назва 16px → пояснення й дії (children); зверху й знизу 32px. Так само в таблиці, вікні,
+ * панелі й на сторінках налаштувань.
  */
-export function EmptyState({ icon: Icon, art = null, title, plain = false, className, children }) {
+export function EmptyState({ icon: Icon, title, className, children }) {
   return (
     <div
       data-empty=""
       data-keep-frame=""
-      className={cn('flex flex-col items-center gap-3 text-center whitespace-normal', plain ? 'py-8' : 'glass-card px-3 py-8', className)}
+      className={cn('flex flex-col items-center gap-3 px-3 py-8 text-center whitespace-normal [--text-sm:0.875rem]', className)}
     >
-      {/* малюнок — у своїй обгортці (на сторінках керування «Порожньо» — рядок без малюнка, index.css) */}
-      {art ? (
-        <span data-empty-art="" className="contents">
-          {art}
+      {Icon && (
+        <span aria-hidden="true" className="flex size-14 items-center justify-center rounded-full bg-gs-accent/12 text-gs-accent-ink">
+          <Icon className="size-7" />
         </span>
-      ) : (
-        Icon && (
-          <span aria-hidden="true" className="flex size-14 items-center justify-center rounded-full bg-gs-accent/12 text-gs-accent-ink">
-            <Icon className="size-7" />
-          </span>
-        ))}
+      )}
       <p className="text-base font-semibold">{title}</p>
       {children && <div className="flex max-w-md flex-wrap items-center justify-center gap-3 text-sm text-muted-foreground">{children}</div>}
     </div>
@@ -39,7 +32,7 @@ export function EmptyTableRow({ colSpan, icon, title, children }) {
       <TableCell colSpan={colSpan} className="py-12 group-hover/row:bg-(--table-card)">
         {/* таблиця ширша за екран (телефон) — напис стоїть по центру видимої рамки (TABLE_FRAME — @container) */}
         <div className="sticky left-4 w-[calc(100cqw-2rem)]">
-          <EmptyState icon={icon} title={title} plain className="py-0">
+          <EmptyState icon={icon} title={title} className="py-0">
             {children}
           </EmptyState>
         </div>

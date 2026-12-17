@@ -299,7 +299,7 @@ export function NotificationsDialog() {
             ))}
           </ListBox>
         </div>
-        {list.length === 0 && <EmptyState plain icon={Bell} title="Сповіщень немає" className="pt-0" />}
+        {list.length === 0 && <EmptyState icon={Bell} title="Сповіщень немає" className="pt-0" />}
 
       </DialogContent>
     </Dialog>

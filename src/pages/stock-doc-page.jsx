@@ -470,6 +470,8 @@ export function StockDocPage({ kind = 'stores' }) {
       </div>
       <div className={cn('flex gap-3 sm:flex-row sm:items-center', doc.type === 'receipt' ? 'items-center' : 'flex-col')}>
         <SearchField
+          // телефон: поруч «Новий», повна підказка не вміщається
+          placeholder={wide ? undefined : 'Пошук'}
           value={query}
           onChange={(value) => {
             setQuery(value)

@@ -1004,7 +1004,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
         <SearchField
           fieldRef={searchRef}
           // телефон: поруч «Зміна», повна підказка не вміщається
-          placeholder={wide ? undefined : 'Товар, штрихкод'}
+          placeholder={wide ? undefined : 'Пошук'}
           value={query}
           onChange={setQuery}
           onEnter={onScan}
@@ -1038,7 +1038,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
         {/* видно завжди (правило «Оформлювати повернення»); без каси чи відкритої зміни — недоступна, причина в підказці */}
         {/* телефон: зміна — праворуч від поля пошуку, столи й термінал — рядком нижче (власник 2026-12-17: «кнопку смены… в правый
             угол от поля, а не под полем») */}
-        {!wide && <ShiftBar network={network} store={store} layout="header" short {...tillSwitch} onReturn={onReturn} />}
+        {!wide && <ShiftBar network={network} store={store} layout="header" {...tillSwitch} onReturn={onReturn} />}
         {/* ПК: значок термінала → «Повернення» → зміна (відкрити / касові операції й закриття) (власник 2026-12-03: «поміняй місцями»
             — термінал був праворуч від «Повернення»); «Очистити кошик» — у шапці кошика */}
         {wide && (
@@ -1112,7 +1112,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
     cardFooter = (
       <Button
         type="button"
-        className="w-full"
+        className="ml-auto flex"
         disabled={full && !ask}
         aria-haspopup={ask ? 'dialog' : undefined}
         onClick={() => {
@@ -1405,12 +1405,12 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
                   <span className="text-base leading-tight font-bold tabular-nums">
                     {selling ? formatUah(Math.round((total - discountTotal) * 100) / 100) : !serverOnline ? 'Немає зв’язку' : closedShort}
                   </span>
-                  <span className="truncate text-xs leading-tight font-medium opacity-85">
+                  <span className="line-clamp-2 text-xs leading-tight font-medium whitespace-normal opacity-85">
                     {[
-                      count > 0 ? `Товарів: ${amount.format(count)}` : 'Кошик порожній',
+                      count > 0 ? `${amount.format(count)} од.` : 'Кошик порожній',
                       // стіл — коли їх кілька
                       desks.desks.length > 1 && `стіл ${desks.desks.find((d) => d.desk === desks.active)?.number ?? 1}`,
-                      discountTotal > 0 && `знижка ${formatUah(Math.round(discountTotal * 100) / 100)}`,
+                      discountTotal > 0 && `−${formatUah(Math.round(discountTotal * 100) / 100)}`,
                     ]
                       .filter(Boolean)
                       .join(' · ')}
@@ -2035,7 +2035,7 @@ function OrderLines({ lines, cartLines = null, stampFor = null, onStamp, onStamp
 function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, canRemove = true, canDiscount = false, onDiscount, canPrice = false, onPrice, stampFor = null, onStamp, onStampRemove }) {
   if (lines.length === 0) {
     return (
-      <EmptyState icon={ShoppingCart} title="Кошик порожній" plain />
+      <EmptyState icon={ShoppingCart} title="Кошик порожній" />
     )
   }
   const lineBody = ({ key, product, quantity, price, listPrice, priceManual, gross, discount, roundOff, cap, blocked, entry, promo, promoName }, label) => (

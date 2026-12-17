@@ -41,7 +41,7 @@ export function PointsPage() {
   const counts = [network.stores.length > 0 && plural(network.stores.length, STORE_FORMS), network.warehouses.length > 0 && plural(network.warehouses.length, WAREHOUSE_FORMS)].filter(Boolean).join(', ')
   return (
     <div className={PAGE}>
-      <SettingsHeader textFirst title={ROOT} text={`${network.name} · ${counts || 'ще без магазинів і складів'}`} actions={<AddPointButton network={network} />} />
+      <SettingsHeader title={ROOT} text={`${network.name} · ${counts || 'ще без магазинів і складів'}`} actions={<AddPointButton network={network} />} />
       <Blocks key={network.id} blocks={[{ title: 'Точки', untitled: true, content: <PointsList network={network} /> }]} />
     </div>
   )
@@ -98,7 +98,7 @@ function PointsList({ network }) {
     <div className="flex flex-col gap-3">
       {points.length > 6 && <SearchField value={query} onChange={setQuery} placeholder="Назва або адреса" label="Пошук магазинів і складів" className="flex items-center gap-2" />}
       {shown.length === 0 ? (
-        <EmptyState icon={MapPin} plain title={points.length === 0 ? 'Магазинів і складів поки немає' : 'Нічого не знайдено'} />
+        <EmptyState icon={MapPin} title={points.length === 0 ? 'Магазинів і складів поки немає' : 'Нічого не знайдено'} />
       ) : (
         <ul aria-label={ROOT} className="@container flex flex-col gap-3">
           {shown.map(({ key, kind, item }) => {

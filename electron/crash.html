@@ -23,14 +23,14 @@
       @font-face { font-family: 'Inter Variable'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/inter-latin-wght-normal.woff2) format('woff2-variations'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
       /* кольори — ті самі, що в програмі (src/index.css: тло, лінія, поле --gs-field, червоний --gs-red-fg, акцент «Бриз») */
       :root {
-        --bg: #fafafa; --fg: #09090b; --muted: #71717a; --line: #e4e4e7; --soft: #f4f4f5; --hover: #09090b0a;
+        --bg: #fafafa; --fg: #09090b; --muted: #71717a; --line: #e4e4e7; --btn: #eaeaeb; --btn-hover: #dededf; --soft: #f4f4f5; --hover: #09090b0a;
         --field: #eaeaed; --field-hover: #e2e2e6; --placeholder: #71717a;
         --primary: #2b6ff0; --primary-hover: #1f5fd9; --primary-fg: #ffffff;
         --primary-grad: linear-gradient(135deg, #3a8dff, #2457e6); --primary-grad-hover: linear-gradient(135deg, #2f80f2, #1d49cf);
         --danger: #dc2626;
       }
       :root[data-theme='dark'] {
-        --bg: #09090b; --fg: #fafafa; --muted: #a1a1aa; --line: #27272a; --soft: #1c1c1f; --hover: #fafafa0d;
+        --bg: #09090b; --fg: #fafafa; --muted: #a1a1aa; --line: #27272a; --btn: #1f1f22; --btn-hover: #2b2b2f; --soft: #1c1c1f; --hover: #fafafa0d;
         --field: #1c1c1f; --field-hover: #232327; --placeholder: #a1a1aa;
         --primary: #4a8bff; --primary-hover: #5f9bff;
         --primary-grad: linear-gradient(135deg, #5aa9ff, #3b6cff); --primary-grad-hover: linear-gradient(135deg, #6db4ff, #5080ff);
@@ -107,10 +107,10 @@
       body.ready .btn { transition: background-color 0.15s, color 0.15s; }
       .btn:hover { background: var(--primary-hover); background-image: var(--primary-grad-hover); }
       .btn:disabled { background: var(--soft); color: var(--muted); cursor: default; }
-      /* без тла в спокої — тло лише при наведенні */
-      .btn.secondary { background: transparent; color: var(--fg); }
-      .btn.secondary:hover { background: var(--soft); }
-      .btn.secondary:disabled { background: transparent; opacity: 0.5; }
+      /* світло-сіре тло вже в спокої — як кнопки програми (власник 2026-12-17) */
+      .btn.secondary { background: var(--btn); color: var(--fg); }
+      .btn.secondary:hover { background: var(--btn-hover); }
+      .btn.secondary:disabled { background: var(--btn); opacity: 0.5; }
       /* після «Надіслати»: ✓ і стан замість кнопки, 40px */
       .status { height: 40px; display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; flex: none; white-space: nowrap; }
       .status svg { width: 16px; height: 16px; stroke: var(--primary); fill: none; stroke-width: 2.4; }
@@ -139,7 +139,7 @@
         </div>
       </div>
       <div class="details" id="details" tabindex="0" aria-label="Технічні дані"></div>
-      <input class="field" id="comment" maxlength="500" autocomplete="off" spellcheck="false" placeholder="Що ви робили перед помилкою? Необов’язково — допоможе знайти причину" />
+      <input class="field" id="comment" maxlength="500" autocomplete="off" spellcheck="false" placeholder="Що ви робили перед помилкою?" />
     </main>
 
     <footer>

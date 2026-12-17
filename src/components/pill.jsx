@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react'
+
 import { cn } from '@/lib/utils'
 
 /**
@@ -27,12 +29,28 @@ export function Pill({ selected = false, tone, className, children, ...props }) 
 }
 
 /**
- * Ряд «пігулок» через 8px. Не вміщається — гортається вбік, правий край м’яко зникає (останню видно повністю,
+ * Ряд «пігулок» через 12px. Не вміщається — гортається вбік, правий край м’яко зникає (останню видно повністю,
  * коли догорнули до кінця); поля 4px — щоб прокрутка не обрізала рамку фокуса. wrap — переносити рядками (у вікні, де ширина відома).
  */
 export function PillRow({ label, wrap = false, className, children, ...props }) {
+  const ref = useRef(null)
+  const shown = useRef(null)
+  // вибрана «пігулка» за краєм (телефон) — ряд одразу догорнуто до неї; сторінка при цьому не рухається
+  useEffect(() => {
+    const row = ref.current
+    const on = row?.querySelector('[aria-pressed="true"]')
+    // лише коли вибрали іншу: ряд, який людина гортає сама, не смикається назад
+    if (!on || shown.current === on) return
+    shown.current = on
+    if (row.scrollWidth <= row.clientWidth) return
+    const a = row.getBoundingClientRect()
+    const b = on.getBoundingClientRect()
+    if (b.right > a.right - 24) row.scrollLeft += b.right - a.right + 24
+    else if (b.left < a.left) row.scrollLeft += b.left - a.left - 4
+  })
   return (
     <div
+      ref={ref}
       role="group"
       aria-label={label}
       className={cn(

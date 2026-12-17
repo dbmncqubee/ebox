@@ -50,8 +50,8 @@ export function KepTab({ user }) {
     <div className={PAGE}>
       {/* спершу список, форма ключа — у вікні (власник 2026-12-16; до того форма завжди була вгорі) */}
       {!open && (
-        <div className="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch">
-          <p className="min-w-0 text-sm text-muted-foreground">
+        <div className="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-end">
+          <p className="min-w-0 text-sm text-muted-foreground max-sm:self-stretch">
             {orgs.length ? 'Один ключ КЕП — одна організація' : 'Організацій ще немає. Додайте ключ КЕП ФОП чи юрособи — каси й касири підтягнуться з ДПС.'}
           </p>
           <Button type="button" aria-haspopup="dialog" className="shrink-0" onClick={() => setAdding(true)}>
@@ -142,8 +142,8 @@ function OrgPage({ org }) {
             </span>
           </span>
         </span>
-        <span className="flex items-center gap-3 max-sm:w-full">
-          <Button type="button" variant="secondary" disabled={busy} onClick={sync} className="max-sm:flex-1">
+        <span className="ml-auto flex items-center gap-3">
+          <Button type="button" variant="secondary" disabled={busy} onClick={sync}>
             {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
             Синхронізувати з ДПС
           </Button>

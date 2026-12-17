@@ -267,7 +267,7 @@ function MemberEditor({ network, member, staffMember, placeId, onClose }) {
               </Select>
             )}
             {rules && sameKind.length > 1 && (
-              <Button type="button" variant="ghost" className="max-sm:w-full" onClick={applyToAll}>
+              <Button type="button" variant="ghost" className="max-sm:ml-auto" onClick={applyToAll}>
                 <CopyPlus aria-hidden="true" />
                 Так само {KIND_LABEL[current.kind]}
               </Button>
@@ -373,7 +373,7 @@ function MemberEditor({ network, member, staffMember, placeId, onClose }) {
               {error}
             </p>
           )}
-          <Button type="button" className="max-sm:flex-1" disabled={saving || !dirty} onClick={onSave}>
+          <Button type="button" disabled={saving || !dirty} onClick={onSave}>
             {saving && <Loader2 className="animate-spin" aria-hidden="true" />}
             {saving ? 'Зберігаємо…' : 'Зберегти'}
           </Button>

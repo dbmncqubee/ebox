@@ -266,13 +266,13 @@ export function FieldRow({ id, label, hint, optional, error, wide, children }) {
 }
 
 /**
- * Кнопки рядка (control у SettingRow): своєї ширини, у формі — ліворуч під назвою, у списку — праворуч;
- * вузько (телефон) — порівну на всю ширину.
+ * Кнопки рядка (control у SettingRow): своєї ширини, завжди в правому краю; вузько (телефон) — окремим рядом під назвою, теж праворуч
+ * (власник 2026-12-17: «Исправь все 12»).
  */
 export function RowActions({ className, children }) {
   const inForm = useContext(FormContext)
   return (
-    <div className={cn('flex min-w-0 shrink-0 items-center gap-3', inForm ? '@max-[36rem]/form:w-full @max-[36rem]/form:[&>*]:flex-1' : '@max-xl:w-full @max-xl:[&>*]:flex-1', className)}>
+    <div className={cn('flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-3', inForm ? '@max-[36rem]/form:w-full' : '@max-xl:w-full', className)}>
       {children}
     </div>
   )
@@ -297,7 +297,7 @@ export function ActionRow({ status, form, inline = false, children }) {
         ) : (
           <p role="status" className="sr-only" />
         )}
-        <DialogFooter className="[&>*]:w-full">
+        <DialogFooter>
           {Children.map(children, (child) => (isValidElement(child) && child.props.form === undefined ? cloneElement(child, { form }) : child))}
         </DialogFooter>
       </>
@@ -309,7 +309,7 @@ export function ActionRow({ status, form, inline = false, children }) {
       <p role="status" className="min-w-0 flex-1 text-sm text-muted-foreground empty:hidden">
         {status}
       </p>
-      <div className="flex gap-3 max-sm:w-full max-sm:[&>*]:flex-1">{children}</div>
+      <div className="ml-auto flex flex-wrap justify-end gap-3">{children}</div>
     </div>
   )
 }

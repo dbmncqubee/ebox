@@ -300,20 +300,22 @@ export function InviteActions({ network, invite, onChanged, onCancelled }) {
           {error || note}
         </p>
       )}
-      <Button type="button" variant="secondary" className="w-full" disabled={Boolean(busy)} onClick={resend}>
-        {busy === 'resend' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RotateCw aria-hidden="true" />}
-        Надіслати лист ще раз
-      </Button>
-      {failed && (
-        <Button type="button" variant="secondary" className="w-full" disabled={Boolean(busy)} onClick={show}>
-          {busy === 'show' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Link2 aria-hidden="true" />}
-          Показати посилання
+      <div className="flex flex-wrap justify-end gap-3">
+        <Button type="button" variant="danger" disabled={Boolean(busy)} onClick={cancel}>
+          {busy === 'cancel' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <X aria-hidden="true" />}
+          Скасувати запрошення
         </Button>
-      )}
-      <Button type="button" variant="danger" className="w-full" disabled={Boolean(busy)} onClick={cancel}>
-        {busy === 'cancel' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <X aria-hidden="true" />}
-        Скасувати запрошення
-      </Button>
+        {failed && (
+          <Button type="button" variant="secondary" disabled={Boolean(busy)} onClick={show}>
+            {busy === 'show' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Link2 aria-hidden="true" />}
+            Показати посилання
+          </Button>
+        )}
+        <Button type="button" variant="secondary" disabled={Boolean(busy)} onClick={resend}>
+          {busy === 'resend' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RotateCw aria-hidden="true" />}
+          Надіслати лист ще раз
+        </Button>
+      </div>
       <LinkDialog network={network} link={link} onOpenChange={(value) => !value && setLink(null)} onCancelled={onCancelled} />
     </div>
   )
@@ -376,7 +378,7 @@ function LinkDialog({ network, link, onOpenChange, onCancelled }) {
             <span className="max-sm:hidden">{canShare ? 'Надіслати' : copied ? 'Скопійовано' : 'Копіювати'}</span>
           </AddonButton>
         </AddonField>
-        <DialogFooter className="sm:justify-start">
+        <DialogFooter>
           <Button type="button" variant="danger" disabled={cancelling} onClick={cancel}>
             <X aria-hidden="true" />
             Скасувати посилання

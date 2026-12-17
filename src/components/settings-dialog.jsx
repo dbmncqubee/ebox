@@ -173,7 +173,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
       className="min-h-0 flex-1 flex-col gap-0 sm:min-h-96 sm:flex-row"
     >
       {/* Телефон: лише список розділів (по категоріях) замість лівої панелі; праворуч місце під × */}
-      <div className={cn('surface-host flex shrink-0 flex-col gap-3 glass-window-side p-3 sm:hidden', !place && 'pr-15')}>
+      <div className={cn('surface-host flex shrink-0 flex-col gap-3 glass-window-side p-3 sm:hidden', !place && 'pr-16')}>
         {place && <PlaceHeading place={place} className="pr-12" />}
         <Select value={tab} onValueChange={onSelectTab}>
           <SelectTrigger

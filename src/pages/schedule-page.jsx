@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { BellRing, Building2, ChevronDown, ChevronLeft, ChevronRight, Plus, Store, Warehouse, X } from 'lucide-react'
+import { BellRing, Building2, ChevronDown, ChevronLeft, ChevronRight, Plus, Store, Users, Warehouse, X } from 'lucide-react'
 
 import { Breadcrumbs } from '@/components/breadcrumbs'
 import { DateField, isoOf, parseIso } from '@/components/date-picker'
@@ -148,7 +148,7 @@ function PeoplePage({ network }) {
   return (
     <StoreLayout header={<OwnerTabs network={network} value="people" />}>
       <h1 className="sr-only">Графік · Працівники</h1>
-      <div data-glass-body="" className="flex flex-col gap-3">
+      <div data-glass-body="" className={cn(PAGE, 'gap-3')}>
         {people.length ? (
           <SummaryList label="Працівники">
             {people.map((p) => (
@@ -162,7 +162,7 @@ function PeoplePage({ network }) {
             ))}
           </SummaryList>
         ) : (
-          <EmptyState title="Працівників ще немає">Додайте людей у «Працівники» — тут з’явиться їхній графік.</EmptyState>
+          <EmptyState icon={Users} title="Працівників ще немає">Додайте людей у «Працівники» — тут з’явиться їхній графік.</EmptyState>
         )}
       </div>
     </StoreLayout>
@@ -209,7 +209,7 @@ function PlacesPage({ network }) {
   return (
     <StoreLayout header={<OwnerTabs network={network} value="places" />}>
       <h1 className="sr-only">Графік · Магазини й склади</h1>
-      <div data-glass-body="" className="flex flex-col gap-3">
+      <div data-glass-body="" className={cn(PAGE, 'gap-3')}>
         <SummaryList label="Години роботи">
           {!solo && (
             <SummaryRow
@@ -230,7 +230,7 @@ function PlacesPage({ network }) {
             />
           ))}
         </SummaryList>
-        <p className="px-3 text-sm text-muted-foreground">Працівник без свого графіка працює за годинами своєї точки.</p>
+        <p className="px-3 text-xs text-muted-foreground">Працівник без свого графіка працює за годинами своєї точки.</p>
       </div>
     </StoreLayout>
   )
@@ -681,7 +681,7 @@ function MonthPage({ network, userId, editable = false }) {
 
   const bar = (
     <div className="flex items-center justify-between gap-3">
-      <div className="flex items-center gap-3 max-lg:flex-1">
+      <div className="flex items-center gap-3 max-lg:flex-1 max-[359px]:flex-wrap">
         <MonthSwitch month={month} onChange={changeMonth} className="max-lg:flex-1" />
         <Button type="button" variant="secondary" onClick={toToday}>
           Сьогодні
@@ -1162,7 +1162,7 @@ function ScheduleDialog({ network, userId, name, places, placeIds, month, start,
           </Button>
           {/* що зміниться й помилка — у нижній панелі, поза прокруткою: видно одразу після «Зберегти»; ПК — ліворуч від кнопок,
               телефон — над ними */}
-          <div className="flex min-w-0 flex-col gap-1 text-sm sm:order-first sm:mr-auto sm:flex-1">
+          <div className="flex min-w-0 flex-col gap-1 text-sm order-first max-sm:basis-full sm:mr-auto sm:flex-1">
             <span className="text-muted-foreground">{summary}</span>
             {error && (
               <span role="alert" className="text-destructive">

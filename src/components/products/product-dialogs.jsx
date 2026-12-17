@@ -1461,7 +1461,6 @@ export function ProductDialog({
           <Button
             type="submit"
             form={formId}
-            className="max-sm:flex-1"
             disabled={saving || (variants ? !variants.drafts.length : false) || (!isNew && !isDirty && !touched)}
           >
             {saving && <Loader2 className="animate-spin" aria-hidden="true" />}

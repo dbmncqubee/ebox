@@ -498,18 +498,18 @@ export function SavedCartActions({ cart, selling, returned = null, onOpen, onIss
     const next = part.live[0] ?? null
     return (
       <div className="flex flex-col gap-3">
-        <Button type="button" className="w-full" disabled={!selling || !(part.left > 0)} onClick={() => onOpen({ next: false })}>
-          <ShoppingCart aria-hidden="true" />
-          Видати — доплатити {formatUah(part.left)}
-        </Button>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="flex flex-wrap justify-end gap-3">
+          <Button type="button" variant="danger" onClick={() => (next ? onRefund(next.receiptId) : setCancelling(true))}>
+            <Undo2 aria-hidden="true" />
+            Скасувати
+          </Button>
           <Button type="button" variant="outline" disabled={!selling || !(part.left > 0)} onClick={() => onOpen({ next: true })}>
             <Plus aria-hidden="true" />
             Внести ще…
           </Button>
-          <Button type="button" variant="outline" className="text-destructive" onClick={() => (next ? onRefund(next.receiptId) : setCancelling(true))}>
-            <Undo2 aria-hidden="true" />
-            Скасувати
+          <Button type="button" disabled={!selling || !(part.left > 0)} onClick={() => onOpen({ next: false })}>
+            <ShoppingCart aria-hidden="true" />
+            Видати — доплатити {formatUah(part.left)}
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
@@ -530,11 +530,11 @@ export function SavedCartActions({ cart, selling, returned = null, onOpen, onIss
     )
   }
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       {cart.paid && returned?.has(cart.paid.receiptId) ? (
         // чек оплати повернули (гроші покупцю віддано) — видавати нічого; лише скасувати кошик
         <>
-          <Button type="button" variant="danger" className="w-full" onClick={() => setCancelling(true)}>
+          <Button type="button" variant="danger" className="self-end" onClick={() => setCancelling(true)}>
             Скасувати
           </Button>
           <p className="text-xs text-muted-foreground">Чек оплати повернено — видати кошик не можна.</p>
@@ -548,24 +548,26 @@ export function SavedCartActions({ cart, selling, returned = null, onOpen, onIss
           />
         </>
       ) : cart.paid ? (
-        <>
-          <Button type="button" className="w-full" onClick={onIssue}>
-            Видати
-          </Button>
-          <Button type="button" variant="outline" className="w-full text-destructive" onClick={() => onRefund(cart.paid.receiptId)}>
+        <div className="flex flex-wrap justify-end gap-3">
+          <Button type="button" variant="danger" onClick={() => onRefund(cart.paid.receiptId)}>
             <Undo2 aria-hidden="true" />
             Скасувати — повернути оплату
           </Button>
-        </>
+          <Button type="button" onClick={onIssue}>
+            Видати
+          </Button>
+        </div>
       ) : (
         <>
-          <Button type="button" className="w-full" disabled={!selling} onClick={() => onOpen({ next: false })}>
-            <ShoppingCart aria-hidden="true" />
-            Відкрити на столі — оплатити й видати
-          </Button>
-          <Button type="button" variant="danger" className="w-full" onClick={() => setCancelling(true)}>
-            Скасувати
-          </Button>
+          <div className="flex flex-wrap justify-end gap-3">
+            <Button type="button" variant="danger" onClick={() => setCancelling(true)}>
+              Скасувати
+            </Button>
+            <Button type="button" disabled={!selling} onClick={() => onOpen({ next: false })}>
+              <ShoppingCart aria-hidden="true" />
+              Відкрити на столі
+            </Button>
+          </div>
           <ConfirmDialog
             open={cancelling}
             onOpenChange={setCancelling}

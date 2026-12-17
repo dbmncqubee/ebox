@@ -344,7 +344,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
               {trimmed ? `Знайдено чеків: ${found.length}` : ''}
             </p>
             {found.length === 0 ? (
-              <EmptyState plain icon={ReceiptText} title={sales.length === 0 && !trimmed ? 'Чеків продажу поки немає' : searched && searched === trimmed ? 'Такого чека в мережі немає' : 'Чек не знайдено'} />
+              <EmptyState icon={ReceiptText} title={sales.length === 0 && !trimmed ? 'Чеків продажу поки немає' : searched && searched === trimmed ? 'Такого чека в мережі немає' : 'Чек не знайдено'} />
             ) : (
               <SaleList sales={found} returns={returns} network={network} store={store} onPick={pick} />
             )}
@@ -416,7 +416,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
         {/* чек з іншого магазину мережі — за точним номером (сервер) */}
         {!sale && found.length === 0 && trimmed && otherStores && searched !== trimmed && (
           <DialogFooter>
-            <Button type="button" className="max-sm:flex-1" disabled={searching} onClick={searchElsewhere}>
+            <Button type="button" disabled={searching} onClick={searchElsewhere}>
               {searching ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Search aria-hidden="true" />}
               {searching ? 'Шукаємо…' : 'Шукати в інших магазинах'}
             </Button>
@@ -425,7 +425,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
 
         {sale && (
           <DialogFooter>
-            <Button type="button" className="max-sm:flex-1" disabled={blocked} onClick={submit}>
+            <Button type="button" disabled={blocked} onClick={submit}>
               {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Undo2 aria-hidden="true" />}
               {busy ? 'Проводимо…' : `${myShift ? 'Повернути' : 'Відкрити зміну й повернути'} ${formatUah(total)}`}
             </Button>

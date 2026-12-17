@@ -46,11 +46,11 @@ export function LinkedLocationsTab({ network, kind, item }) {
       {others.length === 0 ? (
         <EmptyState icon={Icon} title={otherKind === 'warehouses' ? 'Складів поки немає' : 'Інших магазинів поки немає'} />
       ) : (
-        <ListBox as="ul">
+        <ListBox as="ul" className="p-0">
           {others.map((other) => {
             const id = `link-${item.id}-${other.id}`
             return (
-              <li key={other.id} className="flex items-center gap-3 px-3 py-3">
+              <li key={other.id} className="flex items-center gap-3 py-3">
                 <IconBox>
                   <Icon className="size-4" aria-hidden="true" />
                 </IconBox>

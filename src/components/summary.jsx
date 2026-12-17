@@ -59,15 +59,15 @@ export function SummaryRow({ icon: Icon, media, title, status, tone, to }) {
 }
 
 /**
- * Рядок зведення з перемикачем: значок → назва й пояснення → перемикач; діє одразу. Не SwitchRow: тут бічне поле 12px і значок
- * 20px — перемикач стоїть у тій самій сітці, що й «›» сусідніх рядків. onChange може повернути Promise — помилка стає під назвою.
+ * Рядок зведення з перемикачем: значок → назва й пояснення → перемикач; діє одразу. Не SwitchRow: тут ліворуч поле 12px і значок
+ * 20px, як у сусідніх рядків; перемикач — 12px від краю, як у кожній формі (власник 2026-12-17). onChange може повернути Promise — помилка стає під назвою.
  */
 export function SummarySwitchRow({ icon: Icon, title, status, checked, onChange, disabled }) {
   const id = useId()
   const [error, setError] = useState('')
   const change = (on) => Promise.resolve(onChange(on)).then(() => setError(''), () => setError('Не вдалося зберегти. Спробуйте ще раз.'))
   return (
-    <div className={SUMMARY_ROW}>
+    <div className={cn(SUMMARY_ROW, 'pr-0')}>
       <Icon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
       <label htmlFor={id} className={cn('flex min-w-0 flex-1 flex-col gap-0.5', !disabled && 'cursor-pointer')}>
         <span className="text-sm font-medium">{title}</span>

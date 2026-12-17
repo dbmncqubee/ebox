@@ -301,9 +301,9 @@ export function CustomersPage() {
               <TableHead className="@max-[34rem]:hidden">Телефон</TableHead>
               <TableHead className="text-right @max-[30rem]:hidden">Знижка</TableHead>
               <TableHead className="text-right">Бонуси</TableHead>
-              <TableHead className="text-right @max-[40rem]:hidden">Покупок</TableHead>
-              <TableHead className="text-right @max-[48rem]:hidden">Сума покупок</TableHead>
-              <TableHead className="@max-[56rem]:hidden">Остання покупка</TableHead>
+              <TableHead className="text-right @max-[44rem]:hidden">Покупок</TableHead>
+              <TableHead className="text-right @max-[54rem]:hidden">Сума покупок</TableHead>
+              <TableHead className="@max-[60rem]:hidden">Остання покупка</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -334,9 +334,10 @@ export function CustomersPage() {
                   onClick={() => setSelectedId(c.id)}
                   onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setSelectedId(c.id))}
                 >
-                  <TableCell>
+                  {/* довге ім’я — на другий рядок, а не за край */}
+                  <TableCell className="min-w-36 whitespace-normal">
                     <span className="flex flex-col gap-1">
-                      <span className="font-medium">{customerName(c) || '—'}</span>
+                      <span className="font-medium [overflow-wrap:anywhere]">{customerName(c) || '—'}</span>
                       {/* вузько (телефон): номер під ім’ям, стовпця «Телефон» немає */}
                       <span className="text-xs text-muted-foreground tabular-nums @min-[34rem]:hidden">{phoneLabel(c.phone)}</span>
                     </span>
@@ -344,9 +345,9 @@ export function CustomersPage() {
                   <TableCell className="tabular-nums @max-[34rem]:hidden">{phoneLabel(c.phone)}</TableCell>
                   <TableCell className="text-right tabular-nums @max-[30rem]:hidden">{customerDiscountOf(c) ? `${pctText(customerDiscountOf(c))}%` : '—'}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatBonus(c.bonus)}</TableCell>
-                  <TableCell className="text-right tabular-nums @max-[40rem]:hidden">{c.stats.count || '—'}</TableCell>
-                  <TableCell className="text-right tabular-nums @max-[48rem]:hidden">{c.stats.count ? formatUah(c.stats.sum) : '—'}</TableCell>
-                  <TableCell className="tabular-nums @max-[56rem]:hidden">{c.stats.last ? dateFormat.format(new Date(c.stats.last)) : '—'}</TableCell>
+                  <TableCell className="text-right tabular-nums @max-[44rem]:hidden">{c.stats.count || '—'}</TableCell>
+                  <TableCell className="text-right tabular-nums @max-[54rem]:hidden">{c.stats.count ? formatUah(c.stats.sum) : '—'}</TableCell>
+                  <TableCell className="tabular-nums @max-[60rem]:hidden">{c.stats.last ? dateFormat.format(new Date(c.stats.last)) : '—'}</TableCell>
                 </TableRow>
                 )
               })}
