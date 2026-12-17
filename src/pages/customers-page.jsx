@@ -200,7 +200,6 @@ export function CustomersPage() {
 
   return (
     <StoreLayout
-      overlay
       hasPanel={Boolean(selected)}
       panel={
         <SidePanel
@@ -293,7 +292,7 @@ export function CustomersPage() {
         ))}
       </PillRow>
 
-      <div ref={frameRef} className={TABLE_FRAME}>
+      <div ref={frameRef} className={`${TABLE_FRAME} rows-clip`}>
         <Table>
           <TableHeader>
             <TableRow>

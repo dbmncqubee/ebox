@@ -51,6 +51,20 @@ export function SearchField({
     if (fieldRef) fieldRef.current = inputRef.current
   })
   useTypeToFocus(inputRef)
+  // «— Enter» у підказці — лише коли вміщається (праворуч відкрито панель — поле вужче): слово не обрізаємо
+  const [roomy, setRoomy] = useState(true)
+  useEffect(() => {
+    const input = inputRef.current
+    const pen = document.createElement('canvas').getContext('2d')
+    const measure = () => {
+      const css = getComputedStyle(input)
+      pen.font = css.font
+      setRoomy(pen.measureText(`${placeholder} — Enter`).width + 4 <= input.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight))
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(input)
+    return () => observer.disconnect()
+  }, [placeholder])
   // ручний сканер: кожен скан — лише свій код (поле очищаємо, не дописуємо до того, що там було)
   useBarcodeScanner(
     inputRef,
@@ -73,7 +87,7 @@ export function SearchField({
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
         // телефон: без «— Enter» — підказка не вміщалась, а на клавіатурі й так кнопка «пошук»
-        placeholder={isMobile ? placeholder : `${placeholder} — Enter`}
+        placeholder={isMobile || !roomy ? placeholder : `${placeholder} — Enter`}
         aria-label={label}
         // пошук — без фільтра цифр: фіскальний номер офлайн-чека з крапками («123.4.5678»), назви, артикули
         filter={false}

@@ -262,7 +262,6 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
   return (
     <>
       <StoreLayout
-        overlay
         hasPanel={Boolean(selected)}
         panel={
           <SidePanel

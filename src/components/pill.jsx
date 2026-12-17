@@ -30,9 +30,11 @@ export function Pill({ selected = false, tone, className, children, ...props }) 
 
 /**
  * Ряд «пігулок» через 12px. Не вміщається — гортається вбік, правий край м’яко зникає (останню видно повністю,
- * коли догорнули до кінця); поля 4px — щоб прокрутка не обрізала рамку фокуса. wrap — переносити рядками (у вікні, де ширина відома).
+ * коли догорнули до кінця); поля 4px — щоб прокрутка не обрізала рамку фокуса. ПК (з lg) — переносяться рядками: мишею вбік не
+ * гортають, а коли праворуч відкрито панель, місця менше (власник 2026-12-17: «чтобы все вмещалось»). wrap — рядками завжди (вікно);
+ * oneRow — завжди один ряд (групи товарів: їх буває десятки, рядки посунули б таблицю вниз).
  */
-export function PillRow({ label, wrap = false, className, children, ...props }) {
+export function PillRow({ label, wrap = false, oneRow = false, className, children, ...props }) {
   const ref = useRef(null)
   const shown = useRef(null)
   // вибрана «пігулка» за краєм (телефон) — ряд одразу догорнуто до неї; сторінка при цьому не рухається
@@ -55,7 +57,8 @@ export function PillRow({ label, wrap = false, className, children, ...props }) 
       aria-label={label}
       className={cn(
         'flex min-w-0 gap-3',
-        wrap ? 'flex-wrap' : 'no-scrollbar -m-1 overflow-x-auto p-1 pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)]',
+        wrap ? 'flex-wrap' : !oneRow && 'lg:flex-wrap lg:overflow-visible lg:pr-1 lg:[mask-image:none]',
+        !wrap && 'no-scrollbar -m-1 overflow-x-auto p-1 pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)]',
         className
       )}
       {...props}

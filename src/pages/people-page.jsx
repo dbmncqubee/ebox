@@ -169,7 +169,6 @@ export function PeoplePage() {
 
   return (
     <StoreLayout
-      overlay
       hasPanel={Boolean(selected)}
       panel={
         <SidePanel
@@ -241,7 +240,7 @@ export function PeoplePage() {
       />
       <SearchField value={query} onChange={setQuery} placeholder="Ім’я, пошта, магазин або розділ" label="Пошук працівників" className="flex items-center gap-2" />
 
-      <div ref={frameRef} className={TABLE_FRAME}>
+      <div ref={frameRef} className={`${TABLE_FRAME} rows-clip`}>
         <Table>
           <TableHeader>
             <TableRow>

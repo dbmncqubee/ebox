@@ -42,7 +42,7 @@ export function GroupPills({ groups, products, value, onChange, withNone = false
   return (
     <div className="flex flex-col gap-3">
       {rows.map(({ parent, items }) => (
-        <PillRow key={parent?.id ?? 'top'} label={parent ? `Підгрупи «${parent.name}»` : 'Групи товарів'}>
+        <PillRow oneRow key={parent?.id ?? 'top'} label={parent ? `Підгрупи «${parent.name}»` : 'Групи товарів'}>
           <Pill selected={parent ? value === parent.id : value === null && !extraOn} onClick={() => onChange(parent ? parent.id : null)}>
             {parent ? `Усі в «${parent.name}»` : 'Усі'}
             {count(parent ? (sizes.get(parent.id) ?? 0) : products.length)}

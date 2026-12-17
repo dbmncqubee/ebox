@@ -156,7 +156,6 @@ function Reports({ network, stores, at, picker }) {
 
   return (
     <StoreLayout
-      overlay
       // кнопки періоду прикріплені вгорі (власник 2026-12-12: «закрепи верхние кнопки»): на ПК — рядок над колонкою, що
       // прокручується; на телефоні — скло вгорі прикріплює все над [data-glass-body]
       header={
@@ -236,9 +235,11 @@ function Reports({ network, stores, at, picker }) {
         <EmptyState icon={BarChart3} title={period === 'today' ? 'Сьогодні продажів ще немає' : 'За цей період продажів немає'} />
       ) : (
         <>
-          <section aria-label="Підсумки" className={cn('grid grid-cols-2 gap-3', figures.length === 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4')}>
+          {/* праворуч відкрито товар — місця менше: підсумки в два ряди, суми видно повністю */}
+          <section aria-label="Підсумки" className="@container">
+            <div className={cn('grid grid-cols-2 gap-3', figures.length === 5 ? 'lg:@min-[34rem]:grid-cols-3 lg:@min-[54rem]:grid-cols-5' : 'lg:@min-[44rem]:grid-cols-4')}>
             {figures.map((f, i) => (
-              <div key={f.label} className={cn('flex min-w-0 flex-col gap-1', i === 0 && figures.length % 2 === 1 && 'max-lg:col-span-2')}>
+              <div key={f.label} className={cn('flex min-w-0 flex-col gap-1', i === 0 && figures.length % 2 === 1 && 'max-lg:col-span-2 lg:@max-[34rem]:col-span-2')}>
                 <span className="text-sm text-muted-foreground">{f.label}</span>
                 <span className="truncate text-2xl leading-tight font-semibold tracking-tight tabular-nums lg:text-3xl">{f.value}</span>
                 {f.note ? (
@@ -248,6 +249,7 @@ function Reports({ network, stores, at, picker }) {
                 )}
               </div>
             ))}
+            </div>
           </section>
           <section aria-label="Виручка" className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -261,7 +263,7 @@ function Reports({ network, stores, at, picker }) {
                 телефон: кнопки звичайні, зайві гортаються вбік (власник 2026-12-17) */}
             <div className="flex items-center justify-between gap-3">
               {wide && <h2 className="text-base font-semibold">Рейтинг</h2>}
-              <PillRow label="Що показати" className="max-lg:flex-1 lg:pr-1 lg:[mask-image:none]">
+              <PillRow label="Що показати" className="max-lg:flex-1 lg:justify-end">
                 {tabs.map((o) => (
                   <Pill key={o.value} selected={shownTab === o.value} onClick={() => setTab(o.value)}>
                     {o.label}
@@ -270,13 +272,13 @@ function Reports({ network, stores, at, picker }) {
               </PillRow>
             </div>
             {wide ? (
-              <div className={TABLE_FRAME}>
+              <div className={`${TABLE_FRAME} rows-clip`}>
                 <Table>
                   <TableHeader>
                     <TableRow>
                       <TableHead className="w-12">№</TableHead>
-                      {head.map((h) => (
-                        <TableHead key={h.label} data-align={h.start ? 'start' : undefined}>
+                      {head.map((h, i) => (
+                        <TableHead key={h.label} data-align={h.start ? 'start' : undefined} className={narrowHide(head, i)}>
                           {h.label}
                         </TableHead>
                       ))}
@@ -305,15 +307,15 @@ function Reports({ network, stores, at, picker }) {
                           className={cn(open && 'cursor-pointer outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue')}
                         >
                           <TableCell className="text-muted-foreground tabular-nums">{row.muted ? '' : i + 1}</TableCell>
-                          <TableCell data-align={row.start ? 'start' : undefined} className={cn('min-w-56 font-medium whitespace-normal', row.muted && 'text-muted-foreground')}>
+                          <TableCell data-align={row.start ? 'start' : undefined} className={cn('min-w-56 @max-[34rem]:min-w-36 font-medium whitespace-normal', row.muted && 'text-muted-foreground')}>
                             <span className="line-clamp-2 [overflow-wrap:anywhere]">{row.name}</span>
                           </TableCell>
                           {row.cells.map((c, j) => (
-                            <TableCell key={j} className="tabular-nums">
+                            <TableCell key={j} className={cn('tabular-nums', narrowHide(head, j + 1))}>
                               {c}
                             </TableCell>
                           ))}
-                          <TableCell>
+                          <TableCell className={narrowHide(head, head.length - 1)}>
                             <Share value={row.share} fill={(row.share / (rows[0]?.share || 1)) * 100} />
                           </TableCell>
                         </TableRow>
@@ -336,6 +338,9 @@ function Reports({ network, stores, at, picker }) {
 }
 
 /* ───────────── рейтинг ───────────── */
+
+/** Дуже вузька таблиця (малий екран і відкритий товар праворуч): лишаються назва й гроші, решта стовпців ховається. */
+const narrowHide = (head, i) => (i === 0 || ['Виручка', 'Сума'].includes(head[i].label) ? undefined : '@max-[34rem]:hidden')
 
 /** Рядки вкладки: { head, rows: [{ id, name, start?, cells, share, sub, value, opens?, muted? }] }. Частка — від виручки. */
 function rankedRows(tab, report, seesProfit) {
@@ -503,7 +508,7 @@ function Delta({ value, vs, invert = false }) {
 function Share({ value, fill = value }) {
   return (
     <span className="inline-flex items-center gap-2">
-      <span className="h-1.5 w-20 overflow-hidden rounded-full bg-gs-100">
+      <span className="h-1.5 w-20 @max-[42rem]:hidden overflow-hidden rounded-full bg-gs-100">
         <span className="block h-full rounded-full bg-gs-accent" style={{ width: `${Math.max(2, Math.min(100, fill))}%` }} />
       </span>
       <span className="w-12 text-right text-muted-foreground tabular-nums">{pct(value)}</span>

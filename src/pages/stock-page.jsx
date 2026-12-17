@@ -243,7 +243,7 @@ function CreateMenu({ groups }) {
   return (
     <DropdownMenu onOpenChange={(open) => open && setAsked(null)}>
       <DropdownMenuTrigger asChild>
-        <Button type="button" aria-label="Створити документ" className="shrink-0 max-sm:size-10 max-sm:p-0">
+        <Button type="button" aria-label="Створити документ" className="ml-auto shrink-0 max-sm:size-10 max-sm:p-0">
           <Plus aria-hidden="true" />
           <span className="max-sm:hidden">Створити документ</span>
           <ChevronDown aria-hidden="true" className="max-sm:hidden" />
@@ -510,9 +510,15 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
   const orderPartly = openOrder && selected.lines.some((l) => l.received > 0)
   const print = () => setPrintOpen(true)
 
+  // вузька таблиця (документ відкрито праворуч): з «Точкою» місця менше — інші стовпці ховаються раніше
+  const hidePlace = '@max-[40rem]:hidden'
+  const hideWho = many ? '@max-[53rem]:hidden' : '@max-[46rem]:hidden'
+  const hideTime = many ? '@max-[57rem]:hidden' : '@max-[50rem]:hidden'
+  const hideCount = many ? '@max-[62rem]:hidden' : '@max-[54rem]:hidden'
+  const hideAuthor = many ? '@max-[67rem]:hidden' : '@max-[58rem]:hidden'
+
   return (
     <StoreLayout
-      overlay
       hasPanel={Boolean(selected)}
       panel={
         <SidePanel
@@ -752,19 +758,20 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
           onOpen={open}
         />
       ) : (
-      <div ref={frameRef} className={TABLE_FRAME}>
+      <div ref={frameRef} className={`${TABLE_FRAME} rows-clip`}>
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Дата</TableHead>
-              <TableHead>Час</TableHead>
+              {/* праворуч відкрито документ — таблиця вужча: спершу ховаються другорядні стовпці, як у «Чеках» (усе вміщується) */}
+              <TableHead className={hideTime}>Час</TableHead>
               <TableHead>Номер</TableHead>
               <TableHead data-align="start">Документ</TableHead>
-              {many && <TableHead>Точка</TableHead>}
-              <TableHead>Постачальник / причина</TableHead>
-              <TableHead className="text-right">Позицій</TableHead>
+              {many && <TableHead className={hidePlace}>Точка</TableHead>}
+              <TableHead className={hideWho}>Постачальник / причина</TableHead>
+              <TableHead className={cn('text-right', hideCount)}>Позицій</TableHead>
               <TableHead className="text-right">Сума</TableHead>
-              <TableHead>Склав</TableHead>
+              <TableHead className={hideAuthor}>Склав</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -795,24 +802,33 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
                     className="cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
                   >
                     <TableCell className="tabular-nums">{dateFormat.format(at)}</TableCell>
-                    <TableCell className="tabular-nums">{timeFormat.format(at)}</TableCell>
+                    <TableCell className={cn('tabular-nums', hideTime)}>{timeFormat.format(at)}</TableCell>
                     <TableCell className="font-mono tabular-nums">{doc.number ?? '—'}</TableCell>
                     {/* від лівого краю: по центру значки стояли «драбинкою» (власник 2026-12-17) */}
                     <TableCell data-align="start">
                       {/* іконка → тип → «чернетка», 8px */}
                       <div className="flex items-center gap-2">
-                        <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
-                        <span className="font-medium">{docLabel(doc, side)}</span>
-                        {status && <Badge variant={action ? 'default' : 'outline'}>{status}</Badge>}
+                        <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                        <div className="flex min-w-0 flex-col gap-1">
+                          <span className="flex items-center gap-2">
+                            <span className="font-medium">{docLabel(doc, side)}</span>
+                            {status && <Badge variant={action ? 'default' : 'outline'}>{status}</Badge>}
+                          </span>
+                          {/* стовпці «Точка» й «Постачальник / причина» сховано — те саме дрібно під назвою */}
+                          <span className={cn('hidden text-xs whitespace-normal text-muted-foreground', many ? '@max-[53rem]:block' : '@max-[46rem]:block')}>
+                            {many && <span className="hidden @max-[40rem]:inline">{placeText(doc)} · </span>}
+                            {who}
+                          </span>
+                        </div>
                       </div>
                     </TableCell>
-                    {many && <TableCell className="font-medium">{placeText(doc)}</TableCell>}
-                    <TableCell className={cn('whitespace-normal', !(doc.supplier || doc.reason || side) && 'text-muted-foreground')}>{who}</TableCell>
-                    <TableCell className="text-right tabular-nums">{doc.lines.length}</TableCell>
+                    {many && <TableCell className={cn('font-medium', hidePlace)}>{placeText(doc)}</TableCell>}
+                    <TableCell className={cn('whitespace-normal', hideWho, !(doc.supplier || doc.reason || side) && 'text-muted-foreground')}>{who}</TableCell>
+                    <TableCell className={cn('text-right tabular-nums', hideCount)}>{doc.lines.length}</TableCell>
                     <TableCell className="text-right tabular-nums">
                       <DocSum money={docMoney(doc, currencies, rates, roundingOf(network))} />
                     </TableCell>
-                    <TableCell>{doc.authorName}</TableCell>
+                    <TableCell className={hideAuthor}>{doc.authorName}</TableCell>
                   </TableRow>
                 )
               })}

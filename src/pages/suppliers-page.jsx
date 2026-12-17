@@ -161,7 +161,6 @@ export function SuppliersPage() {
 
   return (
     <StoreLayout
-      overlay
       hasPanel={Boolean(selected)}
       panel={
         <SidePanel

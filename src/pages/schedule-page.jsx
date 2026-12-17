@@ -406,10 +406,10 @@ function CellTime({ s, compact, className }) {
 // точка цілодобова, а свого графіка немає — годин не знаємо
 const noHours = (day) => day.shifts.length > 0 && day.shifts.every((s) => s.allDay)
 
-/** Тло плитки: вихідний — без тла; changed — день, змінений окремо від постійного графіка. */
+/** Тло плитки: вихідний — сіре (власник 2026-12-17: «выходные должны быть с фоном а не пустые»); changed — день, змінений окремо від постійного графіка. */
 const cellTone = (day, places, changed) => {
-  if (day.kind === 'work') return noHours(day) ? 'bg-gs-a100' : changed ? 'bg-gs-amber/15' : places.get(day.shifts[0]?.at)?.tone.chip ?? 'bg-gs-a200'
-  return { vacation: 'bg-gs-amber/15', sick: 'bg-gs-red-fg/12', away: 'bg-gs-a200' }[day.kind] ?? 'hover:bg-gs-a100'
+  if (day.kind === 'work') return noHours(day) ? 'bg-gs-a200' : changed ? 'bg-gs-amber/15' : places.get(day.shifts[0]?.at)?.tone.chip ?? 'bg-gs-a200'
+  return { vacation: 'bg-gs-amber/15', sick: 'bg-gs-red-fg/12', away: 'bg-gs-a200' }[day.kind] ?? 'bg-gs-a100'
 }
 
 /**
@@ -431,7 +431,7 @@ function MonthCell({ dayKey, day, changed, asked, places, selected, chosen, toda
         'flex min-w-0 flex-col overflow-hidden rounded-[1rem] outline-none transition-[opacity,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
         compact ? 'min-h-13 items-center justify-center gap-0.5 px-0.5 py-1' : 'min-h-19 justify-between gap-1 px-3 py-2 text-left',
         asked ? 'bg-gs-amber/15' : chosen ? 'bg-gs-accent/25' : cellTone(day, places, changed),
-        locked ? !asked && 'opacity-40' : (asked || day.kind !== 'off') && 'hover:opacity-80',
+        locked ? !asked && 'opacity-40' : 'hover:opacity-80',
         // жовтий день, який саме обирають (власник пропонує інші дні), — теж із синьою рамкою
         chosen || (!asked && selected) ? 'ring-2 ring-gs-accent ring-inset' : asked && 'ring-2 ring-gs-amber ring-inset'
       )}
@@ -853,7 +853,7 @@ function MonthPage({ network, userId, editable = false, self = false }) {
     />
   ) : null
   return (
-    <StoreLayout overlay={edit ? false : 'form'} hasPanel={(edit || Boolean(selected)) && !blank} panel={panel} header={name ? <Breadcrumbs items={[{ label: 'Графік', to: schedulePath(network.id) }, { label: name }]} /> : undefined}>
+    <StoreLayout hasPanel={(edit || Boolean(selected)) && !blank} panel={panel} header={name ? <Breadcrumbs items={[{ label: 'Графік', to: schedulePath(network.id) }, { label: name }]} /> : undefined}>
       <div data-glass-body="" className="flex flex-col gap-3">
         {blank ? (
           <>

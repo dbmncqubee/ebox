@@ -415,7 +415,6 @@ function Receipts({ network, stores, picker = null, away = null }) {
 
   return (
     <StoreLayout
-      overlay
       hasPanel={Boolean(selected)}
       panel={
         <SidePanel
@@ -521,7 +520,7 @@ function Receipts({ network, stores, picker = null, away = null }) {
           empty={visible.length === 0 ? 'Подій поки немає' : trimmed ? 'Нічого не знайдено' : 'За цей період подій немає'}
         />
       ) : (
-      <div ref={frameRef} className={TABLE_FRAME}>
+      <div ref={frameRef} className={`${TABLE_FRAME} rows-clip`}>
         <Table>
           <TableHeader>
             <TableRow>
@@ -595,6 +594,8 @@ function Receipts({ network, stores, picker = null, away = null }) {
                       <div className="flex flex-wrap items-center justify-center gap-2">
                         <span className={cn(opens && 'font-medium text-foreground')}>{eventTitle(event)}</span>
                         {badgesOf(event)}
+                        {/* стовпець «Точка» сховано — те саме дрібно під назвою */}
+                        {many && <span className="hidden w-full text-center text-xs text-muted-foreground @max-[43rem]:block">{storeName(event)}</span>}
                       </div>
                     </TableCell>
                     {many && (
