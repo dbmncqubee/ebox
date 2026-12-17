@@ -15,6 +15,7 @@ import { Pill, PillRow } from '@/components/pill'
 import { QuantityStepper } from '@/components/quantity-stepper'
 import { AskPanel, OfferCard, RequestCard, RequestPanel } from '@/components/schedule/day-requests'
 import { Dot, nowText, overlaps, ShiftsFields, shiftsError } from '@/components/schedule/shifts-fields'
+import { AddButton, nextRange, RangeBar, RangeMenu, RangePanel, S, ShiftPage, ShiftPick, shiftName, ShiftsPage, StoreShifts, V } from '@/components/schedule/range-mock'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { SummaryList, SummaryRow } from '@/components/summary'
 import { Button } from '@/components/ui/button'
@@ -115,6 +116,7 @@ export function SchedulePage() {
   if (section === 'people' && a) return <MonthPage network={network} userId={a} editable self={a === self} />
   if (section === 'places' && a === 'network' && !b) return <NetworkHoursPage network={network} />
   if (section === 'places' && (a === 'stores' || a === 'warehouses') && b) return <PointHoursPage network={network} kind={a} itemId={b} />
+  if (S && section === 'shifts') return a ? <ShiftMockPage network={network} id={a} /> : <ShiftsMockPage network={network} />
   if (section === 'places' && !a) return <PlacesPage network={network} />
   if (section) return <Navigate to={schedulePath(network.id)} replace />
   return <PeoplePage network={network} />
@@ -128,10 +130,43 @@ function OwnerTabs({ network, value }) {
       <Pill selected={value === 'people'} onClick={() => navigate(schedulePath(network.id))}>
         Працівники
       </Pill>
+      {S === '1' && (
+        <Pill selected={value === 'shifts'} onClick={() => navigate(schedulePath(network.id, 'shifts'))}>
+          Зміни
+        </Pill>
+      )}
       <Pill selected={value === 'places'} onClick={() => navigate(schedulePath(network.id, 'places'))}>
         {soloOf(network) ? (soloOf(network).kind === 'stores' ? 'Магазин' : 'Склад') : 'Магазини й склади'}
       </Pill>
     </PillRow>
+  )
+}
+
+function ShiftsMockPage({ network }) {
+  const navigate = useNavigate()
+  const [adding, setAdding] = useState(false)
+  return (
+    <StoreLayout header={
+        <div className="flex min-w-0 justify-between gap-3 max-sm:flex-col">
+          <OwnerTabs network={network} value="shifts" />
+          <span className="flex justify-end">
+            <AddButton onClick={() => setAdding(true)} />
+          </span>
+        </div>
+      }>
+      <h1 className="sr-only">Графік · Зміни</h1>
+      <div data-glass-body="" className={cn(PAGE, 'gap-3')}>
+        <ShiftsPage adding={adding} setAdding={setAdding} places={placeMap(network)} onOpen={(s) => navigate(schedulePath(network.id, 'shifts', s.id))} />
+      </div>
+    </StoreLayout>
+  )
+}
+function ShiftMockPage({ network, id }) {
+  return (
+    <div className={PAGE}>
+      <SettingsHeader title="Повний день" crumbs={[{ label: 'Графік', to: schedulePath(network.id) }, { label: 'Зміни', to: schedulePath(network.id, 'shifts') }, { label: 'Повний день' }]} />
+      <ShiftPage id={id} places={placeMap(network)} />
+    </div>
   )
 }
 
@@ -272,7 +307,7 @@ function PointHoursPage({ network, kind, itemId }) {
         title={item.name}
         crumbs={[{ label: 'Графік', to: schedulePath(network.id) }, { label: soloOf(network) ? (kind === 'stores' ? 'Магазин' : 'Склад') : 'Магазини й склади', to: schedulePath(network.id, 'places') }, { label: item.name }]}
       />
-      <Blocks blocks={[{ title: 'Години роботи', untitled: true, content: <PointHoursSection network={network} kind={kind} item={item} /> }]} />
+      <Blocks blocks={[{ title: 'Години роботи', untitled: S !== '2', content: <PointHoursSection network={network} kind={kind} item={item} /> }, S === '2' && { title: 'Зміни', content: <StoreShifts places={placeMap(network)} at={item.id} /> }]} />
     </div>
   )
 }
@@ -379,23 +414,24 @@ function MonthCell({ dayKey, day, changed, asked, places, selected, chosen, toda
   return (
     <button
       type="button"
+      data-day={dayKey}
       onClick={() => onPick(dayKey)}
       aria-pressed={selected}
       aria-current={today ? 'date' : undefined}
       aria-label={`${longLabel(dayKey)}: ${label}${changed ? ' (змінено)' : ''}${asked ? ', запит чекає відповіді' : ''}`}
       className={cn(
         'flex min-w-0 flex-col overflow-hidden rounded-[1rem] outline-none transition-[opacity,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
-        compact ? 'min-h-13 items-center justify-center gap-0.5 px-0.5 py-1' : 'min-h-21 justify-between gap-1 px-3 py-2.5 text-left',
-        asked ? 'bg-gs-amber/15' : cellTone(day, places, changed),
+        compact ? 'min-h-13 items-center justify-center gap-0.5 px-0.5 py-1' : cn(V ? 'min-h-19' : 'min-h-21', 'justify-between gap-1 px-3 py-2 text-left'),
+        asked ? 'bg-gs-amber/15' : V && chosen ? 'bg-gs-accent/25' : cellTone(day, places, changed),
         (asked || day.kind !== 'off') && 'hover:opacity-80',
         // жовтий день, який саме обирають (власник пропонує інші дні), — теж із синьою рамкою
-        chosen || (!asked && (selected || (compact && today))) ? 'ring-2 ring-gs-accent ring-inset' : asked && 'ring-2 ring-gs-amber ring-inset'
+        chosen || (!asked && (selected || (compact && today && !V))) ? 'ring-2 ring-gs-accent ring-inset' : asked && 'ring-2 ring-gs-amber ring-inset'
       )}
     >
       <span
         className={cn(
           'text-sm font-semibold tabular-nums',
-          today && !compact ? 'accent-fill -mt-1 -ml-1.5 flex size-7 items-center justify-center rounded-full' : day.kind === 'off' ? 'text-muted-foreground' : 'text-foreground'
+          today && compact && V ? 'accent-fill flex size-6 items-center justify-center rounded-full' : today && !compact ? 'accent-fill -mt-1 -ml-1.5 flex size-7 items-center justify-center rounded-full' : day.kind === 'off' ? 'text-muted-foreground' : 'text-foreground'
         )}
       >
         {dayNum(dayKey)}
@@ -404,6 +440,7 @@ function MonthCell({ dayKey, day, changed, asked, places, selected, chosen, toda
         <span className={cn('truncate font-semibold text-gs-amber-fg', compact ? 'max-w-full text-[11px] leading-tight' : 'text-sm')}>{asked === 'offer' ? (compact ? '?' : 'нове') : 'запит'}</span>
       ) : work ? (
         <span className={cn('flex min-w-0 flex-col', compact && 'items-center')}>
+          {V && !compact && shiftName(day.shifts[0]) && <span className="truncate text-xs text-muted-foreground">{shiftName(day.shifts[0])}</span>}
           {(noHours(day) ? day.shifts.slice(0, 1) : day.shifts).map((s, i) => (
             // колір часу — колір точки; змінений день — жовтий
             <CellTime key={i} s={s} compact={compact} className={noHours(day) ? 'text-muted-foreground' : changed ? 'text-gs-amber-fg' : places.get(s.at)?.tone.text} />
@@ -714,6 +751,8 @@ function MonthPage({ network, userId, editable = false, self = false }) {
   const selected = /^\d{4}-\d{2}-\d{2}$/.test(params.get('day') ?? '') ? params.get('day') : null
   const [month, setMonth] = useState(() => parts(selected ?? now.date).slice(0, 2))
   const [planning, setPlanning] = useState(false)
+  const [sel, setSel] = useState(null)
+  const [form, setForm] = useState(null)
   const placeNow = useRef(null)
   // запити на вихідний цієї людини, що чекають відповіді; asking — відкрито кнопкою «Попросити вихідний» (теж в адресі: сповіщення
   // відкриває свій день і закриває форму); range — дні, які саме обирають
@@ -748,9 +787,9 @@ function MonthPage({ network, userId, editable = false, self = false }) {
   const days = monthDays(network, userId, placeIds, month)
   const rule = ruleOf(network, userId, placeIds, places, now.date)
   const thisMonth = month[0] === parts(now.date)[0] && month[1] === parts(now.date)[1]
-  const change = editable ? (
+  const change = V && sel ? null : editable ? (
     <Button onClick={() => setPlanning(true)}>Змінити графік</Button>
-  ) : (
+  ) : V ? null : (
     <Button onClick={openAsk}>
       <CalendarPlus aria-hidden="true" />
       Попросити вихідний
@@ -768,7 +807,14 @@ function MonthPage({ network, userId, editable = false, self = false }) {
   placeNow.current = place
   const done = (key) => placeNow.current === place && pick(wide ? key : null)
   const shared = { network, places, today: now.date, onRange: setRange, onClose: () => pick(null) }
-  const panel = blank ? null : asking ? (
+  const about = { network, userId, placeIds, places }
+  const clearSel = () => {
+    setSel(null)
+    setForm(null)
+  }
+  const panel = blank ? null : V && sel && form ? (
+    <RangePanel sel={sel} kind={form} onKind={setForm} owner={editable} self={self} about={about} mine={schedulePlacesOf(network, userId)} onBack={() => setForm(null)} onClose={clearSel} />
+  ) : V && !request ? null : asking ? (
     <AskPanel {...shared} userId={userId} placeIds={placeIds} dayKey={askFrom()} free onSent={done} />
   ) : request ? (
     <RequestPanel key={`${request.id}.${request.rev}`} {...shared} request={request} person={person} onDone={(key) => done(key ?? selected)} />
@@ -790,7 +836,7 @@ function MonthPage({ network, userId, editable = false, self = false }) {
     />
   )
   return (
-    <StoreLayout overlay="form" hasPanel={(Boolean(selected) || asking) && !blank} panel={panel} header={name ? <Breadcrumbs items={[{ label: 'Графік', to: schedulePath(network.id) }, { label: name }]} /> : undefined}>
+    <StoreLayout overlay="form" hasPanel={V ? Boolean((sel && form) || request) : (Boolean(selected) || asking) && !blank} panel={panel} header={name ? <Breadcrumbs items={[{ label: 'Графік', to: schedulePath(network.id) }, { label: name }]} /> : undefined}>
       <div data-glass-body="" className="flex flex-col gap-3">
         {blank ? (
           <>
@@ -828,7 +874,8 @@ function MonthPage({ network, userId, editable = false, self = false }) {
                 </span>
               )}
             </div>
-            <MonthGrid month={month} days={days} places={places} selected={asking ? null : selected} range={range} requests={requests} now={now} compact={!wide} onPick={(key) => pick(key === selected && !asking ? null : key)} />
+            <MonthGrid month={month} days={days} places={places} selected={asking ? null : selected} range={V ? sel : range} requests={requests} now={now} compact={!wide} onPick={(key) => (V && !requestOn(requests, key) ? (setForm(null), setSel(nextRange(sel, key))) : pick(key === selected && !asking ? null : key))} />
+            {V === 'c' && <RangeMenu sel={form ? null : sel} about={about} onAct={setForm} onClear={clearSel} />}
             <div className="flex flex-wrap items-end justify-between gap-3 empty:hidden">
               {wide && <MonthFigures days={days} className="pt-1" />}
               <Legend days={days} places={places} />
@@ -838,6 +885,7 @@ function MonthPage({ network, userId, editable = false, self = false }) {
           </>
         )}
       </div>
+      {(V === 'a' || V === 'b') && !blank && !form && !request && <RangeBar sel={sel} wide={wide} owner={editable} about={about} onAct={setForm} onClear={clearSel} />}
       {planning && <PlanDialog network={network} userId={userId} name={name} places={places} placeIds={placeIds} now={now} onClose={() => setPlanning(false)} />}
     </StoreLayout>
   )
@@ -1282,7 +1330,7 @@ function PlanDialog({ network, userId, name, places, placeIds, now, onClose }) {
               }
             />
           )}
-          {tpl === 'week' ? <WeekRows week={week} onChange={setWeek} mine={mine} places={places} spare={start.spare} /> : <ShiftsFields id="plan" shifts={shifts} onChange={setShifts} mine={mine} places={places} />}
+          {tpl === 'week' ? <WeekRows week={week} onChange={setWeek} mine={mine} places={places} spare={start.spare} /> : S ? <ShiftPick id="plan" value={shifts} onChange={setShifts} mine={mine} places={places} canAdd wide /> : <ShiftsFields id="plan" shifts={shifts} onChange={setShifts} mine={mine} places={places} />}
           <SettingRow label={turns ? 'Перший робочий день' : 'З якого дня'} control={<DateField id="plan-from" value={parseIso(from)} onChange={(d) => d && setFrom(isoOf(d))} title={turns ? 'Перший робочий день' : 'З якого дня'} />} />
           <SettingRow
             label="Доки діє"

@@ -290,7 +290,7 @@ function coverOf(network, userId, proposal, places) {
 const SHOWN = 7
 const byDay = (a, b) => (a.key < b.key ? -1 : 1)
 
-function Cover({ network, userId, proposal, places }) {
+export function Cover({ network, userId, proposal, places }) {
   const all = coverOf(network, userId, proposal, places)
   if (!all.length) return <p className="text-sm text-muted-foreground">За графіком у ці дні не працює</p>
   // довга відпустка — спершу дні, коли нікого
