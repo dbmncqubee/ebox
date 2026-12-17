@@ -1,6 +1,6 @@
-import { useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useDeferredValue, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { matchPath, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, LogOut, Package, Plus, Receipt, Settings, Settings2, Store, UserRound, Warehouse, Zap } from 'lucide-react'
+import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, LogOut, Package, PanelLeftClose, PanelLeftOpen, Plus, Receipt, Settings, Settings2, Store, UserRound, Warehouse, Zap } from 'lucide-react'
 
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { ScanButton } from '@/components/scan-button'
@@ -51,6 +51,7 @@ import { MessagePage } from '@/components/page'
  * (lib/settings-menu): у «Мережі» — сама мережа й під нею її магазини та склади; назва й видалення — на їхніх сторінках (варіант «В»).
  *   ПК (від 1280px)      — LivePanel 304px: пошук і хмара → плитка «бізнес · де я працюю» → «Каса» головною кнопкою → розділи
  *                          групами з назвами → профіль, сповіщення, блокування, свої налаштування одним рядком;
+ *                          Згорнута (власник 2026-12-17, варіант C) — лише значки, 64px: та сама панель, nav[data-thin], назви — для читачів екрана;
  *   планшет (1024–1279)  — CompactPanel 88px: кнопка місця (відкриває ту саму панель) → розділи значками з підписами;
  *   телефон (до 1024)    — шапка «де працюю» → шторка (робоче місце, бізнеси) і нижні вкладки + «Ще».
  */
@@ -240,16 +241,21 @@ function useMenuSearch(input) {
 /* ---------- частини ---------- */
 
 // назва групи — 12px звичайними літерами, сірим; над групою — тонка лінія (вигляд «1 · Чіткі групи», рішення власника 2026-12-03)
-const GROUP_TITLE = 'flex h-8 shrink-0 items-end px-3.5 pb-1 text-2xs font-bold tracking-wider text-muted-foreground uppercase'
+const GROUP_TITLE = 'flex h-8 shrink-0 items-end px-3.5 pb-1 group-data-[compact]/menu:px-3 text-2xs font-bold tracking-wider text-muted-foreground uppercase'
+
+// згорнута панель (data-thin): назви не видно (місця немає), але читач екрана їх чує. data-compact — той самий режим, і коли панель
+// виїхала: поле ліворуч 12px, а не 14 — значки стоять рівно там, де були
+const THIN_HIDE = 'group-data-[thin]/menu:sr-only'
 
 function MenuLink({ item, pathname, count = 0, onNavigate }) {
   const active = isCurrent(pathname, item)
   return (
-    <NavLink to={item.to} end={item.end} aria-current={active ? 'page' : undefined} onClick={onNavigate} className={cn(NAV_ITEM, item.sub && 'h-8 pl-9', active ? NAV_ITEM_ACTIVE : NAV_ITEM_IDLE)}>
+    <NavLink to={item.to} end={item.end} aria-current={active ? 'page' : undefined} onClick={onNavigate} className={cn(NAV_ITEM, 'relative group-data-[thin]/menu:w-10 group-data-[compact]/menu:pl-3', item.sub && 'h-8 pl-9', active ? NAV_ITEM_ACTIVE : NAV_ITEM_IDLE)}>
       <item.icon aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate">{item.label}</span>
-      {item.sub && <span className="max-w-32 truncate text-xs font-normal text-muted-foreground">{item.sub}</span>}
-      <CountBadge count={count} />
+      <span className={cn('min-w-0 flex-1 truncate', THIN_HIDE)}>{item.label}</span>
+      {item.sub && <span className={cn('max-w-32 truncate text-xs font-normal text-muted-foreground', THIN_HIDE)}>{item.sub}</span>}
+      <CountBadge count={count} className={THIN_HIDE} />
+      {count > 0 && <span aria-hidden="true" className="absolute top-2.5 right-2.5 hidden size-2 rounded-full bg-destructive ring-2 ring-sidebar group-data-[thin]/menu:block" />}
     </NavLink>
   )
 }
@@ -260,7 +266,8 @@ function MenuGroups({ groups, pathname, badge, onNavigate, line = false }) {
     // пункти групи — через 12px, як і від краю панелі до кнопок (власник 2026-12-03: «відступи між кнопками такі самі, як від країв,
     // як було»; «Чіткі групи» стискали до 2px); група з назвою чи після іншої — з лінією згори і 12px під нею
     <div key={group.key} role={group.title ? 'group' : undefined} aria-label={group.title} className={cn('flex flex-col gap-3', (group.title || i > 0 || line) && 'border-t border-gs-line pt-3')}>
-      {group.title && <div className={GROUP_TITLE}>{group.title}</div>}
+      {/* згорнута — місце назви лишається порожнім: значки не зсуваються, коли панель виїжджає */}
+      {group.title && <div className={GROUP_TITLE}><span className={THIN_HIDE}>{group.title}</span></div>}
       {group.items.map((item) => (
         <MenuLink key={item.key} item={item} pathname={pathname} count={badge(item)} onNavigate={onNavigate} />
       ))}
@@ -334,14 +341,14 @@ function PlaceTile({ networks, network, onNavigate }) {
   const content = (
     <>
       <BusinessIcon network={network} className="size-4 shrink-0 text-muted-foreground" />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <span className={cn('flex min-w-0 flex-1 flex-col gap-0.5', THIN_HIDE)}>
         <span className="truncate text-sm font-medium">{label}</span>
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
           {sells && place.shiftOpen && <span aria-label="Зміна відкрита" role="img" className="size-1.5 shrink-0 rounded-full bg-gs-green" />}
           <span className="truncate">{sub}</span>
         </span>
       </span>
-      <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-data-[thin]/menu:hidden" />
     </>
   )
   const box = 'flex min-h-14 w-full items-center gap-3 rounded-md px-3.5 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'
@@ -349,11 +356,11 @@ function PlaceTile({ networks, network, onNavigate }) {
     <div className="flex shrink-0 flex-col gap-2">
       <DropdownMenu onOpenChange={() => setError('')}>
         <DropdownMenuTrigger asChild>
-          <button type="button" aria-label={`${label}, ${sub}. Мережа і робоче місце`} className={cn(box, 'transition-colors hover:bg-gs-a200 focus-visible:bg-gs-a200 aria-expanded:bg-gs-a200')}>
+          <button type="button" aria-label={`${label}, ${sub}. Мережа і робоче місце`} className={cn(box, 'group-data-[compact]/menu:pl-3 transition-colors hover:bg-gs-a200 focus-visible:bg-gs-a200 aria-expanded:bg-gs-a200')}>
             {content}
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent side="bottom" align="start" className="max-h-[70vh] w-(--radix-dropdown-menu-trigger-width) overflow-y-auto">
+        <DropdownMenuContent side="bottom" align="start" className="max-h-[70vh] w-(--radix-dropdown-menu-trigger-width) min-w-64 overflow-y-auto">
           {(stores.length > 0 || place.locked) && (
             <>
               <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{lockText || 'Моє робоче місце'}</DropdownMenuLabel>
@@ -409,7 +416,7 @@ function PlaceTile({ networks, network, onNavigate }) {
         </DropdownMenuContent>
       </DropdownMenu>
       {error && (
-        <p role="alert" className="px-1 text-xs text-destructive">
+        <p role="alert" className={cn('px-1 text-xs text-destructive', THIN_HIDE)}>
           {error}
         </p>
       )}
@@ -435,13 +442,13 @@ function PlaceTile({ networks, network, onNavigate }) {
 const ICON_BUTTON = cn(buttonVariants({ variant: 'secondary', size: 'icon' }), 'relative')
 
 /** Шестерня внизу — лише налаштування самої людини (рішення власника 2026-11-25). */
-function SettingsButton({ onNavigate, className }) {
+function SettingsButton({ onNavigate, className, side = 'top' }) {
   const openAccountSettings = useAccountSettings()
   // справа в налаштуваннях (ключ касира, оновлення програми) — червона крапка, поки не зроблено (і коли сповіщення сховали)
   const { total: dots, first } = useSettingsDots()
   const label = dots ? 'Мої налаштування · є що зробити' : 'Мої налаштування'
   return (
-    <Hint label={label} side="top">
+    <Hint label={label} side={side}>
       <button
         type="button"
         aria-haspopup="dialog"
@@ -460,7 +467,7 @@ function SettingsButton({ onNavigate, className }) {
 }
 
 /** Низ панелі одним рядком; відступи — ті самі 12px, що й у панелі над ним, від країв і між кнопками (власник 2026-12-03): профіль (аватар 24, ім’я) → «Сповіщення» → «Заблокувати» (спільний пристрій) → «Мої налаштування». */
-function PanelFooter({ onNavigate }) {
+function PanelFooter({ onNavigate, thin = false }) {
   const notifications = useVisibleNotifications().list.length
   // «Що нового» ще не відкривали — синя крапка на дзвіночку (сам рядок — угорі «Сповіщень»)
   const whatsNew = useWhatsNewUnseen()
@@ -470,11 +477,15 @@ function PanelFooter({ onNavigate }) {
     onNavigate?.()
     fn()
   }
+  const side = thin ? 'right' : 'top'
   const notesLabel = (notifications > 0 ? `Сповіщення: ${notifications}` : 'Сповіщення') + (whatsNew ? ' · є нове в EBox' : '')
   return (
-    <div className="flex shrink-0 items-center gap-3 border-t border-gs-line p-3">
-      <ProfileMenu onNavigate={onNavigate} />
-      <Hint label={notesLabel} side="top">
+    // згорнута панель — ті самі кнопки стовпчиком, профіль унизу (data-menu-still — від наведення на них панель не виїжджає)
+    <div data-menu-still="" className={cn('flex shrink-0 items-center gap-3 border-t border-gs-line p-3', thin && 'flex-col items-start')}>
+      {/* key: профіль — той самий і вгорі рядка, і внизу стовпчика: його вікна («Вийти…», ПІН) не зникають, коли панель ховається */}
+      {!thin && <ProfileMenu key="profile" onNavigate={onNavigate} />}
+      {thin && <ActivityButton compact />}
+      <Hint label={notesLabel} side={side}>
         <button type="button" aria-haspopup="dialog" aria-label={notesLabel} className={icon} onClick={run(openNotifications)}>
           <Bell aria-hidden="true" />
           <CountBadge count={notifications} className="absolute -top-0.5 -right-0.5 h-4.5 min-w-4.5 px-1 text-2xs" />
@@ -482,13 +493,14 @@ function PanelFooter({ onNavigate }) {
         </button>
       </Hint>
       {canLock && (
-        <Hint label="Заблокувати" side="top">
+        <Hint label="Заблокувати" side={side}>
           <button type="button" aria-label="Заблокувати" className={icon} onClick={run(lockDevice)}>
             <Lock aria-hidden="true" />
           </button>
         </Hint>
       )}
-      <SettingsButton onNavigate={onNavigate} className={icon} />
+      <SettingsButton onNavigate={onNavigate} className={icon} side={side} />
+      {thin && <ProfileMenu key="profile" compact onNavigate={onNavigate} />}
     </div>
   )
 }
@@ -547,7 +559,7 @@ function SearchInput({ query, setQuery, results, go, className, placeholder = '�
  * Розділи ПК не вміщаються на невисокому екрані (власник 2026-12-16): відкритий розділ сам прокручується у видиме, а поки нижче
  * є ще — низ списку м’яко тане. → [ref, чи є ще нижче]
  */
-function useOpenInView(pathname) {
+function useOpenInView(pathname, compact) {
   const ref = useRef(null)
   const [more, setMore] = useState(false)
   useEffect(() => {
@@ -571,12 +583,50 @@ function useOpenInView(pathname) {
     const row = open.getBoundingClientRect()
     if (row.top < box.top) list.scrollTop -= box.top - row.top + 12
     else if (row.bottom > box.bottom - 44) list.scrollTop += row.bottom - box.bottom + 56 // 44px — де низ тане
-  }, [pathname])
+    // compact — щойно згорнули: низ став вищим і міг закрити відкритий розділ
+  }, [pathname, compact])
   return [ref, more]
 }
 
-/** Ліва панель ПК (і висувна панель планшета): пошук → місце → «Каса» → розділи → низ. */
-export function LivePanel({ onNavigate, className, focusSearch = false }) {
+/** Згорнута панель виїхала: низ став нижчим, список — вищим. Значки лишаються там, де були, навіть коли список прогорнуто до кінця. */
+function useSteadyList(ref, thin, compact) {
+  const was = useRef(null)
+  useEffect(() => {
+    const list = ref.current
+    if (!thin || !list) return
+    const note = () => {
+      was.current = { height: list.clientHeight, top: list.scrollTop }
+    }
+    note()
+    const watch = new ResizeObserver(note)
+    watch.observe(list)
+    list.addEventListener('scroll', note, { passive: true })
+    return () => {
+      watch.disconnect()
+      list.removeEventListener('scroll', note)
+    }
+  }, [ref, thin])
+  useLayoutEffect(() => {
+    const list = ref.current
+    if (thin || !list || !was.current) return
+    const { height, top } = was.current
+    was.current = null
+    // панель розгорнули назовсім — запас знизу не потрібен
+    if (!compact) return
+    list.style.paddingBottom = `${12 + Math.max(0, list.clientHeight - height)}px`
+    list.scrollTop = top
+    return () => {
+      list.style.paddingBottom = ''
+    }
+  }, [ref, thin, compact])
+}
+
+/**
+ * Ліва панель ПК (і висувна панель планшета): пошук → місце → «Каса» → розділи → низ.
+ * thin — згорнута до значків; onOpen — виїхати повною (Ctrl+K у згорнутій); compact / onCompact — режим і кнопка, що його перемикає
+ * (components/app/app-sidebar.jsx); у висувній панелі планшета кнопки немає.
+ */
+export function LivePanel({ onNavigate, className, focusSearch = false, thin = false, onOpen, compact = false, onCompact }) {
   const { networks, pathname, network, workplace, groups } = useBusiness()
   const badge = useBadges(networks, network, workplace.storeId)
   const navigate = useNavigate()
@@ -586,35 +636,59 @@ export function LivePanel({ onNavigate, className, focusSearch = false }) {
     searchRef.current?.focus()
     searchRef.current?.select()
   }
-  useSearchShortcut(focus)
+  const wantSearch = useRef(false)
+  useSearchShortcut(() => {
+    if (!thin) return focus()
+    wantSearch.current = true
+    onOpen?.()
+  })
+  useEffect(() => {
+    // сховалась — пошук порожній; виїхала з Ctrl+K — курсор у пошуку
+    if (thin) setQuery('')
+    else if (wantSearch.current) focus()
+    wantSearch.current = false
+  }, [thin])
   useEffect(() => {
     if (focusSearch) focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const results = useMenuSearch(query)
   const { rest, bottom } = splitGroups(groups)
-  const [listRef, more] = useOpenInView(pathname)
+  const [listRef, more] = useOpenInView(pathname, compact)
+  useSteadyList(listRef, thin, compact)
   const done = () => {
     setQuery('')
     onNavigate?.()
   }
   return (
-    <nav aria-label="Меню" className={cn('surface-host glass-panel flex w-76 shrink-0 flex-col border-e border-gs-line', className)}>
+    <nav aria-label="Меню" data-thin={thin ? '' : undefined} data-compact={compact ? '' : undefined} className={cn('group/menu surface-host glass-panel flex w-76 shrink-0 flex-col border-e border-gs-line', className)}>
       <div className="flex shrink-0 flex-col gap-3 p-3">
-        <div className="flex items-center gap-3">
-          <SearchInput
-            query={query}
-            setQuery={setQuery}
-            results={results}
-            go={(to) => {
-              done()
-              navigate(to)
-            }}
-            className="flex-1"
-            inputRef={searchRef}
-            placeholder={`Пошук · ${SEARCH_KEYS}`}
-          />
-          <ActivityButton />
+        {/* data-menu-still — з полями навколо: від кута екрана панель не виїжджає, і «Розгорнути» не тікає з-під миші */}
+        <div data-menu-still="" className="-m-3 flex items-center gap-3 p-3">
+          {!thin && (
+            <>
+              <SearchInput
+                query={query}
+                setQuery={setQuery}
+                results={results}
+                go={(to) => {
+                  done()
+                  navigate(to)
+                }}
+                className="flex-1"
+                inputRef={searchRef}
+                placeholder={`Пошук · ${SEARCH_KEYS}`}
+              />
+              <ActivityButton />
+            </>
+          )}
+          {onCompact && (
+            <Hint label={compact ? 'Розгорнути меню' : 'Згорнути меню'} side={thin ? 'right' : 'bottom'}>
+              <button type="button" aria-label={compact ? 'Розгорнути меню' : 'Згорнути меню'} className={ICON_BUTTON} onClick={() => onCompact(!compact)}>
+                {compact ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
+              </button>
+            </Hint>
+          )}
         </div>
         {/* key: інша мережа — плитка з нуля */}
         {!results && <PlaceTile key={network?.id ?? 'home'} networks={networks} network={network} onNavigate={onNavigate} />}
@@ -626,17 +700,19 @@ export function LivePanel({ onNavigate, className, focusSearch = false }) {
           <>
             {!network && <HomeMenu networks={networks} pathname={pathname} onNavigate={onNavigate} />}
             <MenuGroups groups={rest} pathname={pathname} badge={badge} onNavigate={onNavigate} line={!network} />
+            {/* у режимі значків — разом зі списком: окремо над низом він стрибав би, коли панель виїжджає (низ у неї нижчий) */}
+            {compact && bottom.length > 0 && <MenuGroups groups={bottom} pathname={pathname} badge={badge} onNavigate={onNavigate} line />}
           </>
         )}
       </div>
-      {!results && bottom.length > 0 && (
+      {!results && !compact && bottom.length > 0 && (
         <div className="flex shrink-0 flex-col gap-3 px-3 pb-3">
           {bottom[0].items.map((item) => (
             <MenuLink key={item.key} item={item} pathname={pathname} count={badge(item)} onNavigate={onNavigate} />
           ))}
         </div>
       )}
-      <PanelFooter onNavigate={onNavigate} />
+      <PanelFooter onNavigate={onNavigate} thin={thin} />
     </nav>
   )
 }

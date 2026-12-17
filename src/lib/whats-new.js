@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { ArrowLeftRight, BarChart3, Banknote, BellRing, CalendarClock, CalendarDays, CalendarPlus, Circle, Coins, Building2, FilePlus2, FileSpreadsheet, Globe, Layers, Mail, Monitor, PackageMinus, PanelRight, Pin, ReceiptText, RefreshCw, ScanLine, ShieldCheck, Smartphone, Store, Tag, Undo2, Zap } from 'lucide-react'
+import { ArrowLeftRight, BarChart3, Banknote, BellRing, CalendarClock, CalendarDays, CalendarPlus, Circle, Coins, Building2, FilePlus2, FileSpreadsheet, Globe, Layers, Mail, Monitor, PackageMinus, PanelLeftClose, PanelRight, Pin, ReceiptText, RefreshCw, ScanLine, ShieldCheck, Smartphone, Store, Tag, Undo2, Zap } from 'lucide-react'
 
 /**
  * «Що нового» (власник 2026-12-12, варіант A «Сторінка»): ОДНА стрічка оновлень для сайту, телефона й програми для Windows.
@@ -18,6 +18,14 @@ export const WHERE = {
 }
 
 export const WHATS_NEW = [
+  {
+    id: '2026-12-17-menu-compact',
+    date: '2026-12-17',
+    where: 'all',
+    icon: PanelLeftClose,
+    title: 'Меню ліворуч згортається',
+    text: 'Кнопка праворуч від пошуку лишає від меню самі значки — сторінці більше місця. Наведіть на них мишу, і меню виїде повністю. Пристрій пам’ятає ваш вибір. На телефоні все як було.',
+  },
   {
     id: '2026-12-17-side-panel',
     date: '2026-12-17',

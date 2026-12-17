@@ -487,6 +487,16 @@
 .table-scroll tbody tr {
   scroll-margin-top: calc(2.75rem + var(--glass-top, 0px));
 }
+/* ширина лівої панелі на ПК (components/app/app-sidebar.jsx): повна 304px, значки 64px, вузька з підписами 88px */
+body {
+  --menu-w: 19rem;
+}
+body:has([data-menu="thin"]) {
+  --menu-w: 4rem;
+}
+body:has([data-menu="narrow"]) {
+  --menu-w: 5.5rem;
+}
 /* таблиця, у якій на вузькій ширині ховаються крайні стовпці (відкрито панель праворуч): заокруглення вибраного рядка — самим рядком,
    бо клітинка, на якій воно висить (ui/table.jsx, first / last), може бути схована; 6px — прозора рамка клітинок */
 .rows-clip tbody tr {
