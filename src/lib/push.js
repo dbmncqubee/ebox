@@ -26,28 +26,17 @@ export function pushSupport() {
   return Notification.permission === 'denied' ? 'denied' : 'ready'
 }
 
-const HINT = 'ebox.shiftHint'
-/** Запропонувати ввімкнути («Графік» на телефоні): доки браузер не питав дозволу; iPhone — доки не відкрили пояснення. */
-export function pushHint() {
-  const support = pushSupport()
-  if (support === 'ready') return Notification.permission === 'default'
-  return support === 'ios-home' && localStorage.getItem(HINT) !== 'seen'
-}
-export function pushHintSeen() {
-  localStorage.setItem(HINT, 'seen')
-}
-
 const subscriptionOf = async () => (pushSupport() === 'ready' ? ((await (await navigator.serviceWorker.getRegistration('/'))?.pushManager.getSubscription()) ?? null) : null)
 
-/** Сповіщення ЦЬОГО пристрою (у кожного свої, власник 2026-12-17): { evening, at, changes, key, on }. */
+/** Сповіщення ЦЬОГО пристрою (у кожного свої, власник 2026-12-17): { key, on }. */
 export async function fetchShiftSettings() {
   if (isDesktopApp()) return call('/api/shift-notices/state', { app: true })
   const sub = await subscriptionOf().catch(() => null)
   const state = await call('/api/shift-notices/state', { endpoint: sub?.endpoint ?? '' })
   return { ...state, on: Boolean(sub && state.on && Notification.permission === 'granted') }
 }
-/** Змінити на цьому пристрої: { evening, at, changes, requests }, у програмі для Windows — ще й on. */
-export const saveShiftSettings = (patch) => call('/api/shift-notices/prefs', { ...patch, ...(isDesktopApp() ? { app: true } : {}) })
+/** Програма для Windows: увімкнути чи вимкнути на цьому комп’ютері. */
+export const saveAppNotices = (on) => call('/api/shift-notices/prefs', { app: true, on })
 
 const bytesOf = (key) => Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
 const sameKey = (a, b) => a && a.byteLength === b.byteLength && new Uint8Array(a).every((v, i) => v === b[i])

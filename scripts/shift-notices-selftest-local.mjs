@@ -74,11 +74,15 @@ const TURNS = net({ plans: [{ from: '2026-12-14', to: null, tpl: '2/2', days: [.
 same('постійний графік 2/2 — завтра робочий', say(TURNS, '2026-12-14'), ['Завтра на роботу', '09:00–21:00 · Центр'])
 same('постійний графік 2/2 — другий вихідний поспіль, мовчимо', say(TURNS, '2026-12-16'), null)
 same('робочий день завтра', say(own(), '2026-12-14'), ['Завтра на роботу', '09:00–18:00 · Центр'])
-same('перший вихідний — з наступною зміною', say(own(), '2026-12-18'), ['Завтра вихідний', 'Наступна зміна — понеділок, 21 грудня, 09:00–18:00'])
+same('перший вихідний — з наступною зміною', say(own(), '2026-12-18'), ['Вихідні 19–20 грудня', '2 дні. Наступна зміна — понеділок, 21 грудня, 09:00–18:00'])
+same('один вихідний — без дат', say(own({ '2026-12-15': { off: 'off' } }), '2026-12-14'), ['Завтра вихідний', 'Наступна зміна — середа, 16 грудня, 09:00–18:00'])
+same('2/2: вихідні через день від зміни', say(TURNS, '2026-12-15'), ['Вихідні 16–17 грудня', '2 дні. Наступна зміна — п’ятниця, 18 грудня, 09:00–21:00'])
+same('2/2: останній вихідний — про зміну', say(TURNS, '2026-12-17'), ['Завтра на роботу', '09:00–21:00 · Центр'])
+same('вихідні через межу місяця', say(own({ '2027-01-01': { off: 'off' } }), '2026-12-31'), ['Вихідні 1–3 січня', '3 дні. Наступна зміна — понеділок, 4 січня, 09:00–18:00'])
 same('другий вихідний поспіль — мовчимо', say(own(), '2026-12-19'), null)
 same('у неділю — про понеділок', say(own(), '2026-12-20'), ['Завтра на роботу', '09:00–18:00 · Центр'])
 const vacation = own(Object.fromEntries(['15', '16', '17', '18'].map((d) => [`2026-12-${d}`, { off: 'vacation' }])))
-same('перед відпусткою — одне', say(vacation, '2026-12-14'), ['Завтра відпустка', 'Наступна зміна — понеділок, 21 грудня, 09:00–18:00'])
+same('перед відпусткою — одне', say(vacation, '2026-12-14'), ['Відпустка і вихідні 15–20 грудня', '6 днів. Наступна зміна — понеділок, 21 грудня, 09:00–18:00'])
 same('посеред відпустки — мовчимо', say(vacation, '2026-12-15'), null)
 same('лікарняний — мовчимо', say(own({ '2026-12-15': { off: 'sick' } }), '2026-12-14'), null)
 same('день на два магазини', say(own({ '2026-12-15': { shifts: [{ at: 's2', from: '14:00', to: '20:00' }, { at: 's1', from: '08:00', to: '12:00' }] } }), '2026-12-14'), ['Завтра на роботу', '08:00–12:00 · Центр, 14:00–20:00 · Захід'])
@@ -103,9 +107,12 @@ same('інший магазин — з назвами', diff(own(), own({ '2026-
 same('вихідний замість зміни', diff(own(), own({ '2026-12-17': { off: 'off' } })), 'Чт, 17 грудня: вихідний замість 09:00–18:00')
 same('зміна замість вихідного', diff(own(), own({ '2026-12-19': { shifts: [{ at: 's1', from: '10:00', to: '15:00' }] } })), 'Сб, 19 грудня: 10:00–15:00 · Центр замість вихідного')
 const away = { ...own(), staffAccess: { u: { ...own().staffAccess.u, away: [{ from: '2026-12-15', to: '2026-12-18' }] } } }
-same('перед «Тимчасово не працює»', say(away, '2026-12-14')?.[0], 'Завтра ви не працюєте')
-check('«Тимчасово не працює» в змінах', /^Вт, 15 грудня: тимчасова перерва; Ср/.test(diff(own(), away)), diff(own(), away))
-check('багато днів — два й «ще»', /^Вт, 15 грудня: відпустка; Ср, 16 грудня: відпустка і ще 2 дні$/.test(diff(own(), vacation)), diff(own(), vacation))
+same('перед «Тимчасово не працює»', say(away, '2026-12-14')?.[0], 'Перерва і вихідні 15–20 грудня')
+same('«Тимчасово не працює» без дати повернення', say({ ...own(), staffAccess: { u: { ...own().staffAccess.u, away: [{ from: '2026-12-15', to: null }] } } }, '2026-12-14'), ['Завтра ви не працюєте', ''])
+check('«Тимчасово не працює» в змінах', diff(own(), away) === '15–18 грудня: тимчасова перерва', diff(own(), away))
+same('однакові дні поспіль — «від — до»', diff(own(), vacation), '15–18 грудня: відпустка')
+same('різні дні — три й «ще»', diff(own(), own({ '2026-12-14': { off: 'off' }, '2026-12-16': { off: 'off' }, '2026-12-18': { off: 'off' }, '2026-12-22': { off: 'sick' }, '2026-12-23': { off: 'sick' } })), 'Пн, 14 грудня: вихідний; Ср, 16 грудня: вихідний; Пт, 18 грудня: вихідний і ще 2 дні')
+same('зміна через два місяці — теж', diff(own(), own({ '2027-02-16': { off: 'off' } })), 'Вт, 16 лютого: вихідний замість 09:00–18:00')
 check('минулі дні — не зміна', changedDays({ '2026-12-13': 'off' }, { '2026-12-13': 'vacation' }, '2026-12-14').length === 0)
 check('новий день у кінці вікна — не зміна', changedDays({ '2026-12-14': 'off' }, { '2026-12-14': 'off', '2026-12-15': 'off' }, '2026-12-14').length === 0)
 
@@ -159,15 +166,22 @@ await new Promise((r) => pushServer.listen(PUSH_PORT, '127.0.0.1', r))
 const db = await PGlite.create()
 const dbServer = new PGLiteSocketServer({ db, port: DB_PORT, host: '127.0.0.1', maxConnections: 30 })
 await dbServer.start()
-const server = spawn(process.execPath, ['server.js'], {
+// час вечірнього нагадування: спершу «не зараз», потім — «саме тепер»
+const clock = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+const NOT_NOW = clockIn('Europe/Kyiv').minutes < 720 ? '23:59' : '00:00'
+let stderr = ''
+const startServer = (at) => {
+  const child = spawn(process.execPath, ['server.js'], {
   env: {
     ...process.env, MAIL_DEV_ECHO: '1', PORT: String(PORT), DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/postgres`, KEP_SECRET: 'test-only',
-    SHIFT_TICK_MS: '300', SHIFT_SETTLE_MS: '1200', PUSH_TEST_HOST: `127.0.0.1:${PUSH_PORT}`, NODE_TLS_REJECT_UNAUTHORIZED: '0', NODE_NO_WARNINGS: '1', RAILWAY_ENVIRONMENT: '',
+    SHIFT_AT: at, SHIFT_TICK_MS: '300', SHIFT_SETTLE_MS: '1200', PUSH_TEST_HOST: `127.0.0.1:${PUSH_PORT}`, NODE_TLS_REJECT_UNAUTHORIZED: '0', NODE_NO_WARNINGS: '1', RAILWAY_ENVIRONMENT: '',
   },
   stdio: ['ignore', 'ignore', 'pipe'],
-})
-let stderr = ''
-server.stderr.on('data', (d) => (stderr += d))
+  })
+  child.stderr.on('data', (d) => (stderr += d))
+  return child
+}
+let server = startServer(NOT_NOW)
 
 const base = `http://localhost:${PORT}`
 const apiRaw = async (path, { token, body } = {}) => {
@@ -213,29 +227,22 @@ try {
   await seedMembers(db, 'n1', network)
   const prefs = (p, body) => api('/api/shift-notices/prefs', { token: p.token, body })
   const state = (p, endpoint = '') => api('/api/shift-notices/state', { token: p.token, body: { endpoint } })
-  const setAccess = (staffAccess) => db.query("UPDATE records SET data = jsonb_set(data, '{staffAccess}', $1::jsonb), seq = nextval('change_seq'), updated_at = now() WHERE collection = 'networks' AND id = 'n1'", [JSON.stringify(staffAccess)])
+  const setAccess = (staffAccess, by = owner.user.id) => db.query("UPDATE records SET data = jsonb_set(data, '{staffAccess}', $1::jsonb), seq = nextval('change_seq'), updated_at = now(), updated_by = $2 WHERE collection = 'networks' AND id = 'n1'", [JSON.stringify(staffAccess), by])
   const noticesOf = async (p, kind) => (await api('/api/shift-notices', { token: p.token })).notices.filter((n) => !kind || n.kind === kind)
   const to = (path) => pushed.filter((p) => p.path === path)
   const address = (path) => `https://127.0.0.1:${PUSH_PORT}${path}`
   const enable = (p, path) => api('/api/push/subscribe', { token: p.token, body: { endpoint: address(path), keys } })
 
-  /* увімкнення й налаштування — у кожного пристрою свої */
+  /* на пристрої — лише увімкнути чи вимкнути */
   let s = await state(a, address('/a'))
-  check('типові налаштування й ключ сервера, про пошту — нічого', s.evening === true && s.at === '19:00' && s.changes === true && s.on === false && !('mail' in s) && Buffer.from(s.key, 'base64url').length === 65, s)
+  check('лише «увімкнено» й ключ сервера', Object.keys(s).filter((k) => k !== 'status').sort().join() === 'key,on' && s.on === false && Buffer.from(s.key, 'base64url').length === 65, s)
   check('без входу — відмова', (await api('/api/shift-notices/state', { body: {} })).status === 401 && (await api('/api/push/subscribe', { body: { endpoint: address('/a'), keys } })).status === 401)
   check('чужа адреса — відмова', (await api('/api/push/subscribe', { token: a.token, body: { endpoint: 'https://evil.com/x', keys } })).code === 'BAD_SUBSCRIPTION')
   check('зіпсовані ключі — відмова', (await api('/api/push/subscribe', { token: a.token, body: { endpoint: address('/a'), keys: { p256dh: 'x', auth: 'y' } } })).code === 'BAD_SUBSCRIPTION')
-  // вечірнє поки вимкнено всюди — щоб не залежати від години, коли йде перевірка
-  for (const p of [a, tablet, owner]) await prefs(p, { evening: false })
   check('увімкнули на телефоні', (await enable(a, '/a')).ok && (await state(a, address('/a'))).on === true)
   check('в іншої людини на цьому телефоні — не ввімкнено', (await state(b, address('/a'))).on === false)
-  check('зіпсований час — лишається попередній', (await prefs(a, { at: '25:99' })).at === '19:00')
+  check('планшет тієї ж людини — ще ні', (await state(tablet, address('/t'))).on === false)
   await enable(tablet, '/t')
-  await prefs(tablet, { at: '21:00', changes: false })
-  s = await state(tablet, address('/t'))
-  check('планшет — свої налаштування', s.on && s.at === '21:00' && s.changes === false, s)
-  s = await state(a, address('/a'))
-  check('телефон від цього не змінився', s.on && s.at === '19:00' && s.changes === true && s.evening === false, s)
 
   check('графік запам’ятовано мовчки', (await until(async () => (await db.query('SELECT 1 FROM shift_seen')).rows.length === 2)) && pushed.length === 0)
 
@@ -248,7 +255,7 @@ try {
   check('власник ще править — мовчимо', pushed.length === 0, pushed)
   check('пуш прийшов', await until(() => pushed.length > 0))
   await sleep(1200)
-  check('одне сповіщення на дві правки, і лише на телефон — на планшеті зміни вимкнено', pushed.length === 1 && pushed[0].path === '/a' && pushed[0].message.title === 'Графік змінено' && pushed[0].message.body.includes('вихідний;') && pushed[0].message.body.includes('12:00–20:00'), pushed)
+  check('одне сповіщення на дві правки — на кожен увімкнений пристрій', pushed.map((p) => p.path).sort().join() === '/a,/t' && pushed[0].message.title === 'Графік змінено' && pushed[0].message.body.includes('вихідний;') && pushed[0].message.body.includes('12:00–20:00'), pushed)
   check('відкриває «Графік» на тому дні', pushed[0]?.message.url === `/#/networks/n1/schedule?day=${d2}` && pushed[0].vapid, pushed)
   check('іншій людині — нічого', (await noticesOf(b, 'changed')).length === 0)
   let list = await noticesOf(a, 'changed')
@@ -256,68 +263,52 @@ try {
 
   /* ніде не ввімкнено — лише дзвіночок; програма для Windows показує сама */
   await setAccess({ [a.user.id]: access(A1), [b.user.id]: access({ [d2]: { off: 'vacation' } }) })
-  check('немає пуша — лише дзвіночок', (await until(async () => (await noticesOf(b, 'changed')).length === 1)) && /відпустка/.test((await noticesOf(b, 'changed'))[0].body) && pushed.length === 1)
-  check('програма: доки не чіпали — працівнику показуємо', (await api('/api/shift-notices/state', { token: pc.token, body: { app: true } })).on === true && !(await noticesOf(pc, 'changed'))[0].quiet)
+  check('немає пуша — лише дзвіночок', (await until(async () => (await noticesOf(b, 'changed')).length === 1)) && /відпустка/.test((await noticesOf(b, 'changed'))[0].body) && pushed.length === 2)
+  check('програма: доки не чіпали — увімкнено', (await api('/api/shift-notices/state', { token: pc.token, body: { app: true } })).on === true && !(await noticesOf(pc, 'changed'))[0].quiet)
   s = await api('/api/shift-notices/state', { token: owner.token, body: { app: true } })
-  check('програма: власнику, доки не чіпав, — лише запити на вихідний', s.on === true && s.requests === true && s.evening === false && s.changes === false, s)
+  check('…і власнику теж', s.on === true, s)
   await prefs(pc, { app: true, on: false })
   check('вимкнули на комп’ютері — мовчить лише він', (await noticesOf(pc, 'changed'))[0].quiet === true && !(await noticesOf(b, 'changed'))[0].quiet)
-  await prefs(pc, { app: true, on: true, changes: false })
-  check('вимкнули лише зміни', (await noticesOf(pc, 'changed'))[0].quiet === true)
+  check('увімкнули знову', (await prefs(pc, { app: true, on: true })).on === true && !(await noticesOf(pc, 'changed'))[0].quiet)
+  check('старі перемикачі з ще не оновленої програми нічого не міняють', (await prefs(pc, { app: true, evening: false, at: '18:00', changes: false })).on === true && (await db.query('SELECT 1 FROM shift_devices WHERE NOT evening OR NOT changes')).rows.length === 0)
 
   /* повернули, як було, до кінця 2 хвилин — нічого */
   await setAccess({ [a.user.id]: access({}), [b.user.id]: access({ [d2]: { off: 'vacation' } }) })
   await sleep(500)
   await setAccess({ [a.user.id]: access(A1), [b.user.id]: access({ [d2]: { off: 'vacation' } }) })
   await sleep(2200)
-  check('повернули, як було, — мовчимо', pushed.length === 1 && (await noticesOf(a, 'changed')).length === 1, pushed)
+  check('повернули, як було, — мовчимо', pushed.length === 2 && (await noticesOf(a, 'changed')).length === 1, pushed)
 
-  /* вечірнє нагадування: кожному пристрою — у його час */
-  const clock = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
-  const at = clock(now.minutes)
-  const later = clock(Math.min(now.minutes + 30, 23 * 60 + 59))
-  await prefs(tablet, { evening: true, at: later })
-  await prefs(pc, { app: true, at: later })
-  await prefs(a, { evening: true, at })
-  check('настав час телефона — «Завтра на роботу»', (await until(() => to('/a').length === 2)) && to('/a')[1].message.title === 'Завтра на роботу' && to('/a')[1].message.body === '09:00–18:00 · Центр' && to('/a')[1].message.url === '/#/networks/n1/schedule', to('/a')[1])
+  /* вечірнє нагадування: о тій самій годині на всі пристрої */
+  check('до вечора — про завтра мовчимо', (await db.query("SELECT 1 FROM shift_notices WHERE kind IN ('tomorrow', 'team')")).rows.length === 0)
+  const gone = new Promise((done) => server.once('exit', done))
+  server.kill()
+  await gone
+  server = startServer(clock(now.minutes))
+  await until(async () => (await fetch(`${base}/api/health`).catch(() => null))?.ok, 20000)
+  check('настав час — «Завтра на роботу» на обидва пристрої', (await until(() => to('/a').length === 2 && to('/t').length === 2)) && to('/a')[1].message.title === 'Завтра на роботу' && to('/a')[1].message.body === '09:00–18:00 · Центр' && to('/a')[1].message.url === '/#/networks/n1/schedule', to('/a')[1])
   check('пуш діє лише до півночі', to('/a')[1]?.ttl > 0 && to('/a')[1].ttl <= 24 * 3600 - now.minutes * 60 + 60, to('/a')[1]?.ttl)
   await sleep(1500)
-  check('удруге за вечір — ні, планшету ще рано', pushed.length === 2, pushed.map((p) => p.path))
-  await prefs(a, { evening: false })
-  await prefs(a, { evening: true })
-  await sleep(700)
-  check('вимкнули й увімкнули — теж не вдруге', pushed.length === 2)
+  check('удруге за вечір — ні', pushed.length === 4, pushed.map((p) => p.path))
   list = await noticesOf(a)
-  // після 19:00 «завтра» з’являється раніше за зміни (комп’ютер, де нічого не чіпали), тож перевіряємо час, а не вид
-  check('у дзвіночку — новіше вгорі', list.length === 2 && list[0].createdAt >= list[1].createdAt && list.some((n) => n.kind === 'tomorrow' && n.day === d1), list)
-  // до часу планшета графік на завтра змінили — він отримає вже новий
+  check('у дзвіночку — новіше вгорі', list.length === 2 && list[0].kind === 'tomorrow' && list[0].day === d1 && list[0].createdAt >= list[1].createdAt, list)
+  check('не ввімкнено ніде — у дзвіночку все одно є, і програма його покаже', (await until(async () => (await noticesOf(pc, 'tomorrow'))[0]?.body === '09:00–18:00 · Центр')) && !(await noticesOf(pc, 'tomorrow'))[0].quiet, await noticesOf(pc, 'tomorrow'))
+  // після нагадування графік на завтра змінили — одразу ще одне
   const A2 = { ...A1, [d1]: { shifts: [{ at: 's1', from: '10:00', to: '16:00' }] } }
   await setAccess({ [a.user.id]: access(A2), [b.user.id]: access({ [d2]: { off: 'vacation' } }) })
-  await until(() => to('/a').length === 3)
-  await prefs(tablet, { at })
-  check('настав час планшета — з новими годинами, телефону вдруге — ні', (await until(() => to('/t').length === 1)) && to('/t')[0].message.title === 'Завтра на роботу' && to('/t')[0].message.body === '10:00–16:00 · Центр' && to('/a').length === 3, pushed.map((p) => [p.path, p.message.title, p.message.body]))
-  list = await noticesOf(a, 'tomorrow')
-  check('у дзвіночку — одне, теж нове', list.length === 1 && list[0].body === '10:00–16:00 · Центр', list)
-  // програма: сповіщення вже є (його створив би інший пристрій), але на цьому комп’ютері ще рано
-  await db.query("INSERT INTO shift_notices (id, user_id, network_id, kind, day, state, title, body) VALUES ('early', $1, 'n1', 'tomorrow', $2, 'work', 'Завтра на роботу', 'x') ON CONFLICT DO NOTHING", [b.user.id, d1])
-  check('програма чекає свого часу', later === at || (await noticesOf(pc, 'tomorrow'))[0].later === true, await noticesOf(pc, 'tomorrow'))
-  await prefs(pc, { app: true, at })
-  check('…і показує, коли він настав', (await until(async () => { const n = (await noticesOf(pc, 'tomorrow'))[0]; return n && !n.later && !n.quiet && n.body === '09:00–18:00 · Центр' })), await noticesOf(pc, 'tomorrow'))
+  check('змінили вже ввечері — одразу', (await until(() => to('/a').length === 3 && to('/t').length === 3)) && /10:00–16:00 замість 09:00–18:00$/.test(to('/a')[2].message.body), to('/a')[2])
   await db.query("UPDATE shift_notices SET day = $1 WHERE kind = 'tomorrow' AND user_id = $2", [now.date, a.user.id])
   check('вранці — «Сьогодні на роботу»', (await noticesOf(a, 'tomorrow'))[0].title === 'Сьогодні на роботу')
 
   /* власник */
   check('власник не вмикав — нічого', (await noticesOf(owner)).length === 0)
-  await prefs(owner, { changes: false })
   await enable(owner, '/o')
-  await sleep(900)
-  check('увімкнув пристрій, а нагадування вимкнено — мовчимо', to('/o').length === 0 && (await noticesOf(owner)).length === 0)
-  await prefs(owner, { evening: true, at })
   const ownerPush = () => to('/o')[0]?.message
   check('власнику — хто завтра працює', (await until(() => to('/o').length)) && ownerPush().title === 'Завтра працюють: 2' && /^Центр: b Т\. 09:00–18:00, a Т\. 10:00–16:00$/.test(ownerPush().body) && ownerPush().tag === 'shift-team', ownerPush())
   await sleep(900)
   check('раз на вечір, працівникам — ні', to('/o').length === 1 && (await noticesOf(a)).every((n) => n.kind !== 'team') && (await noticesOf(owner)).length === 1, await noticesOf(owner))
-  await prefs(owner, { changes: true })
+  await setAccess({ [a.user.id]: access(A2), [b.user.id]: access({ [d2]: { off: 'vacation' }, [d3]: { off: 'off' } }) })
+  check('власник сам змінив графік — людині кажемо, йому ні', (await until(async () => (await noticesOf(b, 'changed')).length === 2)) && to('/o').length === 1 && (await noticesOf(owner, 'staff')).length === 0, await noticesOf(owner))
 
   /* запит на вихідний (server/day-requests.js): просить → погодити / відхилити / запропонувати інше → згода */
   const letters = async () => Number((await db.query('SELECT count(*) AS n FROM mail_outbox')).rows[0].n)
@@ -343,8 +334,8 @@ try {
   check('…і дзвіночок, що веде до людини', bell.length === 1 && bell[0].person === a.user.id && bell[0].day === far(10), bell)
   const till = await api('/api/auth/login', { body: { email: owner.user.email, password, device: device('owner-pc') } }) // програма власника на ПК
   check('програма на ПК власника показує запит і без налаштувань', (await noticesOf(till, 'ask'))[0] && !(await noticesOf(till, 'ask'))[0].quiet, await noticesOf(till, 'ask'))
-  await prefs(till, { app: true, requests: false })
-  check('вимкнули «Запити на вихідний» лише на ПК', (await noticesOf(till, 'ask'))[0].quiet === true && !(await noticesOf(owner, 'ask'))[0].quiet)
+  await prefs(till, { app: true, on: false })
+  check('вимкнули лише на ПК', (await noticesOf(till, 'ask'))[0].quiet === true && !(await noticesOf(owner, 'ask'))[0].quiet)
   check('запит бачать двоє: власник з ім’ям, людина — свій, інші — ні', (await asked(owner))[0]?.name === 'a Тест' && (await asked(a)).length === 1 && (await asked(b)).length === 0, await asked(owner))
   check('доки не відповіли — графік, як був', !(far(10) in (await datesOf(a.user.id))))
   check('на ті самі дні вдруге — ні', (await ask(a, { kind: 'vacation', from: far(11), to: far(14) })).code === 'REQUEST_EXISTS')
@@ -373,13 +364,9 @@ try {
   r = (await ask(a, { kind: 'sick', from: now.date, to: d1 })).request
   r = (await reply(owner, r, 'decline')).request
   check('відхилили — графік, як був', r?.status === 'declined' && !(now.date in (await datesOf(a.user.id))) && (await until(() => to('/a').length === 3)) && to('/a')[2].message.title === 'Лікарняний не погоджено', to('/a')[2])
-  await prefs(owner, { requests: false })
-  const quietAt = to('/o').length
   r = (await ask(a, { from: far(20) })).request
   await until(async () => (await noticesOf(owner, 'ask')).length === 1)
   check('забрали запит — у власника його немає', (await reply(a, r, 'withdraw')).request?.status === 'withdrawn' && (await asked(owner)).length === 0 && (await noticesOf(owner, 'ask')).length === 0)
-  check('вимкнули запити на телефоні — пуш не прийшов', to('/o').length === quietAt)
-  await prefs(owner, { requests: true })
   const both = await Promise.all([ask(a, { from: far(21) }), ask(a, { from: far(21) })])
   check('два однакові запити водночас — лишився один', both.filter((x) => x.request).length === 1 && (await asked(a)).length === 1, both)
   r = (await reply(owner, (await asked(owner))[0], 'offer', { kind: 'off', from: far(22) })).request
@@ -397,15 +384,13 @@ try {
   /* служба відповіла 410 / вихід */
   pushed.length = 0
   answer = 410
-  await setAccess({ [a.user.id]: access({}), [b.user.id]: access({}) })
+  await setAccess({ [a.user.id]: access({}), [b.user.id]: access({}) }, 'server') // не власник — тож і йому скажемо
   check('410 — підписки більше немає, зміна — у дзвіночку', (await until(() => to('/a').length === 1)) && (await until(async () => (await state(a, address('/a'))).on === false)) && (await noticesOf(a, 'changed')).length === 3, await noticesOf(a, 'changed'))
-  check('планшет зі своєю підпискою — увімкнено, змін йому не слали', (await state(tablet, address('/t'))).on === true && to('/t').length === 0)
   check('власнику — чий графік змінено', (await until(async () => (await noticesOf(owner, 'staff')).length)) && (await noticesOf(owner, 'staff'))[0].title === 'Графік змінено: 2 людини' && /^a Т\. — .+\nb Т\. — .+/.test((await noticesOf(owner, 'staff'))[0].body), await noticesOf(owner))
   answer = 201
-  await enable(a, '/a')
-  await enable(owner, '/o') // 410 прибрав і його підписку
+  for (const [p, path] of [[a, '/a'], [tablet, '/t'], [owner, '/o']]) await enable(p, path) // 410 прибрав усі підписки
   s = await state(a, address('/a'))
-  check('увімкнули знову — налаштування ті самі', s.on === true && s.at === at, s)
+  check('увімкнули знову', s.on === true, s)
   check('вимкнули на пристрої', (await api('/api/push/unsubscribe', { token: a.token, body: { endpoint: address('/a') } })).ok && (await state(a, address('/a'))).on === false)
   await enable(a, '/a')
   await api('/api/auth/logout', { token: a.token, body: {} })
@@ -421,11 +406,17 @@ try {
   await db.query("INSERT INTO mail_outbox (to_email, kind, subject) VALUES ('x@t.test', 'shift', 'Завтра на роботу')")
   for (let i = 0; i < 2; i += 1) await db.exec(SHIFT_NOTICES_SCHEMA)
   s = await state(tablet, address('/t'))
-  check('спільні налаштування — на пристрої людини', s.on && s.evening === true && s.at === '20:00' && s.changes === false, s)
+  check('пристрій людини лишився ввімкненим', s.on === true, s)
   s = await api('/api/shift-notices/state', { token: pc.token, body: { app: true } })
-  check('усе було вимкнено — програма мовчить', s.on === false && s.at === '18:00', s)
+  check('усе було вимкнено — програма мовчить', s.on === false, s)
   s = await state(owner, address('/o'))
-  check('пуш був, налаштувань не міняли — типові, сьогодні вдруге не нагадаємо', s.on && s.evening && s.at === '19:00' && (await db.query('SELECT d.sent::text AS sent FROM shift_devices d JOIN sessions s ON s.id = d.session_id WHERE s.user_id = $1', [owner.user.id])).rows[0]?.sent === d1, s)
+  check('пуш був — увімкнено, сьогодні вдруге не нагадаємо', s.on && (await db.query('SELECT d.sent::text AS sent FROM shift_devices d JOIN sessions s ON s.id = d.session_id WHERE s.user_id = $1', [owner.user.id])).rows[0]?.sent === d1, s)
+  await db.query('UPDATE shift_devices SET evening = false, changes = false, requests = false WHERE session_id IN (SELECT session_id FROM push_subscriptions WHERE endpoint = $1)', [address('/t')])
+  for (let i = 0; i < 2; i += 1) await db.exec(SHIFT_NOTICES_SCHEMA)
+  check('раніше вимкнув усі три перемикачі — вимкнено зовсім, іншим — ні', (await state(tablet, address('/t'))).on === false && (await state(owner, address('/o'))).on === true)
+  await enable(tablet, '/t')
+  await db.exec(SHIFT_NOTICES_SCHEMA)
+  check('…а ввімкнув знову — так і лишається', (await state(tablet, address('/t'))).on === true)
   check('лист, що чекав у черзі, — прибрано', (await db.query("SELECT 1 FROM mail_outbox WHERE kind = 'shift'")).rows.length === 0)
 
   /* файли для телефона */

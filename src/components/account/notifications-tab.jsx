@@ -4,47 +4,26 @@ import { Loader2 } from 'lucide-react'
 import { FormBox, NoteRow, SettingRow, SwitchRow } from '@/components/list-box'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { Button } from '@/components/ui/button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useNetworks } from '@/hooks/use-networks'
-import { disablePush, enablePush, fetchShiftSettings, pushSupport, saveShiftSettings } from '@/lib/push'
+import { disablePush, enablePush, fetchShiftSettings, pushSupport, saveAppNotices } from '@/lib/push'
 import { worksForOthers } from '@/lib/shift-notices'
 
-const TIMES = ['17:00', '18:00', '19:00', '20:00', '21:00', '22:00']
 const phone = () => /iPhone|Android.*Mobile/.test(navigator.userAgent)
 
-/** Час під перемикачем. */
-function TimeSelect({ id, value, onChange }) {
-  return (
-    <SettingRow
-      label="О котрій"
-      htmlFor={id}
-      control={
-        <Select value={value} onValueChange={onChange}>
-          <SelectTrigger id={id} className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {(TIMES.includes(value) ? TIMES : [...TIMES, value].sort()).map((t) => (
-              <SelectItem key={t} value={t}>
-                {t}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      }
-    />
-  )
-}
-
 /**
- * Вкладка «Сповіщення» — усе лише про ЦЕЙ пристрій: на кожному свої налаштування, листів немає (власник 2026-12-17: «только пуш на
- * устрйове! при чем на каждом устройстве своя настройка уведомления!»). Однакова в усіх: працівнику приходить про його зміни, власнику —
- * про його людей. Вимкнули перемикач — те, що під ним, сховалось («если переключатель выключить то поле скроетя»).
+ * Вкладка «Сповіщення»: один перемикач для ЦЬОГО пристрою (власник 2026-12-17: «удали все параметры настрйоки только включить и выключить
+ * автоматически в 20:00»; того ж дня — «на каждом устройстве своя настройка»). Що й коли приходить, вирішує server/shift-notices.js.
  */
 export function NotificationsTab() {
   const networks = useNetworks()
   const employee = worksForOthers(networks)
   const owner = !employee || networks.some((n) => n.access?.isOwner)
+  const about =
+    employee && owner
+      ? 'О\u00a020:00\u00a0— ваша зміна або вихідні й хто завтра працює. Зміни в графіку й запити\u00a0— одразу.'
+      : employee
+        ? 'О\u00a020:00 напередодні\u00a0— коли й де ваша зміна або які дні вихідні. Зміни в графіку й відповіді на запити\u00a0— одразу.'
+        : 'О\u00a020:00\u00a0— хто завтра працює. Запити на вихідний\u00a0— одразу.'
   const [state, setState] = useState(null)
   const [support, setSupport] = useState(pushSupport)
   const [busy, setBusy] = useState(false)
@@ -56,24 +35,11 @@ export function NotificationsTab() {
   }
   useEffect(load, [])
 
-  const save = async (patch) => {
-    const before = state
-    setError('')
-    setState({ ...state, ...patch })
-    try {
-      const saved = await saveShiftSettings(patch)
-      setState((s) => ({ ...s, ...saved }))
-    } catch (err) {
-      setState(before)
-      setError(err.message)
-    }
-  }
-
   const toggleDevice = async (on) => {
     setBusy(true)
     setError('')
     try {
-      if (support === 'app') await saveShiftSettings({ on })
+      if (support === 'app') await saveAppNotices(on)
       else if (on) await enablePush(state.key)
       else await disablePush()
       setState((s) => ({ ...s, on }))
@@ -122,7 +88,7 @@ export function NotificationsTab() {
                   <SwitchRow
                     id="push-here"
                     label={here}
-                    description={`${support === 'app' ? 'Коли програма відкрита або в треї' : 'Навіть коли EBox закрито'}. На кожному пристрої — свої налаштування`}
+                    description={about}
                     checked={state.on}
                     disabled={busy}
                     onChange={toggleDevice}
@@ -138,27 +104,6 @@ export function NotificationsTab() {
                       <li>Увімкніть сповіщення на цій самій вкладці.</li>
                     </ol>
                   </SettingRow>
-                )}
-                {can && state.on && (
-                  <>
-                    <SwitchRow
-                      id="shift-evening"
-                      label="Нагадувати про завтра"
-                      description={owner ? (employee ? 'Увечері: ваша зміна і хто ще працює' : 'Увечері: хто працює, о котрій і де') : 'Увечері перед робочим днем і перед першим вихідним'}
-                      checked={state.evening}
-                      onChange={(evening) => save({ evening })}
-                    >
-                      {state.evening && <TimeSelect id="shift-at" value={state.at} onChange={(at) => save({ at })} />}
-                    </SwitchRow>
-                    <SwitchRow id="shift-changes" label="Зміни в графіку" description="Одразу, коли графік змінили" checked={state.changes} onChange={(changes) => save({ changes })} />
-                    <SwitchRow
-                      id="shift-requests"
-                      label="Запити на вихідний"
-                      description={owner ? (employee ? 'Одразу: запити працівників і відповіді на ваші' : 'Одразу: запити працівників і їхні відповіді') : 'Одразу, коли власник відповів'}
-                      checked={state.requests !== false}
-                      onChange={(requests) => save({ requests })}
-                    />
-                  </>
                 )}
               </FormBox>
             ),

@@ -1,6 +1,6 @@
 /**
  * Сповіщення про зміни в дзвіночку (server/shift-notices.js, власник 2026-12-16): працівнику — «Завтра на роботу», «Завтра вихідний»,
- * «Графік змінено»; власнику, якщо ввімкнув, — «Завтра працюють: 3», «Графік змінено: Лисенко О.». Програма для Windows ще й показує їх сповіщенням Windows (пушів у програмі немає) — за налаштуваннями цього комп’ютера.
+ * «Графік змінено»; власнику — «Завтра працюють: 3». Програма для Windows ще й показує їх сповіщенням Windows (пушів у програмі немає) — якщо їх тут не вимкнули.
  */
 import { useSyncExternalStore } from 'react'
 
@@ -8,7 +8,7 @@ import { apiFetch } from '@/lib/api'
 import { getAccountToken, getCurrentUser, subscribe as subscribeAuth } from '@/lib/auth'
 import { getNetworksSnapshot } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
-import { isDesktopApp, saveShiftSettings } from '@/lib/push'
+import { isDesktopApp, saveAppNotices } from '@/lib/push'
 import { schedulePath } from '@/lib/routes'
 import { onNoticeChange } from '@/lib/sync'
 
@@ -20,13 +20,13 @@ export const shiftNoticePath = (n) => {
   return n.kind === 'team' || n.kind === 'staff' ? schedulePath(n.networkId) : `${schedulePath(n.networkId)}?day=${n.day}`
 }
 
-/* ---------- сповіщення Windows (лише програма): коли й що показувати, вирішує сервер за налаштуваннями цього комп’ютера ---------- */
+/* ---------- сповіщення Windows (лише програма): коли й що показувати, вирішує сервер ---------- */
 
 // до 2026-12-17 «вимкнено на цьому комп’ютері» жило лише тут — перенести на сервер
 function moveOldToast() {
   const key = `ebox.shiftToast.${getCurrentUser()?.id ?? ''}`
   if (localStorage.getItem(key) !== 'off') return false
-  saveShiftSettings({ on: false }).then(() => localStorage.removeItem(key), () => {})
+  saveAppNotices(false).then(() => localStorage.removeItem(key), () => {})
   return true
 }
 
@@ -63,8 +63,8 @@ function announceHere(list, known) {
 function announce(list, known) {
   if (!isDesktopApp()) return announceHere(list, known)
   const off = moveOldToast()
-  // later — час нагадування ще не настав (покажемо, коли настане), quiet — на цьому комп’ютері вимкнено
-  const fresh = takeNew(list.filter((n) => !n.later)).filter((n) => !n.quiet)
+  // quiet — на цьому комп’ютері вимкнено
+  const fresh = takeNew(list).filter((n) => !n.quiet)
   if (off) return
   // по одному кожного виду — найновіше; запити й відповіді — кожен окремо
   for (const n of fresh.filter((x, i) => isRequest(x) || fresh.findIndex((y) => y.kind === x.kind) === i)) {

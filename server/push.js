@@ -102,7 +102,7 @@ export async function subscribe({ user, sessionId }, body) {
      ON CONFLICT (endpoint, user_id) DO UPDATE SET session_id = EXCLUDED.session_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, created_at = now()`,
     [endpoint, user.id, sessionId, p256dh, auth]
   )
-  // налаштування цього пристрою (server/shift-notices.js): доки не міняли — типові
+  // тут server/shift-notices.js пам’ятає, про який день цьому пристрою вже нагадали
   await pool.query('INSERT INTO shift_devices (session_id) VALUES ($1) ON CONFLICT DO NOTHING', [sessionId])
   await pool.query('DELETE FROM push_subscriptions WHERE user_id = $1 AND endpoint NOT IN (SELECT endpoint FROM push_subscriptions WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2)', [user.id, MAX_DEVICES])
   return { ok: true }

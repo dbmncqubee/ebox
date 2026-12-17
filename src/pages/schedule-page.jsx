@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { BedDouble, BellRing, Building2, CalendarDays, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, CirclePause, Clock, Cross, PencilLine, Repeat, Store, Sun, Users, Warehouse } from 'lucide-react'
+import { BedDouble, Building2, CalendarDays, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, CirclePause, Clock, Cross, PencilLine, Repeat, Store, Sun, Users, Warehouse } from 'lucide-react'
 
 import { Breadcrumbs } from '@/components/breadcrumbs'
 import { DateField, isoOf, parseIso } from '@/components/date-picker'
@@ -10,7 +10,6 @@ import { NetworkHoursSection, PointHoursSection } from '@/components/networks/wo
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { SettingsHeader } from '@/components/networks/settings-header'
 import { NotFound } from '@/components/not-found'
-import { PanelIconButton } from '@/components/panel-icon-button'
 import { Pill, PillRow } from '@/components/pill'
 import { QuantityStepper } from '@/components/quantity-stepper'
 import { AskPanel, OfferCard, RequestCard, RequestPanel } from '@/components/schedule/day-requests'
@@ -25,13 +24,11 @@ import { Switch } from '@/components/ui/switch'
 import { Hint } from '@/components/ui/tooltip'
 import { UserAvatar } from '@/components/user-avatar'
 import { useWideScreen } from '@/hooks/use-media-query'
-import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useAuth } from '@/hooks/use-auth'
 import { useNetwork } from '@/hooks/use-networks'
 import { REQUEST_WANT, whatText } from '@/lib/day-request-text'
 import { proposalOf, requestOn, useDayRequests, waitsForMe } from '@/lib/day-requests'
 import { endMemberAway, getNetworkPeople, schedulePlacesOf, setMemberAway, setMemberDates, setMemberPlan, soloOf, workPlacesOf } from '@/lib/networks'
-import { pushHint, pushHintSeen } from '@/lib/push'
 import { schedulePath } from '@/lib/routes'
 import { formatShortName } from '@/lib/user-name'
 import { cn } from '@/lib/utils'
@@ -205,9 +202,7 @@ function PeoplePage({ network }) {
             ))}
           </SummaryList>
         )}
-        {people.some((p) => p.id !== network.ownerId) ? (
-          <PushHint title="Сповіщення про запити" text="Працівник просить вихідний — одразу на телефон" />
-        ) : (
+        {!people.some((p) => p.id !== network.ownerId) && (
           <EmptyState icon={Users} title="Працівників ще немає">Додайте людей у «Працівники» — тут з’явиться їхній графік.</EmptyState>
         )}
       </div>
@@ -699,31 +694,6 @@ function ruleOf(network, userId, placeIds, places, today) {
   return { title, text: [text, soon ?? 'без кінця'].filter(Boolean).join(' · ') }
 }
 
-/** Телефон, де сповіщень ще не вмикали: запропонувати — відкриває їхні налаштування. */
-function PushHint({ title, text }) {
-  const wide = useWideScreen()
-  const openSettings = useAccountSettings()
-  if (wide || !pushHint()) return null
-  return (
-    <button
-      type="button"
-      aria-haspopup="dialog"
-      onClick={() => {
-        pushHintSeen()
-        openSettings('notifications')
-      }}
-      className="flex w-full items-center gap-3 rounded-md border border-gs-line p-3 text-left outline-none transition-colors hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-gs-blue"
-    >
-      <BellRing aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="text-sm font-medium">{title}</span>
-        <span className="text-xs text-muted-foreground">{text}</span>
-      </span>
-      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-    </button>
-  )
-}
-
 /* ───────────── місяць людини ───────────── */
 
 /** Дні місяця людини: [{ key, day, changed }]; changed — задано окремо від постійного графіка. */
@@ -740,7 +710,6 @@ function monthDays(network, userId, placeIds, [y, m]) {
 function MonthPage({ network, userId, editable = false, self = false }) {
   const wide = useWideScreen()
   const now = useNow()
-  const openSettings = useAccountSettings()
   const [params, setParams] = useSearchParams()
   const places = useMemo(() => placeMap(network), [network])
   const placeIds = useMemo(() => workPlacesOf(network, userId), [network, userId])
@@ -916,12 +885,6 @@ function MonthPage({ network, userId, editable = false, self = false }) {
                   Сьогодні
                 </Button>
               )}
-              {/* працівник — сповіщення про зміни (власник 2026-12-16); на телефоні — підказка під календарем */}
-              {!editable && wide && (
-                <span className="ml-auto flex">
-                  <PanelIconButton label="Сповіщення про зміни" text="Сповіщення" icon={BellRing} aria-haspopup="dialog" onClick={() => openSettings('notifications')} />
-                </span>
-              )}
             </div>
             {(wide || !edit) && grid}
             {V === 'c' && <RangeMenu sel={form ? null : sel} about={about} onAct={setForm} onClear={clearSel} />}
@@ -930,7 +893,6 @@ function MonthPage({ network, userId, editable = false, self = false }) {
               <Legend days={days} places={places} />
             </div>
             {V !== 'd' && !wide && change && <div className="flex justify-end">{change}</div>}
-            {!editable && <PushHint title="Нагадувати про зміни" text="Сповіщення увечері напередодні" />}
           </>
         )}
       </div>
