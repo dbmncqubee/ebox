@@ -200,7 +200,7 @@ export function resetSeller(storeId) {
   const his = deskIdsOf(storeId).find((d) => deskSellerOf(storeId, d) === sellerId)
   if (his != null) return setActiveDesk(storeId, his)
   if (getCartSnapshot(storeId, active).lines.length === 0) {
-    writeDeskSeller(base, active, sellerId === getCurrentUser()?.id ? null : sellerId)
+    writeDeskSeller(base, active, null)
     notify()
     return
   }

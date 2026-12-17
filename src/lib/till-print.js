@@ -56,10 +56,10 @@ async function ask({ networkId, storeId }, kasaId) {
   }
 }
 
-export async function tillPrinter(place, kasaId = tillHere(place)?.id, { fresh = false } = {}) {
+export async function tillPrinter(place, kasaId = tillHere(place)?.id) {
   if (terminalsHere() || !kasaId) return null
   const have = known.get(kasaId)
-  if (!fresh && have && Date.now() - have.at < FRESH_MS) return have.printer
+  if (have && Date.now() - have.at < FRESH_MS) return have.printer
   if (!asking.has(kasaId)) {
     asking.set(
       kasaId,

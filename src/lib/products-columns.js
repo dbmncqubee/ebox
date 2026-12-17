@@ -351,7 +351,6 @@ export const COLUMNS = [
     header: 'Загальне фото',
     aliases: ['загальні фото', 'общее фото', 'общие фото'],
     photo: true,
-    variant: true,
   },
 ]
 

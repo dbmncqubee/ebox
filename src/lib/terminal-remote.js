@@ -101,9 +101,7 @@ export async function findRemoteTerminals({ networkId, storeId, kasaId }) {
   return {
     findId: started.id,
     hosts: started.hosts,
-    // configured false — у каси немає термінала; answered — скільки комп’ютерів відповіли
-    configured: started.configured !== false,
-    answered,
+    answered, // скільки комп’ютерів відповіли
     terminals,
     printer,
   }

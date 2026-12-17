@@ -125,7 +125,7 @@ const ownOpenShift = (shifts, network, userId) => Object.values(shifts).find((s)
 
 /**
  * Робоче місце людини в мережі: { stores (де можна продавати), storeId | null, store, registrarName, shiftOpen,
- * locked: 'shift' | null, lockedTill, needsChoice, requests }.
+ * locked: 'shift' | null, lockedTill }.
  */
 export function workplaceOf(network) {
   const stores = sellStores(network)
@@ -142,23 +142,19 @@ export function workplaceOf(network) {
   else storeId = usable(saved && (owner || saved.day === today()) ? saved.storeId : null) ?? usable(state?.current?.storeId)
   const store = stores.find((s) => s.id === storeId) ?? null
   const registrars = store ? kasyOf(network, store.id) : []
-  const open = registrars.map((r) => shifts[r.id]).filter((s) => s && s.storeId === storeId)
   // та сама каса, що відкриється в «Касі»
   const registrar = pickRegistrar(registrars, shifts)
   return {
     stores,
     storeId,
     store,
-    owner,
     registrarName: registrar?.name ?? '',
     hasCash: registrars.length > 0,
-    shiftOpen: registrar ? Boolean(shifts[registrar.id]) : open.length > 0,
+    shiftOpen: Boolean(registrar && shifts[registrar.id]),
     shiftAt: shifts[registrar?.id]?.openedAt ?? null,
     locked: own && !owner && storeId === own.storeId ? 'shift' : null,
     // каса, де відкрита своя зміна (вибрана може бути вже інша) — її й треба закрити; одна каса — без назви
     lockedTill: own && registrars.length > 1 ? (registrars.find((r) => shifts[r.id] === own)?.name ?? '') : '',
-    needsChoice: !storeId && stores.length > 0,
-    requests: state?.requests ?? [],
   }
 }
 
