@@ -5,11 +5,12 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { BedDouble, CalendarPlus, Check, ChevronRight, CirclePause, Clock, Cross, MousePointerClick, PencilLine, Plus, Send, Sun, X } from 'lucide-react'
+import { ArrowLeftRight, BedDouble, CalendarPlus, Check, ChevronRight, CirclePause, Clock, Cross, MousePointerClick, PencilLine, Plus, Send, Sun, X } from 'lucide-react'
 
 import { FieldRow, FormBox, SettingRow } from '@/components/list-box'
 import { HeaderAction } from '@/components/networks/settings-header'
 import { Cover } from '@/components/schedule/day-requests'
+import { P, SwapPick, useSwapPick } from '@/components/schedule/swap-mock'
 import { Dot, ShiftsFields } from '@/components/schedule/shifts-fields'
 import { SidePanel } from '@/components/store/side-panel'
 import { SUMMARY_ROW } from '@/components/summary'
@@ -251,6 +252,16 @@ function KindTiles({ value, onChange, owner, one }) {
             {kind === value && <Tick />}
           </button>
         ))}
+        {P === 'a' && !owner && (
+          <button type="button" role="radio" aria-checked={value === 'swap'} onClick={() => onChange('swap')} className={cn(TILE, 'col-span-2 min-h-16 items-center gap-2 max-lg:min-h-12', tileOn(value === 'swap'))}>
+            <ArrowLeftRight aria-hidden="true" className="size-4 shrink-0" />
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-sm font-semibold">Підміна</span>
+              <span className="text-xs text-muted-foreground">Попросити колегу вийти замість вас</span>
+            </span>
+            {value === 'swap' && <Tick />}
+          </button>
+        )}
       </div>
     </div>
   )
@@ -333,6 +344,8 @@ export function EditMode({ sel, wide, owner, self, about, mine, calendar, onDone
   const [why, setWhy] = useState(query.get('why') ?? '')
   const info = sel && aboutRange(sel, about)
   const off = kind !== 'work'
+  const [who, setWho] = useSwapPick()
+  const swap = !owner && (kind === 'swap' || (P === 'b' && kind === 'off' && who.length > 0))
   const body = (
     <FormBox>
       {info ? (
@@ -348,8 +361,9 @@ export function EditMode({ sel, wide, owner, self, about, mine, calendar, onDone
       )}
       <KindTiles value={kind} onChange={setKind} owner={owner} one={Boolean(sel) && sel.from === sel.to} />
       {!off && <ShiftPick id="day" value={shifts} onChange={setShifts} places={places} mine={mine} />}
+      {!owner && (kind === 'swap' || (P === 'b' && kind === 'off')) && <SwapPick sel={sel} value={who} onChange={setWho} optional={kind !== 'swap'} onPlain={kind === 'swap' ? () => setKind('off') : null} />}
       {!owner && (
-        <FieldRow id="why" label="Чому" optional hint="Побачить лише власник">
+        <FieldRow id="why" label="Чому" optional hint={swap ? 'Побачать власник і ті, кого просите' : 'Побачить лише власник'}>
           {(props) => <textarea {...props} rows={2} value={why} onChange={(e) => setWhy(e.target.value)} className="min-h-20 w-full resize-none rounded-md border-0 bg-gs-field px-4 py-2.5 text-sm text-gs-1000 transition-colors outline-none hover:bg-gs-field-hover focus-visible:bg-gs-field-hover" />}
         </FieldRow>
       )}
@@ -364,18 +378,18 @@ export function EditMode({ sel, wide, owner, self, about, mine, calendar, onDone
   )
   const footer = (
     <>
-      <p className="text-xs text-muted-foreground">{owner ? (self ? 'Зміниться одразу, погоджувати не потрібно' : 'Зміниться одразу, працівник отримає сповіщення') : 'Графік зміниться, коли власник погодить'}</p>
+      <p className="text-xs text-muted-foreground">{owner ? (self ? 'Зміниться одразу, погоджувати не потрібно' : 'Зміниться одразу, працівник отримає сповіщення') : swap ? 'Спершу погодиться колега, потім підтвердить власник' : 'Графік зміниться, коли власник погодить'}</p>
       <div className="flex justify-end">
         <Button
           type="button"
-          disabled={!sel}
+          disabled={!sel || (kind === 'swap' && !who.length)}
           onClick={() => {
-            onDone({ kind, ...sel })
+            onDone({ kind: kind === 'swap' ? 'off' : kind, ...sel })
             setWhy('')
           }}
         >
           {!owner && <Send aria-hidden="true" />}
-          {owner ? 'Зберегти' : 'Надіслати запит'}
+          {owner ? 'Зберегти' : swap ? 'Попросити підмінити' : 'Надіслати запит'}
         </Button>
       </div>
     </>

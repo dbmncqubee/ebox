@@ -14,6 +14,7 @@ import { Pill, PillRow } from '@/components/pill'
 import { QuantityStepper } from '@/components/quantity-stepper'
 import { AskPanel, OfferCard, RequestCard, RequestPanel } from '@/components/schedule/day-requests'
 import { Dot, nowText, overlaps, ShiftsFields, shiftsError } from '@/components/schedule/shifts-fields'
+import { mockSwap, SwapPanel, X_SCENE } from '@/components/schedule/swap-mock'
 import { AddButton, EditMode, nextRange, RangeBar, RangeMenu, RangePanel, S, ShiftPage, ShiftPick, shiftName, ShiftsPage, StoreShifts, V } from '@/components/schedule/range-mock'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { SummaryList, SummaryRow } from '@/components/summary'
@@ -181,6 +182,9 @@ function PeoplePage({ network }) {
     <StoreLayout header={<OwnerTabs network={network} value="people" />}>
       <h1 className="sr-only">Графік · Працівники</h1>
       <div data-glass-body="" className={cn(PAGE, 'gap-3')}>
+        {X_SCENE === 'own' && (
+          <RequestCard offer title="Підміна: Лисенко Ольга → Бондар Ірина" hint="25–26 грудня, 09:00–21:00 · Центр · чекає вашого підтвердження" to={`${schedulePath(network.id, 'people', people.find((p) => p.lastName === 'Лисенко')?.id)}?day=2026-12-25`} />
+        )}
         {waiting.map((r) => (
           <RequestCard
             key={r.id}
@@ -729,7 +733,7 @@ function MonthPage({ network, userId, editable = false, self = false }) {
   // запити на вихідний цієї людини, що чекають відповіді; asking — відкрито кнопкою «Попросити вихідний» (теж в адресі: сповіщення
   // відкриває свій день і закриває форму); range — дні, які саме обирають
   const networkRequests = useDayRequests(network.id)
-  const requests = useMemo(() => [...networkRequests.filter((r) => r.userId === userId), ...sent], [networkRequests, userId, sent])
+  const requests = useMemo(() => [...networkRequests.filter((r) => r.userId === userId), ...mockSwap(userId), ...sent], [networkRequests, userId, sent])
   const asking = !editable && params.has('ask')
   const [range, setRange] = useState(null)
   // натиснули сповіщення, а «Графік» уже відкрито — інший день прийшов адресою
@@ -833,6 +837,8 @@ function MonthPage({ network, userId, editable = false, self = false }) {
     <RangePanel sel={sel} kind={form} onKind={setForm} owner={editable} self={self} about={about} mine={schedulePlacesOf(network, userId)} onBack={() => setForm(null)} onClose={clearSel} />
   ) : V && !request ? null : asking ? (
     <AskPanel {...shared} userId={userId} placeIds={placeIds} dayKey={askFrom()} free onSent={done} />
+  ) : request?.swap ? (
+    <SwapPanel onClose={() => pick(null)} />
   ) : request ? (
     <RequestPanel key={`${request.id}.${request.rev}`} {...shared} request={request} person={person} onDone={(key) => done(key ?? selected)} />
   ) : (
@@ -866,7 +872,8 @@ function MonthPage({ network, userId, editable = false, self = false }) {
         ) : (
           <>
             {/* працівнику — пропозиція власника, що чекає його відповіді */}
-            {!editable && requests.filter(waitsForMe).map((r) => <OfferCard key={r.id} request={r} places={places} onClick={() => pick(firstDay(r, now.date))} />)}
+            {X_SCENE === 'ask' && !editable && <RequestCard offer title="Лисенко Ольга просить підмінити" hint="25–26 грудня, 09:00–21:00 · Центр · чекає вашої відповіді" onClick={() => pick('2026-12-25')} />}
+            {!editable && requests.filter((r) => !r.swap && waitsForMe(r)).map((r) => <OfferCard key={r.id} request={r} places={places} onClick={() => pick(firstDay(r, now.date))} />)}
             {/* графік одним реченням; на телефоні власнику великим — ім’я людини, працівнику — його сьогодні */}
             <div className="flex items-center gap-3">
               <div className="flex min-w-0 flex-1 flex-col gap-1">
