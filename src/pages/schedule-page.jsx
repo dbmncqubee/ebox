@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { BedDouble, BellRing, Building2, CalendarDays, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, CirclePause, Clock, Cross, Repeat, Store, Sun, Users, Warehouse } from 'lucide-react'
+import { BedDouble, BellRing, Building2, CalendarDays, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, CirclePause, Clock, Cross, PencilLine, Repeat, Store, Sun, Users, Warehouse } from 'lucide-react'
 
 import { Breadcrumbs } from '@/components/breadcrumbs'
 import { DateField, isoOf, parseIso } from '@/components/date-picker'
@@ -15,7 +15,7 @@ import { Pill, PillRow } from '@/components/pill'
 import { QuantityStepper } from '@/components/quantity-stepper'
 import { AskPanel, OfferCard, RequestCard, RequestPanel } from '@/components/schedule/day-requests'
 import { Dot, nowText, overlaps, ShiftsFields, shiftsError } from '@/components/schedule/shifts-fields'
-import { AddButton, nextRange, RangeBar, RangeMenu, RangePanel, S, ShiftPage, ShiftPick, shiftName, ShiftsPage, StoreShifts, V } from '@/components/schedule/range-mock'
+import { AddButton, EditMode, nextRange, RangeBar, RangeMenu, RangePanel, S, ShiftPage, ShiftPick, shiftName, ShiftsPage, StoreShifts, V } from '@/components/schedule/range-mock'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { SummaryList, SummaryRow } from '@/components/summary'
 import { Button } from '@/components/ui/button'
@@ -408,13 +408,14 @@ const cellTone = (day, places, changed) => {
 }
 
 /** asked — запит на цей день чекає відповіді: 'ask' — просить працівник, 'offer' — пропонує власник; доти день жовтий. */
-function MonthCell({ dayKey, day, changed, asked, places, selected, chosen, today, compact, onPick }) {
+function MonthCell({ dayKey, day, changed, asked, places, selected, chosen, today, compact, names, past, onPick }) {
   const work = day.kind === 'work'
   const label = work ? day.shifts.map((s) => `${places.get(s.at)?.name ?? ''} ${s.allDay ? 'цілодобово' : `${s.from}–${s.to}`}`).join(', ') : OFF_LABEL[day.kind].toLowerCase()
   return (
     <button
       type="button"
       data-day={dayKey}
+      disabled={past}
       onClick={() => onPick(dayKey)}
       aria-pressed={selected}
       aria-current={today ? 'date' : undefined}
@@ -423,7 +424,7 @@ function MonthCell({ dayKey, day, changed, asked, places, selected, chosen, toda
         'flex min-w-0 flex-col overflow-hidden rounded-[1rem] outline-none transition-[opacity,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
         compact ? 'min-h-13 items-center justify-center gap-0.5 px-0.5 py-1' : cn(V ? 'min-h-19' : 'min-h-21', 'justify-between gap-1 px-3 py-2 text-left'),
         asked ? 'bg-gs-amber/15' : V && chosen ? 'bg-gs-accent/25' : cellTone(day, places, changed),
-        (asked || day.kind !== 'off') && 'hover:opacity-80',
+        past ? 'opacity-40' : (asked || day.kind !== 'off') && 'hover:opacity-80',
         // жовтий день, який саме обирають (власник пропонує інші дні), — теж із синьою рамкою
         chosen || (!asked && (selected || (compact && today && !V))) ? 'ring-2 ring-gs-accent ring-inset' : asked && 'ring-2 ring-gs-amber ring-inset'
       )}
@@ -440,7 +441,7 @@ function MonthCell({ dayKey, day, changed, asked, places, selected, chosen, toda
         <span className={cn('truncate font-semibold text-gs-amber-fg', compact ? 'max-w-full text-[11px] leading-tight' : 'text-sm')}>{asked === 'offer' ? (compact ? '?' : 'нове') : 'запит'}</span>
       ) : work ? (
         <span className={cn('flex min-w-0 flex-col', compact && 'items-center')}>
-          {V && !compact && shiftName(day.shifts[0]) && <span className="truncate text-xs text-muted-foreground">{shiftName(day.shifts[0])}</span>}
+          {V && names && !compact && shiftName(day.shifts[0]) && <span className="truncate text-xs text-muted-foreground">{shiftName(day.shifts[0])}</span>}
           {(noHours(day) ? day.shifts.slice(0, 1) : day.shifts).map((s, i) => (
             // колір часу — колір точки; змінений день — жовтий
             <CellTime key={i} s={s} compact={compact} className={noHours(day) ? 'text-muted-foreground' : changed ? 'text-gs-amber-fg' : places.get(s.at)?.tone.text} />
@@ -480,7 +481,7 @@ function Legend({ days, places }) {
 }
 
 /** Місяць: дні тижня → плитки. */
-function MonthGrid({ month, days, places, selected, range, requests, now, compact, onPick }) {
+function MonthGrid({ month, days, places, selected, range, requests, now, compact, names = true, past = false, onPick }) {
   const askedOn = (key) => {
     const request = requestOn(requests, key)
     return request ? (request.status === 'staff' ? 'offer' : 'ask') : null
@@ -498,7 +499,7 @@ function MonthGrid({ month, days, places, selected, range, requests, now, compac
         <span key={`e${i}`} />
       ))}
       {days.map((d) => (
-        <MonthCell key={d.key} dayKey={d.key} day={d.day} changed={d.changed} asked={askedOn(d.key)} places={places} selected={d.key === selected || chosen(d.key)} chosen={chosen(d.key)} today={d.key === now.date} compact={compact} onPick={onPick} />
+        <MonthCell key={d.key} dayKey={d.key} day={d.day} changed={d.changed} asked={askedOn(d.key)} places={places} selected={d.key === selected || chosen(d.key)} chosen={chosen(d.key)} today={d.key === now.date} compact={compact} names={names} past={past && d.key < now.date} onPick={onPick} />
       ))}
     </section>
   )
@@ -753,11 +754,13 @@ function MonthPage({ network, userId, editable = false, self = false }) {
   const [planning, setPlanning] = useState(false)
   const [sel, setSel] = useState(null)
   const [form, setForm] = useState(null)
+  const [edit, setEdit] = useState(false)
+  const [sent, setSent] = useState([])
   const placeNow = useRef(null)
   // запити на вихідний цієї людини, що чекають відповіді; asking — відкрито кнопкою «Попросити вихідний» (теж в адресі: сповіщення
   // відкриває свій день і закриває форму); range — дні, які саме обирають
   const networkRequests = useDayRequests(network.id)
-  const requests = useMemo(() => networkRequests.filter((r) => r.userId === userId), [networkRequests, userId])
+  const requests = useMemo(() => [...networkRequests.filter((r) => r.userId === userId), ...sent], [networkRequests, userId, sent])
   const asking = !editable && params.has('ask')
   const [range, setRange] = useState(null)
   // натиснули сповіщення, а «Графік» уже відкрито — інший день прийшов адресою
@@ -787,7 +790,15 @@ function MonthPage({ network, userId, editable = false, self = false }) {
   const days = monthDays(network, userId, placeIds, month)
   const rule = ruleOf(network, userId, placeIds, places, now.date)
   const thisMonth = month[0] === parts(now.date)[0] && month[1] === parts(now.date)[1]
-  const change = V && sel ? null : editable ? (
+  const change = (V && sel) || edit ? null : V === 'd' ? (
+    <div className="flex flex-wrap items-center justify-end gap-3">
+      <Button variant={editable ? 'secondary' : 'default'} onClick={() => setEdit(true)}>
+        <PencilLine aria-hidden="true" />
+        Редагувати
+      </Button>
+      {editable && <Button onClick={() => setPlanning(true)}>Змінити графік</Button>}
+    </div>
+  ) : editable ? (
     <Button onClick={() => setPlanning(true)}>Змінити графік</Button>
   ) : V ? null : (
     <Button onClick={openAsk}>
@@ -812,7 +823,44 @@ function MonthPage({ network, userId, editable = false, self = false }) {
     setSel(null)
     setForm(null)
   }
-  const panel = blank ? null : V && sel && form ? (
+  const onDay = (key) => {
+    if (V === 'd') {
+      if (!edit) return requestOn(requests, key) && pick(key)
+      if (key < now.date || requestOn(requests, key)) return
+      return setSel(nextRange(sel, key))
+    }
+    if (V && !requestOn(requests, key)) {
+      setForm(null)
+      return setSel(nextRange(sel, key))
+    }
+    pick(key === selected && !asking ? null : key)
+  }
+  const monthSwitch = <MonthSwitch month={month} onChange={setMonth} className="max-lg:flex-1" />
+  const grid = <MonthGrid month={month} days={days} places={places} selected={asking ? null : selected} range={V ? sel : range} requests={requests} now={now} compact={!wide} names={!edit} past={edit} onPick={onDay} />
+  const panel = blank ? null : edit ? (
+    <EditMode
+      sel={sel}
+      wide={wide}
+      owner={editable}
+      self={self}
+      about={about}
+      mine={schedulePlacesOf(network, userId)}
+      calendar={
+        <>
+          <div className="flex items-center">{monthSwitch}</div>
+          {grid}
+        </>
+      }
+      onDone={(proposal) => {
+        if (!editable) setSent([...sent, { id: `mock${sent.length}`, rev: 1, userId, status: 'owner', ask: proposal }])
+        setSel(null)
+      }}
+      onClose={() => {
+        clearSel()
+        setEdit(false)
+      }}
+    />
+  ) : V && sel && form ? (
     <RangePanel sel={sel} kind={form} onKind={setForm} owner={editable} self={self} about={about} mine={schedulePlacesOf(network, userId)} onBack={() => setForm(null)} onClose={clearSel} />
   ) : V && !request ? null : asking ? (
     <AskPanel {...shared} userId={userId} placeIds={placeIds} dayKey={askFrom()} free onSent={done} />
@@ -836,7 +884,7 @@ function MonthPage({ network, userId, editable = false, self = false }) {
     />
   )
   return (
-    <StoreLayout overlay="form" hasPanel={V ? Boolean((sel && form) || request) : (Boolean(selected) || asking) && !blank} panel={panel} header={name ? <Breadcrumbs items={[{ label: 'Графік', to: schedulePath(network.id) }, { label: name }]} /> : undefined}>
+    <StoreLayout overlay={edit ? false : 'form'} hasPanel={edit ? true : V ? Boolean((sel && form) || request) : (Boolean(selected) || asking) && !blank} panel={panel} header={name ? <Breadcrumbs items={[{ label: 'Графік', to: schedulePath(network.id) }, { label: name }]} /> : undefined}>
       <div data-glass-body="" className="flex flex-col gap-3">
         {blank ? (
           <>
@@ -859,9 +907,10 @@ function MonthPage({ network, userId, editable = false, self = false }) {
               {/* вирішують запит — головна кнопка лише в панелі */}
               {wide && !(editable && request) && change}
             </div>
+            {V === 'd' && !wide && change && <div className="flex justify-end">{change}</div>}
             {!wide && <MonthFigures days={days} />}
             <div className="flex items-center gap-1 lg:gap-3">
-              <MonthSwitch month={month} onChange={setMonth} className="max-lg:flex-1" />
+              {monthSwitch}
               {(wide || !thisMonth) && (
                 <Button type="button" variant="secondary" onClick={() => setMonth(parts(now.date).slice(0, 2))}>
                   Сьогодні
@@ -874,13 +923,13 @@ function MonthPage({ network, userId, editable = false, self = false }) {
                 </span>
               )}
             </div>
-            <MonthGrid month={month} days={days} places={places} selected={asking ? null : selected} range={V ? sel : range} requests={requests} now={now} compact={!wide} onPick={(key) => (V && !requestOn(requests, key) ? (setForm(null), setSel(nextRange(sel, key))) : pick(key === selected && !asking ? null : key))} />
+            {(wide || !edit) && grid}
             {V === 'c' && <RangeMenu sel={form ? null : sel} about={about} onAct={setForm} onClear={clearSel} />}
             <div className="flex flex-wrap items-end justify-between gap-3 empty:hidden">
               {wide && <MonthFigures days={days} className="pt-1" />}
               <Legend days={days} places={places} />
             </div>
-            {!wide && change && <div className="flex justify-end">{change}</div>}
+            {V !== 'd' && !wide && change && <div className="flex justify-end">{change}</div>}
             {!editable && <PushHint title="Нагадувати про зміни" text="Сповіщення увечері напередодні" />}
           </>
         )}

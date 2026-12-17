@@ -4,6 +4,7 @@
  * в адресі перед #, місце шаблонів змін — ?s=1|2. На сайт не йде: після вибору власника лишається один варіант без цього файлу.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { BedDouble, CalendarPlus, Check, ChevronRight, CirclePause, Clock, Cross, MousePointerClick, PencilLine, Plus, Send, Sun, X } from 'lucide-react'
 
 import { FieldRow, FormBox, SettingRow } from '@/components/list-box'
@@ -133,7 +134,7 @@ function aboutRange(sel, { network, userId, placeIds, places }) {
   return { title: rangeText(sel.from, sel.to), text: `${days(keys.length)}, ${!work ? 'усі вихідні' : work === keys.length ? 'усі робочі' : `з них ${work} ${work === 1 ? 'робочий' : work < 5 ? 'робочі' : 'робочих'}`}` }
 }
 
-const HINT = 'Натисніть день, а щоб вибрати кілька, — ще й останній'
+const HINT = V === 'd' ? 'Натисніть один день або перший і останній' : 'Натисніть день, а щоб вибрати кілька, — ще й останній'
 
 function Actions({ onAct, className, button }) {
   return Object.entries(KINDS).map(([kind, { label, icon: Icon }]) => (
@@ -244,7 +245,7 @@ function KindTiles({ value, onChange, owner, one }) {
       <span className="text-sm font-medium">{owner ? (one ? 'Що буде цього дня' : 'Що буде в ці дні') : 'Що потрібно'}</span>
       <div role="radiogroup" aria-label="Що потрібно" className="grid grid-cols-2 gap-3">
         {Object.entries(KINDS).map(([kind, { label, icon: Icon }]) => (
-          <button key={kind} type="button" role="radio" aria-checked={kind === value} onClick={() => onChange(kind)} className={cn(TILE, 'min-h-16 items-center gap-2', tileOn(kind === value))}>
+          <button key={kind} type="button" role="radio" aria-checked={kind === value} onClick={() => onChange(kind)} className={cn(TILE, V === 'd' ? 'min-h-16 items-center gap-2 max-lg:min-h-12' : 'min-h-16 items-center gap-2', tileOn(kind === value))}>
             <Icon aria-hidden="true" className="size-4 shrink-0" />
             <span className="min-w-0 flex-1 text-sm font-semibold">{label}</span>
             {kind === value && <Tick />}
@@ -311,6 +312,95 @@ export function RangePanel({ sel, kind, onKind, owner, self, about, mine, onBack
         )}
       </FormBox>
     </SidePanel>
+  )
+}
+
+/* ───────────── варіант D: режим «Редагування» ───────────── */
+
+/**
+ * Власник 2026-12-17: «сделать кнопку где-то вверху возле сменить график редактировать … в этом режиме правая панель всегда открыта и
+ * сдвигает календарь … чтобы из него выйти просто крестик с правой панели». ПК — колонка праворуч, календар вужчий; телефон — весь
+ * екран: календар угорі, під ним те саме. Після «Надіслати» чи «Зберегти» режим лишається — можна вибрати наступні дні.
+ * calendar — лише телефону: той самий календар усередині режиму.
+ */
+export function EditMode({ sel, wide, owner, self, about, mine, calendar, onDone, onClose }) {
+  const { network, userId, places } = about
+  const [kind, setKind] = useState('off')
+  const [shifts, setShifts] = useState(() => {
+    const first = SHIFTS.find((t) => mine.some((p) => p.id === t.at))
+    return [{ at: first.at, from: first.from, to: first.to }]
+  })
+  const [why, setWhy] = useState(query.get('why') ?? '')
+  const info = sel && aboutRange(sel, about)
+  const off = kind !== 'work'
+  const body = (
+    <FormBox>
+      {info ? (
+        <div className="flex min-h-10 flex-col justify-center gap-0.5">
+          <span className="text-base font-semibold">{info.title}</span>
+          <span className="text-sm text-muted-foreground tabular-nums">{info.text}</span>
+        </div>
+      ) : (
+        <p className="flex min-h-10 items-center gap-3 text-sm text-muted-foreground">
+          <MousePointerClick aria-hidden="true" className="size-4 shrink-0" />
+          {HINT}
+        </p>
+      )}
+      <KindTiles value={kind} onChange={setKind} owner={owner} one={Boolean(sel) && sel.from === sel.to} />
+      {!off && <ShiftPick id="day" value={shifts} onChange={setShifts} places={places} mine={mine} />}
+      {!owner && (
+        <FieldRow id="why" label="Чому" optional hint="Побачить лише власник">
+          {(props) => <textarea {...props} rows={2} value={why} onChange={(e) => setWhy(e.target.value)} className="min-h-20 w-full resize-none rounded-md border-0 bg-gs-field px-4 py-2.5 text-sm text-gs-1000 transition-colors outline-none hover:bg-gs-field-hover focus-visible:bg-gs-field-hover" />}
+        </FieldRow>
+      )}
+      {owner && off && sel && <Cover network={network} userId={userId} proposal={{ kind, ...sel }} places={places} />}
+      {owner && !self && (
+        <Button type="button" variant="secondary" className="justify-start px-3!">
+          <CirclePause aria-hidden="true" />
+          Тимчасово не працює, без дати
+        </Button>
+      )}
+    </FormBox>
+  )
+  const footer = (
+    <>
+      <p className="text-xs text-muted-foreground">{owner ? (self ? 'Зміниться одразу, погоджувати не потрібно' : 'Зміниться одразу, працівник отримає сповіщення') : 'Графік зміниться, коли власник погодить'}</p>
+      <div className="flex justify-end">
+        <Button
+          type="button"
+          disabled={!sel}
+          onClick={() => {
+            onDone({ kind, ...sel })
+            setWhy('')
+          }}
+        >
+          {!owner && <Send aria-hidden="true" />}
+          {owner ? 'Зберегти' : 'Надіслати запит'}
+        </Button>
+      </div>
+    </>
+  )
+  if (wide)
+    return (
+      <SidePanel open onOpenChange={(next) => !next && onClose()} title="Редагування" footer={footer}>
+        {body}
+      </SidePanel>
+    )
+  return createPortal(
+    <section aria-label="Редагування" data-side-panel="" className="surface-host safe-top safe-bottom fixed inset-0 z-40 flex flex-col bg-gs-bg text-foreground">
+      <div className="flex shrink-0 items-center gap-3 p-3">
+        <h2 className="min-w-0 flex-1 text-xl leading-snug font-bold tracking-tight">Редагування</h2>
+        <Button type="button" variant="secondary" size="icon" aria-label="Закрити" onClick={onClose}>
+          <X aria-hidden="true" />
+        </Button>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-3 [&>*]:shrink-0">
+        {calendar}
+        {body}
+      </div>
+      <div className="flex shrink-0 flex-col gap-3 p-3">{footer}</div>
+    </section>,
+    document.body
   )
 }
 
