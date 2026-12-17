@@ -73,7 +73,7 @@ export function DeskBar({ storeId, desks, canClear, sellerOf = null, sellers = n
   }
   const off = { inert: locked || undefined }
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 flex-1">
       <div
         ref={rowRef}
         {...off}

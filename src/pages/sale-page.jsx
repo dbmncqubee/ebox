@@ -991,6 +991,8 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
   // телефон: смуга «До оплати» — з першим товаром (власник 2026-12-17); порожній кошик, а продавати не можна — вона ж каже чому;
   // порожній, але є відкладені кошики — тиха кнопка до них (інакше їх нема звідки відкрити)
   const phoneBar = count > 0 || !selling ? 'pay' : savedHere.waiting.length > 0 ? 'saved' : null
+  // телефон і сайт: термінал каси — лише стан (власник 2026-12-16)
+  const remoteTerminal = terminalsHere() ? null : <RemoteTerminalButton network={network} store={store} till={pickRegistrar(registrars, shifts)} />
   const productsArea = (
     <>
       <PageHeader title="Каса" description={store.name} />
@@ -1030,11 +1032,11 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
           // телефон і планшет (плитки) — на всю ширину, як сітка товарів; ПК (таблиця) — до 384px
           className={wide ? 'flex min-w-64 flex-1 items-center gap-2' : 'flex min-w-0 flex-1 items-center gap-2'}
         />
-        {/* телефон і сайт: термінал каси — лише стан (власник 2026-12-16) */}
-        {!terminalsHere() && <RemoteTerminalButton network={network} store={store} till={pickRegistrar(registrars, shifts)} />}
+        {/* на телефоні — у ряду столів, праворуч під «Зміною» (нижче); столів немає — тут */}
+        {(wide || !showDesks) && remoteTerminal}
         {/* лише з відкритою зміною (є каса, зміна моя, ключ КЕП) — інакше повертати нема де */}
         {/* видно завжди (правило «Оформлювати повернення»); без каси чи відкритої зміни — недоступна, причина в підказці */}
-        {/* телефон: зміна — праворуч від поля пошуку, столи — рядком нижче на всю ширину (власник 2026-12-17: «кнопку смены… в правый
+        {/* телефон: зміна — праворуч від поля пошуку, столи й термінал — рядком нижче (власник 2026-12-17: «кнопку смены… в правый
             угол от поля, а не под полем») */}
         {!wide && <ShiftBar network={network} store={store} layout="header" short {...tillSwitch} onReturn={onReturn} />}
         {/* ПК: значок термінала → «Повернення» → зміна (відкрити / касові операції й закриття) (власник 2026-12-03: «поміняй місцями»
@@ -1049,18 +1051,22 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
       {/* робочі столи — під пошуком на всю ширину, гортаються вбік, «+ Новий стіл» — останньою в тому ж ряду (рішення власника 2026-12-01 і 2026-12-17) */}
       {/* поки йде оплата — столи не перемикаються (інший стіл — інша панель «Оплата», очікування термінала зникло б) */}
       {showDesks && (
-        <DeskBar
-          compact={!wide}
-          meId={currentUser?.id}
-          locked={terminalBusy}
-          storeId={store.id}
-          desks={desks}
-          canClear={can(network, store.id, 'cartRemove')}
-          onHeld={setHeldCard}
-          sellerOf={personOf}
-          // кілька продавців — хто продає, вибирають на «пігулці» вибраного столу (власник 2026-12-04; раніше — кнопкою в шапці кошика)
-          sellers={manySellers && seller ? { people: sellerPeople, current: sellerId, desks: sellerDesks, meId: currentUser?.id, onChoose: (id) => chooseSeller(store.id, id) } : null}
-        />
+        <div className="flex min-w-0 items-center gap-3">
+          <DeskBar
+            compact={!wide}
+            meId={currentUser?.id}
+            locked={terminalBusy}
+            storeId={store.id}
+            desks={desks}
+            canClear={can(network, store.id, 'cartRemove')}
+            onHeld={setHeldCard}
+            sellerOf={personOf}
+            // кілька продавців — хто продає, вибирають на «пігулці» вибраного столу (власник 2026-12-04; раніше — кнопкою в шапці кошика)
+            sellers={manySellers && seller ? { people: sellerPeople, current: sellerId, desks: sellerDesks, meId: currentUser?.id, onChoose: (id) => chooseSeller(store.id, id) } : null}
+          />
+          {/* телефон: термінал — праворуч від столів, під кнопкою зміни (власник 2026-12-17: «под кнопку смены с правой стороны… напротив столов») */}
+          {!wide && remoteTerminal}
+        </div>
       )}
       <GroupPills groups={groupList} products={products} value={activeGroup} onChange={setGroupId} />
       <p role="status" className="sr-only">
