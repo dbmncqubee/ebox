@@ -3,6 +3,8 @@
  * однакові на сервері (server/day-requests.js, пуш і дзвіночок) і на екрані «Графік». Тут лише чисті функції.
  */
 
+import { addDays } from './work-hours.js'
+
 const MONTHS_OF = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня']
 
 export const REQUEST_KINDS = ['off', 'vacation', 'sick', 'work']
@@ -26,6 +28,30 @@ export function rangeText(from, to = from) {
   if (from === to) return `${dayOf(from)} ${monthOf(from)}`
   if (from.slice(0, 7) === to.slice(0, 7)) return `${dayOf(from)}–${dayOf(to)} ${monthOf(to)}`
   return `${dayOf(from)} ${monthOf(from)} – ${dayOf(to)} ${monthOf(to)}`
+}
+
+/** Дні, не обов’язково поспіль: «25–26 грудня», «25 і 28 грудня», «30 грудня – 2 січня і 5 січня». keys — за порядком. */
+export function daysText(keys) {
+  const runs = []
+  for (const key of keys) {
+    const last = runs.at(-1)
+    if (last && addDays(last[1], 1) === key) last[1] = key
+    else runs.push([key, key])
+  }
+  // місяць той самий — один раз, у кінці
+  const same = new Set(keys.map((key) => key.slice(0, 7))).size === 1
+  const texts = runs.map(([a, b], i) => (same && i < runs.length - 1 ? (a === b ? String(dayOf(a)) : `${dayOf(a)}–${dayOf(b)}`) : rangeText(a, b)))
+  return texts.length < 2 ? texts.join('') : `${texts.slice(0, -1).join(', ')} і ${texts.at(-1)}`
+}
+
+/** Зміни кількох днів { день: зміни }: однакові — «25–26 грудня, 09:00–21:00 · Центр», різні — кожна зі своїми днями через «; ». */
+export function shiftDaysText(days, names) {
+  const groups = new Map()
+  for (const key of Object.keys(days).sort()) {
+    const line = shiftsLine(days[key], names)
+    groups.set(line, [...(groups.get(line) ?? []), key])
+  }
+  return [...groups].map(([line, keys]) => `${daysText(keys)}, ${line}`).join('; ')
 }
 
 /** Години змін: «12:00–20:00 · Центр» (names — id точки → назва; без неї — лише час). */

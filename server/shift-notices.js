@@ -275,8 +275,8 @@ const untilMidnight = () => Math.max(60_000, (24 * 60 - clockIn(TZ).minutes) * 6
 
 const aboutChange = (kind) => kind === 'changed' || kind === 'staff'
 
-/** Запит на вихідний (server/day-requests.js): ask — просить працівник, offer — пропонує власник, answer — відповіли. */
-const aboutRequest = (kind) => kind === 'ask' || kind === 'offer' || kind === 'answer'
+/** Запит на вихідний (server/day-requests.js): ask — просить працівник, offer — пропонує власник, answer — відповіли; swap — колега просить підмінити (server/shift-swaps.js). */
+const aboutRequest = (kind) => kind === 'ask' || kind === 'offer' || kind === 'answer' || kind === 'swap'
 
 /** Пуш на пристрої sessions (програма для Windows дізнається «живим» каналом і покаже сама). */
 async function deliver({ userId, sessions, notice, kind, day, tag = `shift-${kind}` }) {
@@ -485,7 +485,11 @@ export async function notices({ user, sessionId }) {
     `SELECT *, day::text AS day_text FROM shift_notices WHERE user_id = $1 AND title <> ''
         AND ((kind IN ('tomorrow', 'team') AND day >= $2) OR (kind IN ('changed', 'staff', 'answer') AND created_at > now() - interval '3 days')
           -- «просить» і «пропонує» — доки на них чекають: запит той самий і з того часу не змінився (id = запит.rev)
-          OR (kind IN ('ask', 'offer') AND EXISTS (SELECT 1 FROM day_requests q WHERE q.id || '.' || q.rev = shift_notices.id AND q.status IN ('owner', 'staff') AND q.last_day >= $2))) ORDER BY created_at DESC LIMIT 20`,
+          OR (kind IN ('ask', 'offer') AND EXISTS (SELECT 1 FROM day_requests q WHERE q.id || '.' || q.rev = shift_notices.id AND q.status IN ('owner', 'staff') AND q.last_day >= $2))
+          -- підміна (id = прохання.людина.rev): власнику — доки чекає його, колезі — доки не відповів і є дні, яких ніхто не взяв
+          OR (kind = 'ask' AND EXISTS (SELECT 1 FROM shift_swaps w WHERE w.id = split_part(shift_notices.id, '.', 1) AND w.rev::text = split_part(shift_notices.id, '.', 3) AND w.status = 'owner' AND w.last_day >= $2))
+          OR (kind = 'swap' AND EXISTS (SELECT 1 FROM shift_swaps w WHERE w.id = split_part(shift_notices.id, '.', 1) AND w.status = 'peers' AND w.peers->shift_notices.user_id->>'answer' IS NULL
+                AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(w.peers->shift_notices.user_id->'days') d WHERE NOT w.cover ? d AND d::date >= $2)))) ORDER BY created_at DESC LIMIT 20`,
     [user.id, today]
   )
   return {

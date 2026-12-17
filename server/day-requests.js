@@ -49,15 +49,15 @@ const CHANGED = () => new ApiError(409, 'Запит уже змінився — 
 const bad = (message, code = 'BAD_REQUEST') => new ApiError(400, message, { code })
 
 const placesOfNetwork = (network) => [...(network.stores ?? []), ...(network.warehouses ?? [])]
-const namesOfPlaces = (network) => new Map(placesOfNetwork(network).map((p) => [p.id, p.name]))
-const isMember = (network, userId) => network.ownerId !== userId && (network.memberIds ?? []).includes(userId)
+export const namesOfPlaces = (network) => new Map(placesOfNetwork(network).map((p) => [p.id, p.name]))
+export const isMember = (network, userId) => network.ownerId !== userId && (network.memberIds ?? []).includes(userId)
 const cap = (text) => text[0].toLocaleUpperCase('uk') + text.slice(1)
-const today = () => clockIn(TZ).date
+export const today = () => clockIn(TZ).date
 
 /** Справжня дата «2026-12-17» (31 лютого — ні). */
-const isDay = (key) => /^\d{4}-\d{2}-\d{2}$/.test(key) && addDays(key, 0) === key
+export const isDay = (key) => /^\d{4}-\d{2}-\d{2}$/.test(key) && addDays(key, 0) === key
 const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1
-const keysOf = (p) => Array.from({ length: daysBetween(p.from, p.to) }, (_, i) => addDays(p.from, i))
+export const keysOf = (p) => Array.from({ length: daysBetween(p.from, p.to) }, (_, i) => addDays(p.from, i))
 
 /** Зміни накладаються? (нічна — до ранку наступного дня) */
 function overlap(shifts) {
@@ -100,7 +100,7 @@ const ALREADY = { off: 'у графіку вже вихідний', vacation: '�
 
 const sameProposal = (a, b) => a.kind === b.kind && a.from === b.from && a.to === b.to && JSON.stringify(a.shifts ?? []) === JSON.stringify(b.shifts ?? [])
 
-const fullName = (row) => {
+export const fullName = (row) => {
   const account = toAccount(row)
   return [account.lastName, account.firstName].filter(Boolean).join(' ').trim() || 'Працівник'
 }
@@ -135,12 +135,13 @@ export async function list({ user }) {
   return { requests: rows.map((r) => requestOf(r, r.owner_id === user.id ? fullName({ ...r, id: r.uid }) : null)) }
 }
 
-/** Чи чекає вже інший запит людини на котрийсь із цих днів. */
-const busyDays = async (client, networkId, userId, p, except = '') =>
+/** Чи чекає вже інший запит людини (чи її прохання підмінити — shift-swaps.js) на котрийсь із цих днів. */
+export const ownDaysBusy = async (client, networkId, userId, p, except = '') =>
+  (await client.query("SELECT 1 FROM shift_swaps WHERE network_id = $1 AND user_id = $2 AND status IN ('peers', 'owner') AND first_day <= $4 AND last_day >= $3 LIMIT 1", [networkId, userId, p.from, p.to])).rowCount > 0 ||
   (await client.query(`SELECT 1 FROM day_requests WHERE network_id = $1 AND user_id = $2 AND id <> $3 AND status IN ${OPEN} AND first_day <= $5 AND last_day >= $4 LIMIT 1`, [networkId, userId, except, p.from, p.to])).rowCount > 0
 
 /** В одній транзакції під замком цієї людини: два одночасні запити на ті самі дні — лишиться один. */
-async function locked(userId, work) {
+export async function locked(userId, work) {
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
@@ -165,7 +166,7 @@ export async function create({ user }, body) {
   if (changesNothing(network, user.id, ask)) throw bad(`${rangeText(ask.from, ask.to)} ${ALREADY[ask.kind]}`, 'NOTHING_TO_CHANGE')
   assertRate(`day-request:${user.id}`, 30, 60 * 60_000)
   const row = await locked(user.id, async (client) => {
-    if (await busyDays(client, network.id, user.id, ask)) throw new ApiError(409, 'На ці дні запит уже надіслано', { code: 'REQUEST_EXISTS' })
+    if (await ownDaysBusy(client, network.id, user.id, ask)) throw new ApiError(409, 'На ці дні запит уже надіслано', { code: 'REQUEST_EXISTS' })
     const open = (await client.query(`SELECT count(*)::int AS n FROM day_requests WHERE network_id = $1 AND user_id = $2 AND status IN ${OPEN} AND last_day >= $3`, [network.id, user.id, today()])).rows[0].n
     if (open >= MAX_OPEN) throw new ApiError(409, 'Забагато запитів чекають відповіді', { code: 'TOO_MANY' })
     return (await client.query('INSERT INTO day_requests (id, network_id, user_id, ask, first_day, last_day) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *', [randomUUID(), network.id, user.id, JSON.stringify(ask), ask.from, ask.to])).rows[0]
@@ -247,7 +248,7 @@ export async function answer({ user }, body) {
     const offer = readProposal(network, row.user_id, body)
     if (sameProposal(offer, row.ask)) throw bad('Це те саме, про що просять, — натисніть «Погодити»', 'SAME_AS_ASKED')
     done = await locked(row.user_id, async (client) => {
-      if (await busyDays(client, network.id, row.user_id, offer, row.id)) throw new ApiError(409, 'На ці дні є інший запит цієї людини', { code: 'REQUEST_EXISTS' })
+      if (await ownDaysBusy(client, network.id, row.user_id, offer, row.id)) throw new ApiError(409, 'На ці дні є інший запит цієї людини', { code: 'REQUEST_EXISTS' })
       return (
         await client.query("UPDATE day_requests SET offer = $3, status = 'staff', rev = rev + 1, first_day = $4, last_day = $5, updated_at = now() WHERE id = $1 AND rev = $2 AND status IN ('owner', 'staff') RETURNING *", [row.id, row.rev, JSON.stringify(offer), offer.from, offer.to])
       ).rows[0]

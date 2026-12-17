@@ -372,6 +372,7 @@ async function removeMember(network, userId, actorId) {
   await pool.query('DELETE FROM staff_requests WHERE staff_id = $1 AND network_id = $2', [userId, network.id])
   await pool.query('DELETE FROM cashier_key_requests WHERE user_id = $1 AND network_id = $2', [userId, network.id])
   await pool.query('DELETE FROM day_requests WHERE user_id = $1 AND network_id = $2', [userId, network.id])
+  await (await import('./shift-swaps.js')).forgetPerson(network, userId)
   forgetRestrictions(userId)
   const staff = (await pool.query('SELECT staff_of FROM users WHERE id = $1', [userId])).rows[0]
   if (staff?.staff_of === network.id) return deleteStaffAccount(userId)

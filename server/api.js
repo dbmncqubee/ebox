@@ -30,6 +30,7 @@ import * as workplace from './workplace.js'
 import * as push from './push.js'
 import * as shiftNotices from './shift-notices.js'
 import * as dayRequests from './day-requests.js'
+import * as shiftSwaps from './shift-swaps.js'
 import { fetchPhoto, missingPhotos, readRaw, restorePhoto, savePhoto, sendPhoto, startPhotoSweep } from './photos.js'
 import { hasPhotoAdminKey } from './desktop.js'
 import { startHousekeeping } from './housekeeping.js'
@@ -301,9 +302,13 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/shift-notices/state') return send(res, 200, await shiftNotices.state(who, await readBody(req, SMALL_BODY))), true
     if (route === 'POST /api/shift-notices/prefs') return send(res, 200, await shiftNotices.savePrefs(who, await readBody(req, SMALL_BODY))), true
     // запити на вихідний (server/day-requests.js) — теж поза робочим часом: захворіти можна й уночі
-    if (route === 'GET /api/day-requests') return send(res, 200, await dayRequests.list(who)), true
+    if (route === 'GET /api/day-requests') return send(res, 200, { ...(await dayRequests.list(who)), swaps: await shiftSwaps.list(who) }), true
     if (route === 'POST /api/day-requests') return send(res, 200, await dayRequests.create(who, await readBody(req, SMALL_BODY))), true
     if (route === 'POST /api/day-requests/answer') return send(res, 200, await dayRequests.answer(who, await readBody(req, SMALL_BODY))), true
+    // підміна (server/shift-swaps.js): хто вільний, попросити, відповісти
+    if (route === 'POST /api/shift-swaps/free') return send(res, 200, await shiftSwaps.free(who, await readBody(req, SMALL_BODY))), true
+    if (route === 'POST /api/shift-swaps') return send(res, 200, await shiftSwaps.create(who, await readBody(req, SMALL_BODY))), true
+    if (route === 'POST /api/shift-swaps/answer') return send(res, 200, await shiftSwaps.answer(who, await readBody(req, SMALL_BODY))), true
     if (route === 'POST /api/push/subscribe') return send(res, 200, await push.subscribe(who, await readBody(req, SMALL_BODY))), true
     if (route === 'POST /api/push/unsubscribe') return send(res, 200, await push.unsubscribe(who, await readBody(req, SMALL_BODY))), true
     // «Моє робоче місце» (server/workplace.js)
