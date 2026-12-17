@@ -418,7 +418,7 @@ export function StaffActions({ network, person, request = null }) {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="secondary" size="icon" className="shrink-0 text-muted-foreground hover:text-foreground" aria-label={`Дії: ${name}`}>
+          <Button type="button" variant="secondary" size="icon" className="shrink-0" aria-label={`Дії: ${name}`}>
             <MoreHorizontal aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>

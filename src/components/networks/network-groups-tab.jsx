@@ -131,7 +131,7 @@ function GroupsManager({ network }) {
                 </button>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button type="button" variant="secondary" size="icon" className="shrink-0 text-muted-foreground hover:text-foreground" aria-label={`Дії: ${g.name}`}>
+                    <Button type="button" variant="secondary" size="icon" className="shrink-0" aria-label={`Дії: ${g.name}`}>
                       <MoreHorizontal aria-hidden="true" />
                     </Button>
                   </DropdownMenuTrigger>

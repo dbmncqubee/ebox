@@ -979,7 +979,7 @@ function DocLine({ network, doc, line, product, store, mode, currencies, rates, 
             {markup < 0 && <span className="text-xs font-medium text-destructive">Закупівля дорожча за ціну продажу</span>}
           </div>
           <MoneyText value={lineSum} code={line.currency || 'UAH'} currencies={currencies} rates={rates} strong className="text-sm" />
-          <Button type="button" variant="secondary" size="icon-sm" className="-mr-2 shrink-0" aria-label={`Прибрати «${line.name}»`} onClick={onRemove}>
+          <Button type="button" variant="secondary" size="icon-sm" className="shrink-0" aria-label={`Прибрати «${line.name}»`} onClick={onRemove}>
             <X aria-hidden="true" />
           </Button>
         </div>

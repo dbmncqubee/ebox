@@ -276,7 +276,7 @@ function PhotoRow({ user }) {
   // на телефоні — лише значок (назва для диктора), щоб назва й формати не стискались у стовпчик
   const buttons = (
     <div className="flex shrink-0 items-center gap-3">
-      <Button type="button" variant="secondary" className="max-sm:w-10 max-sm:bg-transparent max-sm:px-0!" aria-label={hasPhoto ? 'Змінити фото' : 'Завантажити фото'} disabled={Boolean(busy)} onClick={() => inputRef.current?.click()}>
+      <Button type="button" variant="secondary" className="max-sm:w-10 max-sm:px-0!" aria-label={hasPhoto ? 'Змінити фото' : 'Завантажити фото'} disabled={Boolean(busy)} onClick={() => inputRef.current?.click()}>
         {busy === 'upload' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
         <span className="max-sm:sr-only">{busy === 'upload' ? 'Завантажуємо…' : hasPhoto ? 'Змінити' : 'Завантажити'}</span>
       </Button>

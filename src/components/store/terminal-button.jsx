@@ -70,7 +70,7 @@ function TerminalButton({ network, store, terminal, status, onCheck, onChange })
     <DropdownMenu>
       <Hint label={checking ? 'Перевіряємо зв’язок з терміналом…' : label}>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="secondary" size="icon" className="relative text-muted-foreground" aria-label={`${label}. Термінал каси`}>
+          <Button type="button" variant="secondary" size="icon" className="relative" aria-label={`${label}. Термінал каси`}>
             {checking ? (
               <RefreshCw className="animate-spin" aria-hidden="true" />
             ) : (
@@ -128,7 +128,7 @@ export function RemoteTerminalButton({ network, store, till }) {
     <DropdownMenu onOpenChange={(open) => open && check()}>
       <Hint label={label}>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="secondary" size="icon-lg" className="relative shrink-0 text-muted-foreground" aria-label={label}>
+          <Button type="button" variant="secondary" size="icon-lg" className="relative shrink-0" aria-label={label}>
             {now?.loading ? <RefreshCw className="animate-spin" aria-hidden="true" /> : <CreditCard aria-hidden="true" />}
             {now?.state && <span aria-hidden="true" className={cn('absolute top-2 right-1.5 size-2 rounded-full', DOT[now.state])} />}
           </Button>
@@ -163,7 +163,7 @@ function NoTerminalButton({ network, store, onChange }) {
   if (!canChangeTerminal(network, store)) return null
   return (
     <Hint label="Термінал не підключено — підключити">
-      <Button type="button" variant="secondary" size="icon" className="shrink-0 text-muted-foreground" aria-label="Термінал не підключено. Підключити термінал" onClick={onChange}>
+      <Button type="button" variant="secondary" size="icon" className="shrink-0" aria-label="Термінал не підключено. Підключити термінал" onClick={onChange}>
         <CreditCard aria-hidden="true" />
       </Button>
     </Hint>

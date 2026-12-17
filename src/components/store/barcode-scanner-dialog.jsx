@@ -219,7 +219,7 @@ export function BarcodeScannerDialog({ open, onOpenChange, onDetected, continuou
         <DialogHeader className={cn(torch != null && 'pr-28')}>
           <DialogTitle>Сканування штрихкоду</DialogTitle>
           {torch != null && (
-            // ліхтарик — ліворуч від ×; увімкнений — з тлом (як вибраний пункт), вимкнений — без тла
+            // ліхтарик — ліворуч від ×; увімкнений — акцентний (як вибраний пункт), вимкнений — на сірому, як усі кнопки
             <Button
               type="button"
               variant={torch ? 'default' : 'ghost'}

@@ -479,7 +479,7 @@ export function Tool({ label, icon: Icon, onClick, disabled = false, pressed }) 
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className={cn('shrink-0', pressed && 'bg-accent text-accent-foreground')}
+      className={cn('shrink-0', pressed && 'bg-gs-accent text-gs-accent-fg hover:bg-gs-accent focus-visible:bg-gs-accent')}
     >
       <Icon aria-hidden="true" />
     </Button>

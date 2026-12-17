@@ -146,7 +146,7 @@ export function SidePanel({ open, onOpenChange, title, closable = true, locked =
     <div className="flex shrink-0 items-start gap-3 px-3 pt-3 pb-3">
       {onBack && (
         <Hint label={backLabel}>
-          <Button type="button" variant="secondary" size="icon" className="-mr-1 shrink-0" aria-label={backLabel} onClick={onBack}>
+          <Button type="button" variant="secondary" size="icon" className="shrink-0" aria-label={backLabel} onClick={onBack}>
             <ChevronLeft aria-hidden="true" />
           </Button>
         </Hint>

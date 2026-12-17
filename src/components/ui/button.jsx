@@ -6,9 +6,9 @@ import { Slot } from "radix-ui"
  * ЄДИНА кнопка програми (DESIGN.md, «Кнопки»). Свого вигляду кнопкам у сторінках не пишемо — лише variant і size.
  * Усі кнопки — «пігулки» 40px, текст 14px напівжирний («як purecss», рішення власника 2026-12-03).
  *   default     — головна дія екрана / вікна (одна): салатова з чорним текстом, стоїть праворуч угорі (сторінка) чи останньою праворуч (вікно)
- *   secondary   — усі інші дії (outline, ghost — старі назви того самого). З текстом — світло-сіре тло вже в спокої: видно, що це
- *                 кнопка (власник 2026-12-17: «я хочу первый пункт и на ПК»; до того — без тла). Лише значок (×, ‹, кошик) — без тла,
- *                 тло при наведенні й коли відкрито меню.
+ *   secondary   — усі інші дії (outline, ghost — старі назви того самого): світло-сіре тло вже в спокої — і з текстом, і лише значок
+ *                 (термінал, ×, ‹, кошик, шестерня): видно, що це кнопка (власник 2026-12-17: «я хочу первый пункт и на ПК»,
+ *                 «почему такие кнопки как терминал без фона?!»). Без тла значки НЕ робимо.
  *   danger      — видалити / звільнити / відключити / вийти: червоний текст на сірому тлі; при наведенні — червоне тло, білий текст
  *   destructive — те саме напівжирним: підтвердження «Видалити» у вікні «Видалити …?»
  *   bare        — без тла, лише ВСЕРЕДИНІ поля (кнопка в полі — components/field-button) чи рядка списку
@@ -18,10 +18,9 @@ import { Slot } from "radix-ui"
  * «кнопки багнутые… чтобы были по размерам как остальные кнопки»).
  */
 // фокус клавіатури (Tab) — те саме тло, що й наведення: без нього не видно, де фокус (власник 2026-12-03)
-const ICON_ONLY = "bg-transparent text-gs-1000 hover:bg-gs-a200 focus-visible:bg-gs-a200 aria-expanded:bg-gs-a200 data-[state=open]:bg-gs-a200"
 const OUTLINE = "bg-gs-a200 text-gs-1000 hover:bg-gs-a400 focus-visible:bg-gs-a400 aria-expanded:bg-gs-a400 data-[state=open]:bg-gs-a400"
 // важливі дії (видалити, вийти, звільнити): червоний текст на тому ж сірому тлі, що й решта кнопок (власник 2026-12-17: «кнопка
-// удаление и остатки без фона… исправляем, и для ПК тоже»); лише значок (кошик) — без тла; при наведенні — червоне тло, білий текст
+// удаление и остатки без фона… исправляем, и для ПК тоже»), кошик-значок — так само; при наведенні — червоне тло, білий текст
 export const DANGER =
   "bg-gs-a200 text-gs-red-fg hover:bg-gs-red hover:text-white focus-visible:bg-gs-red focus-visible:text-white aria-expanded:bg-gs-red aria-expanded:text-white data-[state=open]:bg-gs-red data-[state=open]:text-white"
 
@@ -33,7 +32,7 @@ const buttonVariants = cva(
         // головна (акцентна) — залита салатовим, без окантовки — index.css .accent-fill; єдина кольорова кнопка
         default: "accent-fill font-semibold text-gs-accent-fg",
         destructive: `${DANGER} font-semibold`,
-        // світло-сіре тло (власник 2026-12-17) — три назви одного вигляду; лише значок — без тла (compoundVariants)
+        // світло-сіре тло (власник 2026-12-17) — три назви одного вигляду
         outline: OUTLINE,
         secondary: OUTLINE,
         danger: DANGER,
@@ -51,10 +50,6 @@ const buttonVariants = cva(
         "icon-sm": "size-10",
       },
     },
-    compoundVariants: [
-      { variant: ["outline", "secondary", "ghost"], size: ["icon", "icon-lg", "icon-sm"], class: ICON_ONLY },
-      { variant: ["danger", "destructive"], size: ["icon", "icon-lg", "icon-sm"], class: "bg-transparent" },
-    ],
     defaultVariants: {
       variant: "default",
       size: "default",

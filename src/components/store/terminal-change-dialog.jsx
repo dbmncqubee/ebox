@@ -107,7 +107,7 @@ function TerminalRow({ title, description, current, busy, disabled, onPick, onRe
   return (
     <div className={cn('flex items-center gap-3 pr-3 has-[[role=radio]:focus-visible]:outline-2 has-[[role=radio]:focus-visible]:outline-offset-2 has-[[role=radio]:focus-visible]:outline-gs-blue', cardClass(current))}>
       {pick}
-      <Button type="button" variant="bare" size="icon" disabled={disabled} onClick={onRemove} aria-label={`Видалити термінал «${title}»`} className="text-muted-foreground hover:text-gs-red-fg">
+      <Button type="button" variant="danger" size="icon" disabled={disabled} onClick={onRemove} aria-label={`Видалити термінал «${title}»`}>
         <Trash2 aria-hidden="true" />
       </Button>
     </div>

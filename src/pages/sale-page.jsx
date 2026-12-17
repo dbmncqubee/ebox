@@ -1534,7 +1534,7 @@ function SaleList({ rows, onToggle, total, emptyTitle, stockHere, currencies, pr
 
 /**
  * «+» у рядку каси — ЄДИНЕ, що додає товар у кошик (рішення власника 2026-12-03: рядок відкриває картку товару): квадрат 40×40 без
- * рамки (власник 2026-12-06: «по высоте какая высота такая и ширина и тоже без окантовки»), без тла у спокої, тло — під мишкою; уже в кошику — залита салатовим з кількістю (натискання — ще +1); попросити в іншій
+ * рамки (власник 2026-12-06: «по высоте какая высота такая и ширина и тоже без окантовки»), на світло-сірому тлі, як усі кнопки (власник 2026-12-17); уже в кошику — залита салатовим з кількістю (натискання — ще +1); попросити в іншій
  * точці — значок вхідних; додати не можна — бліда й недоступна. Натискання й клавіші не доходять до рядка (він відкрив би картку).
  */
 function AddButton({ product, taken, full, ask, onAdd, onAsk }) {
@@ -1555,8 +1555,8 @@ function AddButton({ product, taken, full, ask, onAdd, onAsk }) {
         taken > 0
           ? 'accent-fill text-gs-accent-fg'
           : full && !ask
-            ? 'text-gs-900 opacity-50'
-            : 'text-gs-accent-ink hover:bg-gs-accent/20'
+            ? 'bg-gs-a200 text-gs-900 opacity-50'
+            : 'bg-gs-a200 text-gs-accent-ink hover:bg-gs-a400 focus-visible:bg-gs-a400'
       )}
     >
       {taken > 0 ? amount.format(taken) : ask ? <Inbox aria-hidden="true" className="size-4" /> : <Plus aria-hidden="true" className="size-4" />}

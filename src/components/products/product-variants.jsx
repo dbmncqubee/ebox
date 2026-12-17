@@ -68,7 +68,7 @@ function SideTab({ selected, media, title, sub, dot, bad, onRemove, ...props }) 
     <div role="presentation" className={cn('flex shrink-0 items-center rounded-md pr-2 transition-colors', selected ? 'accent-fill text-gs-accent-fg' : 'hover:bg-gs-a200')}>
       {tab}
       {/* клавіатурою — корзинка вибраного варіанта (стрілки міняють варіант), мишкою — будь-якого */}
-      <Button type="button" variant="danger" size="icon" tabIndex={selected ? 0 : -1} aria-label={`Видалити варіант «${title}»`} aria-haspopup="dialog" className={selected ? 'text-gs-accent-fg' : 'text-muted-foreground'} onClick={onRemove}>
+      <Button type="button" variant="danger" size="icon" tabIndex={selected ? 0 : -1} aria-label={`Видалити варіант «${title}»`} aria-haspopup="dialog" className={selected ? 'bg-gs-accent-fg/15 text-gs-accent-fg' : undefined} onClick={onRemove}>
         <Trash2 aria-hidden="true" />
       </Button>
     </div>
