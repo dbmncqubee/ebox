@@ -232,7 +232,7 @@ export function PeoplePage() {
       }
     >
       {/* у самому верху праворуч від назви (рішення власника 2026-11-29, як «Додати товар»): «Керувати ролями» → «Запросити»; пошук — серед уже доданих */}
-      <SettingsHeader pin={false} network={network} title="Працівники" text="Натисніть людину, щоб побачити її меню й змінити, що їй можна." actions={
+      <SettingsHeader pin={false} title="Працівники" text="Натисніть людину, щоб побачити її меню й змінити, що їй можна." actions={
           <>
             {isOwner && <RolesButton network={network} />}
             <InviteButton network={network} onChanged={reloadInvites} />

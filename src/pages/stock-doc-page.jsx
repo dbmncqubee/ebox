@@ -442,7 +442,7 @@ export function StockDocPage({ kind = 'stores' }) {
         </SidePanel>
       }
     >
-      <PageHeader title={type.label} description={store.name} />
+      <PageHeader title={type.label} />
       {/* що за документ і чи збережено — угорі, і на телефоні, де сам документ закрито (власник 2026-12-16); «‹» — до списку «Облік»;
           праворуч — видалити чернетку (власник 2026-12-17: «кнопку удаление черновиков перемести сюда в правый угол») */}
       <div className="flex min-h-10 items-center gap-2">

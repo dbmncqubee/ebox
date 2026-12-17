@@ -83,7 +83,7 @@ import { RequestStockDialog } from '@/components/products/stock-elsewhere'
 import { createCustomer, customerDiscountOf, findCustomer, formatPhone, phoneDigits } from '@/lib/customers'
 import { useCustomers } from '@/hooks/use-customers'
 import { can, canSellIn, sellsAtZero } from '@/lib/networks'
-import { kasaPrro } from '@/lib/kasy-core'
+import { kasaPrro, noDpsParts } from '@/lib/kasy-core'
 import { licenseCheck, licenseNotice } from '@/lib/licenses'
 import { exciseOf, exciseProblem, isStampCode, normalizeStamp, stampsMissing, uktzedDigits } from '@/lib/excise'
 import { isFiscalMode } from '@/lib/fiscal/docs'
@@ -102,7 +102,6 @@ import { addReceiptJob, cartsInJobs, jobsHere, soldInJobs, takeBackJob, useReady
 import { networkEvents, openShift, quoteSale, returnsByReceipt, roundCash, saleDraft } from '@/lib/shifts'
 import { linesGross, roundingOf, roundOffOf, roundPrice } from '@/lib/rounding'
 import { autoOpenRegistrar, myShiftOf, pickRegistrar, useCashStatus, useServerOnline } from '@/lib/cash'
-import { noDpsParts } from '@/lib/kasy-core'
 import { getPublicProfile } from '@/lib/auth'
 import { cn, newId } from '@/lib/utils'
 import { StockBadge } from '@/components/stock-badge'
@@ -986,7 +985,7 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
   const remoteTerminal = terminalsHere() ? null : <RemoteTerminalButton network={network} store={store} till={pickRegistrar(registrars, shifts)} />
   const productsArea = (
     <>
-      <PageHeader title="Каса" description={store.name} />
+      <PageHeader title="Каса" />
       {/* Пошук → «Повернення» праворуч (правило «Оформлювати повернення»; чек — з будь-якого магазину мережі);
           зміна — у кошику (відкрити — по центру кошика, кнопка відкритої зміни — у його шапці) */}
       <div className={cn('flex items-center', wide ? 'flex-wrap gap-3' : 'gap-3')}>
@@ -2036,7 +2035,7 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
           <span className="text-sm font-medium break-words">{label}</span>
           {/* під назвою — спершу артикул (чи код), потім ціна */}
           {product.sku && (
-            <span className="font-mono text-xs break-all text-muted-foreground">{product.sku || product.code}</span>
+            <span className="font-mono text-xs break-all text-muted-foreground">{product.sku}</span>
           )}
           <span className="text-xs text-muted-foreground tabular-nums">
             {price == null

@@ -181,7 +181,7 @@ export function JournalPage() {
 
   return (
     <StoreLayout>
-      {network ? <SettingsHeader pin={false} network={network} title="Журнал дій" text="Хто, коли й що зробив." /> : <PageHeader title="Журнал" />}
+      {network ? <SettingsHeader pin={false} title="Журнал дій" text="Хто, коли й що зробив." /> : <PageHeader title="Журнал" />}
       <div className="flex flex-wrap items-center gap-3">
         <SearchField
           value={query}

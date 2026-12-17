@@ -303,7 +303,7 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
           </SidePanel>
         }
       >
-        <PageHeader title="Товари" description={store.name} />
+        <PageHeader title="Товари" />
         {/* [у мережі — «Уся мережа» чи точка випадним списком] → пошук → група → кнопки праворуч; не вміщаються — переносяться рядком (пошук не стискається); 8px */}
         <div className="flex flex-wrap items-center gap-3">
           {picker}
@@ -430,18 +430,14 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
               </Button>
             ) : products.length === 0 && excel.canImport && !places && (
               <>
-                {excel.canImport && (
-                  <Button type="button" variant="secondary" onClick={excel.pickFile}>
-                    <Upload aria-hidden="true" />
-                    Завантажити з Excel
-                  </Button>
-                )}
-                {excel.canImport && (
-                  <Button type="button" variant="secondary" onClick={excel.onTemplate}>
-                    <FileDown aria-hidden="true" />
-                    Шаблон
-                  </Button>
-                )}
+                <Button type="button" variant="secondary" onClick={excel.pickFile}>
+                  <Upload aria-hidden="true" />
+                  Завантажити з Excel
+                </Button>
+                <Button type="button" variant="secondary" onClick={excel.onTemplate}>
+                  <FileDown aria-hidden="true" />
+                  Шаблон
+                </Button>
               </>
             )
           }
@@ -513,12 +509,10 @@ function PriceText({ value, code = BASE_CURRENCY, currencies, rates, rounding = 
   const uah = roundPrice(toUah(value, resolveRate(currencies, code, rates)), rounding)
   return (
     <span className="flex flex-col items-end gap-1 tabular-nums">
-      <span className={cn(strong && 'text-base font-semibold')}>{formatAmount(value, code || BASE_CURRENCY, kindOf(currencies, code))}</span>
-      {(
-        <span className="text-xs text-muted-foreground">
-          {uah == null ? (rates.loading ? 'курс оновлюється…' : 'курс недоступний') : `≈ ${formatUah(uah)}`}
-        </span>
-      )}
+      <span className={cn(strong && 'text-base font-semibold')}>{formatAmount(value, code, kindOf(currencies, code))}</span>
+      <span className="text-xs text-muted-foreground">
+        {uah == null ? (rates.loading ? 'курс оновлюється…' : 'курс недоступний') : `≈ ${formatUah(uah)}`}
+      </span>
     </span>
   )
 }

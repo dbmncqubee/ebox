@@ -108,17 +108,14 @@ export function SettingsDialog({ item, open, onOpenChange, children }) {
  *   place?: { icon, name, sub },  // ЧИЄ це вікно (мережа / магазин / склад): угорі списку вкладок — значок, назва, вид
  * }} props
  */
-export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, place, tab: controlledTab, onTabChange, search = true, footer }) {
+export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, place, search = true, footer }) {
   // defaultTab — вкладка, з якої відкривати (напр. «Магазини» з вкладки «Касири»)
-  // tab + onTabChange — вкладкою керує вікно (вікно товару: «Зберегти» з помилкою відкриває вкладку з нею)
   // search=false — без пошуку (вкладок мало); footer — нижня панель, однакова на всіх вкладках
-  const [innerTab, setInnerTab] = useState(
+  const [tab, setTabOnly] = useState(
     tabs.some((t) => t.value === defaultTab && !t.onOpen) ? defaultTab : tabs.find((t) => !t.onOpen).value
   )
-  const tab = controlledTab ?? innerTab
   // підсторінка вкладки (?section) — лише поки відкрита ця вкладка й вікно
   const clearSub = useClearDialogSub()
-  const setTabOnly = onTabChange ?? setInnerTab
   const setTab = (value) => {
     clearSub()
     setTabOnly(value)
