@@ -116,6 +116,12 @@ try {
   check('списати 5, коли є 3, — відмова «залишок лише 3»', fails(big) && /залишок лише 3/.test(big.rejected[0]?.message ?? ''), big.rejected)
   check('…залишок 3, документа немає', (await qty('p2', 's1')) === 3 && !find(await pull(), 'stockDocs', 'wo2'))
   check('повернення постачальнику понад залишок — теж відмова', fails(await push(put('stockDocs', doc({ id: 'sr1', storeId: 's1', type: 'supplierReturn', status: 'posted', number: 'ПВ-1', seq: 1, postedAt: now, supplier: 'Постач', refund: 'cash', lines: [line('p2', 4)] })))))
+  // видаткова накладна покупцю (продаж оптом, 2026-12-18): мінус від залишку, понад залишок — відмова; оплата покупця — запис мережі
+  const sale = (id, quantity) => doc({ id, storeId: 's1', type: 'sale', status: 'posted', number: `ВН-${id}`, seq: 1, postedAt: now, customerId: 'c1', customer: 'ФОП Коваль', priceMode: 'wholesale', payment: { mode: 'debt' }, dueDate: '2026-12-30', lines: [line('p2', quantity, { price: 18 })] })
+  check('видаткова накладна понад залишок — відмова', fails(await push(put('stockDocs', sale('vn1', 4)))) && (await qty('p2', 's1')) === 3)
+  check('видаткова накладна на 1 — проведена, залишок 2', passes(await push(put('stockDocs', sale('vn2', 1)))) && (await qty('p2', 's1')) === 2, await qty('p2', 's1'))
+  check('…ціна продажу в накладній збереглась', find(await pull(), 'stockDocs', 'vn2')?.lines[0].price === 18)
+  check('оплата покупця за накладною записується', passes(await push(put('customerMoney', { id: 'cm1', networkId: 'n1', customerId: 'c1', customerName: 'Петро', kind: 'pay', amount: 10, method: 'bank', date: '2026-12-18', createdAt: now }))))
   await setQty('p2', 'w1', 2)
   const tooMuch = await push(put('stockDocs', doc({ id: 'tr0', storeId: 'w1', type: 'transfer', status: 'sent', fromId: 'w1', toId: 's1', fromName: 'Склад', toName: 'Центр', number: 'ПМ-1', seq: 1, sentAt: now, lines: [line('p2', 3)] })))
   check('склад: відправити 3, коли є 2, — відмова', fails(tooMuch) && (await qty('p2', 'w1')) === 2, tooMuch.rejected)

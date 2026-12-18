@@ -32,7 +32,8 @@ const PURCHASE_RULES = ['purchasePrice', 'receipt', 'writeoff', 'inventory', 'tr
 const SHIFT_RULES = ['sell', 'refund', 'closeOthersShift', 'reportsOwn', 'reportsAll', 'revenue', 'reprint', 'stockView', 'customersView', 'deleteLocation']
 /** Закриті зміни — усі; з рештою правил («Продавати», «Бачити свої чеки») — лише ті, де людина працювала. */
 const SHIFT_ALL_RULES = SHIFT_RULES.filter((r) => r !== 'sell' && r !== 'reportsOwn' && r !== 'deleteLocation')
-const CUSTOMER_RULES = ['customersView', 'customersCreate', 'customersEdit', 'bonusSpend', 'refund']
+// invoice — видаткові накладні: покупця обирають у накладній
+const CUSTOMER_RULES = ['customersView', 'customersCreate', 'customersEdit', 'bonusSpend', 'refund', 'invoice']
 
 export const forbidden = (message = 'Немає прав на цю дію') => new ApiError(403, message, { code: 'FORBIDDEN' })
 
@@ -218,8 +219,10 @@ export function viewRecord(access, collection, data) {
       // раніше лише для переміщень — прихід чи списання показували залишок точки й тому, хто там залишків не бачить)
       const beforeAt = data.type === 'transfer' ? data.fromId : data.storeId
       const hideBefore = !access.stockAt.has(String(beforeAt)) && (data.lines ?? []).some((l) => 'before' in l)
-      if (access.purchase && !hideBefore) return data
-      const line = ({ before, ...l }) => ({ ...l, ...(before !== undefined && !hideBefore ? { before } : {}), ...(access.purchase ? {} : { price: null }) })
+      // видаткова накладна: ціна рядка — ціна ПРОДАЖУ покупцю (не закупівлі), її бачать усі, хто бачить документ
+      const seesPrice = access.purchase || data.type === 'sale'
+      if (seesPrice && !hideBefore) return data
+      const line = ({ before, ...l }) => ({ ...l, ...(before !== undefined && !hideBefore ? { before } : {}), ...(seesPrice ? {} : { price: null }) })
       return { ...data, lines: (data.lines ?? []).map(line), partial: true }
     case 'shifts':
       return viewShift(access, data, false)
@@ -229,6 +232,9 @@ export function viewRecord(access, collection, data) {
       // чек окремим записом видно лише разом зі зміною (server/sync.js viewRows: shiftSight); без неї — нікому, крім власника
       return null
     case 'customers':
+      return access.customers ? data : null
+    // оплати покупців за накладними — тим, хто бачить покупців
+    case 'customerMoney':
       return access.customers ? data : null
     case 'suppliers':
       return access.suppliers ? data : null
@@ -310,6 +316,7 @@ function docStepRule(doc) {
   // переоцінка — нові ціни продажу (самі ціни сервер приймає окремо, у записах товарів, з правилом «Змінювати товари»)
   if (doc.type === 'reprice') return [[doc.storeId, 'productsEdit']]
   if (doc.type === 'supplierReturn') return [[doc.storeId, 'receipt'], ...(doc.status === 'posted' ? [[doc.storeId, 'stockPost']] : [])]
+  if (doc.type === 'sale') return [[doc.storeId, 'invoice'], ...(doc.status === 'posted' ? [[doc.storeId, 'stockPost']] : [])]
   if (!['receipt', 'writeoff', 'inventory'].includes(doc.type)) return null
   return [[doc.storeId, doc.type], ...(doc.status === 'posted' ? [[doc.storeId, 'stockPost']] : [])]
 }
@@ -423,7 +430,11 @@ function mergeCustomer(access, old, data) {
     const carried = any('customersEdit') && Number.isFinite(opening) && opening > 0 ? Math.min(1_000_000, Math.round(opening * 100) / 100) : 0
     const { opening: _o, ...rest } = data
     const next = { ...rest, bonus: carried, ...(carried ? { opening: { bonus: carried, at: String(data.opening?.at ?? new Date().toISOString()).slice(0, 40) } } : {}) }
-    if (!any('customersEdit')) delete next.discount
+    // знижку й умови продажу оптом (борг, ліміт) задає лише той, хто змінює покупців
+    if (!any('customersEdit')) {
+      delete next.discount
+      delete next.wholesale
+    }
     return next
   }
   if (!any('customersEdit')) {
@@ -736,12 +747,16 @@ export function guardPut(access, collection, old, data) {
     case 'products':
       return withoutPartial(mergeProduct(access, old, data))
     case 'stockDocs': {
-      const prices = access.purchase ? data.lines : restorePrices(old?.lines, data.lines)
+      const prices = access.purchase || data.type === 'sale' ? data.lines : restorePrices(old?.lines, data.lines)
       const restored = { ...data, lines: restoreBefore(old?.lines, prices) }
       return withoutPartial(mergeStockDoc(access, old, restored))
     }
     case 'customers':
       return withoutPartial(mergeCustomer(access, old, data))
+    case 'customerMoney':
+      // оплату покупця записує той, хто змінює покупців чи оформлює видаткові накладні; записану не змінюють (лише власник)
+      if (old || !(access.any('customersEdit') || access.any('invoice'))) throw forbidden('Немає правила «Видаткові накладні»')
+      return data
     case 'suppliers':
       return withoutPartial(mergeSupplier(access, old, data))
     case 'shifts':
@@ -802,6 +817,7 @@ export function guardDelete(access, collection, old) {
   const ok = {
     products: () => any('productsDelete'),
     customers: () => any('customersEdit'),
+    customerMoney: () => false,
     suppliers: () => net('suppliers'),
     shifts: () => has(old.storeId, 'sell'),
     shiftsHistory: () => false,

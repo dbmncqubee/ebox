@@ -32,6 +32,11 @@
  *     'cash' (повернули гроші); можна з приходу (receiptId); рядки: кількість (не більше залишку) і ціна закупівлі;
  *     провели → −від залишку. Правило точки — «Прихід» і «Проводити документи».
  *
+ *   Видаткова накладна (ВН-…) — продаж оптом покупцю (рішення власника 2026-12-18, варіант Б): customerId (картка покупця, lib/customers),
+ *     priceMode 'wholesale' | 'discount' | 'retail' (+ discount, %), payment { mode: 'paid' | 'part' | 'debt', amount }, dueDate (оплатити до);
+ *     рядки: кількість (не більше залишку) і ціна продажу; провели → −від залишку, борг покупця — lib/customer-debts. Правило точки —
+ *     «Видаткові накладні» (invoice) і «Проводити документи».
+ *
  * Прихід: supplierId — картка постачальника (lib/suppliers), payment { mode: 'paid' | 'part' | 'debt', amount, currency }.
  *
  * Чернетка зберігається сама (можна закрити й продовжити); проведений документ не змінюється —
@@ -62,6 +67,7 @@ export const DOC_TYPES = {
   order: { label: 'Замовлення', prefix: 'ЗМ', title: 'Замовлення постачальнику' },
   reprice: { label: 'Переоцінка', prefix: 'ПО', title: 'Акт переоцінки' },
   supplierReturn: { label: 'Повернення постачальнику', short: 'Повернення', prefix: 'ПВ', title: 'Накладна на повернення постачальнику' },
+  sale: { label: 'Видаткова накладна', short: 'Видаткова', prefix: 'ВН', title: 'Видаткова накладна' },
 }
 
 /** Статус замовлення для списку. */
@@ -116,7 +122,7 @@ export const RETURN_MONEY = [
 
 /** Правило точки, з яким створюють і змінюють документ цього типу. */
 export const typeRule = (type, request = false) =>
-  ({ transfer: request ? 'transferRequest' : 'transferSend', order: 'receipt', supplierReturn: 'receipt', reprice: 'productsEdit' })[type] ?? type
+  ({ transfer: request ? 'transferRequest' : 'transferSend', order: 'receipt', supplierReturn: 'receipt', reprice: 'productsEdit', sale: 'invoice' })[type] ?? type
 
 export class StockDocError extends Error {
   constructor(message, { code = 'UNKNOWN', field } = {}) {
@@ -346,6 +352,7 @@ export function createDraft(networkId, storeId, type, extra = {}) {
     invoice: '',
     reason: type === 'writeoff' ? WRITEOFF_REASONS[0] : type === 'supplierReturn' ? RETURN_REASONS[0] : '',
     ...(type === 'supplierReturn' ? { refund: 'cash' } : {}),
+    ...(type === 'sale' ? { customerId: null, customer: '', priceMode: 'wholesale', discount: 0, payment: { mode: 'paid' }, dueDate: null } : {}),
     mode: type === 'inventory' ? 'partial' : null,
     lines: [],
     ...extra,
@@ -585,6 +592,8 @@ export function postDoc(id) {
   if (doc.type === 'supplierReturn' && !doc.supplierId && !String(doc.supplier ?? '').trim()) {
     throw new StockDocError('Оберіть постачальника', { code: 'NO_SUPPLIER', field: 'supplier' })
   }
+  if (doc.type === 'sale' && !doc.customerId) throw new StockDocError('Оберіть покупця', { code: 'NO_CUSTOMER', field: 'customer' })
+  if (doc.type === 'sale' && doc.payment?.mode !== 'paid' && !doc.dueDate) throw new StockDocError('Вкажіть, до якого дня оплатити', { code: 'NO_DUE', field: 'dueDate' })
   const products = getProductsSnapshot().filter((p) => p.networkId === doc.networkId)
   const byId = new Map(products.map((p) => [p.id, p]))
   const lines = doc.lines.filter((l) => byId.has(l.productId))
@@ -615,11 +624,13 @@ export function postDoc(id) {
       // ціна продажу з приходу (поле «Продаж») — лише хто може змінювати товари
       ...(l.salePrice != null && canSetPrice ? { salePrice: l.salePrice } : {}),
     }))
-  } else if (doc.type === 'writeoff' || doc.type === 'supplierReturn') {
+  } else if (doc.type === 'writeoff' || doc.type === 'supplierReturn' || doc.type === 'sale') {
     posted = lines.filter((l) => l.quantity > 0).map((l) => ({ ...l, before: stockAt(byId.get(l.productId), doc.storeId) }))
+    const noPrice = doc.type === 'sale' && posted.find((l) => !(Number(l.price) >= 0) || l.price == null)
+    if (noPrice) throw new StockDocError(`«${noPrice.name}»: вкажіть ціну`, { code: 'NO_PRICE' })
     const short = posted.find((l) => l.quantity > l.before)
     if (short) {
-      throw new StockDocError(`«${short.name}»: тут лише ${short.before}, ${doc.type === 'writeoff' ? 'списати' : 'повернути'} більше не можна`, {
+      throw new StockDocError(`«${short.name}»: тут лише ${short.before}, ${{ writeoff: 'списати', supplierReturn: 'повернути', sale: 'відвантажити' }[doc.type]} більше не можна`, {
         code: 'NOT_ENOUGH',
       })
     }
@@ -933,7 +944,7 @@ export function lineDelta(doc, line, locationId) {
   }
   if (doc.type === 'order' || doc.type === 'reprice') return 0
   if (doc.type === 'receipt') return line.quantity
-  if (doc.type === 'writeoff' || doc.type === 'supplierReturn') return -line.quantity
+  if (doc.type === 'writeoff' || doc.type === 'supplierReturn' || doc.type === 'sale') return -line.quantity
   return round3(line.quantity - (line.expected ?? 0))
 }
 

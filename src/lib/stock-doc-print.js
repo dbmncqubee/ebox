@@ -1,6 +1,6 @@
 /**
  * Друковані форми документів «Облік» на A4: прибуткова накладна, акт списання,
- * інвентаризаційний опис, акт переоцінки, накладна на повернення постачальнику. Таблиця позицій, підсумки, підписи. Довгий документ сам ділиться на сторінки
+ * інвентаризаційний опис, акт переоцінки, накладна на повернення постачальнику, видаткова накладна покупцю. Таблиця позицій, підсумки, підписи. Довгий документ сам ділиться на сторінки
  * (lib/a4-pages.js): шапка таблиці на кожній, «Стор. 2 з 5» угорі праворуч.
  * ctx — { subject, storeName, address, currencies } (subject — суб’єкт господарювання).
  */
@@ -10,6 +10,7 @@ import { getRatesSnapshot } from '@/lib/rates'
 import { escapeHtml } from '@/lib/printers'
 import { UNITS } from '@/lib/products'
 import { DOC_TYPES } from '@/lib/stock-docs'
+import { getCustomersSnapshot } from '@/lib/customers'
 import { round2 } from '@/lib/utils'
 import { qtyFormat as qty, dateTimeShort as dateTime } from '@/lib/format'
 
@@ -119,7 +120,13 @@ export function stockDocHtml(doc, ctx = {}) {
     totals = `<p><b>Усього позицій:</b> ${doc.lines.length} &nbsp;·&nbsp; <b>На суму:</b> ${escapeHtml(sum)}${sumUah ? ` ${escapeHtml(sumUah)}` : ''}</p>`
   }
 
+  // видаткова накладна: покупець з реквізитами (код, адреса) — з картки покупця
+  const buyer = doc.type === 'sale' ? getCustomersSnapshot().find((c) => c.id === doc.customerId) : null
+  const due = doc.dueDate ? new Date(`${doc.dueDate}T12:00:00`).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\s*р\.$/, '') : ''
   const details = [
+    doc.type === 'sale' && ctx.subject && `<p><b>Постачальник:</b> ${escapeHtml(ctx.subject)}</p>`,
+    doc.type === 'sale' && `<p><b>Покупець:</b> ${escapeHtml(doc.customer || '—')}${buyer?.taxId ? ` · ${buyer.taxId.length === 8 ? 'ЄДРПОУ' : 'РНОКПП'} ${escapeHtml(buyer.taxId)}` : ''}${buyer?.address ? `, ${escapeHtml(buyer.address)}` : ''}</p>`,
+    doc.type === 'sale' && doc.payment && `<p><b>Оплата:</b> ${doc.payment.mode === 'paid' ? 'оплачено' : doc.payment.mode === 'part' ? `оплачено ${money(doc.payment.amount, 'UAH', currencies)}, решта — у борг` : 'у борг'}${doc.payment.mode !== 'paid' && due ? ` · оплатити до ${escapeHtml(due)}` : ''}</p>`,
     doc.type === 'receipt' && doc.supplier && `<p><b>Постачальник:</b> ${escapeHtml(doc.supplier)}${doc.invoice ? ` · накладна № ${escapeHtml(doc.invoice)}` : ''}</p>`,
     doc.type === 'receipt' && doc.orderNumber && `<p><b>За замовленням:</b> ${escapeHtml(doc.orderNumber)}</p>`,
     doc.type === 'receipt' && doc.payment && `<p><b>Оплата:</b> ${doc.payment.mode === 'paid' ? 'оплачено' : doc.payment.mode === 'part' ? `оплачено ${money(doc.payment.amount, doc.payment.currency, currencies)}, решта — у борг` : 'у борг'}</p>`,
@@ -140,8 +147,8 @@ export function stockDocHtml(doc, ctx = {}) {
     .filter(Boolean)
     .join('')
   const signatures =
-    doc.type === 'receipt' || transfer || doc.type === 'supplierReturn'
-      ? [transfer || doc.type === 'supplierReturn' ? 'Відпустив' : 'Здав', 'Прийняв']
+    doc.type === 'receipt' || transfer || doc.type === 'supplierReturn' || doc.type === 'sale'
+      ? [transfer || doc.type === 'supplierReturn' || doc.type === 'sale' ? 'Відпустив' : 'Здав', doc.type === 'sale' ? 'Отримав' : 'Прийняв']
       : doc.type === 'writeoff' || doc.type === 'order' || reprice
         ? ['Склав', 'Затвердив']
         : ['Матеріально відповідальна особа', 'Члени комісії']

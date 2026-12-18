@@ -3,7 +3,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternal
 import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { hasProductCode, productsByCode } from '@/lib/barcode'
-import { ArrowLeftRight, Check, ChevronLeft, ListPlus, PackageOpen, PackagePlus, Plus, Send, Store, Tag, Warehouse, X } from 'lucide-react'
+import { ArrowLeftRight, Check, ChevronLeft, CircleAlert, ListPlus, PackageOpen, PackagePlus, Plus, Send, Store, Tag, Warehouse, X } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -33,6 +33,10 @@ import { NotFound } from '@/components/not-found'
 import { PrintLabelDialog } from '@/components/products/print-label-dialog'
 import { mainPhotoOf, ProductThumb } from '@/components/product-thumb'
 import { SupplierField } from '@/components/store/supplier-field'
+import { buyerName, BuyerField } from '@/components/store/buyer-field'
+import { DateField, isoOf, parseIso } from '@/components/date-picker'
+import { useCustomerMoney, useCustomers } from '@/hooks/use-customers'
+import { addDays, creditCheck, customerLedger, SALE_PRICE_MODES, saleDebtPart, salePriceFor, wholesaleOf } from '@/lib/customer-debts'
 import { ProductDialog } from '@/components/products/product-dialogs'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { Segmented } from '@/components/segmented'
@@ -83,7 +87,7 @@ import { PANEL_DL } from '@/components/panel-styles'
 import { RepriceAllDialog } from '@/components/store/reprice-all-dialog'
 
 /** Головна дія документа словами (знахідний відмінок). */
-const POST_LABELS = { receipt: 'Провести прихід', writeoff: 'Провести списання', inventory: 'Провести інвентаризацію', order: 'Замовлено', reprice: 'Провести переоцінку', supplierReturn: 'Провести повернення' }
+const POST_LABELS = { receipt: 'Провести прихід', writeoff: 'Провести списання', inventory: 'Провести інвентаризацію', order: 'Замовлено', reprice: 'Провести переоцінку', supplierReturn: 'Провести повернення', sale: 'Провести накладну' }
 
 const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 const toNumber = (text) => Number(String(text).trim().replace(',', '.'))
@@ -124,6 +128,9 @@ export function StockDocPage({ kind = 'stores' }) {
   const labelsAfter = useRef(false)
   const [rejecting, setRejecting] = useState(false)
   const [bulk, setBulk] = useState(false)
+  // видаткова накладна: покупці й їхні оплати — борг, ліміт
+  const customers = useCustomers()
+  const customerMoney = useCustomerMoney()
 
   const doc = docs.find((d) => d.id === docId)
   useEffect(() => {
@@ -168,6 +175,20 @@ export function StockDocPage({ kind = 'stores' }) {
   const currencies = network.currencies ?? []
   const rounding = roundingOf(network)
   const byId = { get: productOf }
+  // видаткова накладна: ціна рядка — за цінами покупця (оптові / знижка % / звичайні), у гривнях
+  const sale = doc.type === 'sale'
+  const saleLineOf = (product, quantity, mode = doc.priceMode, discount = doc.discount) => {
+    const raw = salePriceFor(product, mode, discount)
+    const price = raw == null ? null : uahOf(raw, product.saleCurrency || 'UAH', currencies, rates)
+    return { ...lineFromProduct(product, quantity), price: Number.isFinite(price) ? Math.round(price * 100) / 100 : null, currency: 'UAH' }
+  }
+  const repriceSale = (mode, discount) => doc.lines.map((l) => (productOf(l.productId) ? { ...l, price: saleLineOf(productOf(l.productId), l.quantity, mode, discount).price } : l))
+  const buyer = sale && doc.customerId ? customers.find((c) => c.id === doc.customerId) : null
+  const ledger = buyer ? customerLedger(buyer.id, docs.filter((d) => d.networkId === network.id), customerMoney.filter((m) => m.networkId === network.id)) : null
+  const debtNow = sale ? saleDebtPart(doc) : 0
+  const credit = buyer ? creditCheck(buyer, ledger, debtNow) : null
+  // понад ліміт проводить лише власник; без «Можна в борг» і з прострочкою при «Стоп» — ніхто
+  const creditBlocked = Boolean(credit && !credit.ok && !(credit.reason === 'limit' && network.access?.isOwner))
 
   const save = (patch) => {
     setError('')
@@ -202,7 +223,7 @@ export function StockDocPage({ kind = 'stores' }) {
     setLines(
       existing
         ? doc.lines.map((l) => (l.productId === product.id ? { ...l, quantity: round3(l.quantity + step) } : l))
-        : [...doc.lines, lineFromProduct(product, step)]
+        : [...doc.lines, sale ? saleLineOf(product, step) : lineFromProduct(product, step)]
     )
   }
   /** Переоцінка: усі знайдені товари (пошук) — у документ; ті, що вже є, лишаються як були. */
@@ -286,8 +307,9 @@ export function StockDocPage({ kind = 'stores' }) {
       })
     } else {
       showNotice({
-        title: `${DOC_TYPES[done.type].label} № ${done.number} проведено`,
-        text: `Документ у ${where}. Залишки оновлено.${done.type === 'supplierReturn' && done.refund === 'debt' ? ` Борг «${done.supplier}» зменшено.` : ''}`,
+        // «Видаткову накладну … проведено» — знахідний відмінок, як «Провести накладну»
+        title: `${done.type === 'sale' ? 'Видаткову накладну' : DOC_TYPES[done.type].label} № ${done.number} проведено`,
+        text: `Документ у ${where}. Залишки оновлено.${done.type === 'supplierReturn' && done.refund === 'debt' ? ` Борг «${done.supplier}» зменшено.` : ''}${done.type === 'sale' && debtNow > 0 ? ` Борг «${done.customer}» — ${formatUah(credit?.after ?? debtNow)}.` : ''}`,
       })
     }
   }
@@ -316,7 +338,9 @@ export function StockDocPage({ kind = 'stores' }) {
   // прихід / списання / інвентаризація: провести — окреме правило «Проводити документи»
   const canPost = transfer || doc.type === 'order' || reprice || can(network, store.id, 'stockPost')
   const canCreateProduct = can(network, store.id, 'productsAdd')
-  const blocked = inventory
+  const blocked = sale && (!doc.customerId || creditBlocked || (doc.payment?.mode !== 'paid' && !doc.dueDate) || doc.lines.some((l) => l.quantity > 0 && l.price == null))
+    ? true
+    : inventory
     ? doc.mode === 'partial' && positions === 0
     : reprice
       ? changed.length === 0
@@ -344,7 +368,29 @@ export function StockDocPage({ kind = 'stores' }) {
           {error}
         </p>
       )}
-      {transfer ? (
+      {sale ? (
+        <SaleHeader
+          doc={doc}
+          network={network}
+          buyer={buyer}
+          ledger={ledger}
+          credit={credit}
+          onChange={save}
+          onPick={(c) => {
+            const terms = wholesaleOf(c)
+            save({
+              customerId: c.id,
+              customer: buyerName(c),
+              priceMode: terms.prices,
+              discount: terms.discount,
+              payment: { mode: terms.credit ? 'debt' : 'paid' },
+              dueDate: terms.credit ? addDays(terms.days) : null,
+              lines: repriceSale(terms.prices, terms.discount),
+            })
+          }}
+          onPrices={(priceMode, discount) => save({ priceMode, discount, lines: repriceSale(priceMode, discount) })}
+        />
+      ) : transfer ? (
         <TransferHeader doc={doc} mode={mode} networkId={network.id} hereId={store.id} onChange={save} />
       ) : (
         <DocHeader doc={doc} network={network} docs={docs} onChange={save} />
@@ -407,6 +453,12 @@ export function StockDocPage({ kind = 'stores' }) {
             </span>
           </div>
         )}
+        {sale && credit && debtNow > 0 && (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm text-muted-foreground">Борг стане</span>
+            <span className={cn('text-sm font-medium tabular-nums', credit.reason === 'limit' && 'text-destructive')}>{formatUah(credit.after)}</span>
+          </div>
+        )}
       </div>
       {/* кнопки-іконки праворуч, 16px: «Відхилити» (схвалення запиту) → головна дія
           («Провести» / «Відправити» / «Прийняти»…); назва — підказкою при наведенні */}
@@ -452,7 +504,7 @@ export function StockDocPage({ kind = 'stores' }) {
         <div className="flex min-w-0 flex-col">
           <span className="truncate text-base leading-tight font-semibold">{mode ? panelTitle.replace(' · чернетка', '') : type.label}</span>
           <span className="truncate text-xs text-muted-foreground">
-            {[doc.supplier, isDraft ? 'чернетку збережено' : null].filter(Boolean).join(' · ')}
+            {[doc.supplier || doc.customer, isDraft ? 'чернетку збережено' : null].filter(Boolean).join(' · ')}
           </span>
         </div>
         {isDraft && (
@@ -577,6 +629,8 @@ export function StockDocPage({ kind = 'stores' }) {
                 ? `Відправити в «${doc.toName}»?`
                 : doc.type === 'order'
                   ? `Замовити${doc.supplier ? ` у ${quoted(doc.supplier)}` : ''}?`
+                  : sale
+                    ? `Провести накладну для ${quoted(doc.customer)}?`
                   : `Провести «${type.label}»?`
         }
         description={
@@ -594,6 +648,8 @@ export function StockDocPage({ kind = 'stores' }) {
               ? 'Замовлення отримає номер. Залишки не зміняться, доки товар не приймуть приходом.'
             : reprice
               ? `Нові ціни продажу (${changed.length}) діятимуть в усіх магазинах і складах мережі. Проведений документ не змінюється.`
+            : sale
+              ? `Товари спишуться із залишку тут.${debtNow > 0 ? ` Борг ${quoted(doc.customer)} збільшиться на ${formatUah(debtNow)}${doc.dueDate ? ` — оплатити до ${dueText(doc.dueDate)}` : ''}.` : ''} Проведений документ не змінюється.`
             : doc.type === 'supplierReturn'
               ? `Товари спишуться із залишку тут.${doc.refund === 'debt' && doc.supplierId ? ` Борг «${doc.supplier}» зменшиться на суму повернення.` : ''} Проведений документ не змінюється.`
             : doc.type === 'receipt'
@@ -835,15 +891,109 @@ function DocHeader({ doc, network, docs, onChange }) {
   )
 }
 
+/** «Оплатити до»: 30 грудня. */
+const dueText = (day) => new Date(`${day}T12:00:00`).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' })
+
+/**
+ * Шапка видаткової накладної (власник 2026-12-18, варіант Б): Покупець (борг і умови під полем) → Ціни (оптові / знижка % /
+ * звичайні — перераховують рядки) → Оплата (у борг — лише з «Можна в борг» у покупця) → «Оплатити до». Не можна в борг, прострочено
+ * при «Стоп», більше ліміту — пояснення над підсумком (понад ліміт проводить лише власник).
+ */
+function SaleHeader({ doc, network, buyer, ledger, credit, onChange, onPick, onPrices }) {
+  const terms = buyer ? wholesaleOf(buyer) : null
+  const [discountText, setDiscountText] = useState(doc.discount ? fmt(doc.discount) : '')
+  // знижку змінив вибір покупця (його умови) чи інший пристрій — нове значення в поле, якщо людина саме його не редагує
+  const [typing, setTyping] = useState(false)
+  const [lastDiscount, setLastDiscount] = useState(doc.discount)
+  if (doc.discount !== lastDiscount) {
+    setLastDiscount(doc.discount)
+    if (!typing) setDiscountText(doc.discount ? fmt(doc.discount) : '')
+  }
+  const payment = doc.payment ?? { mode: 'paid' }
+  const owner = Boolean(network.access?.isOwner)
+  const status = !buyer
+    ? 'Оберіть, кому продаєте'
+    : [
+        ledger?.debt > 0 ? `Борг ${formatUah(ledger.debt)}` : 'Боргу немає',
+        ledger?.overdue > 0 && `прострочено ${formatUah(ledger.overdue)}`,
+        terms.credit ? (terms.limit ? `ліміт ${formatUah(terms.limit)}` : 'у борг без ліміту') : 'у борг не можна',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+  const warning =
+    credit && !credit.ok
+      ? {
+          'no-credit': 'Цьому покупцю в борг не можна. Увімкніть «Можна в борг» у картці покупця або оберіть «Оплачено».',
+          overdue: `Є прострочений борг ${formatUah(ledger?.overdue ?? 0)} — у борг не відвантажуємо, доки не сплатять.`,
+          limit: `Борг стане ${formatUah(credit.after)} — більше ліміту ${formatUah(credit.limit)}. ${owner ? 'Ви власник — провести можна.' : 'Провести може лише власник.'}`,
+        }[credit.reason]
+      : null
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex min-w-0 flex-col gap-2">
+        <Label htmlFor="doc-customer">Покупець</Label>
+        <BuyerField id="doc-customer" network={network} value={{ id: doc.customerId ?? null, name: doc.customer }} onChange={onPick} />
+        <p className={cn('text-sm', ledger?.overdue > 0 ? 'text-destructive' : 'text-muted-foreground')}>{status}</p>
+      </div>
+      <Segmented label="Ціни" showLabel options={SALE_PRICE_MODES} value={doc.priceMode ?? 'wholesale'} onChange={(mode) => onPrices(mode, doc.discount ?? 0)} />
+      {doc.priceMode === 'discount' && (
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="doc-discount">Знижка від звичайної ціни</Label>
+          <AddonField>
+            <AddonInput
+              id="doc-discount"
+              value={discountText}
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0"
+              onFocus={() => setTyping(true)}
+              onBlur={() => {
+                setTyping(false)
+                setDiscountText(doc.discount ? fmt(doc.discount) : '')
+              }}
+              onChange={(event) => {
+                setDiscountText(event.target.value)
+                const value = toNumber(event.target.value)
+                if (event.target.value.trim() === '') onPrices('discount', 0)
+                else if (Number.isFinite(value) && value >= 0 && value <= 100) onPrices('discount', Math.round(value * 100) / 100)
+              }}
+            />
+            <AddonText>%</AddonText>
+          </AddonField>
+        </div>
+      )}
+      <div className="flex flex-col gap-2">
+        <PaymentFields doc={doc} currencies={network.currencies ?? []} allowDebt={Boolean(terms?.credit)} onChange={(patch) => onChange(patch.payment?.mode === 'paid' ? { ...patch, dueDate: null } : { ...patch, dueDate: doc.dueDate ?? addDays(terms?.days ?? 14) })} />
+        {/* оплата готівкою чи карткою за накладну — ще й фіскальний чек (ПРРО) */}
+        {payment.mode !== 'debt' && <p className="text-sm text-muted-foreground">Готівкою чи карткою — ще й пробийте чек на касі</p>}
+      </div>
+      {payment.mode !== 'paid' && (
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="doc-due">Оплатити до</Label>
+          <DateField id="doc-due" title="Оплатити до" value={parseIso(doc.dueDate)} min={parseIso(addDays(0))} onChange={(d) => onChange({ dueDate: isoOf(d) || null })} />
+          {terms && <p className="text-sm text-muted-foreground">{terms.days ? `Відстрочка покупця — ${terms.days} дн.` : 'Без відстрочки'}</p>}
+        </div>
+      )}
+      {warning && (
+        <Alert variant={credit.reason === 'limit' && owner ? 'default' : 'destructive'}>
+          <CircleAlert aria-hidden="true" />
+          <AlertDescription>{warning}</AlertDescription>
+        </Alert>
+      )}
+    </div>
+  )
+}
+
 /** Оплата приходу: «Оплачено» · «Частково» (сума) · «У борг»; частково — лише коли всі позиції в одній валюті. */
-function PaymentFields({ doc, currencies, onChange }) {
+function PaymentFields({ doc, currencies, allowDebt = true, onChange }) {
   const payment = doc.payment ?? { mode: 'paid' }
   const rates = useRates()
   const sums = docSums(doc)
   const currency = sums.size === 1 ? [...sums.keys()][0] : 'UAH'
   const total = sums.get(currency) ?? 0
   const [text, setText] = useState(payment.amount ? fmt(payment.amount) : '')
-  const modes = PAYMENT_MODES.map((m) => (m.value === 'part' ? { ...m, disabled: sums.size > 1 } : m))
+  // видаткова накладна покупцю без «Можна в борг» — лише «Оплачено»
+  const modes = PAYMENT_MODES.map((m) => (m.value !== 'paid' && !allowDebt ? { ...m, disabled: true } : m.value === 'part' ? { ...m, disabled: sums.size > 1 } : m))
   const rest = Math.round((total - (Number(payment.amount) || 0)) * 100) / 100
   // борг в іноземній валюті — ще й у гривнях
   const restUah = currency !== 'UAH' && rest > 0 ? uahOf(rest, currency, currencies, rates) : null
@@ -960,7 +1110,7 @@ function DocLine({ network, doc, line, product, store, mode, currencies, rates, 
         inputMode="decimal"
         autoComplete="off"
         placeholder="0,00"
-        aria-label={`Ціна закупівлі «${line.name}»`}
+        aria-label={`Ціна ${doc.type === 'sale' ? 'продажу' : 'закупівлі'} «${line.name}»`}
       />
       <AddonText>{currencySymbol(line.currency || 'UAH', kindOf(currencies, line.currency))}</AddonText>
     </AddonField>
@@ -1061,7 +1211,7 @@ function DocLine({ network, doc, line, product, store, mode, currencies, rates, 
         />
 
         {/* замовлення: сума рядка праворуч; ціни — рядком нижче */}
-        {(doc.type === 'order' || doc.type === 'supplierReturn' || writeoffPrice) && (
+        {(doc.type === 'order' || doc.type === 'supplierReturn' || doc.type === 'sale' || writeoffPrice) && (
           <MoneyText value={lineSum} code={line.currency || 'UAH'} currencies={currencies} rates={rates} strong className="text-sm" />
         )}
         {/* переміщення: відправляємо — «є N» тут; просимо — «там є N»; приймаємо — «надіслано N» */}
@@ -1093,7 +1243,7 @@ function DocLine({ network, doc, line, product, store, mode, currencies, rates, 
             надіслано {amount.format(line.quantity)} {unit}
           </span>
         )}
-        {((doc.type === 'writeoff' && !writeoffPrice) || doc.type === 'supplierReturn') && (
+        {((doc.type === 'writeoff' && !writeoffPrice) || doc.type === 'supplierReturn' || doc.type === 'sale') && (
           <span className={cn('text-sm tabular-nums', line.quantity > stock ? 'text-destructive' : 'text-muted-foreground')}>
             є {amount.format(stock)} {unit}
           </span>
@@ -1123,15 +1273,18 @@ function DocLine({ network, doc, line, product, store, mode, currencies, rates, 
       </div>
 
       {/* замовлення й повернення постачальнику: «Закупівля» */}
-      {(doc.type === 'order' || doc.type === 'supplierReturn') && (
+      {(doc.type === 'order' || doc.type === 'supplierReturn' || doc.type === 'sale') && (
         <div className="flex flex-col gap-3">
           <div className="grid gap-3">
             <div className="flex min-w-0 flex-col gap-3">
-              <span className="text-xs text-muted-foreground">Закупівля</span>
+              <span className="text-xs text-muted-foreground">{doc.type === 'sale' ? 'Ціна' : 'Закупівля'}</span>
               {priceField}
             </div>
           </div>
           {/* під полем: ціна за одиницю в гривнях (іноземна валюта) · для замовлення — скільки є тут */}
+          {doc.type === 'sale' && product && line.price != null && Number(product.salePrice) > 0 && Math.abs(Number(product.salePrice) - line.price) > 0.004 && (product.saleCurrency || 'UAH') === 'UAH' && (
+            <span className="text-xs text-muted-foreground tabular-nums">Звичайна ціна {formatUah(Number(product.salePrice))}</span>
+          )}
           {(unitUah != null || doc.type === 'order') && (
             <span className="text-xs text-muted-foreground tabular-nums">
               {[unitUah != null && `1 ${unit} ≈ ${formatUah(unitUah)}`, doc.type === 'order' && `Тут є ${amount.format(stock)} ${unit}`].filter(Boolean).join(' · ')}

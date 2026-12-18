@@ -23,7 +23,7 @@ import { pool } from './db.js'
 import { normalizeRules } from '../src/lib/rules.js'
 import { formatShortName } from '../src/lib/user-name.js'
 
-const DOC_LABEL = { receipt: 'прихід', writeoff: 'списання', inventory: 'інвентаризацію', transfer: 'переміщення', reprice: 'переоцінку', supplierReturn: 'повернення постачальнику' }
+const DOC_LABEL = { receipt: 'прихід', writeoff: 'списання', inventory: 'інвентаризацію', transfer: 'переміщення', reprice: 'переоцінку', supplierReturn: 'повернення постачальнику', sale: 'видаткову накладну' }
 // більше стількох однакових дій з товарами за раз (імпорт з Excel, дія над кількома) — одним записом
 const COLLAPSE = 8
 
@@ -142,6 +142,11 @@ function stockDocEvents(old, now) {
     }
     if (now.type === 'reprice') {
       return [{ kind: 'stock', text: `Провів переоцінку${number}: ${count}`, storeId: now.storeId, at }]
+    }
+    if (now.type === 'sale') {
+      const who = now.customer ? ` «${now.customer}»` : ''
+      const debt = now.payment && now.payment.mode !== 'paid' ? (now.payment.mode === 'part' ? `, оплачено ${money(now.payment.amount)}, решта — у борг` : ', у борг') : ''
+      return [{ kind: 'stock', text: `Відвантажив покупцю${who}${number}: ${count} на ${money(docTotal(lines))}${debt}`, storeId: now.storeId, at }]
     }
     if (now.type === 'supplierReturn') {
       const who = now.supplier ? ` «${now.supplier}»` : ''

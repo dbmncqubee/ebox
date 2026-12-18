@@ -28,6 +28,8 @@ export function makeProductSchema(currencies = []) {
       purchaseCurrency: z.string().min(1),
       salePrice: z.string().trim(),
       saleCurrency: z.string().min(1),
+      // оптова ціна — для видаткових накладних (у валюті ціни продажу); порожньо — оптом за звичайною
+      wholesalePrice: z.string().trim(),
       quantity: z.string().trim(),
       minStock: z.string().trim(),
       vat: z.string(),
@@ -53,6 +55,7 @@ export function makeProductSchema(currencies = []) {
       for (const [price, currency] of [
         ['purchasePrice', 'purchaseCurrency'],
         ['salePrice', 'saleCurrency'],
+        ['wholesalePrice', 'saleCurrency'],
       ]) {
         if (!value[price]) continue
         const decimals = priceDecimals(kindOf(currencies, value[currency]))
@@ -99,6 +102,7 @@ export const EMPTY_PRODUCT = {
   purchaseCurrency: BASE_CURRENCY,
   salePrice: '',
   saleCurrency: BASE_CURRENCY,
+  wholesalePrice: '',
   quantity: '',
   minStock: '',
   vat: DEFAULT_VAT,
@@ -130,6 +134,7 @@ export function productToForm(product, currencies = [], storeId) {
     purchaseCurrency,
     salePrice: price(product.salePrice, saleCurrency),
     saleCurrency,
+    wholesalePrice: price(product.wholesalePrice, saleCurrency),
     // кількість — у цьому магазині (товар один на мережу, кількість у кожного магазину своя)
     quantity: stockAt(product, storeId) ? String(stockAt(product, storeId)).replace('.', ',') : '',
     // мінімальний залишок — теж у цій точці

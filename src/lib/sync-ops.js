@@ -13,6 +13,7 @@ const KEYS = {
   customers: 'ebox.mock.customers',
   suppliers: 'ebox.mock.suppliers',
   supplierMoney: 'ebox.mock.supplierMoney',
+  customerMoney: 'ebox.mock.customerMoney',
   carts: 'ebox.mock.carts',
   savedCarts: 'ebox.mock.savedCarts',
 }
@@ -26,6 +27,7 @@ const KIND = {
   customers: 'Покупець',
   suppliers: 'Постачальник',
   supplierMoney: 'Оплата постачальнику',
+  customerMoney: 'Оплата покупця',
   carts: 'Кошик',
   savedCarts: 'Відкладений кошик',
 }
@@ -63,6 +65,7 @@ export function describeOp(op, { byId, places }) {
   else if (op.collection === 'stockDocs') name = `${DOC_TYPES[record.type]?.label ?? ''} ${record.number ?? ''}`.trim()
   else if (op.collection === 'shifts' || op.collection === 'shiftsHistory') name = record.number ? `№ ${record.number}` : ''
   else if (op.collection === 'supplierMoney') name = `«${record.supplierName ?? ''}»`
+  else if (op.collection === 'customerMoney') name = `«${record.customerName ?? ''}»`
   else if (op.collection === 'customers') name = [record.firstName, record.lastName].filter(Boolean).join(' ')
   else if (op.collection === 'carts') name = places.get(String(op.id).split(':')[1]?.split('#')[0]) ?? ''
   return [kind, name].filter(Boolean).join(' ')

@@ -1,6 +1,7 @@
 /** Ініціали для кружка: «Яковенко Микита» → «ЯМ». */
 export function initials(name) {
-  const words = name.trim().split(/\s+/).filter(Boolean)
+  // лапки й дужки — не ініціали («ТОВ «Колосок»» → «ТК»); апостроф лишається («Мар’яна»)
+  const words = name.replace(/[«»"„“”()]/g, '').trim().split(/\s+/).filter(Boolean)
   return (words.slice(0, 2).map((w) => Array.from(w)[0]).join('') || '?').toLocaleUpperCase('uk')
 }
 
