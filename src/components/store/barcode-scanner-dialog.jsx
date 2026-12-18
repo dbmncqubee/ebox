@@ -215,7 +215,7 @@ export function BarcodeScannerDialog({ open, onOpenChange, onDetected, continuou
       {/* як усі вікна: верхня панель з назвою, ліхтариком і ×, камера — блоком з відступом 12px, «Кошик» (каса) — у нижній панелі.
           Телефон — на весь екран, камера займає все між панелями; ПК — вікно по центру, камера 4:3.
           Чорне тло, білі куточки й червона лінія в блоці камери — навмисний виняток з палітри (поверх живого зображення) */}
-      <DialogContent className="sm:max-w-lg" bodyClassName="max-sm:flex-1">
+      <DialogContent className="sm:max-w-md" bodyClassName="max-sm:flex-1">
         <DialogHeader className={cn(torch != null && 'pr-28')}>
           <DialogTitle>Сканування штрихкоду</DialogTitle>
           {torch != null && (

@@ -61,7 +61,7 @@ export function KepTab({ user }) {
         </div>
       )}
       <Dialog open={adding} onOpenChange={setAdding}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Додати організацію</DialogTitle>
             <DialogDescription>Один ключ КЕП — одна організація (ФОП чи юрособа). Новий ключ тієї самої організації замінює старий.</DialogDescription>

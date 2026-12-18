@@ -3,6 +3,7 @@ import { XIcon } from "lucide-react"
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
+import { SheetGrip } from "@/components/ui/sheet-grip"
 
 function AlertDialog({
   ...props
@@ -65,11 +66,15 @@ function AlertDialogContent({
           ;(event.currentTarget.querySelector("input:not([type=hidden]):not(:disabled)") ?? event.currentTarget).focus()
         }}
         className={cn(
-          "group/alert-dialog-content fixed inset-0 z-50 m-auto grid h-fit w-full max-w-[calc(100%-2rem)] gap-3 rounded-xl bg-popover p-3 text-sm text-gs-1000 shadow-gs-modal outline-none duration-150 data-[size=sm]:max-w-xs data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] data-[size=default]:sm:max-w-lg",
+          // EBox: на телефоні — шторка знизу з «ручкою», як усі вікна (власник 2026-12-18, варіант Б); з sm — по центру
+          "group/alert-dialog-content fixed z-50 grid w-full gap-3 bg-popover p-3 text-sm text-gs-1000 shadow-gs-modal outline-none duration-150 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
+          "max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[calc(100dvh-3rem-env(safe-area-inset-top))] max-sm:overflow-y-auto max-sm:rounded-t-window max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:slide-in-from-bottom",
+          "sm:inset-0 sm:m-auto sm:h-fit sm:max-w-md sm:rounded-xl sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:zoom-in-[0.98]",
           className
         )}
         {...props}
       >
+        <SheetGrip />
         {children}
         {/* EBox: закрити вікно — лише × праворуч угорі, кнопки «Скасувати» немає ніде (власник 2026-12-17) */}
         {showCloseButton && (

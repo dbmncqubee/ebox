@@ -2,13 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { Contact, SlidersHorizontal } from 'lucide-react'
 
-import { EmptyTableRow } from '@/components/empty-state'
+import { EmptyState, EmptyTableRow } from '@/components/empty-state'
+import { PhoneRows } from '@/components/phone-rows'
+import { useSidebar } from '@/components/ui/sidebar'
 import { ListBox } from '@/components/list-box'
 import { MemberPermissionsDialog } from '@/components/networks/member-permissions-dialog'
 import { menuLabels, MenuPreview } from '@/components/networks/menu-preview'
 import { RolesButton } from '@/components/networks/roles-dialog'
 import { InviteActions, InviteButton, StaffActions } from '@/components/networks/staff-controls'
-import { SettingsHeader } from '@/components/networks/settings-header'
+import { PageHeader, TOOLBAR, TOOLBAR_ACTIONS, TOOLBAR_SEARCH } from '@/components/page'
 import { NotFound } from '@/components/not-found'
 import { PANEL_HEADING } from '@/components/panel-styles'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
@@ -50,6 +52,7 @@ const inviteMailText = (invite) =>
  * іншого довіреного довірений не змінює (lib/rules grantedRules).
  */
 export function PeoplePage() {
+  const { isMobile } = useSidebar()
   const { networkId } = useParams()
   const network = useNetwork(networkId)
   const { currentUser } = useAuth()
@@ -230,16 +233,41 @@ export function PeoplePage() {
         </SidePanel>
       }
     >
-      {/* у самому верху праворуч від назви (рішення власника 2026-11-29, як «Додати товар»): «Керувати ролями» → «Запросити»; пошук — серед уже доданих */}
-      <SettingsHeader pin={false} title="Працівники" text="Натисніть людину, щоб побачити її меню й змінити, що їй можна." actions={
-          <>
-            {isOwner && <RolesButton network={network} />}
-            <InviteButton network={network} onChanged={reloadInvites} />
-          </>
-        }
-      />
-      <SearchField value={query} onChange={setQuery} placeholder="Ім’я, пошта, магазин або розділ" label="Пошук працівників" className="flex items-center gap-2" />
+      {/* верх — як на всіх сторінках-списках (власник 2026-12-18, варіант Б): назви немає; пошук → «Ролі» → «Новий працівник» праворуч */}
+      <PageHeader title="Працівники" />
+      <div className={TOOLBAR}>
+        <SearchField value={query} onChange={setQuery} placeholder="Ім’я, пошта, магазин або розділ" label="Пошук працівників" className={TOOLBAR_SEARCH} />
+        <div className={TOOLBAR_ACTIONS}>
+          {isOwner && <RolesButton network={network} />}
+          <InviteButton network={network} onChanged={reloadInvites} />
+        </div>
+      </div>
 
+      {/* телефон — рядками-картками, як усі списки (власник 2026-12-18, варіант А) */}
+      {isMobile ? (
+        shown.length === 0 ? (
+          <EmptyState icon={Contact} title="Нічого не знайдено" />
+        ) : (
+          <PhoneRows
+            items={shown}
+            label="Працівники"
+            keyOf={(p) => p.id}
+            row={(p) => {
+              const badge = stateOf(p)
+              const places = p.owner ? 'Уся мережа' : p.places.join(', ')
+              return {
+                lead: <UserAvatar user={p.person} className="size-10" fallbackClassName="text-sm" />,
+                title: p.name,
+                sub: [roleOf(p), !solo && places].filter(Boolean).join(' · '),
+                value: badge ? <Badge variant={badge.variant}>{badge.label}</Badge> : null,
+                label: `${p.name} — показати`,
+                selected: p.id === selected?.id,
+                onClick: () => select(p.id),
+              }
+            }}
+          />
+        )
+      ) : (
       <div ref={frameRef} className={`${TABLE_FRAME} rows-clip`}>
         <Table>
           <TableHeader>
@@ -296,6 +324,7 @@ export function PeoplePage() {
           </TableBody>
         </Table>
       </div>
+      )}
 
       <MemberPermissionsDialog
         network={network}

@@ -92,7 +92,7 @@ export function OrderDialog({ network, store, products, onOrder, open, onOpenCha
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Замовлення постачальникам</DialogTitle>
           <DialogDescription className="sr-only">Товари нижче мінімального залишку за постачальниками</DialogDescription>

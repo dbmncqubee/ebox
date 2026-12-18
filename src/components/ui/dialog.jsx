@@ -6,6 +6,7 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
 import { useGlassTop } from "@/components/glass-top"
+import { SheetGrip } from "@/components/ui/sheet-grip"
 
 
 function Dialog({
@@ -78,6 +79,9 @@ function DialogContent({
   "aria-describedby": describedBy,
   ...props
 }) {
+  // EBox: на телефоні звичайне вікно — шторка знизу (власник 2026-12-18, варіант Б); на весь екран лишаються вікна зі своїм
+  // каркасом (bare: налаштування) і FullscreenView (data-fullscreen: Excel, фото, шаблон)
+  const sheet = !bare && props["data-fullscreen"] === undefined
   const [header, setHeader] = React.useState(null)
   const [footer, setFooter] = React.useState(null)
   const bodyRef = React.useRef(null)
@@ -112,19 +116,26 @@ function DialogContent({
           const first = bodyRef.current?.querySelector(FOCUSABLE)
           ;(first ?? event.currentTarget)?.focus()
         }}
+        data-sheet={sheet ? "" : undefined}
         className={cn(
-          // EBox: на телефоні (до 640px) вікно на весь екран: саме вікно — у межах «чубчика» (safe-inset), а смуги під рядком
+          // EBox: на телефоні (до 640px) шторка знизу (sheet): висота — за вмістом, не вище за екран мінус 48px угорі (видно сторінку,
+          // як у правої панелі), кути вгорі 20px, «ручка» — потягнути вниз, щоб закрити. Інші (bare, FullscreenView) — на весь екран: саме вікно — у межах «чубчика» (safe-inset), а смуги під рядком
           // стану й смужкою «Додому» зафарбовані його тлом (index.css, «вікна на телефоні»; власник 2026-12-07: «окна не на весь
           // экран на телефоне открываются»).
-          // з sm — по центру, тонка рамка 1px (у ВСІХ вікон, у темній і світлій темі — прохання власника),
+          // з sm — по центру; ширина ЛИШЕ одна з трьох (власник 2026-12-18): вузьке sm:max-w-md (за замовчуванням — форми,
+          // підтвердження), широке sm:max-w-3xl (таблиці, прев’ю друку), велике sm:max-w-5xl (товар, налаштування); тонка рамка 1px (у ВСІХ вікон, у темній і світлій темі — прохання власника),
           // заокруглення 20px, тінь, не вище за екран мінус 32px. На весь екран (телефон) рамки немає.
           // По центру — полями (inset-0 + m-auto + h-fit), НЕ зсувом на −50 %: зі зсувом вікно непарної висоти ставало на півпікселя,
           // і всі лінії 1px у ньому розмивались на 2px (власник 2026-12-03: «чому розділювачі тут такі товсті?»).
-          "fixed z-50 flex w-full flex-col overflow-hidden bg-popover text-sm text-gs-1000 shadow-gs-modal duration-150 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] max-sm:safe-inset sm:inset-0 sm:m-auto sm:h-fit sm:max-h-[calc(100dvh-2rem)] sm:max-w-lg sm:rounded-xl",
+          "fixed z-50 flex w-full flex-col overflow-hidden bg-popover text-sm text-gs-1000 shadow-gs-modal duration-150 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:zoom-in-[0.98] sm:inset-0 sm:m-auto sm:h-fit sm:max-h-[calc(100dvh-2rem)] sm:max-w-md sm:rounded-xl",
+          sheet
+            ? "max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[calc(100dvh-3rem-env(safe-area-inset-top))] max-sm:rounded-t-window max-sm:pb-[env(safe-area-inset-bottom)] max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:slide-in-from-bottom"
+            : "max-sm:safe-inset",
           className
         )}
         {...props}
       >
+        {sheet && <SheetGrip />}
         {bare ? (
           children
         ) : (

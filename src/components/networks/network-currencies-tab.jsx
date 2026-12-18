@@ -370,7 +370,7 @@ function CurrencyDialog({ group, network, currency, open, onOpenChange }) {
 
   return (
     <Dialog open={open} onOpenChange={(value) => !isSubmitting && onOpenChange(value)}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{isNew ? text.addTitle : text.editTitle(titleCode)}</DialogTitle>
         </DialogHeader>

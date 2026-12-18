@@ -3,12 +3,14 @@ import { Navigate, useParams } from 'react-router-dom'
 import { ChevronDown, Download, FileDown, FileSpreadsheet, Loader2, Pencil, Upload, UserPlus, Users } from 'lucide-react'
 
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
-import { EmptyTableRow } from '@/components/empty-state'
+import { EmptyState, EmptyTableRow } from '@/components/empty-state'
+import { PhoneRows, RowInitials } from '@/components/phone-rows'
+import { useSidebar } from '@/components/ui/sidebar'
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
 import { FormField } from '@/components/form-field'
 import { ListBox } from '@/components/list-box'
 import { PANEL_DL, PANEL_HEADING, PANEL_STATS } from '@/components/panel-styles'
-import { PageHeader } from '@/components/page'
+import { PageHeader, PHONE_HIDE, TOOLBAR, TOOLBAR_ACTIONS, TOOLBAR_SEARCH } from '@/components/page'
 import { PanelIconButton } from '@/components/panel-icon-button'
 import { PhoneInput } from '@/components/phone-input'
 import { Pill, PillRow } from '@/components/pill'
@@ -105,6 +107,7 @@ function usePurchases() {
  * Змінювати (і задавати знижку покупця) — власник і правило магазину «Змінювати й видаляти покупців, задавати їм знижку».
  */
 export function CustomersPage() {
+  const { isMobile } = useSidebar()
   const { networkId } = useParams()
   const network = useNetwork(networkId)
   // список мереж — лише ця (назви магазинів у «Покупках»)
@@ -231,9 +234,9 @@ export function CustomersPage() {
       }
     >
       <PageHeader title="Покупці" />
-      <div className="flex flex-wrap items-center gap-3">
-        <SearchField value={query} onChange={setQuery} placeholder="Ім’я, телефон або примітка" label="Пошук покупця" className="flex min-w-64 flex-1 items-center gap-2" />
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-3 max-sm:w-full max-sm:flex-nowrap">
+      <div className={TOOLBAR}>
+        <SearchField value={query} onChange={setQuery} placeholder="Ім’я, телефон або примітка" label="Пошук покупця" className={TOOLBAR_SEARCH} />
+        <div className={TOOLBAR_ACTIONS}>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button type="button" variant="secondary" disabled={busy}>
@@ -279,7 +282,7 @@ export function CustomersPage() {
           {creatable.length > 0 && (
             <Button type="button" disabled={!addTarget} aria-haspopup="dialog" onClick={() => setDialog({ kind: 'add', network: addTarget })}>
               <UserPlus aria-hidden="true" />
-              Додати покупця
+              Додати<span className={PHONE_HIDE}> покупця</span>
             </Button>
           )}
         </div>
@@ -292,6 +295,35 @@ export function CustomersPage() {
         ))}
       </PillRow>
 
+      {/* телефон — рядками-картками, як усі списки (власник 2026-12-18, варіант А) */}
+      {isMobile ? (
+        shown.length === 0 ? (
+          <EmptyState icon={Users} title={list.length === 0 ? 'Покупців поки немає' : 'Нічого не знайдено'}>
+            {list.length === 0 && target && (
+              <Button type="button" variant="secondary" onClick={() => fileRef.current?.click()}>
+                <Upload aria-hidden="true" />
+                Завантажити з Excel
+              </Button>
+            )}
+          </EmptyState>
+        ) : (
+          <PhoneRows
+            items={shown}
+            label="Покупці"
+            keyOf={(c) => c.id}
+            row={(c) => ({
+              lead: <RowInitials name={customerName(c)} />,
+              title: customerName(c) || '—',
+              sub: [phoneLabel(c.phone), customerDiscountOf(c) ? `знижка ${pctText(customerDiscountOf(c))}%` : '', c.stats.last ? `остання ${dateFormat.format(new Date(c.stats.last))}` : ''].filter(Boolean).join(' · '),
+              value: c.stats.count ? formatUah(c.stats.sum) : null,
+              valueSub: `бонуси ${formatBonus(c.bonus)}`,
+              label: `${customerTitle(c)} — показати`,
+              selected: c.id === selectedId,
+              onClick: () => setSelectedId(c.id),
+            })}
+          />
+        )
+      ) : (
       <div ref={frameRef} className={`${TABLE_FRAME} rows-clip`}>
         <Table>
           <TableHeader>
@@ -356,6 +388,7 @@ export function CustomersPage() {
           </TableBody>
         </Table>
       </div>
+      )}
 
       <CustomerDialog
         open={dialog?.kind === 'add' || dialog?.kind === 'edit'}
@@ -473,7 +506,7 @@ function CustomerDialog({ open, customer, network, onOpenChange, onSaved }) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{customer ? 'Зміна покупця' : 'Новий покупець'}</DialogTitle>
           <DialogDescription className="sr-only">Телефон, ім’я і примітка покупця</DialogDescription>

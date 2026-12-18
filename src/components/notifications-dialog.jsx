@@ -280,7 +280,7 @@ export function NotificationsDialog() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Сповіщення{list.length > 0 ? ` · ${list.length}` : ''}</DialogTitle>
         </DialogHeader>

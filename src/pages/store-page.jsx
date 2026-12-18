@@ -15,7 +15,7 @@ import {
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { ProductsExcelButton, useProductsExcel } from '@/components/products/products-excel'
 import { NotFound } from '@/components/not-found'
-import { PageHeader } from '@/components/page'
+import { PageHeader, TOOLBAR, TOOLBAR_ACTIONS, TOOLBAR_SEARCH } from '@/components/page'
 import { PanelIconButton } from '@/components/panel-icon-button'
 import { ProductDetails } from '@/components/products/product-details'
 import { ProductDialog } from '@/components/products/product-dialogs'
@@ -304,12 +304,12 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
       >
         <PageHeader title="Товари" />
         {/* [у мережі — «Уся мережа» чи точка випадним списком] → пошук → група → кнопки праворуч; не вміщаються — переносяться рядком (пошук не стискається); 8px */}
-        <div className="flex flex-wrap items-center gap-3">
+        <div className={TOOLBAR}>
           {picker}
           <SearchField
             value={query}
             onChange={setQuery}
-            className="flex min-w-[min(20rem,100%)] flex-1 items-center gap-2"
+            className={TOOLBAR_SEARCH}
             // камера: точний збіг артикулу чи коду — одразу панель товару; інакше — низький сигнал
             onScan={(code, { source }) => {
               setQuery(code) // замінює вміст поля, а не дописує
@@ -325,7 +325,7 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
             {trimmed || activeGroup !== 'all' || activeStock !== 'all' ? `Знайдено: ${filtered.length} з ${countable.length}` : ''}
           </p>
           {/* «Групи» → «Excel» → «Додати товар» праворуч від пошуку; телефон — окремим рядом на всю ширину, порівну (власник 2026-12-17) */}
-          <div className="ml-auto flex flex-wrap justify-end gap-3 max-sm:w-full max-sm:flex-nowrap max-sm:[&>button]:flex-1 max-sm:[&>button]:px-2 max-[359px]:[&_button>svg:first-child]:hidden">
+          <div className={TOOLBAR_ACTIONS}>
             {/* «Групи» — правило «Групи товарів і знижки» (власник — завжди) */}
             {canNetwork(network, 'productGroups') && (
               <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setGroupsOpen(true)}>

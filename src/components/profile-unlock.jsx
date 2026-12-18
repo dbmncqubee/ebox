@@ -402,7 +402,7 @@ export function SetPinDialog({ userId, open, onOpenChange, title = 'Новий �
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>4 цифри — вхід на цьому пристрої замість пароля.</DialogDescription>

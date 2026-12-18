@@ -75,7 +75,7 @@ export function CreateNetworkDialog({ network, kind, item, open, onOpenChange, o
 
   return (
     <Dialog open={open} onOpenChange={(value) => !busy && onOpenChange(value)}>
-      <DialogContent className={item ? 'sm:max-w-md' : 'sm:max-w-lg'}>
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{item ? 'Винести в нову мережу' : 'Створити мережу'}</DialogTitle>
           {item && (

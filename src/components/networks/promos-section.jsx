@@ -137,7 +137,7 @@ export function PromosSection({ network }) {
 function PromoDialog({ network, promo, onClose }) {
   return (
     <Dialog open={Boolean(promo)} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{promo === 'new' || promo?.preset ? 'Нова акція' : 'Акція'}</DialogTitle>
         </DialogHeader>

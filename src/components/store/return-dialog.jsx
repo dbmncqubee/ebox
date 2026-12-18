@@ -314,7 +314,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
 
   return (
     <Dialog open={open} onOpenChange={(value) => !busy && onOpenChange(value)}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{sale ? `Повернення · чек №${receiptNoOf(sale.receipt)}` : 'Повернення'}</DialogTitle>
         </DialogHeader>

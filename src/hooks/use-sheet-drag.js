@@ -63,7 +63,8 @@ export function useSheetDrag(onClose) {
   return {
     onPointerDown(event) {
       if (event.button !== 0 || !(event.target instanceof Element) || event.target.closest(INTERACTIVE)) return
-      const sheet = event.currentTarget.closest('[data-slot="sheet-content"]')
+      // шторка — панель (Sheet) або вікно, що на телефоні виїжджає знизу (components/ui/sheet-grip)
+      const sheet = event.currentTarget.closest('[data-slot="sheet-content"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"]')
       if (!sheet) return
       drag.current = { id: event.pointerId, y: event.clientY, sheet, dy: 0, moved: false, samples: [{ y: event.clientY, t: event.timeStamp }] }
       try {

@@ -121,7 +121,7 @@ function FontDialog({ open, onOpenChange, value, onPick }) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg sm:h-[min(40rem,calc(100dvh-2rem))]" bodyClassName="overflow-hidden">
+      <DialogContent className="sm:max-w-md sm:h-[min(40rem,calc(100dvh-2rem))]" bodyClassName="overflow-hidden">
         <DialogHeader>
           <DialogTitle>Шрифт</DialogTitle>
         </DialogHeader>

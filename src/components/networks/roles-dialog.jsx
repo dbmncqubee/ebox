@@ -46,7 +46,7 @@ export function RolesDialog({ network, open, onOpenChange }) {
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-2xl">
+        <DialogContent className="sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>{ROLES_TITLE}</DialogTitle>
             <DialogDescription>Роль проставляє галочки, коли запрошуєте людину чи міняєте, що їй можна. Змінили роль — у тих, хто вже працює, правила лишаються їхні.</DialogDescription>
@@ -87,7 +87,7 @@ function RoleDialog({ network, roles, state, onOpenChange }) {
   const role = shown?.role ?? null
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{role ? `Роль «${role.label}»` : 'Нова роль'}</DialogTitle>
         </DialogHeader>

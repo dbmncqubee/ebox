@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { AddonField, AddonInput, AddonSelect } from '@/components/addon-field'
 import { EmptyState } from '@/components/empty-state'
 import { FormField } from '@/components/form-field'
-import { Segmented } from '@/components/segmented'
+import { ChoiceCards } from '@/components/choice-cards'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useNetworkProducts } from '@/hooks/use-products'
 import { groupsOf, groupTree, policyOf, withDescendants } from '@/lib/discounts'
@@ -30,7 +30,7 @@ const NO_PARENT = '__top'
 export function GroupsDialog({ network, open, onOpenChange }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Групи товарів</DialogTitle>
         </DialogHeader>
@@ -216,10 +216,11 @@ function removeText(group, groups, counts) {
 
 /* ---------- вікно групи ---------- */
 
-const MODES = [
-  { value: 'inherit', label: 'Як у всіх' },
-  { value: 'off', label: 'Без знижок' },
-  { value: 'limit', label: 'Своя межа' },
+// ті самі плитки й слова, що в «Знижки й бонуси» (власник 2026-12-18, варіант А: «один вибір — одні плитки й слова»)
+const modesOf = (above) => [
+  { value: 'inherit', label: 'Як у всіх', description: `Діє: ${above}` },
+  { value: 'off', label: 'Не можна', description: 'Продавець не знизить ціну цих товарів' },
+  { value: 'limit', label: 'До межі', description: 'Своя межа для групи — відсоток чи сума' },
 ]
 const UNITS = [
   { value: 'percent', label: '%' },
@@ -351,10 +352,7 @@ function GroupForm({ network, groups, tree, group, parentId: initialParent, onDo
             </Select>
           )}
         </FormField>
-        <div className="flex flex-col gap-3">
-          <Segmented label="Знижка від продавця" showLabel options={MODES} value={mode} onChange={setMode} />
-          {mode === 'inherit' && <p className="text-xs text-muted-foreground">Діє: {above}</p>}
-        </div>
+        <ChoiceCards title="Знижка від продавця" options={modesOf(above)} value={mode} onChange={setMode} />
         {mode === 'limit' && (
           <FormField id={`${id}-value`} label="Не більше" error={errors.value}>
             {(fieldProps) => (

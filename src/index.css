@@ -672,6 +672,13 @@ body:has([data-menu="narrow"]) {
       0 calc(-1 * env(safe-area-inset-top)) 0 0 var(--sidebar),
       0 env(safe-area-inset-bottom) 0 0 var(--popover) !important;
   }
+  /* вікно-шторка знизу (власник 2026-12-18, варіант Б): угорі видно сторінку — смуги над вікном немає, рамки й тіні теж (як у правої
+     панелі, край — різницею тла); низ під смужкою «Додому» — сам відступ вікна (pb) */
+  [data-slot="dialog-content"][data-sheet],
+  [data-slot="alert-dialog-content"] {
+    border: 0 !important;
+    box-shadow: none !important;
+  }
 }
 /* вікна на весь екран (FullscreenView: «Завантаження з Excel», шаблон, фото…) — без рамки й тіні: саме на весь екран
    (власник 2026-12-04: «в окнах которые на весь экран не должно быть окантовок») */

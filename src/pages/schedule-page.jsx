@@ -1134,7 +1134,7 @@ function PlanDialog({ network, userId, name, places, placeIds, now, onClose }) {
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent className="sm:max-w-2xl" onOpenAutoFocus={(e) => e.preventDefault()}>
+      <DialogContent className="sm:max-w-3xl" onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader closeDisabled={busy}>
           <DialogTitle>Графік роботи</DialogTitle>
           <DialogDescription>{name}</DialogDescription>

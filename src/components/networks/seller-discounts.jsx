@@ -36,18 +36,19 @@ const LEVELS = [
   { value: 'limit', label: 'До межі', description: 'Не більше за межу нижче — відсоток чи сума' },
   { value: 'free', label: 'Без меж', description: 'Будь-яку знижку на позицію чека' },
 ]
+// виняток — ті самі плитки й слова, що й загальне правило (власник 2026-12-18, варіант А: «один вибір — одні плитки й слова»)
 const EXCEPTION_LEVELS = [
-  { value: 'off', label: 'Без знижок' },
-  { value: 'limit', label: 'Своя межа' },
-  { value: 'free', label: 'Без меж' },
+  { value: 'off', label: 'Не можна', description: 'Продавець не знизить ціну. Акція й знижка покупця діють' },
+  { value: 'limit', label: 'До межі', description: 'Своя межа замість загальної — відсоток чи сума' },
+  { value: 'free', label: 'Без меж', description: 'Будь-яку знижку, навіть більшу за загальну межу' },
 ]
 const num = (v) => String(v).replace('.', ',')
 const toNumber = (text) => Number(String(text).trim().replace(/\s/g, '').replace(',', '.'))
 
-/** Правило знижки коротко: «Без знижок», «до 5 %», «до 10 ₴ за од.», «без меж» (100 % — виняток «Без меж»). */
+/** Правило знижки коротко: «Не можна», «до 5 %», «до 10 ₴ за од.», «без меж» (100 % — виняток «Без меж»). */
 export function limitText(rule) {
   const r = normalizeRule(rule)
-  if (r.mode === 'off') return 'Без знижок'
+  if (r.mode === 'off') return 'Не можна'
   if (r.mode === 'percent') return r.value >= 100 ? 'Без меж' : `До ${num(r.value)} %`
   if (r.mode === 'amount') return `До ${num(r.value)} ₴ за од.`
   return 'Як у всіх'
@@ -315,7 +316,7 @@ function ExceptionDialog({ network, state, onClose }) {
 
 /**
  * Вікно винятку: (новий) «Група / Товар» → вибір групи зі списку чи товару пошуком → «Знижка від продавця»:
- * «Без знижок / Своя межа / Без меж» (межа — поле з «% / ₴ за од.»). Унизу: «Прибрати виняток» (наявний) і «Зберегти».
+ * плитки «Не можна / До межі / Без меж», як у загальному правилі (межа — поле з «% / ₴ за од.»). Унизу: «Прибрати виняток» (наявний) і «Зберегти».
  */
 function ExceptionForm({ network, state, onDone }) {
   const id = useId()
@@ -450,19 +451,16 @@ function ExceptionForm({ network, state, onDone }) {
             )}
           </>
         )}
-        {/* назва → сегменти → (межа) → пояснення: одне поле, 8px усередині */}
+        {/* назва → плитки → (межа) → пояснення: одне поле, 8px усередині */}
         <div className="flex flex-col gap-2">
-          <Segmented label="Знижка від продавця" showLabel options={EXCEPTION_LEVELS} value={level} onChange={setLevel} />
+          <ChoiceCards title="Знижка від продавця" options={EXCEPTION_LEVELS} value={level} onChange={setLevel} />
           {level === 'limit' && (
             <AddonField className="w-48">
               <AddonInput aria-label="Не більше" value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" autoComplete="off" placeholder={unit === 'percent' ? '10' : '0,00'} />
               <AddonSelect value={unit} onValueChange={setUnit} label="Одиниця" options={UNITS} />
             </AddonField>
           )}
-          <p className="text-xs text-muted-foreground">
-            {level === 'off' ? 'Продавець не зможе знизити ціну. Акція й знижка покупця все одно діють.' : level === 'free' ? 'Продавець може дати будь-яку знижку, навіть більшу за загальну межу.' : 'Замість загальної межі — ця.'}
-            {kind === 'group' ? ' Діє й на підгрупи, якщо в них немає свого винятку.' : ''}
-          </p>
+          {kind === 'group' && <p className="text-xs text-muted-foreground">Діє й на підгрупи, якщо в них немає свого винятку.</p>}
         </div>
         {error && (
           <p role="alert" className="text-sm text-destructive">

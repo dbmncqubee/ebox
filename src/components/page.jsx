@@ -17,6 +17,19 @@ export function PageHeader({ title }) {
   return <h1 className="sr-only">{title}</h1>
 }
 
+/*
+ * Верх сторінки-списку — ОДНАКОВИЙ на всіх («Товари», «Покупці», «Постачальники», «Працівники», «Чеки», «Облік», «Журнал»;
+ * власник 2026-12-18: «каждая страница елементы расположенны по разному», вибрав варіант Б): назви немає (PageHeader) →
+ * рядок [вибір місця] → пошук (тягнеться) → кнопки праворуч → нижче фільтри-«пігулки». На телефоні кнопки — окремим рядом
+ * на всю ширину, порівну (як «Товари», власник 2026-12-17); довгу назву кнопки там скорочують (PHONE_HIDE).
+ */
+export const TOOLBAR = 'flex flex-wrap items-center gap-3'
+export const TOOLBAR_SEARCH = 'flex min-w-[min(20rem,100%)] flex-1 items-center gap-2'
+export const TOOLBAR_ACTIONS =
+  'ml-auto flex flex-wrap items-center justify-end gap-3 max-sm:w-full max-sm:flex-nowrap max-sm:[&>button]:flex-1 max-sm:[&>button]:px-2 max-[359px]:[&_button>svg:first-child]:hidden'
+// частина назви кнопки, якої на телефоні немає («Додати постачальника» → «Додати»)
+export const PHONE_HIDE = 'max-sm:hidden'
+
 /**
  * Сторінка-повідомлення («Створіть мережу», «Не знайдено», «Щось пішло не так») — ОДНА для всіх (рішення власника 2026-11-29):
  * на всю центральну панель, блок рівно посередині (по ширині й висоті), до 512px: назва 20px напівжирна → підпис 14px сірим →

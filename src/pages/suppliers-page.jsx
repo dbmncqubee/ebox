@@ -4,13 +4,15 @@ import { HandCoins, PackagePlus, Pencil, Plus, Trash2, Truck, Undo2, Wallet } fr
 
 import { AddonField, AddonInput, AddonSelect, AddonText } from '@/components/addon-field'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
-import { EmptyTableRow } from '@/components/empty-state'
+import { EmptyState, EmptyTableRow } from '@/components/empty-state'
+import { PhoneRows } from '@/components/phone-rows'
+import { useSidebar } from '@/components/ui/sidebar'
 import { DateField, isoOf, parseIso } from '@/components/date-picker'
 import { FormField } from '@/components/form-field'
 import { IconBox, ListBox } from '@/components/list-box'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { ALL_PLACES, PlaceSelect } from '@/components/networks/place-select'
-import { PageHeader } from '@/components/page'
+import { PageHeader, PHONE_HIDE, TOOLBAR, TOOLBAR_ACTIONS, TOOLBAR_SEARCH } from '@/components/page'
 import { PanelIconButton } from '@/components/panel-icon-button'
 import { PhoneInput } from '@/components/phone-input'
 import { PANEL_ACTIONS, PANEL_DL, PANEL_HEADING, PANEL_STATS } from '@/components/panel-styles'
@@ -93,6 +95,7 @@ const overpaid = (ledger) => [...ledger.debt.values()].some((v) => v < 0)
  * Борг — приходи «У борг» мінус оплати (lib/suppliers).
  */
 export function SuppliersPage() {
+  const { isMobile } = useSidebar()
   const { networkId } = useParams()
   const network = useNetwork(networkId)
   const suppliers = useSuppliers()
@@ -197,19 +200,20 @@ export function SuppliersPage() {
       }
     >
       <PageHeader title="Постачальники" />
-      <div className="flex flex-wrap items-center gap-3">
+      <div className={TOOLBAR}>
         {points.length > 1 && <PlaceSelect places={points} value={storeId ?? ALL_PLACES} onChange={setPlace} />}
-        <SearchField value={query} onChange={setQuery} placeholder="Назва, телефон або ЄДРПОУ" label="Пошук постачальника" className="flex min-w-64 flex-1 items-center gap-2" />
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-3 max-sm:w-full max-sm:flex-nowrap">
+        <SearchField value={query} onChange={setQuery} placeholder="Назва, телефон або ЄДРПОУ" label="Пошук постачальника" className={TOOLBAR_SEARCH} />
+        <div className={TOOLBAR_ACTIONS}>
           {fromDocs.length > 0 && (
             <Button type="button" variant="secondary" onClick={addFromDocs}>
               <PackagePlus aria-hidden="true" />
-              Додати з приходів ({fromDocs.length})
+              <span className="sm:hidden">З приходів</span>
+              <span className={PHONE_HIDE}>Додати з приходів</span> ({fromDocs.length})
             </Button>
           )}
           <Button type="button" aria-haspopup="dialog" onClick={() => setDialog({ kind: 'card' })}>
             <Plus aria-hidden="true" />
-            Додати постачальника
+            Додати<span className={PHONE_HIDE}> постачальника</span>
           </Button>
         </div>
       </div>
@@ -229,7 +233,29 @@ export function SuppliersPage() {
         )}
       </div>
 
-      <div ref={frameRef} className={TABLE_FRAME}>
+      {/* телефон — рядками-картками, як усі списки (власник 2026-12-18, варіант А) */}
+      {isMobile ? (
+        shown.length === 0 ? (
+          <EmptyState icon={Truck} title={list.length === 0 ? 'Постачальників поки немає' : needle || filter !== 'all' ? 'Нічого не знайдено' : 'Ця точка ще нічого не купувала'} />
+        ) : (
+          <PhoneRows
+            items={shown}
+            label="Постачальники"
+            keyOf={(s) => s.id}
+            row={(s) => ({
+              lead: <Truck aria-hidden="true" />,
+              title: s.name,
+              sub: [phoneText(s.phone), s.ledger.last ? `останній прихід ${dateFormat.format(new Date(s.ledger.last))}` : ''].filter(Boolean).join(' · '),
+              value: owes(s.ledger) ? <span className="text-destructive">{sums(s.ledger.debt, currencies, 1)}</span> : null,
+              valueSub: owes(s.ledger) ? 'борг' : overpaid(s.ledger) ? `переплата ${sums(s.ledger.debt, currencies, -1)}` : s.ledger.bought.size ? `куплено ${sums(s.ledger.bought, currencies)}` : null,
+              label: `${s.name} — показати`,
+              selected: s.id === selectedId,
+              onClick: () => setSelectedId(s.id),
+            })}
+          />
+        )
+      ) : (
+      <div ref={frameRef} className={`${TABLE_FRAME} rows-clip`}>
         <Table>
           <TableHeader>
             <TableRow>
@@ -277,6 +303,7 @@ export function SuppliersPage() {
           </TableBody>
         </Table>
       </div>
+      )}
 
       <SupplierDialog
         open={dialog?.kind === 'card'}
@@ -479,7 +506,7 @@ function SupplierDialog({ open, supplier, network, onOpenChange, onSaved }) {
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{supplier ? 'Зміна постачальника' : 'Новий постачальник'}</DialogTitle>
           <DialogDescription className="sr-only">Назва й контакти постачальника</DialogDescription>

@@ -28,8 +28,9 @@ import {
 } from 'lucide-react'
 
 import { EmptyState, EmptyTableRow } from '@/components/empty-state'
-import { SettingsHeader } from '@/components/networks/settings-header'
-import { PageHeader } from '@/components/page'
+import { PhoneRows } from '@/components/phone-rows'
+import { useSidebar } from '@/components/ui/sidebar'
+import { PageHeader, TOOLBAR, TOOLBAR_SEARCH } from '@/components/page'
 import { Pill, PillRow } from '@/components/pill'
 import { dateFormat, timeFormat } from '@/components/store/receipt-details'
 import { StoreLayout } from '@/components/store/side-panel'
@@ -60,6 +61,7 @@ const ALL = 'all'
  * Відкрили журнал — лічильник нових важливих на пункті «Журнал» скидається.
  */
 export function JournalPage() {
+  const { isMobile } = useSidebar()
   const networks = useNetworks()
   const allowed = useMemo(() => networks.filter(canSeeJournal), [networks])
   // у налаштуваннях мережі — одразу її записи
@@ -181,14 +183,15 @@ export function JournalPage() {
 
   return (
     <StoreLayout>
-      {network ? <SettingsHeader pin={false} title="Журнал дій" text="Хто, коли й що зробив." /> : <PageHeader title="Журнал" />}
-      <div className="flex flex-wrap items-center gap-3">
+      {/* верх — як на всіх сторінках-списках (власник 2026-12-18, варіант Б): назви немає, пошук і фільтри вгорі */}
+      <PageHeader title={network ? 'Журнал дій' : 'Журнал'} />
+      <div className={TOOLBAR}>
         <SearchField
           value={query}
           onChange={setQuery}
           placeholder="Що, хто або де"
           label="Пошук у журналі"
-          className="flex min-w-64 flex-1 items-center gap-2"
+          className={TOOLBAR_SEARCH}
         />
         {places.length > 1 && (
           <Select value={place} onValueChange={setPlace}>
@@ -252,8 +255,26 @@ export function JournalPage() {
             Оновити сторінку
           </Button>
         </EmptyState>
+      ) : isMobile ? (
+        // телефон — рядками-картками, як усі списки (власник 2026-12-18, варіант А): значок дії · що · коли, хто, де
+        status === 'loading' ? (
+          <EmptyState icon={Loader2} title="Завантажуємо журнал…" />
+        ) : shown.length === 0 ? (
+          <EmptyState icon={History} title={trimmed ? 'Нічого не знайдено' : 'Записів поки немає'} />
+        ) : (
+          <PhoneRows
+            items={shown}
+            label="Журнал"
+            keyOf={(e) => e.id}
+            row={(e) => ({
+              lead: <ActionIcon entry={e} />,
+              title: e.text,
+              sub: [`${dateFormat.format(new Date(e.at))}, ${timeFormat.format(new Date(e.at))}`, e.userName, placeName(e)].filter(Boolean).join(' · '),
+            })}
+          />
+        )
       ) : (
-        <div className={TABLE_FRAME}>
+        <div className={`${TABLE_FRAME} rows-clip`}>
           <Table>
             <TableHeader>
               <TableRow>

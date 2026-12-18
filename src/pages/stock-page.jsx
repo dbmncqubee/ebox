@@ -1,4 +1,4 @@
-import { PageHeader } from '@/components/page'
+import { PageHeader, TOOLBAR, TOOLBAR_ACTIONS, TOOLBAR_SEARCH } from '@/components/page'
 import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeftRight, ChevronDown, ClipboardList, Copy, Inbox, PackageMinus, PackagePlus, Plus, Printer, ScanLine, Store, Tag, TriangleAlert, Truck, Undo2, Warehouse, X } from 'lucide-react'
@@ -243,10 +243,10 @@ function CreateMenu({ groups }) {
   return (
     <DropdownMenu onOpenChange={(open) => open && setAsked(null)}>
       <DropdownMenuTrigger asChild>
-        <Button type="button" aria-label="Створити документ" className="ml-auto shrink-0 max-sm:size-10 max-sm:p-0">
+        <Button type="button">
           <Plus aria-hidden="true" />
-          <span className="max-sm:hidden">Створити документ</span>
-          <ChevronDown aria-hidden="true" className="max-sm:hidden" />
+          Створити<span className="max-sm:hidden"> документ</span>
+          <ChevronDown aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent ref={listRef} side="bottom" align="end" className="w-64">
@@ -596,16 +596,18 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
       <PageHeader title="Облік" />
       {away}
       {/* [магазин ще не вибрано — список точок] → пошук → «Створити документ» праворуч */}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className={TOOLBAR}>
         {picker}
         <SearchField
           value={query}
           onChange={setQuery}
           placeholder={isMobile ? 'Номер або товар' : 'Номер, постачальник, товар'}
           label="Пошук документів"
-          className="flex min-w-40 flex-1 items-center gap-2 sm:min-w-64"
+          className={TOOLBAR_SEARCH}
         />
-        <CreateMenu groups={creators} />
+        <div className={TOOLBAR_ACTIONS}>
+          <CreateMenu groups={creators} />
+        </div>
       </div>
       <PillRow label="Які документи">
         {FILTERS.filter((f) => f.value !== 'action' || waiting > 0 || filter === 'action').map((f) => (

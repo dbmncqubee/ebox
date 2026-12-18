@@ -16,7 +16,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { NotFound } from '@/components/not-found'
-import { PageHeader } from '@/components/page'
+import { PageHeader, TOOLBAR, TOOLBAR_SEARCH } from '@/components/page'
 import { PanelIconButton } from '@/components/panel-icon-button'
 import { dateFormat, timeFormat } from '@/components/store/receipt-details'
 import { ReceiptDialog, ReceiptPreview, titleOf } from '@/components/store/receipt-dialog'
@@ -484,17 +484,18 @@ function Receipts({ network, stores, picker = null, away = null }) {
       <PageHeader title="Чеки" />
       {away}
       {/* [магазин ще не вибрано — список магазинів] → пошук (по всіх часах) → період «пігулками» → вид; під ними — підсумок вибраного; 16px */}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className={TOOLBAR}>
         {picker}
         <SearchField
           value={query}
           onChange={setQuery}
           placeholder="Номер чека, касир, каса або товар"
           label="Пошук у звітах"
-          className="flex min-w-64 flex-1 items-center gap-2"
+          className={TOOLBAR_SEARCH}
         />
-        {!trimmed && <Pills label="Період" options={PERIODS} value={period} onChange={setPeriod} />}
       </div>
+      {/* фільтри — під пошуком, як на всіх сторінках-списках (власник 2026-12-18, варіант Б) */}
+      {!trimmed && <Pills label="Період" options={PERIODS} value={period} onChange={setPeriod} />}
       <Pills label="Вид" options={KINDS} value={kind} onChange={setKind} />
       {summary.count + (summary.returns > 0 ? 1 : 0) > 0 && (
         <p className="text-sm text-muted-foreground tabular-nums">
