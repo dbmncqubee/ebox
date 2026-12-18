@@ -158,8 +158,7 @@ export function getCustomer(customerId) {
 
 /** Чи бачить людина покупців мережі: власник або «Шукати покупця» хоча б в одному магазині. */
 export function canSeeCustomers(network) {
-  // «Видаткові накладні» — покупця обирають у накладній, борг видно на сторінці «Покупці»
-  return Boolean(network?.access?.isOwner || [...(network?.stores ?? []), ...(network?.warehouses ?? [])].some((s) => can(network, s.id, 'customersView') || can(network, s.id, 'invoice')))
+  return Boolean(network?.access?.isOwner || network?.stores?.some((s) => can(network, s.id, 'customersView')))
 }
 
 /** Чи може людина змінювати й видаляти покупців мережі та вручну змінювати бонуси (власник / правило в будь-якому магазині). */

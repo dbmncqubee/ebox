@@ -3,9 +3,10 @@
  * (lib/workplace), «Чеки» й «Облік» — магазину, де людина зараз працює, «Товари» — з вибором точки.
  * Окремий магазин чи склад (мережа з однієї точки) — те саме меню без вибору точки.
  */
-import { BarChart3, CalendarDays, ClipboardList, Package, Receipt, ShoppingCart, Truck, Users } from 'lucide-react'
+import { BarChart3, Building2, CalendarDays, ClipboardList, Package, Receipt, ShoppingCart, Users } from 'lucide-react'
 import { matchPath } from 'react-router-dom'
 
+import { canSeePartners } from '@/lib/customer-debts'
 import { canSeeCustomers } from '@/lib/customers'
 import { can, canAny, canCreateIn, canEditLocationIn, canNetwork, soloOf } from '@/lib/networks'
 import {
@@ -95,7 +96,8 @@ export function menuOf(network, saleStoreId = null) {
   ])
   // ліва панель — як була (рішення власника 2026-11-30)
   const money = own([
-    canSuppliers(network) && { key: 'suppliers', to: suppliersPath(id), label: 'Постачальники', icon: Truck },
+    // «Контрагенти» (власник 2026-12-18): постачальники й покупці-підприємці одним списком; у вузькому меню (64px) — «Партнери»
+    (canSuppliers(network) || canSeePartners(network)) && { key: 'suppliers', to: suppliersPath(id), label: 'Контрагенти', short: 'Партнери', icon: Building2, match: (p) => p.startsWith(`/networks/${id}/counterparties`) || p.startsWith(`/networks/${id}/suppliers`) },
     // «Звіти» — підсумки продажу (власник 2026-12-12): де людина бачить виручку
     placesWith(network, ['revenue'], ['stores']).length > 0 && { key: 'reports', to: reportsPath(id), label: 'Звіти', icon: BarChart3 },
   ])
