@@ -52,6 +52,7 @@ import {
   MAX_PRODUCT_PHOTOS,
   ProductError,
   saveVariants,
+  sortSpecs,
   stockAt,
   stockState,
   UNITS,
@@ -313,11 +314,46 @@ function ProductFields({ mode = 'plain', slots = {}, commonPhotos = 0, maxPhotos
       <AlertDescription>{errors.root.server.message}</AlertDescription>
     </Alert>
   )
+  // розділи рядками «значок · назва · стан · ›» (keys — які саме)
+  const sectionList = (keys) => (
+    <SummaryList label="Розділи товару">
+      {keys.map((key) => {
+          const s = SECTIONS[key]
+          const open = expanded.includes(key)
+          const bad = s.fields.some((f) => errors[f])
+          return (
+            <div key={key} data-section={key} className={cn('rounded-md', open && 'bg-gs-a100')}>
+              <SectionRow
+                icon={s.icon}
+                title={key === 'stock' && mode === 'variant' ? 'Залишок' : s.title}
+                // розкритий — стан не дублюємо: поля й так видно
+                status={open ? null : bad ? 'Є помилка — розкрийте' : status[key].filter(Boolean).join(' · ')}
+                tone={bad ? 'danger' : undefined}
+                expanded={open}
+                controls={`${formId}-section-${key}`}
+                id={`${formId}-row-${key}`}
+                // пальцем — фокус лишається на рядку: інакше на телефоні вискакує клавіатура й закриває щойно розкритий розділ
+                onClick={(event) => onToggle(key, event.nativeEvent?.pointerType === 'touch' || (event.detail > 0 && window.matchMedia('(pointer: coarse)').matches))}
+              />
+              {open && (
+                <div id={`${formId}-section-${key}`} role="region" aria-labelledby={`${formId}-row-${key}`} data-product-section={key} className="flex min-w-0 flex-col gap-3 px-3 pb-3">
+                  {sectionBody[key]}
+                  {slots.section?.(key)}
+                </div>
+              )}
+            </div>
+          )
+        })}
+    </SummaryList>
+  )
+
   if (mode === 'common') {
     return (
       <div className="flex flex-col gap-6">
         {serverError}
         {nameField}
+        {/* «Варіанти» — одразу під назвою (власник 2026-12-18: «вариант перемести под название сразу») */}
+        {slots.afterName}
         <GroupAndDiscount formId={formId} form={form} network={network} />
         <FormField id={`${formId}-unit`} label="Одиниця виміру" error={errors.unit?.message}>
           {(fieldProps) => (
@@ -342,6 +378,9 @@ function ProductFields({ mode = 'plain', slots = {}, commonPhotos = 0, maxPhotos
           )}
         </FormField>
         {photosField}
+        {/* характеристики для всього товару — однакові в кожного варіанта (власник 2026-12-18: «характеристику можно было добавить
+            глобальную а не только варианта»); свої в кожного — у вкладці варіанта */}
+        {specsSlot && sectionList(['specs'])}
       </div>
     )
   }
@@ -377,36 +416,7 @@ function ProductFields({ mode = 'plain', slots = {}, commonPhotos = 0, maxPhotos
       {/* Розділ розкривається під своїм рядком — одним блоком з тлом (власник 2026-12-09: «отступы везде одинаковые должны быть
           как от краев так и между элементами»): усередині всюди 12px — від країв блоку до значка й полів, від назви розділу до
           першого поля, між рядами полів і до низу блоку */}
-      <SummaryList label="Розділи товару">
-        {Object.entries(SECTIONS)
-          .filter(([key]) => (key !== 'specs' || specsSlot) && (key !== 'group' || mode === 'plain'))
-          .map(([key, s]) => {
-            const open = expanded.includes(key)
-            const bad = s.fields.some((f) => errors[f])
-            return (
-              <div key={key} data-section={key} className={cn('rounded-md', open && 'bg-gs-a100')}>
-                <SectionRow
-                  icon={s.icon}
-                  title={key === 'stock' && mode === 'variant' ? 'Залишок' : s.title}
-                  // розкритий — стан не дублюємо: поля й так видно
-                  status={open ? null : bad ? 'Є помилка — розкрийте' : status[key].filter(Boolean).join(' · ')}
-                  tone={bad ? 'danger' : undefined}
-                  expanded={open}
-                  controls={`${formId}-section-${key}`}
-                  id={`${formId}-row-${key}`}
-                  // пальцем — фокус лишається на рядку: інакше на телефоні вискакує клавіатура й закриває щойно розкритий розділ
-                  onClick={(event) => onToggle(key, event.nativeEvent?.pointerType === 'touch' || (event.detail > 0 && window.matchMedia('(pointer: coarse)').matches))}
-                />
-                {open && (
-                  <div id={`${formId}-section-${key}`} role="region" aria-labelledby={`${formId}-row-${key}`} data-product-section={key} className="flex min-w-0 flex-col gap-3 px-3 pb-3">
-                    {sectionBody[key]}
-                    {slots.section?.(key)}
-                  </div>
-                )}
-              </div>
-            )
-          })}
-      </SummaryList>
+      {sectionList(Object.keys(SECTIONS).filter((key) => (key !== 'specs' || specsSlot) && (key !== 'group' || mode === 'plain')))}
     </div>
   )
 }
@@ -794,12 +804,29 @@ function PriceField({ formId, form, name, currencyField, label, currencies, rate
 
 // загальне товару (вкладка «Загальне») і те, що новий варіант бере з іншого (штрихкод, артикул, залишок, фото — свої)
 const SHARED_KEYS = ['name', 'groupId', 'discountMode', 'discountValue', 'unit']
-const COMMON_KEYS = [...SHARED_KEYS, 'photos', 'mainPhoto']
+// specs у «Загальному» — характеристики для всіх варіантів (у кожного записуються разом з його власними, withShared)
+const COMMON_KEYS = [...SHARED_KEYS, 'photos', 'mainPhoto', 'specs']
 const COPY_KEYS = ['salePrice', 'saleCurrency', 'purchasePrice', 'purchaseCurrency', 'uktzed', 'vat', 'specs']
 const pick = (values, keys) => Object.fromEntries(keys.map((key) => [key, values[key]]))
 const CARD_KEYS = ['codes', 'sku', 'salePrice', 'saleCurrency', 'purchasePrice', 'purchaseCurrency', 'uktzed', 'vat', 'specs', 'photos', 'mainPhoto', 'minStock']
 /** Власні дані варіанта одним рядком — щоб знати, чи змінили їх у вікні (кількість — окремо, документом). */
-const ownData = (options, values) => JSON.stringify([options, pick(values, CARD_KEYS)])
+const ownData = (options, values) =>
+  JSON.stringify([options, { ...pick(values, CARD_KEYS), specs: (values.specs ?? []).filter((s) => s.name.trim()).map((s) => [s.group?.trim() ?? '', s.name.trim(), s.value.trim()]) }])
+// характеристика — за розділом і назвою; спільна — ще й за значенням
+const specId = (s) => `${(s.group ?? '').trim().toLocaleLowerCase('uk')}\u0000${s.name.trim().toLocaleLowerCase('uk')}`
+const specFull = (s) => `${specId(s)}\u0000${s.value.trim()}`
+/** Характеристики, однакові в усіх варіантів (та сама назва й значення) — їх показує «Загальне». */
+function sharedSpecs(lists) {
+  if (!lists.length) return []
+  const rest = lists.slice(1).map((list) => new Set(list.filter((s) => s.name.trim()).map(specFull)))
+  return lists[0].filter((s) => s.name.trim() && rest.every((set) => set.has(specFull(s))))
+}
+/** Свої характеристики варіанта + спільні з «Загального» (спільна з тією ж назвою — замість своєї). */
+function withShared(own, shared) {
+  const common = (shared ?? []).filter((s) => s.name.trim())
+  const names = new Set(common.map(specId))
+  return sortSpecs([...(own ?? []).filter((s) => !names.has(specId(s))), ...common])
+}
 const toNum = (text) => Number(String(text ?? '').replace(',', '.')) || 0
 const VARIANT_GEN = ['варіанта', 'варіантів', 'варіантів']
 
@@ -836,7 +863,11 @@ function variantsToForm(product, currencies, storeId) {
     const values = { ...productToForm(p, currencies, storeId), name: baseName(p), photos: own, mainPhoto: own.length ? (p.mainPhoto ?? 0) : 0 }
     return makeDraft(optionsOf(p), values, { id: p.id, stock: stockAt(p, storeId), opened: pick(values, ['quantity', 'minStock', 'unit']), initial: ownData(optionsOf(p), values) })
   })
-  const common = { ...pick(productToForm(product, currencies, storeId), COMMON_KEYS), name: baseName(product), photos: commonPhotosOf(product), mainPhoto: product.variant.commonMain ?? 0 }
+  // однакові в усіх варіантів характеристики — у «Загальне», у варіантах лишаються свої
+  const shared = sharedSpecs(drafts.map((d) => d.values.specs ?? []))
+  const sharedSet = new Set(shared.map(specFull))
+  for (const d of drafts) d.values = { ...d.values, specs: (d.values.specs ?? []).filter((s) => !sharedSet.has(specFull(s))) }
+  const common = { ...pick(productToForm(product, currencies, storeId), COMMON_KEYS), name: baseName(product), photos: commonPhotosOf(product), mainPhoto: product.variant.commonMain ?? 0, specs: shared }
   return { common, drafts, removed: [] }
 }
 
@@ -1068,7 +1099,7 @@ export function ProductDialog({
     // один варіант — знову звичайний товар: свої фото, далі загальні
     const [last] = drafts
     const own = last.values.photos.filter((p) => !common.photos.includes(p))
-    reset({ ...last.values, ...common, photos: [...own, ...common.photos], mainPhoto: own.length ? last.values.mainPhoto : common.mainPhoto })
+    reset({ ...last.values, ...common, specs: withShared(last.values.specs, common.specs), photos: [...own, ...common.photos], mainPhoto: own.length ? last.values.mainPhoto : common.mainPhoto })
     openedStock.current = last.stock
     openedForm.current = last.opened
     if (groupKey || removed.length || last.id !== (shown?.id ?? null)) setRestored({ id: last.id, removed })
@@ -1079,10 +1110,12 @@ export function ProductDialog({
     const source = now.drafts.find((d) => d.key === copyFrom)?.values ?? seed?.values ?? EMPTY_PRODUCT
     // звичайний товар стає першим варіантом: його штрихкоди, артикул, залишок (і запис — з історією продажів)
     const heir = seed && !now.drafts.length ? seed : null
+    const sharedIds = new Set((now.common.specs ?? []).filter((s) => s.name.trim()).map(specId))
+    const copied = { ...pick(source, COPY_KEYS), specs: (source.specs ?? []).filter((s) => !sharedIds.has(specId(s))).map((s) => ({ ...s })) }
     const made = combos.map((options, i) =>
       heir && i === 0
-        ? makeDraft(options, { ...EMPTY_PRODUCT, ...pick(source, COPY_KEYS), ...pick(heir.values, ['codes', 'sku', 'quantity', 'minStock']) }, heir)
-        : makeDraft(options, { ...EMPTY_PRODUCT, ...pick(source, COPY_KEYS) })
+        ? makeDraft(options, { ...EMPTY_PRODUCT, ...copied, ...pick(heir.values, ['codes', 'sku', 'quantity', 'minStock']) }, heir)
+        : makeDraft(options, { ...EMPTY_PRODUCT, ...copied })
     )
     setTouched(true)
     openTab({ ...now, drafts: [...now.drafts, ...made], removed: now.removed.filter((id) => id !== heir?.id) }, made[0].key)
@@ -1146,7 +1179,9 @@ export function ProductDialog({
   /** Зберегти варіанти (plain — лишився один, варіанти вимкнено). */
   const saveAll = async ({ common, drafts, removed }, plain = false) => {
     // варіант не чіпали — його дані не перезаписуємо: хтось міг змінити їх з іншого пристрою (видалили — і в нас його немає)
-    const untouched = (d) => Boolean(d.id && d.initial && !typedQuantity(d) && ownData(d.options, d.values) === d.initial)
+    // у кожного варіанта записуються свої характеристики разом зі спільними з «Загального»
+    const full = (d) => ({ ...d.values, specs: withShared(d.values.specs, common.specs) })
+    const untouched = (d) => Boolean(d.id && d.initial && !typedQuantity(d) && ownData(d.options, full(d)) === d.initial)
     // копії: перевірка записує в них свіжий залишок
     const list = drafts.filter((d) => !untouched(d) || getProductById(d.id)).map((d) => ({ ...d }))
     if (!list.length) return
@@ -1184,7 +1219,7 @@ export function ProductDialog({
           options: d.options,
           keep: untouched(d),
           card: {
-            ...pick(d.values, ['codes', 'sku', 'salePrice', 'saleCurrency', 'uktzed', 'vat', 'specs', 'photos', 'mainPhoto', 'minStock']),
+            ...pick(full(d), ['codes', 'sku', 'salePrice', 'saleCurrency', 'uktzed', 'vat', 'specs', 'photos', 'mainPhoto', 'minStock']),
             ...(showPurchase ? pick(d.values, ['purchasePrice', 'purchaseCurrency']) : {}),
             // з приходу — кількість іде рядками документа
             quantity: toDocument ? '' : d.values.quantity,
@@ -1437,12 +1472,17 @@ export function ProductDialog({
                 allSub={[plural(drafts.length, VARIANT_FORMS), exact && `${qtyFormat.format(total)} ${unitShort}`].filter(Boolean).join(' · ')}
               />
               <div id={`${formId}-panel`} role="tabpanel" className="flex min-w-0 flex-col gap-6">
-                {tab === 'all' && fields('common', { maxPhotos: MAX_PRODUCT_PHOTOS - Math.max(0, ...drafts.map((d) => d.values.photos?.length ?? 0)) })}
-                {tab === 'all' && canAdd && (
-                  <VariantAddSection id={`${formId}-add`}>
-                    <VariantAdd names={names} existing={drafts.map((d) => ({ key: d.key, label: draftLabel(d), options: d.options }))} firstNote={seedNote(seed, drafts)} onCreate={createVariants} />
-                  </VariantAddSection>
-                )}
+                {tab === 'all' &&
+                  fields('common', {
+                    maxPhotos: MAX_PRODUCT_PHOTOS - Math.max(0, ...drafts.map((d) => d.values.photos?.length ?? 0)),
+                    slots: {
+                      afterName: canAdd && (
+                        <VariantAddSection id={`${formId}-add`}>
+                          <VariantAdd names={names} existing={drafts.map((d) => ({ key: d.key, label: draftLabel(d), options: d.options }))} firstNote={seedNote(seed, drafts)} onCreate={createVariants} />
+                        </VariantAddSection>
+                      ),
+                    },
+                  })}
                 {current &&
                   fields('variant', {
                     slots,

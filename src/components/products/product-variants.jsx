@@ -152,18 +152,17 @@ export function VariantNav({ phone, items, tab, onTab, onRemove, allSub, panelId
   )
 }
 
-/** «Додати варіант» — унизу вкладки «Загальне»: заголовок, як у рядка розділу, і поля характеристик під ним. */
+/**
+ * «Варіанти» — у вкладці «Загальне» одразу під назвою (власник 2026-12-18: «удали текст и + добавить вариант просто сделай надпись
+ * типо варианты … вариант перемести под название сразу»): заголовок, як у блоків сайту, під ним поля характеристик.
+ */
 export function VariantAddSection({ id, children }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="flex scroll-mt-3 flex-col gap-6">
-      <div className="flex min-h-10 items-center gap-3">
-        <Plus aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span id={`${id}-title`} className="text-sm font-medium">Додати варіант</span>
-          <span className="text-xs text-muted-foreground">Колір, розмір, об’єм — кожне поєднання значень стане варіантом</span>
-        </span>
-      </div>
-      {children}
+    <section id={id} aria-labelledby={`${id}-title`} className="flex scroll-mt-3 flex-col gap-3">
+      <h3 id={`${id}-title`} className="text-base font-semibold">
+        Варіанти
+      </h3>
+      <div className="flex flex-col gap-6">{children}</div>
     </section>
   )
 }
