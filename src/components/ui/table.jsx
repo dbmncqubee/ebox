@@ -47,8 +47,12 @@ function TableBody({
     <tbody
       data-slot="table-body"
       // від лінії під шапкою до першого рядка — 12px, як від краю (власник 2026-12-10: «отступ от верха таблицы не такой как по
-      // бокам»): у клітинок прозора рамка 6px, першому рядку — 12px згори
-      className={cn("[&>tr:first-child>td]:border-t-12", className)}
+      // бокам»): у клітинок прозора рамка 6px, першому рядку — 12px згори. Кут тла рахується від зовнішнього краю рамки, тож у
+      // першого рядка верхні кути — 20px/32px (32 − 12 = 20), інакше вони пласкіші за нижні (власник 2026-12-18: «скругления кривые»)
+      className={cn(
+        "[&>tr:first-child>td]:border-t-12 [&>tr:first-child>td:first-child]:[border-top-left-radius:20px_32px] [&>tr:first-child>td:last-child]:[border-top-right-radius:20px_32px]",
+        className
+      )}
       {...props}
     />
   )
