@@ -13,7 +13,7 @@ import { Segmented } from '@/components/segmented'
 import { DateField, isoOf, parseIso } from '@/components/date-picker'
 import { buyerName } from '@/components/store/buyer-field'
 import { useStockDocs } from '@/hooks/use-stock-docs'
-import { addCustomerPayment, canTakeCustomerPay, CUSTOMER_PAY_METHODS, customerLedgers, SALE_PRICE_MODES, saleTotal, todayKey, wholesaleOf } from '@/lib/customer-debts'
+import { addCustomerPayment, canTakeCustomerPay, CUSTOMER_KINDS, CUSTOMER_PAY_METHODS, customerLedgers, isPartner, pricesText, SALE_PRICE_MODES, saleTotal, todayKey, wholesaleOf } from '@/lib/customer-debts'
 import { PANEL_DL, PANEL_HEADING, PANEL_LIST, PANEL_STATS } from '@/components/panel-styles'
 import { PageHeader, PHONE_HIDE, TOOLBAR, TOOLBAR_ACTIONS, TOOLBAR_SEARCH } from '@/components/page'
 import { PanelIconButton } from '@/components/panel-icon-button'
@@ -52,7 +52,8 @@ const PURCHASES_SHOWN = 20
 
 const FILTERS = [
   { value: 'all', label: 'Усі' },
-  // продаж оптом (видаткові накладні) — лише коли в мережі вже є борги чи оплати
+  // партнери (ФОП, компанії з договором) і їхні борги — лише коли в мережі вже є партнери чи борги
+  { value: 'partners', label: 'Партнери', wholesale: true },
   { value: 'owe', label: 'Винні нам', wholesale: true },
   { value: 'overdue', label: 'Прострочено', wholesale: true },
   { value: 'bonus', label: 'З бонусами' },
@@ -126,7 +127,7 @@ export function CustomersPage() {
   const stockDocs = useStockDocs()
   const customerMoney = useCustomerMoney()
   const ledgers = useMemo(() => customerLedgers(networkId, stockDocs, customerMoney), [networkId, stockDocs, customerMoney])
-  const wholesale = ledgers.size > 0
+  const wholesale = ledgers.size > 0 || customers.some((c) => c.networkId === networkId && isPartner(c))
   const [filter, setFilter] = useState('all')
   const [query, setQuery] = useState('')
   // покупець з пошуку Ctrl+K (?q=…)
@@ -162,6 +163,7 @@ export function CustomersPage() {
     // запит розбираємо раз, текст покупця — з кешу
     const test = trimmed && tokensOf(trimmed).length ? compileQuery(trimmed) : null
     return list.filter((c) => {
+      if (filter === 'partners' && !isPartner(c)) return false
       if (filter === 'owe' && !(c.debt?.debt > 0)) return false
       if (filter === 'overdue' && !(c.debt?.overdue > 0)) return false
       if (filter === 'bonus' && !(c.bonus > 0)) return false
@@ -443,32 +445,48 @@ function CustomerDetails({ customer, networks }) {
   const { stats, debt: ledger } = customer
   const storeName = (id) => networks.flatMap((n) => [...n.stores, ...(n.warehouses ?? [])]).find((s) => s.id === id)?.name ?? '—'
   const terms = wholesaleOf(customer)
-  const termsText = [
-    SALE_PRICE_MODES.find((m) => m.value === terms.prices)?.label.toLocaleLowerCase('uk') + (terms.prices === 'discount' && terms.discount ? ` ${pctText(terms.discount)}%` : ' ціни'),
-    terms.credit ? `у борг${terms.limit ? ` до ${formatUah(terms.limit)}` : ''}, ${terms.days} дн.` : 'без боргу',
-    terms.credit && terms.stop && 'стоп при прострочці',
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const partner = isPartner(customer)
+  const creditText = terms.credit ? [`можна${terms.limit ? ` до ${formatUah(terms.limit)}` : ''}, ${terms.days} дн.`, terms.stop && 'стоп при прострочці'].filter(Boolean).join(' · ') : 'не можна'
+  const debt = ledger ?? { debt: 0, overdue: 0, nextDue: null }
+  const row = (label, value, className = '') =>
+    value ? (
+      <>
+        <dt className="text-muted-foreground">{label}</dt>
+        <dd className={className}>{value}</dd>
+      </>
+    ) : null
   return (
     <>
-      {/* продаж оптом: борг за накладними — головне число (власник 2026-12-18, варіант Б) */}
-      {ledger && (
-        <div className={PANEL_STATS}>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-small text-muted-foreground">Борг</span>
-            <span className={cn('text-2xl leading-none font-semibold tracking-tight tabular-nums', ledger.overdue > 0 && 'text-destructive')}>{formatUah(Math.max(0, ledger.debt))}</span>
+      {/* партнер (власник 2026-12-18): головне — борг за накладними, далі реквізити й умови; покупець — бонуси й покупки */}
+      {partner ? (
+        <>
+          <div className={PANEL_STATS}>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-small text-muted-foreground">Борг</span>
+              <span className={cn('text-2xl leading-none font-semibold tracking-tight tabular-nums', debt.overdue > 0 && 'text-destructive')}>{formatUah(Math.max(0, debt.debt))}</span>
+            </div>
+            <div className="flex flex-col items-end gap-1.5 text-right">
+              <span className="text-small text-muted-foreground">{debt.overdue > 0 ? 'Прострочено' : 'Оплатити до'}</span>
+              <span className={cn('text-lg leading-tight font-semibold tabular-nums', debt.overdue > 0 && 'text-destructive')}>
+                {debt.overdue > 0 ? formatUah(debt.overdue) : debt.nextDue ? dateFormat.format(parseIso(debt.nextDue)) : '—'}
+              </span>
+            </div>
           </div>
-          <div className="flex flex-col items-end gap-1.5 text-right">
-            <span className="text-small text-muted-foreground">{ledger.overdue > 0 ? 'Прострочено' : 'Оплатити до'}</span>
-            <span className={cn('text-lg leading-tight font-semibold tabular-nums', ledger.overdue > 0 && 'text-destructive')}>
-              {ledger.overdue > 0 ? formatUah(ledger.overdue) : ledger.nextDue ? dateFormat.format(parseIso(ledger.nextDue)) : '—'}
-            </span>
-          </div>
-        </div>
-      )}
-      {/* стиль сайту (варіант «А»): головні числа в ряд, лінія під ними; дані — рядками з лініями. Є борг — головне він, бонуси рядками нижче */}
-      {!ledger && (
+          <dl className={PANEL_DL}>
+            {row(customer.taxId?.length === 8 ? 'ЄДРПОУ' : 'РНОКПП', customer.taxId, 'tabular-nums')}
+            {row('Адреса', customer.address, 'break-words')}
+            {row('Телефон', phoneLabel(customer.phone), 'tabular-nums')}
+            {row('Контактна особа', [customer.firstName, customer.lastName].filter(Boolean).join(' '), 'break-words')}
+            {row('Пошта', customer.email, 'break-all')}
+            {row('Ціни', pricesText(terms))}
+            {row('У борг', creditText)}
+            {row('Примітка', customer.note, 'break-words')}
+            {row('Партнер з', customer.createdAt ? dateFormat.format(new Date(customer.createdAt)) : '—', 'tabular-nums')}
+          </dl>
+        </>
+      ) : (
+      <>
+      {/* стиль сайту (варіант «А»): головні числа в ряд, лінія під ними; дані — рядками */}
       <div className={PANEL_STATS}>
         <div className="flex flex-col gap-1.5">
           <span className="text-small text-muted-foreground">Бонуси</span>
@@ -479,16 +497,7 @@ function CustomerDetails({ customer, networks }) {
           <span className="text-lg leading-tight font-semibold tabular-nums">{stats.count}</span>
         </div>
       </div>
-      )}
       <dl className={PANEL_DL}>
-        {ledger && (
-          <>
-            <dt className="text-muted-foreground">Бонуси</dt>
-            <dd className="tabular-nums">{formatBonus(customer.bonus)}</dd>
-            <dt className="text-muted-foreground">Покупок</dt>
-            <dd className="tabular-nums">{stats.count}</dd>
-          </>
-        )}
         <dt className="text-muted-foreground">Телефон</dt>
         <dd className="tabular-nums">{phoneLabel(customer.phone)}</dd>
         {/* пошта покупця */}
@@ -516,32 +525,9 @@ function CustomerDetails({ customer, networks }) {
         )}
         <dt className="text-muted-foreground">Знижка покупця</dt>
         <dd className="tabular-nums">{customerDiscountOf(customer) ? `${pctText(customerDiscountOf(customer))}% на всі товари` : 'немає'}</dd>
-        {/* реквізити й умови для видаткових накладних */}
-        {customer.legalName && (
-          <>
-            <dt className="text-muted-foreground">Назва</dt>
-            <dd className="break-words">{customer.legalName}</dd>
-          </>
-        )}
-        {customer.taxId && (
-          <>
-            <dt className="text-muted-foreground">{customer.taxId.length === 8 ? 'ЄДРПОУ' : 'РНОКПП'}</dt>
-            <dd className="tabular-nums">{customer.taxId}</dd>
-          </>
-        )}
-        {customer.address && (
-          <>
-            <dt className="text-muted-foreground">Адреса</dt>
-            <dd className="break-words">{customer.address}</dd>
-          </>
-        )}
-        {(ledger || customer.wholesale) && (
-          <>
-            <dt className="text-muted-foreground">Оптом</dt>
-            <dd>{termsText}</dd>
-          </>
-        )}
       </dl>
+      </>
+      )}
       {ledger?.history.length > 0 && (
         <section className="flex flex-col gap-3">
           <h3 className={PANEL_HEADING}>Накладні й оплати</h3>
@@ -681,30 +667,35 @@ function PayDialog({ open, customer, network, onOpenChange }) {
   )
 }
 
-/** Вікно «Новий покупець» / «Зміна покупця»: телефон → ім’я і прізвище → пошта → знижка → примітка. */
+/**
+ * Вікно «Новий покупець» / «Зміна покупця». Угорі тип (власник 2026-12-18): «Покупець» — телефон → ім’я і прізвище → пошта →
+ * знижка → примітка; «Партнер» (ФОП, компанія з договором) — код → назва → адреса → телефон → контактна особа → пошта → ціни
+ * накладної (одна знижка) і борг → примітка.
+ */
 function CustomerDialog({ open, customer, network, onOpenChange, onSaved }) {
   const id = useId()
-  const [form, setForm] = useState({ phone: '', firstName: '', lastName: '', email: '', note: '', discount: '', taxId: '', legalName: '', address: '', w: termsForm(null) })
+  const [form, setForm] = useState({ kind: 'buyer', phone: '', firstName: '', lastName: '', email: '', note: '', discount: '', taxId: '', legalName: '', address: '', w: termsForm(null) })
   const [errors, setErrors] = useState({})
   const [wasOpen, setWasOpen] = useState(false)
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) {
-      setForm({ phone: customer?.phone ?? '', firstName: customer?.firstName ?? '', lastName: customer?.lastName ?? '', email: customer?.email ?? '', note: customer?.note ?? '', discount: customerDiscountOf(customer) ? pctText(customerDiscountOf(customer)) : '', taxId: customer?.taxId ?? '', legalName: customer?.legalName ?? '', address: customer?.address ?? '', w: termsForm(customer) })
+      setForm({ kind: isPartner(customer) ? 'partner' : 'buyer', phone: customer?.phone ?? '', firstName: customer?.firstName ?? '', lastName: customer?.lastName ?? '', email: customer?.email ?? '', note: customer?.note ?? '', discount: customerDiscountOf(customer) ? pctText(customerDiscountOf(customer)) : '', taxId: customer?.taxId ?? '', legalName: customer?.legalName ?? '', address: customer?.address ?? '', w: termsForm(customer) })
       setErrors({})
     }
   }
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }))
   const setW = (patch) => setForm((f) => ({ ...f, w: { ...f.w, ...patch } }))
   const editTerms = canEditCustomers(network)
+  const partner = form.kind === 'partner'
 
   const submit = (event) => {
     event.preventDefault()
     try {
       const { w, ...fields } = form
-      const data = { ...fields, wholesale: editTerms ? { ...w, limit: w.credit ? w.limit : '0' } : undefined }
+      const data = { ...fields, wholesale: editTerms && partner ? { ...w, limit: w.credit ? w.limit : '0' } : undefined }
       const saved = customer ? updateCustomer(customer.id, data) : addCustomer(network.id, data)
-      showNotice({ title: customer ? 'Збережено' : 'Покупця додано' })
+      showNotice({ title: customer ? 'Збережено' : partner ? 'Партнера додано' : 'Покупця додано' })
       onSaved?.(saved)
       onOpenChange(false)
     } catch (err) {
@@ -716,10 +707,24 @@ function CustomerDialog({ open, customer, network, onOpenChange, onSaved }) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{customer ? 'Зміна покупця' : 'Новий покупець'}</DialogTitle>
+          <DialogTitle>{customer ? (partner ? 'Зміна партнера' : 'Зміна покупця') : partner ? 'Новий партнер' : 'Новий покупець'}</DialogTitle>
           <DialogDescription className="sr-only">Телефон, ім’я і примітка покупця</DialogDescription>
         </DialogHeader>
         <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-6">
+          <Segmented label="Тип" showLabel options={CUSTOMER_KINDS} value={form.kind} onChange={(kind) => setForm((f) => ({ ...f, kind }))} />
+          {partner && (
+            <>
+              <FormField id={`${id}-tax`} label="ЄДРПОУ або РНОКПП" optional error={errors.taxId} description="ЄДРПОУ — 8 цифр, РНОКПП — 10.">
+                {(p) => <Input {...p} inputMode="numeric" value={form.taxId} onChange={(e) => setForm((f) => ({ ...f, taxId: e.target.value.replace(/\D/g, '').slice(0, 10) }))} autoComplete="off" />}
+              </FormField>
+              <FormField id={`${id}-legal`} label="Назва" error={errors.legalName}>
+                {(p) => <Input {...p} value={form.legalName} onChange={set('legalName')} maxLength={200} autoComplete="off" placeholder="Напр. ФОП Коваль Петро Іванович" />}
+              </FormField>
+              <FormField id={`${id}-address`} label="Адреса" optional>
+                {(p) => <Input {...p} value={form.address} onChange={set('address')} maxLength={200} autoComplete="off" placeholder="Місто, вулиця, будинок" />}
+              </FormField>
+            </>
+          )}
           <div className="flex flex-col gap-2">
             <Label htmlFor={`${id}-phone`} className={errors.phone ? 'text-destructive' : 'text-gs-1000'}>
               Номер телефону
@@ -731,54 +736,47 @@ function CustomerDialog({ open, customer, network, onOpenChange, onSaved }) {
               </p>
             )}
           </div>
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 sm:gap-x-3 sm:gap-y-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
-            <FormField id={`${id}-first`} label="Ім’я" error={errors.firstName}>
-              {(p) => <Input {...p} value={form.firstName} onChange={set('firstName')} autoComplete="off" />}
+          {partner ? (
+            <FormField id={`${id}-first`} label="Контактна особа" optional>
+              {(p) => <Input {...p} value={form.firstName} onChange={set('firstName')} maxLength={60} autoComplete="off" placeholder="Напр. Петро, менеджер" />}
             </FormField>
-            <FormField id={`${id}-last`} label="Прізвище" optional>
-              {(p) => <Input {...p} value={form.lastName} onChange={set('lastName')} autoComplete="off" />}
-            </FormField>
-          </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 sm:gap-x-3 sm:gap-y-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
+              <FormField id={`${id}-first`} label="Ім’я" error={errors.firstName}>
+                {(p) => <Input {...p} value={form.firstName} onChange={set('firstName')} autoComplete="off" />}
+              </FormField>
+              <FormField id={`${id}-last`} label="Прізвище" optional>
+                {(p) => <Input {...p} value={form.lastName} onChange={set('lastName')} autoComplete="off" />}
+              </FormField>
+            </div>
+          )}
           {/* пошта — для е-чека (рішення власника 2026-12-02); прив’язується й сама, коли касир надсилає чек на пошту */}
           <FormField id={`${id}-email`} label="Пошта" optional error={errors.email}>
             {(p) => <Input {...p} type="email" inputMode="email" value={form.email} onChange={set('email')} autoComplete="off" placeholder="name@example.com" />}
           </FormField>
-          {/* знижку покупцю задає лише той, хто змінює покупців (сервер інакше її відкидає) */}
-          {canEditCustomers(network) && (
-          <FormField
-            id={`${id}-discount`}
-            label="Знижка покупця"
-            optional
-            error={errors.discount}
-            description="На всі товари, щойно касир введе номер покупця. Може бути більшою за обмеження знижок магазину."
-          >
-            {(p) => (
-              <AddonField>
-                <AddonInput {...p} inputMode="decimal" value={form.discount} onChange={(e) => setForm((f) => ({ ...f, discount: e.target.value.replace(/[^\d.,]/g, '') }))} autoComplete="off" placeholder="0" />
-                <AddonText>%</AddonText>
-              </AddonField>
-            )}
-          </FormField>
+          {/* знижку покупцю задає лише той, хто змінює покупців (сервер інакше її відкидає); у партнера — одна, в його цінах */}
+          {editTerms && !partner && (
+            <FormField
+              id={`${id}-discount`}
+              label="Знижка покупця"
+              optional
+              error={errors.discount}
+              description="На всі товари, щойно касир введе номер покупця. Може бути більшою за обмеження знижок магазину."
+            >
+              {(p) => (
+                <AddonField>
+                  <AddonInput {...p} inputMode="decimal" value={form.discount} onChange={(e) => setForm((f) => ({ ...f, discount: e.target.value.replace(/[^\d.,]/g, '') }))} autoComplete="off" placeholder="0" />
+                  <AddonText>%</AddonText>
+                </AddonField>
+              )}
+            </FormField>
           )}
-          <FormField id={`${id}-note`} label="Примітка" optional>
-            {(p) => <Input {...p} value={form.note} onChange={set('note')} autoComplete="off" placeholder="Напр. постійна покупниця" />}
-          </FormField>
-          {/* покупець-підприємець (видаткові накладні, власник 2026-12-18): код першим — назва й адреса для документів */}
-          <FormField id={`${id}-tax`} label="ЄДРПОУ або РНОКПП" optional error={errors.taxId} description="Для видаткових накладних: ЄДРПОУ — 8 цифр, РНОКПП — 10.">
-            {(p) => <Input {...p} inputMode="numeric" value={form.taxId} onChange={(e) => setForm((f) => ({ ...f, taxId: e.target.value.replace(/\D/g, '').slice(0, 10) }))} autoComplete="off" />}
-          </FormField>
-          <FormField id={`${id}-legal`} label="Назва для документів" optional>
-            {(p) => <Input {...p} value={form.legalName} onChange={set('legalName')} maxLength={200} autoComplete="off" placeholder="Напр. ФОП Коваль Петро Іванович" />}
-          </FormField>
-          <FormField id={`${id}-address`} label="Адреса" optional>
-            {(p) => <Input {...p} value={form.address} onChange={set('address')} maxLength={200} autoComplete="off" placeholder="Місто, вулиця, будинок" />}
-          </FormField>
-          {/* умови продажу оптом задає лише той, хто змінює покупців */}
-          {editTerms && (
+          {/* ціни й борг партнера задає лише той, хто змінює покупців; накладна бере їх звідси */}
+          {editTerms && partner && (
             <FormBox>
-              <Segmented label="Ціни в накладній" showLabel options={SALE_PRICE_MODES} value={form.w.prices} onChange={(prices) => setW({ prices })} />
+              <Segmented label="Ціни" showLabel options={SALE_PRICE_MODES} value={form.w.prices} onChange={(prices) => setW({ prices })} />
               {form.w.prices === 'discount' && (
-                <FormField id={`${id}-wdiscount`} label="Знижка від звичайної ціни" error={errors.wholesaleDiscount}>
+                <FormField id={`${id}-wdiscount`} label="Знижка" error={errors.wholesaleDiscount} description="Від звичайної ціни — і в накладній, і на касі.">
                   {(p) => (
                     <AddonField>
                       <AddonInput {...p} inputMode="decimal" value={form.w.discount} onChange={(e) => setW({ discount: e.target.value.replace(/[^\d.,]/g, '') })} autoComplete="off" placeholder="0" />
@@ -812,6 +810,9 @@ function CustomerDialog({ open, customer, network, onOpenChange, onSaved }) {
               </SwitchRow>
             </FormBox>
           )}
+          <FormField id={`${id}-note`} label="Примітка" optional>
+            {(p) => <Input {...p} value={form.note} onChange={set('note')} autoComplete="off" placeholder={partner ? 'Напр. договір № 12 від 01.12.2026' : 'Напр. постійна покупниця'} />}
+          </FormField>
           {errors.root && (
             <p role="alert" className="text-sm text-destructive">
               {errors.root}
