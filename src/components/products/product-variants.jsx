@@ -260,21 +260,22 @@ export function VariantAdd({ names, existing, firstNote, onCreate }) {
   const left = MAX_VARIANTS - existing.length
   const twice = new Set(rows.map((r) => r.name.trim().toLocaleLowerCase('uk')).filter((n, i, l) => n && l.indexOf(n) !== i))
   const noName = rows.some((r) => r.values.length && !r.name.trim())
-  const problem = noName ? 'Впишіть назву характеристики' : twice.size ? 'Характеристики мають бути різні' : tooMany || fresh.length > left ? `В одному товарі — до ${MAX_VARIANTS} варіантів` : ''
+  const problem = noName ? 'Впишіть назву варіанта' : twice.size ? 'Варіанти мають бути різні' : tooMany || fresh.length > left ? `В одному товарі — до ${MAX_VARIANTS} варіантів` : ''
   return (
     <>
       {rows.map((r, i) => (
         <div key={r.key} className="grid gap-3 sm:grid-cols-[12rem_minmax(0,1fr)]">
-          <FormField id={`${id}-n-${r.key}`} label="Характеристика">
+          <FormField id={`${id}-n-${r.key}`} label="Варіант">
             {(f) => <Input {...f} value={r.name} maxLength={40} autoComplete="off" placeholder="Наприклад: Об’єм" onChange={(event) => set(r.key, { name: event.target.value })} onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()} />}
           </FormField>
           <FormField id={`${id}-v-${r.key}`} label="Значення">
             {(f) => (
               <div className="flex items-center gap-3">
                 <ValuesInput fieldProps={f} values={r.values} placeholder={EXAMPLES[Math.min(i, 2)]} onChange={(values) => set(r.key, { values })} />
-                {/* зайву характеристику, яку щойно додали, можна прибрати (ті, що вже є в товарі, — ні) */}
+                {/* «Варіант» і «Значення», не «Характеристика» (власник 2026-12-18: «не называй характеристика … вариант та значення»);
+                    зайвий варіант, який щойно додали, можна прибрати (ті, що вже є в товарі, — ні) */}
                 {rows.length > 1 && !names.includes(r.name) && (
-                  <Button type="button" variant="secondary" size="icon" className="shrink-0" aria-label={`Прибрати характеристику ${r.name || i + 1}`} onClick={() => setRows((list) => list.filter((x) => x.key !== r.key))}>
+                  <Button type="button" variant="secondary" size="icon" className="shrink-0" aria-label={`Прибрати варіант ${r.name || i + 1}`} onClick={() => setRows((list) => list.filter((x) => x.key !== r.key))}>
                     <X aria-hidden="true" />
                   </Button>
                 )}
@@ -287,7 +288,7 @@ export function VariantAdd({ names, existing, firstNote, onCreate }) {
         <div className="flex justify-end">
           <Button type="button" variant="secondary" onClick={() => setRows((list) => [...list, row('')])}>
             <Plus aria-hidden="true" />
-            Додати характеристику
+            Додати варіант
           </Button>
         </div>
       )}
