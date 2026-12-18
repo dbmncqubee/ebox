@@ -1386,7 +1386,7 @@ export function ProductDialog({
     <Dialog open={open} onOpenChange={(value) => !saving && onOpenChange(value)}>
       <DialogContent
         // з варіантами — ширше й сталої висоти: вкладки різної довжини, а вікно не стрибає
-        className={variants?.drafts.length ? 'sm:h-[min(48rem,calc(100dvh-1.5rem))] sm:max-w-5xl' : 'sm:max-w-3xl'}
+        className={variants ? 'sm:h-[min(48rem,calc(100dvh-1.5rem))] sm:max-w-5xl' : 'sm:max-w-3xl'}
         // Esc у розкритому розділі (фокус у його полях чи на його рядку) — згорнути розділ, а не закрити вікно з усім введеним
         onEscapeKeyDown={(event) => {
           const key = document.activeElement?.closest?.('[data-section]')?.dataset.section
@@ -1421,22 +1421,22 @@ export function ProductDialog({
             />
           )}
           {variants ? (
-            <div className={phone || !variants.drafts.length ? 'flex flex-col gap-6' : 'grid grid-cols-[17rem_minmax(0,1fr)] gap-3'}>
-              {variants.drafts.length > 0 && (
-                <VariantNav
-                  phone={phone}
-                  items={tabItems}
-                  tab={tab}
-                  onTab={goTab}
-                  onRemove={(key) => {
-                    const draft = drafts.find((d) => d.key === key)
-                    setDeleting({ open: true, key, label: draftLabel(draft), saved: Boolean(draft.id && getProductById(draft.id)) })
-                  }}
-                  panelId={`${formId}-panel`}
-                  allSub={[plural(drafts.length, VARIANT_FORMS), exact && `${qtyFormat.format(total)} ${unitShort}`].filter(Boolean).join(' · ')}
-                />
-              )}
-              <div id={`${formId}-panel`} role={drafts.length ? 'tabpanel' : undefined} className="flex min-w-0 flex-col gap-6">
+            <div className={phone ? 'flex flex-col gap-6' : 'grid grid-cols-[17rem_minmax(0,1fr)] gap-3'}>
+              {/* режим варіантів — вікно завжди однакове, навіть поки варіантів немає (власник 2026-12-18: «окно всегда должно быть таким
+              даже без добавленных вариантов в вариантном режиме просто без варинатов») */}
+              <VariantNav
+                phone={phone}
+                items={tabItems}
+                tab={tab}
+                onTab={goTab}
+                onRemove={(key) => {
+                  const draft = drafts.find((d) => d.key === key)
+                  setDeleting({ open: true, key, label: draftLabel(draft), saved: Boolean(draft.id && getProductById(draft.id)) })
+                }}
+                panelId={`${formId}-panel`}
+                allSub={[plural(drafts.length, VARIANT_FORMS), exact && `${qtyFormat.format(total)} ${unitShort}`].filter(Boolean).join(' · ')}
+              />
+              <div id={`${formId}-panel`} role="tabpanel" className="flex min-w-0 flex-col gap-6">
                 {tab === 'all' && fields('common', { maxPhotos: MAX_PRODUCT_PHOTOS - Math.max(0, ...drafts.map((d) => d.values.photos?.length ?? 0)) })}
                 {tab === 'all' && canAdd && (
                   <VariantAddSection id={`${formId}-add`}>
