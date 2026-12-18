@@ -1,7 +1,7 @@
 import { PageHeader, TOOLBAR, TOOLBAR_ACTIONS, TOOLBAR_SEARCH } from '@/components/page'
 import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeftRight, ChevronDown, ClipboardList, Copy, Inbox, PackageMinus, PackagePlus, Plus, Printer, ScanLine, Store, Tag, TriangleAlert, Truck, Undo2, Warehouse, X } from 'lucide-react'
+import { ArrowLeftRight, ChevronDown, ClipboardList, Copy, FileOutput, Inbox, PackageMinus, PackagePlus, Plus, Printer, ScanLine, Store, Tag, TriangleAlert, Truck, Undo2, Warehouse, X } from 'lucide-react'
 import { AwayPlace, PlaceSelect } from '@/components/networks/place-select'
 import { Pill, PillRow } from '@/components/pill'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -85,7 +85,7 @@ const toMinimum = (product, locationId) => {
   return wholeUnit(product.unit) ? Math.max(1, Math.ceil(need - 1e-9)) : Math.max(1 / 10 ** unitDecimals(product.unit), fitQty(need, product.unit))
 }
 
-export const DOC_ICONS = { receipt: PackagePlus, writeoff: PackageMinus, inventory: ScanLine, transfer: ArrowLeftRight, request: Inbox, order: Truck, reprice: Tag, supplierReturn: Undo2 }
+export const DOC_ICONS = { receipt: PackagePlus, writeoff: PackageMinus, inventory: ScanLine, transfer: ArrowLeftRight, request: Inbox, order: Truck, reprice: Tag, supplierReturn: Undo2, sale: FileOutput }
 
 /** Сума документа: прихід / списання — за цінами закупівлі; інвентаризація — нестача й надлишок. */
 export function docTotal(doc, currencies) {
@@ -214,6 +214,7 @@ const FILTERS = [
   { value: 'all', label: 'Усі' },
   { value: 'action', label: 'Чекають на вас' },
   { value: 'receipt', label: 'Приходи' },
+  { value: 'sale', label: 'Видаткові' },
   { value: 'transfer', label: 'Переміщення' },
   { value: 'writeoff', label: 'Списання' },
   { value: 'inventory', label: 'Інвентаризації' },
@@ -371,6 +372,7 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
         many ? placeText(d) : null,
         DOC_TYPES[d.type].label,
         d.supplier,
+        d.customer,
         d.invoice,
         d.reason,
         d.authorName,
@@ -412,7 +414,7 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
       at: new Date(docDate(doc)),
       action: waitsHere(doc),
       status: side ? TRANSFER_STATUS[doc.status]?.[side] : doc.type === 'order' ? orderStatus(doc) : draft ? 'чернетка' : null,
-      // «Постачальник / причина»
+      // «Контрагент / причина»: постачальник, покупець (видаткова), причина
       who: side
         ? many
           ? '—'
@@ -421,6 +423,8 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
             : `← ${doc.fromName || '—'}`
         : doc.type === 'receipt' || doc.type === 'order' || doc.type === 'supplierReturn'
           ? doc.supplier || '—'
+          : doc.type === 'sale'
+            ? doc.customer || '—'
           : doc.type === 'reprice'
             ? doc.note || '—'
           : doc.type === 'writeoff'
@@ -463,6 +467,8 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
       { key: 'order', icon: Truck, label: DOC_TYPES.order.title, places: canAt('receipt'), run: (p) => create(p, 'order') },
       { key: 'supplierReturn', icon: Undo2, label: DOC_TYPES.supplierReturn.label, places: canAt('receipt'), run: (p) => create(p, 'supplierReturn') },
     ],
+    // продаж оптом: видаткова накладна покупцю (власник 2026-12-18, варіант Б)
+    [{ key: 'sale', icon: FileOutput, label: DOC_TYPES.sale.label, places: canAt('invoice'), run: (p) => create(p, 'sale') }],
     [
       { key: 'transfer', icon: ArrowLeftRight, label: 'Переміщення', places: others ? canAt('transferSend') : [], run: (p) => create(p, 'transfer') },
       { key: 'request', icon: Inbox, label: 'Запит товару', places: others ? canAt('transferRequest') : [], run: (p) => create(p, 'transfer', { request: true }) },
@@ -770,7 +776,7 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
               <TableHead>Номер</TableHead>
               <TableHead data-align="start">Документ</TableHead>
               {many && <TableHead className={hidePlace}>Точка</TableHead>}
-              <TableHead className={hideWho}>Постачальник / причина</TableHead>
+              <TableHead className={hideWho}>Контрагент / причина</TableHead>
               <TableHead className={cn('text-right', hideCount)}>Позицій</TableHead>
               <TableHead className="text-right">Сума</TableHead>
               <TableHead className={hideAuthor}>Склав</TableHead>
@@ -816,7 +822,7 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
                             <span className="font-medium">{docLabel(doc, side)}</span>
                             {status && <Badge variant={action ? 'default' : 'outline'}>{status}</Badge>}
                           </span>
-                          {/* стовпці «Точка» й «Постачальник / причина» сховано — те саме дрібно під назвою */}
+                          {/* стовпці «Точка» й «Контрагент / причина» сховано — те саме дрібно під назвою */}
                           <span className={cn('hidden text-xs whitespace-normal text-muted-foreground', many ? '@max-[53rem]:block' : '@max-[46rem]:block')}>
                             {many && <span className="hidden @max-[40rem]:inline">{placeText(doc)} · </span>}
                             {who}

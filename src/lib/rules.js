@@ -75,6 +75,7 @@ export const LOCATION_RULE_GROUPS = [
       { key: 'stockView', label: 'Бачити документи й «Рух товару»' },
       { key: 'receipt', label: 'Прихід' },
       { key: 'writeoff', label: 'Списання' },
+      { key: 'invoice', label: 'Видаткові накладні (продаж оптом, у борг)' },
       { key: 'inventory', label: 'Інвентаризація' },
       { key: 'stockPost', label: 'Проводити документи (без цього — лише чернетки)' },
       { key: 'transferSend', label: 'Переміщення: відправляти й схвалювати запити' },
@@ -147,7 +148,7 @@ export const LOCATION_SECTIONS = [
   { key: 'receipts', group: 'Продаж', label: 'Чеки', kinds: ['stores'], rules: ['reportsOwn', 'reportsAll', 'revenue', 'reprint', 'refund'], start: ['reportsOwn', 'reprint'] },
   { key: 'customers', group: 'Продаж', label: 'Покупці', kinds: ['stores'], rules: ['customersView', 'customersCreate', 'customersEdit', 'bonusSpend'], start: ['customersView', 'customersCreate'] },
   { key: 'products', group: 'Товар', label: 'Товари', kinds: ['stores', 'warehouses'], rules: ['productsView', 'stockOthers', 'purchasePrice', 'productsAdd', 'productsEdit', 'productsDelete', 'labelsPrint'], start: ['productsView', 'labelsPrint'] },
-  { key: 'stock', group: 'Товар', label: 'Облік', kinds: ['stores', 'warehouses'], rules: ['stockView', 'receipt', 'writeoff', 'inventory', 'stockPost', 'transferSend', 'transferReceive', 'transferRequest'], start: ['stockView'] },
+  { key: 'stock', group: 'Товар', label: 'Облік', kinds: ['stores', 'warehouses'], rules: ['stockView', 'receipt', 'writeoff', 'invoice', 'inventory', 'stockPost', 'transferSend', 'transferReceive', 'transferRequest'], start: ['stockView'] },
   { key: 'place', group: 'Точка', label: 'Налаштування точки', kinds: ['stores', 'warehouses'], rules: ['editLocation', 'deleteLocation'], start: ['editLocation'] },
 ]
 export const NETWORK_SECTIONS = [
@@ -164,7 +165,7 @@ export const RULE_SHORT = {
   reportsOwn: 'свої чеки', reportsAll: 'усі чеки', revenue: 'виручка', reprint: 'копії', refund: 'повернення',
   customersView: 'пошук', customersCreate: 'нові', customersEdit: 'зміни', bonusSpend: 'бонуси',
   productsView: 'перегляд', stockOthers: 'інші точки', purchasePrice: 'ціна закупівлі', productsAdd: 'додавати', productsEdit: 'змінювати', productsDelete: 'видаляти', labelsPrint: 'етикетки',
-  stockView: 'перегляд', receipt: 'прихід', writeoff: 'списання', inventory: 'інвентаризація', stockPost: 'проводити', transferSend: 'відправляти', transferReceive: 'приймати', transferRequest: 'просити товар',
+  stockView: 'перегляд', receipt: 'прихід', writeoff: 'списання', invoice: 'видаткові', inventory: 'інвентаризація', stockPost: 'проводити', transferSend: 'відправляти', transferReceive: 'приймати', transferRequest: 'просити товар',
   editLocation: 'назва й адреса', deleteLocation: 'видаляти',
   networkStock: 'товари й залишки всіх точок', suppliers: 'картки, борги й оплати', createStores: 'магазини', createWarehouses: 'склади',
   members: 'давати свої правила іншим', journal: 'хто що зробив', cash: 'каси', currencies: 'валюти', bonuses: 'бонуси', print: 'друк', productGroups: 'групи й знижки',
@@ -347,7 +348,7 @@ export function grantedRules({ before, after, mine }) {
 export const allRulesFor = (kind) => Object.fromEntries(ruleKeysFor(kind).map((k) => [k, true]))
 
 /** Розділи точки за правилами учасника (власник бачить усе). */
-export const STOCK_RULES = ['stockView', 'receipt', 'writeoff', 'inventory', 'transferSend', 'transferReceive', 'transferRequest']
+export const STOCK_RULES = ['stockView', 'receipt', 'writeoff', 'invoice', 'inventory', 'transferSend', 'transferReceive', 'transferRequest']
 /** З цими правилами людина працює з обліком точки. */
 export const STOCK_EXACT_RULES = [...STOCK_RULES, 'stockPost']
 /** Залишок своєї точки лише «є / немає» — більше не буває (stockMode прибрано 2026-12-10): у своїй точці завжди кількість. */
@@ -372,7 +373,7 @@ export const RULE_PRESETS = [
     kinds: ['stores', 'warehouses'],
     rules: [
       'productsView', 'purchasePrice', 'productsAdd', 'productsEdit', 'labelsPrint',
-      'stockView', 'receipt', 'writeoff', 'inventory', 'stockPost', 'transferSend', 'transferReceive', 'transferRequest',
+      'stockView', 'receipt', 'writeoff', 'invoice', 'inventory', 'stockPost', 'transferSend', 'transferReceive', 'transferRequest',
     ],
   },
   {

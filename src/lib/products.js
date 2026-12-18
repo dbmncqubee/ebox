@@ -348,6 +348,8 @@ function cleanCard(networkId, data) {
     purchaseCurrency: toCurrency(networkId, data.purchaseCurrency, 'purchaseCurrency'),
     salePrice: toNumber(data.salePrice, 'salePrice'),
     saleCurrency: toCurrency(networkId, data.saleCurrency, 'saleCurrency'),
+    // оптова ціна (видаткові накладні) — не передали (Excel, інші вікна) — лишається як була
+    ...(data.wholesalePrice !== undefined ? { wholesalePrice: String(data.wholesalePrice).trim() === '' ? null : toNumber(data.wholesalePrice, 'wholesalePrice') } : {}),
     // ставка ПДВ (lib/vat.js) — для чеків платника ПДВ; не задано — 20 %
     vat: vatKey(data.vat),
     // група товарів (lib/discounts.js; '' — без групи) і своє правило знижки на касі ('inherit' — як у групи)

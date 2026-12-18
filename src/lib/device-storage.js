@@ -48,6 +48,7 @@ const BULK_KEYS = new Set([
   'ebox.mock.carts',
   'ebox.mock.suppliers',
   'ebox.mock.supplierMoney',
+  'ebox.mock.customerMoney',
 ])
 const BULK_PREFIXES = ['ebox.sync.']
 

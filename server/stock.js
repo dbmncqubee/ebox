@@ -26,7 +26,7 @@ export function docMoves(old, now) {
   if (now?.status !== 'posted' || old?.status === 'posted') return []
   const locationId = now.storeId
   if (now.type === 'receipt') return merge(lines.map((l) => ({ locationId, productId: l.productId, delta: positive(l.quantity) })))
-  if (now.type === 'writeoff' || now.type === 'supplierReturn') return merge(lines.map((l) => ({ locationId, productId: l.productId, delta: -positive(l.quantity) })))
+  if (now.type === 'writeoff' || now.type === 'supplierReturn' || now.type === 'sale') return merge(lines.map((l) => ({ locationId, productId: l.productId, delta: -positive(l.quantity) })))
   // інвентаризація: факт − облік. Облік рядка — залишок у мить, коли рядок порахували (countedAt; продане після підрахунку так і
   // лишається проданим); рядок без countedAt (не порахований у повній, давня чернетка, «Кількість» у картці товару, імпорт з Excel) —
   // залишок на сервері в мить проведення (його ставить countNow нижче)
@@ -178,7 +178,7 @@ export async function guardMoves(client, network, old, now, moves, fail) {
       ? goneOut(now.status) && !goneOut(old?.status) && now.status !== 'cancelled'
         ? now.fromId
         : null
-      : (now.type === 'writeoff' || now.type === 'supplierReturn') && now.status === 'posted' && old?.status !== 'posted'
+      : (now.type === 'writeoff' || now.type === 'supplierReturn' || now.type === 'sale') && now.status === 'posted' && old?.status !== 'posted'
         ? now.storeId
         : null
   if (!taking && !inventory) return moves

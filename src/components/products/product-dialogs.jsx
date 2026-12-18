@@ -228,6 +228,8 @@ function ProductFields({ mode = 'plain', slots = {}, commonPhotos = 0, maxPhotos
     'Назва товару',
     { maxLength: 200, placeholder: 'Наприклад: Молоко 2,5% 900 г' },
   )
+  // оптова ціна — у валюті ціни продажу; для видаткових накладних (lib/customer-debts salePriceFor)
+  const wholesaleField = text('wholesalePrice', 'Оптова ціна', { inputMode: 'decimal', placeholder: '0,00' }, { description: 'Для покупців з оптовими цінами (у видатковій накладній). Порожньо — продаємо за ціною продажу.' })
   const salePriceField = <PriceField formId={formId} form={form} name="salePrice" currencyField="saleCurrency" label="Ціна продажу" currencies={currencies} rates={rates} />
   // ціна закупівлі — лише з правилом «Бачити ціну закупівлі»
   const purchaseField = showPurchase && <PriceField formId={formId} form={form} name="purchasePrice" currencyField="purchaseCurrency" label="Ціна закупівлі" currencies={currencies} rates={rates} />
@@ -411,6 +413,7 @@ function ProductFields({ mode = 'plain', slots = {}, commonPhotos = 0, maxPhotos
           {salePriceField}
           {purchaseField}
         </div>
+        {wholesaleField}
         {slots.prices}
       </div>
       {/* Розділ розкривається під своїм рядком — одним блоком з тлом (власник 2026-12-09: «отступы везде одинаковые должны быть
@@ -806,9 +809,9 @@ function PriceField({ formId, form, name, currencyField, label, currencies, rate
 const SHARED_KEYS = ['name', 'groupId', 'discountMode', 'discountValue', 'unit']
 // specs у «Загальному» — характеристики для всіх варіантів (у кожного записуються разом з його власними, withShared)
 const COMMON_KEYS = [...SHARED_KEYS, 'photos', 'mainPhoto', 'specs']
-const COPY_KEYS = ['salePrice', 'saleCurrency', 'purchasePrice', 'purchaseCurrency', 'uktzed', 'vat', 'specs']
+const COPY_KEYS = ['salePrice', 'saleCurrency', 'wholesalePrice', 'purchasePrice', 'purchaseCurrency', 'uktzed', 'vat', 'specs']
 const pick = (values, keys) => Object.fromEntries(keys.map((key) => [key, values[key]]))
-const CARD_KEYS = ['codes', 'sku', 'salePrice', 'saleCurrency', 'purchasePrice', 'purchaseCurrency', 'uktzed', 'vat', 'specs', 'photos', 'mainPhoto', 'minStock']
+const CARD_KEYS = ['codes', 'sku', 'salePrice', 'saleCurrency', 'wholesalePrice', 'purchasePrice', 'purchaseCurrency', 'uktzed', 'vat', 'specs', 'photos', 'mainPhoto', 'minStock']
 /** Власні дані варіанта одним рядком — щоб знати, чи змінили їх у вікні (кількість — окремо, документом). */
 const ownData = (options, values) =>
   JSON.stringify([options, { ...pick(values, CARD_KEYS), specs: (values.specs ?? []).filter((s) => s.name.trim()).map((s) => [s.group?.trim() ?? '', s.name.trim(), s.value.trim()]) }])

@@ -22,7 +22,7 @@ import { normalizeRules } from '../src/lib/rules.js'
 
 // savedCarts — відкладені кошики (замовлення / бронь, власник 2026-12-03): видно й змінюють ті, хто продає в їхньому магазині (server/access.js)
 // receipts — чеки каси окремими записами (server/receipts.js): пише лише сервер, видно — як їхню зміну (viewRows)
-const NET_COLLECTIONS = new Set(['products', 'stockDocs', 'shifts', 'shiftsHistory', 'receipts', 'customers', 'suppliers', 'savedCarts'])
+const NET_COLLECTIONS = new Set(['products', 'stockDocs', 'shifts', 'shiftsHistory', 'receipts', 'customers', 'suppliers', 'savedCarts', 'customerMoney'])
 // гроші бізнесу — окремою областю мережі: лише власник і учасники з правилом мережі (інші їх не отримують і не змінять)
 const RULE_SCOPES = { sup: 'suppliers' } // префікс області → правило мережі (src/lib/rules.js)
 const RULE_COLLECTIONS = { supplierMoney: 'sup' }
@@ -295,7 +295,7 @@ function takingKeys(ops) {
   for (const op of ops) {
     const d = op?.type === 'put' && op.collection === 'stockDocs' ? op.data : null
     if (!d || typeof d.networkId !== 'string') continue
-    const place = d.type === 'transfer' ? (d.status === 'sent' || d.status === 'received' ? d.fromId : null) : (d.type === 'writeoff' || d.type === 'supplierReturn') && d.status === 'posted' ? d.storeId : null
+    const place = d.type === 'transfer' ? (d.status === 'sent' || d.status === 'received' ? d.fromId : null) : (d.type === 'writeoff' || d.type === 'supplierReturn' || d.type === 'sale') && d.status === 'posted' ? d.storeId : null
     if (typeof place === 'string' && place) keys.push(`stock:${d.networkId}:${place}`)
   }
   return keys

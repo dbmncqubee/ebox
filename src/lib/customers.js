@@ -157,7 +157,8 @@ export function getCustomer(customerId) {
 
 /** Чи бачить людина покупців мережі: власник або «Шукати покупця» хоча б в одному магазині. */
 export function canSeeCustomers(network) {
-  return Boolean(network?.access?.isOwner || network?.stores?.some((s) => can(network, s.id, 'customersView')))
+  // «Видаткові накладні» — покупця обирають у накладній, борг видно на сторінці «Покупці»
+  return Boolean(network?.access?.isOwner || [...(network?.stores ?? []), ...(network?.warehouses ?? [])].some((s) => can(network, s.id, 'customersView') || can(network, s.id, 'invoice')))
 }
 
 /** Чи може людина змінювати й видаляти покупців мережі та вручну змінювати бонуси (власник / правило в будь-якому магазині). */
@@ -185,7 +186,28 @@ function cleanEmail(text) {
   return email
 }
 
-function cleanFields(all, current, { phone, firstName, lastName, note, discount, email }) {
+/** Умови продажу оптом (lib/customer-debts wholesaleOf): ціни, знижка, борг, ліміт, відстрочка, стоп при прострочці. */
+function cleanWholesale(w) {
+  if (!w || typeof w !== 'object') return undefined
+  const num = (v) => (String(v ?? '').trim() === '' ? 0 : Number(String(v).replace(/\s/g, '').replace(',', '.')))
+  const discount = num(w.discount)
+  if (!Number.isFinite(discount) || discount < 0 || discount > 100) throw new CustomerError('Знижка — від 0 до 100%', { code: 'BAD_DISCOUNT', field: 'wholesaleDiscount' })
+  const limit = num(w.limit)
+  if (!Number.isFinite(limit) || limit < 0 || limit > 100_000_000) throw new CustomerError('Ліміт — сума від 0', { code: 'BAD_LIMIT', field: 'limit' })
+  // відстрочку не вказали — 14 днів
+  const days = String(w.days ?? '').trim() === '' ? 14 : num(w.days)
+  if (!Number.isInteger(days) || days < 0 || days > 365) throw new CustomerError('Відстрочка — від 0 до 365 днів', { code: 'BAD_DAYS', field: 'days' })
+  return {
+    prices: ['wholesale', 'discount', 'retail'].includes(w.prices) ? w.prices : 'wholesale',
+    discount: Math.round(discount * 100) / 100,
+    credit: Boolean(w.credit),
+    limit: Math.round(limit * 100) / 100,
+    days,
+    stop: Boolean(w.stop),
+  }
+}
+
+function cleanFields(all, current, { phone, firstName, lastName, note, discount, email, taxId, legalName, address, wholesale }) {
   const digits = phoneDigits(phone)
   if (!isFullPhone(digits)) throw new CustomerError('Введіть номер телефону повністю', { code: 'BAD_PHONE', field: 'phone' })
   const first = String(firstName ?? '').trim().slice(0, 60)
@@ -195,7 +217,22 @@ function cleanFields(all, current, { phone, firstName, lastName, note, discount,
   }
   const pct = String(discount ?? '').trim() === '' ? 0 : Number(String(discount).replace(',', '.'))
   if (!Number.isFinite(pct) || pct < 0 || pct > 100) throw new CustomerError('Знижка — від 0 до 100%', { code: 'BAD_DISCOUNT', field: 'discount' })
-  return { phone: digits, firstName: first, lastName: String(lastName ?? '').trim().slice(0, 60), email: cleanEmail(email), note: String(note ?? '').trim().slice(0, 300), discount: Math.round(pct * 100) / 100 }
+  // покупець-підприємець (видаткові накладні): РНОКПП (10 цифр) чи ЄДРПОУ (8), повна назва й адреса для документів
+  const tax = String(taxId ?? current?.taxId ?? '').trim()
+  if (tax && !/^(\d{8}|\d{10})$/.test(tax)) throw new CustomerError('ЄДРПОУ — 8 цифр, РНОКПП — 10', { code: 'BAD_TAX', field: 'taxId' })
+  const terms = cleanWholesale(wholesale ?? current?.wholesale)
+  return {
+    phone: digits,
+    firstName: first,
+    lastName: String(lastName ?? '').trim().slice(0, 60),
+    email: cleanEmail(email),
+    note: String(note ?? '').trim().slice(0, 300),
+    discount: Math.round(pct * 100) / 100,
+    taxId: tax,
+    legalName: String(legalName ?? current?.legalName ?? '').trim().slice(0, 200),
+    address: String(address ?? current?.address ?? '').trim().slice(0, 200),
+    ...(terms ? { wholesale: terms } : {}),
+  }
 }
 
 /**
@@ -217,7 +254,7 @@ export function addCustomer(networkId, fields) {
   const network = getNetworksSnapshot().find((n) => n.id === networkId)
   if (!getCurrentUser()) throw new CustomerError('Увійдіть в акаунт', { code: 'UNAUTHORIZED' })
   if (!canCreateCustomers(network)) throw new CustomerError('Немає правила «Створювати нових покупців»', { code: 'FORBIDDEN' })
-  if (!canEditCustomers(network)) fields = { ...fields, discount: '' }
+  if (!canEditCustomers(network)) fields = { ...fields, discount: '', wholesale: undefined }
   const all = readAll()
   const clean = cleanFields(all, { networkId }, fields)
   const customer = { id: newId(), networkId, ...clean, bonus: 0, createdAt: new Date().toISOString() }
