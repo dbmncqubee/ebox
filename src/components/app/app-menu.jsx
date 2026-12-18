@@ -32,12 +32,13 @@ import { isStaffAccount, leaveNetwork } from '@/lib/members'
 import { canSeePoints, placesHere, placesWith } from '@/lib/menu'
 import { STOCK_RULES } from '@/lib/rules'
 import { ALL_PLACES } from '@/components/networks/place-select'
+import { canSeePartners, isPartner } from '@/lib/customer-debts'
 import { canSeeCustomers, customerName, phoneLabel } from '@/lib/customers'
 import { can, canNetwork, placeName, soloOf } from '@/lib/networks'
 import { countInNetwork } from '@/lib/notifications'
 import { plural } from '@/lib/plural'
 import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
-import { archivePath, customersPath, locationProductsPath, networkPath, networkProductsPath, networksListPath, networksPath, pointSettingsPath, salePath, settingsPath } from '@/lib/routes'
+import { archivePath, customersPath, suppliersPath, locationProductsPath, networkPath, networkProductsPath, networksListPath, networksPath, pointSettingsPath, salePath, settingsPath } from '@/lib/routes'
 import { homeOf, panelGroupsOf } from '@/lib/settings-menu'
 import { followWorkplace, usesWorkplace, useWorkplace, workplaceLabel, workplaceOf } from '@/lib/workplace'
 import { cn } from '@/lib/utils'
@@ -208,17 +209,18 @@ function useMenuSearch(input) {
       .filter(Boolean)
       .map((x) => ({ ...x, icon: Zap, match: () => false }))
   })
-  // покупці: за телефоном (3+ цифри) чи ім’ям — сторінка «Покупці» з цим пошуком
+  // покупці: за телефоном (3+ цифри) чи ім’ям — сторінка «Покупці» з цим пошуком; покупці-підприємці — «Контрагенти»
   const digits = query.replace(/\D/g, '')
   const customerHits = []
   for (const c of customersAll) {
     if (customerHits.length === 5) break
     const network = networks.find((n) => n.id === c.networkId)
-    if (!network || !canSeeCustomers(network)) continue
+    const partner = isPartner(c)
+    if (!network || !(partner ? canSeePartners(network) : canSeeCustomers(network))) continue
     const name = customerName(c)
     const byPhone = digits.length >= 3 && String(c.phone ?? '').includes(digits)
     if (!byPhone && !(name && hit(name))) continue
-    customerHits.push({ key: `c:${c.id}`, to: withParam(customersPath(network.id), 'q', byPhone ? digits : name), label: name || phoneLabel(c.phone), sub: [name ? phoneLabel(c.phone) : '', many ? placeName(network) : ''].filter(Boolean).join(' · '), icon: UserRound, match: () => false })
+    customerHits.push({ key: `c:${c.id}`, to: withParam((partner ? suppliersPath : customersPath)(network.id), 'q', byPhone ? digits : name), label: name || phoneLabel(c.phone), sub: [name ? phoneLabel(c.phone) : '', many ? placeName(network) : ''].filter(Boolean).join(' · '), icon: UserRound, match: () => false })
   }
   // чек за номером (3+ цифри) — «Чеки» з цим пошуком у кожній мережі, де людина бачить чеки
   const receiptHits =

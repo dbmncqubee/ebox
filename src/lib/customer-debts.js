@@ -170,6 +170,9 @@ const places = (network) => [...(network?.stores ?? []), ...(network?.warehouses
 export const canTakeCustomerPay = (network) =>
   Boolean(network) && (Boolean(network.access?.isOwner) || places(network).some((p) => can(network, p.id, 'customersEdit') || can(network, p.id, 'invoice')))
 
+/** «Контрагенти»: покупців-підприємців бачить і змінює той, хто приймає оплату (власник, «Змінювати покупців», «Видаткові накладні»). */
+export const canSeePartners = (network) => canTakeCustomerPay(network)
+
 /** Оплата покупця: amount > 0, method — готівка / картка / рахунок, date — рррр-мм-дд. */
 export function addCustomerPayment(networkId, customer, { amount, method = 'bank', date, note = '', storeId = '' }) {
   const user = getCurrentUser()

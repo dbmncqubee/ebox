@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { HandCoins, PackagePlus, Pencil, Plus, Trash2, Truck, Undo2, Wallet } from 'lucide-react'
+import { Banknote, Building2, HandCoins, PackagePlus, Pencil, Plus, Trash2, Truck, Undo2, Wallet } from 'lucide-react'
 
 import { AddonField, AddonInput, AddonSelect, AddonText } from '@/components/addon-field'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
@@ -29,11 +29,16 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useArrowSelect } from '@/hooks/use-arrow-select'
+import { useUrlQuery } from '@/hooks/use-url-action'
+import { useCustomerMoney, useCustomers } from '@/hooks/use-customers'
+import { PartnerDetails, PartnerDialog, PartnerForm, PartnerPayDialog } from '@/components/counterparties/partner-parts'
+import { buyerName } from '@/components/store/buyer-field'
+import { canSeePartners, canTakeCustomerPay, customerLedgers, isPartner } from '@/lib/customer-debts'
 import { useNetwork } from '@/hooks/use-networks'
 import { useStockDocs } from '@/hooks/use-stock-docs'
 import { useSupplierMoney, useSuppliers } from '@/hooks/use-suppliers'
-import { isFullPhone, phoneDigits, phoneLabel } from '@/lib/customers'
-import { currencyChoices, currencySymbol, formatAmount, kindOf } from '@/lib/currencies'
+import { canEditCustomers, customerName, deleteCustomer, isFullPhone, phoneDigits, phoneLabel } from '@/lib/customers'
+import { currencyChoices, currencySymbol, formatAmount, formatUah, kindOf } from '@/lib/currencies'
 import { kindOfLocation, placeName, soloOf } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
 import { toInputDate } from '@/lib/format'
@@ -47,6 +52,7 @@ import {
   createSupplier,
   deleteSupplier,
   deleteSupplierMoney,
+  nameKey,
   namesWithoutCard,
   PAY_METHODS,
   supplierLedgers,
@@ -61,9 +67,15 @@ const PRODUCTS_SHOWN = 15
 const NO_PLACE = '__network' // оплата за всю мережу, не за точкою
 const FILTERS = [
   { value: 'all', label: 'Усі' },
-  { value: 'debt', label: 'Винні ми' },
-  { value: 'over', label: 'Переплата' },
-  { value: 'orders', label: 'Очікуємо товар' },
+  { value: 'suppliers', label: 'Постачальники', supplier: true, partner: true },
+  { value: 'buyers', label: 'Покупці', supplier: true, partner: true },
+  { value: 'debt', label: 'Винні ми', supplier: true },
+  { value: 'owe', label: 'Винні нам', partner: true },
+  { value: 'orders', label: 'Очікуємо товар', supplier: true },
+]
+const ROLES = [
+  { value: 'supplier', label: 'Постачальник' },
+  { value: 'partner', label: 'Покупець' },
 ]
 const METHOD = Object.fromEntries(PAY_METHODS.map((m) => [m.value, m.label.toLocaleLowerCase('uk')]))
 
@@ -87,30 +99,39 @@ const owes = (ledger) => [...ledger.debt.values()].some((v) => v > 0)
 const overpaid = (ledger) => [...ledger.debt.values()].some((v) => v < 0)
 
 /**
- * «Постачальники» мережі чи окремої точки (правило мережі «Постачальники: картки, борги й оплати»):
- * у мережі — «Уся мережа» чи точка випадним списком (борг, приходи, замовлення й оплати — окремо за кожною точкою, рішення
- * власника 2026-11-24); пошук → «Додати постачальника»; «пігулки» Усі · Винні ми · Переплата · Очікуємо товар.
- * Таблиця: Постачальник · Телефон · Приходів · Куплено · Останній прихід · Замовлено · Борг. Рядок — права панель: борг і
- * «Оплатити», борг за точками, дані, що беремо (остання ціна), історія (приходи, замовлення, оплати, борги).
- * Борг — приходи «У борг» мінус оплати (lib/suppliers).
+ * «Контрагенти» (власник 2026-12-18: «Контрагенти давай так и сделаем», як у 1С): постачальники й покупці-підприємці (ФОП,
+ * компанії — видаткові накладні) одним списком. Одна фірма з тим самим кодом (ЄДРПОУ / РНОКПП) чи назвою — один рядок з
+ * обома ролями. Картки й гроші лишаються своїми: постачальник — ebox.mock.suppliers (правило мережі «Постачальники»),
+ * покупець — ebox.mock.customers kind 'partner' (правила покупців / «Видаткові накладні»).
+ * У мережі — «Уся мережа» чи точка (борг постачальнику — за точками, рішення власника 2026-11-24); пошук → «Додати контрагента»;
+ * «пігулки» Усі · Постачальники · Покупці · Винні ми · Винні нам · Очікуємо товар (прострочене — червоним, переплата — сірим у «Винні ми»).
+ * Таблиця: Контрагент · Телефон · Хто · Останній документ · Ми винні · Нам винні. Рядок — права панель; у фірми з обома
+ * ролями вгорі «Постачальник | Покупець».
  */
-export function SuppliersPage() {
+export function CounterpartiesPage() {
   const { isMobile } = useSidebar()
   const { networkId } = useParams()
   const network = useNetwork(networkId)
   const suppliers = useSuppliers()
   const money = useSupplierMoney()
   const docs = useStockDocs()
+  const customers = useCustomers()
+  const customerMoney = useCustomerMoney()
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
   const [place, setPlace] = useState(ALL_PLACES)
-  const [selectedId, setSelectedId] = useState(null)
-  const [dialog, setDialog] = useState(null) // { kind: 'card', supplier? } | { kind: 'money', type, supplier }
+  const [selectedKey, setSelectedKey] = useState(null)
+  const [role, setRole] = useState('supplier') // яку роль показує панель фірми з обома ролями
+  // контрагент з пошуку Ctrl+K (?q=…)
+  useUrlQuery(setQuery)
+  const [dialog, setDialog] = useState(null) // { kind: 'new' } | { kind: 'card', supplier } | { kind: 'partner', partner?, prefill? } | { kind: 'money', type, supplier } | { kind: 'pay', partner }
 
   useEffect(() => {
-    document.title = network ? `Постачальники · ${placeName(network)} — EBox` : 'Постачальники — EBox'
+    document.title = network ? `Контрагенти · ${placeName(network)} — EBox` : 'Контрагенти — EBox'
   }, [network])
 
+  const seeSuppliers = Boolean(network && canSuppliers(network))
+  const seePartners = Boolean(network && canSeePartners(network))
   const currencies = network?.currencies ?? []
   const solo = Boolean(network && soloOf(network))
   const points = useMemo(
@@ -120,34 +141,64 @@ export function SuppliersPage() {
   // точку прибрали — знову вся мережа
   const storeId = points.some((p) => p.key === place) ? place : null
   const list = useMemo(() => {
-    const ledgers = supplierLedgers(networkId, suppliers, docs, money, storeId)
-    return suppliers
-      .filter((s) => s.networkId === networkId)
-      .map((s) => ({ ...s, ledger: ledgers.get(s.id) }))
-      .sort((a, b) => Number(owes(b.ledger)) - Number(owes(a.ledger)) || String(b.ledger.last ?? '').localeCompare(String(a.ledger.last ?? '')) || a.name.localeCompare(b.name, 'uk'))
-  }, [networkId, suppliers, docs, money, storeId])
+    const rows = []
+    if (seeSuppliers) {
+      const ledgers = supplierLedgers(networkId, suppliers, docs, money, storeId)
+      for (const s of suppliers) if (s.networkId === networkId) rows.push({ key: `s:${s.id}`, supplier: { ...s, ledger: ledgers.get(s.id) }, partner: null })
+    }
+    if (seePartners) {
+      const ledgers = customerLedgers(networkId, docs, customerMoney)
+      for (const c of customers) {
+        if (c.networkId !== networkId || !isPartner(c)) continue
+        const partner = { ...c, debt: ledgers.get(c.id) ?? null }
+        // та сама фірма — за кодом, без коду — за назвою
+        const same = rows.find((r) => r.supplier && !r.partner && (c.taxId && r.supplier.taxId ? c.taxId === r.supplier.taxId : nameKey(r.supplier.name) === nameKey(buyerName(c))))
+        if (same) same.partner = partner
+        else rows.push({ key: `c:${c.id}`, supplier: null, partner })
+      }
+    }
+    for (const r of rows) {
+      r.name = r.supplier?.name || buyerName(r.partner)
+      r.phone = r.supplier?.phone || r.partner?.phone || ''
+      r.taxId = r.supplier?.taxId || r.partner?.taxId || ''
+      r.weOwe = Boolean(r.supplier && owes(r.supplier.ledger))
+      r.theyOwe = (r.partner?.debt?.debt ?? 0) > 0
+      r.last = [r.supplier?.ledger.last, ...(r.partner?.debt?.invoices ?? []).map((i) => i.doc.postedAt)].filter(Boolean).sort().at(-1) ?? null
+    }
+    return rows.sort((a, b) => Number(b.weOwe || b.theyOwe) - Number(a.weOwe || a.theyOwe) || String(b.last ?? '').localeCompare(String(a.last ?? '')) || a.name.localeCompare(b.name, 'uk'))
+  }, [networkId, suppliers, docs, money, storeId, customers, customerMoney, seeSuppliers, seePartners])
   // у точці — лише ті, з ким вона працювала (пошук — по всіх)
-  const worked = (s) => !storeId || s.ledger.entries.length > 0
-  const total = useMemo(() => {
+  const worked = (r) => !storeId || (r.supplier?.ledger.entries.length ?? 0) > 0 || (r.partner?.debt?.invoices ?? []).some((i) => i.doc.storeId === storeId)
+  const totalWeOwe = useMemo(() => {
     const map = new Map()
-    for (const s of list) for (const [code, v] of s.ledger.debt) if (v > 0) map.set(code, (map.get(code) ?? 0) + v)
+    for (const r of list) for (const [code, v] of r.supplier?.ledger.debt ?? []) if (v > 0) map.set(code, (map.get(code) ?? 0) + v)
     return map
   }, [list])
-  const fromDocs = useMemo(() => namesWithoutCard(suppliers, docs, networkId), [suppliers, docs, networkId])
+  const totalTheyOwe = list.reduce((sum, r) => sum + Math.max(0, r.partner?.debt?.debt ?? 0), 0)
+  const fromDocs = useMemo(() => (seeSuppliers ? namesWithoutCard(suppliers, docs, networkId) : []), [suppliers, docs, networkId, seeSuppliers])
 
+  const filters = FILTERS.filter((f) => (!f.supplier || seeSuppliers) && (!f.partner || seePartners))
   const needle = query.trim()
-  const shown = list.filter((s) => {
-    if (filter === 'debt' && !owes(s.ledger)) return false
-    if (filter === 'over' && !overpaid(s.ledger)) return false
-    if (filter === 'orders' && !s.ledger.orders) return false
-    if (!needle && !worked(s)) return false
-    return !needle || smartMatch(needle, [s.name, s.phone, phoneText(s.phone), s.contact, s.taxId, s.note])
+  const shown = list.filter((r) => {
+    if (filter === 'suppliers' && !r.supplier) return false
+    if (filter === 'buyers' && !r.partner) return false
+    if (filter === 'debt' && !r.weOwe) return false
+    if (filter === 'owe' && !r.theyOwe) return false
+    if (filter === 'orders' && !r.supplier?.ledger.orders) return false
+    if (!needle && !worked(r)) return false
+    return !needle || smartMatch(needle, [r.name, r.phone, phoneText(r.phone), r.supplier?.contact, r.taxId, r.supplier?.note, r.partner?.note, r.partner?.address, r.partner && customerName(r.partner)])
   })
   const frameRef = useRef(null)
-  useArrowSelect({ ids: shown.map((s) => s.id), selectedId, onSelect: setSelectedId, frameRef })
+  useArrowSelect({ ids: shown.map((r) => r.key), selectedId: selectedKey, onSelect: setSelectedKey, frameRef })
 
-  if (!network || !canSuppliers(network)) return <Navigate to="/" replace />
-  const selected = list.find((s) => s.id === selectedId) ?? null
+  if (!network || (!seeSuppliers && !seePartners)) return <Navigate to="/" replace />
+  const selected = list.find((r) => r.key === selectedKey) ?? null
+  // фірма з обома ролями — панель за вибраною роллю; з однією — за нею
+  const panelRole = selected ? (selected.supplier && selected.partner ? role : selected.supplier ? 'supplier' : 'partner') : null
+  const supplier = panelRole === 'supplier' ? selected.supplier : null
+  const partner = panelRole === 'partner' ? selected.partner : null
+  const canEditPartner = canEditCustomers(network)
+  const canPay = Boolean(partner && partner.debt?.debt > 0 && canTakeCustomerPay(network))
 
   const addFromDocs = () => {
     let added = 0
@@ -161,6 +212,15 @@ export function SuppliersPage() {
     }
     showNotice({ title: `Постачальників додано: ${added}`, text: 'Їхні старі приходи вже в історії й вважаються оплаченими.' })
   }
+  const select = (key) => {
+    setSelectedKey(key)
+    setRole(key.startsWith('c:') ? 'partner' : 'supplier')
+  }
+  const roleText = (r) => [r.supplier && 'Постачальник', r.partner && 'Покупець'].filter(Boolean).join(' · ')
+  const weOweText = (r) =>
+    r.weOwe ? <span className="text-destructive">{sums(r.supplier.ledger.debt, currencies, 1)}</span> : r.supplier && overpaid(r.supplier.ledger) ? <span className="text-muted-foreground">переплата {sums(r.supplier.ledger.debt, currencies, -1)}</span> : '—'
+  const theyOweText = (r) => (r.theyOwe ? <span className={cn(r.partner.debt.overdue > 0 && 'text-destructive')}>{formatUah(r.partner.debt.debt)}</span> : '—')
+  const empty = list.length === 0 ? 'Контрагентів поки немає' : needle || filter !== 'all' ? 'Нічого не знайдено' : 'Ця точка ще нічого не купувала'
 
   return (
     <StoreLayout
@@ -168,10 +228,10 @@ export function SuppliersPage() {
       panel={
         <SidePanel
           open={Boolean(selected)}
-          onOpenChange={(open) => !open && setSelectedId(null)}
+          onOpenChange={(open) => !open && setSelectedKey(null)}
           title={selected?.name ?? ''}
           footer={
-            selected && (
+            supplier ? (
               // чотири дії в один ряд — без значків, інакше «Оплатити» падала на другий (власник 2026-12-17)
               <div className={cn(PANEL_ACTIONS, '[&_button:not([data-size=icon])_svg]:hidden')}>
                 <ConfirmDeleteButton
@@ -179,30 +239,58 @@ export function SuppliersPage() {
                   look="panelIcon"
                   label="Видалити постачальника"
                   className="mr-auto"
-                  title={`Видалити ${quoted(selected.name)}?`}
-                  description={`Картка й записані оплати зникнуть${owes(selected.ledger) ? `, борг ${sums(selected.ledger.debt, currencies, 1)} більше не рахуватиметься` : ''}. Приходи лишаться. Цю дію не можна скасувати.`}
+                  title={`Видалити постачальника ${quoted(supplier.name)}?`}
+                  description={`Картка й записані оплати зникнуть${owes(supplier.ledger) ? `, борг ${sums(supplier.ledger.debt, currencies, 1)} більше не рахуватиметься` : ''}. Приходи лишаться. Цю дію не можна скасувати.`}
                   errorMessage="Не вдалося видалити постачальника. Спробуйте ще раз."
-                  onDelete={async () => deleteSupplier(selected.id)}
-                  onDeleted={() => setSelectedId(null)}
+                  onDelete={async () => deleteSupplier(supplier.id)}
+                  onDeleted={() => setSelectedKey(null)}
                 />
-                <PanelIconButton label="Змінити" icon={Pencil} aria-haspopup="dialog" onClick={() => setDialog({ kind: 'card', supplier: selected })} />
-                <PanelIconButton label="Додати борг" text="Борг" icon={HandCoins} aria-haspopup="dialog" onClick={() => setDialog({ kind: 'money', type: 'debt', supplier: selected })} />
-                <Button type="button" aria-haspopup="dialog" onClick={() => setDialog({ kind: 'money', type: 'pay', supplier: selected })}>
+                <PanelIconButton label="Змінити" icon={Pencil} aria-haspopup="dialog" onClick={() => setDialog({ kind: 'card', supplier })} />
+                <PanelIconButton label="Додати борг" text="Борг" icon={HandCoins} aria-haspopup="dialog" onClick={() => setDialog({ kind: 'money', type: 'debt', supplier })} />
+                <Button type="button" aria-haspopup="dialog" onClick={() => setDialog({ kind: 'money', type: 'pay', supplier })}>
                   <Wallet aria-hidden="true" />
                   Оплатити
                 </Button>
               </div>
-            )
+            ) : partner && (canEditPartner || canPay) ? (
+              <div className="flex items-center justify-end gap-3">
+                {canEditPartner && (
+                  <ConfirmDeleteButton
+                    iconOnly
+                    look="panelIcon"
+                    label="Видалити покупця"
+                    className="mr-auto"
+                    title={`Видалити покупця ${quoted(buyerName(partner))}?`}
+                    description="Картка зникне. Накладні й оплати лишаться в «Обліку». Цю дію не можна скасувати."
+                    errorMessage="Не вдалося видалити покупця. Спробуйте ще раз."
+                    onDelete={() => deleteCustomer(partner.id)}
+                    onDeleted={() => setSelectedKey(null)}
+                  />
+                )}
+                {canEditPartner && <PanelIconButton label="Змінити" icon={Pencil} aria-haspopup="dialog" onClick={() => setDialog({ kind: 'partner', partner })} />}
+                {canPay && (
+                  <Button type="button" className="flex-1" aria-haspopup="dialog" onClick={() => setDialog({ kind: 'pay', partner })}>
+                    <Banknote aria-hidden="true" />
+                    Прийняти оплату
+                  </Button>
+                )}
+              </div>
+            ) : null
           }
         >
-          {selected && <SupplierDetails supplier={selected} network={network} currencies={currencies} points={points} storeId={storeId} docs={docs} onPlace={setPlace} />}
+          {selected && (
+            <>
+              {selected.supplier && selected.partner && <Segmented label="Роль" options={ROLES} value={panelRole} onChange={setRole} />}
+              {supplier && <SupplierDetails supplier={supplier} network={network} currencies={currencies} points={points} storeId={storeId} docs={docs} onPlace={setPlace} />}
+              {partner && <PartnerDetails partner={partner} network={network} ledger={partner.debt} />}
+            </>
+          )}
         </SidePanel>
       }
     >
-      <PageHeader title="Постачальники" />
       <div className={TOOLBAR}>
         {points.length > 1 && <PlaceSelect places={points} value={storeId ?? ALL_PLACES} onChange={setPlace} />}
-        <SearchField value={query} onChange={setQuery} placeholder="Назва, телефон або ЄДРПОУ" label="Пошук постачальника" className={TOOLBAR_SEARCH} />
+        <SearchField value={query} onChange={setQuery} placeholder="Назва, телефон або код" label="Пошук контрагента" className={TOOLBAR_SEARCH} />
         <div className={TOOLBAR_ACTIONS}>
           {fromDocs.length > 0 && (
             <Button type="button" variant="secondary" onClick={addFromDocs}>
@@ -211,24 +299,34 @@ export function SuppliersPage() {
               <span className={PHONE_HIDE}>Додати з приходів</span> ({fromDocs.length})
             </Button>
           )}
-          <Button type="button" aria-haspopup="dialog" onClick={() => setDialog({ kind: 'card' })}>
+          <Button type="button" aria-haspopup="dialog" onClick={() => setDialog(seeSuppliers && seePartners ? { kind: 'new' } : seeSuppliers ? { kind: 'card' } : { kind: 'partner' })}>
             <Plus aria-hidden="true" />
-            Додати<span className={PHONE_HIDE}> постачальника</span>
+            Додати<span className={PHONE_HIDE}> контрагента</span>
           </Button>
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PillRow label="Постачальники">
-          {FILTERS.map((f) => (
+        <PillRow label="Контрагенти">
+          {filters.map((f) => (
             <Pill key={f.value} selected={filter === f.value} onClick={() => setFilter(f.value)}>
               {f.label}
             </Pill>
           ))}
         </PillRow>
-        {total.size > 0 && (
-          <span className="flex items-baseline gap-2 text-sm text-muted-foreground">
-            {storeId ? 'Винна ця точка' : 'Винні разом'}
-            <span className="text-lg font-semibold text-foreground tabular-nums">{sums(total, currencies)}</span>
+        {(totalWeOwe.size > 0 || totalTheyOwe > 0) && (
+          <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            {totalWeOwe.size > 0 && (
+              <span className="flex items-baseline gap-2">
+                {storeId ? 'Винна ця точка' : 'Винні ми'}
+                <span className="text-lg font-semibold text-foreground tabular-nums">{sums(totalWeOwe, currencies)}</span>
+              </span>
+            )}
+            {totalTheyOwe > 0 && (
+              <span className="flex items-baseline gap-2">
+                Винні нам
+                <span className="text-lg font-semibold text-foreground tabular-nums">{formatUah(totalTheyOwe)}</span>
+              </span>
+            )}
           </span>
         )}
       </div>
@@ -236,21 +334,22 @@ export function SuppliersPage() {
       {/* телефон — рядками-картками, як усі списки (власник 2026-12-18, варіант А) */}
       {isMobile ? (
         shown.length === 0 ? (
-          <EmptyState icon={Truck} title={list.length === 0 ? 'Постачальників поки немає' : needle || filter !== 'all' ? 'Нічого не знайдено' : 'Ця точка ще нічого не купувала'} />
+          <EmptyState icon={Building2} title={empty} />
         ) : (
           <PhoneRows
             items={shown}
-            label="Постачальники"
-            keyOf={(s) => s.id}
-            row={(s) => ({
-              lead: <Truck aria-hidden="true" />,
-              title: s.name,
-              sub: [phoneText(s.phone), s.ledger.last ? `останній прихід ${dateFormat.format(new Date(s.ledger.last))}` : ''].filter(Boolean).join(' · '),
-              value: owes(s.ledger) ? <span className="text-destructive">{sums(s.ledger.debt, currencies, 1)}</span> : null,
-              valueSub: owes(s.ledger) ? 'борг' : overpaid(s.ledger) ? `переплата ${sums(s.ledger.debt, currencies, -1)}` : s.ledger.bought.size ? `куплено ${sums(s.ledger.bought, currencies)}` : null,
-              label: `${s.name} — показати`,
-              selected: s.id === selectedId,
-              onClick: () => setSelectedId(s.id),
+            label="Контрагенти"
+            keyOf={(r) => r.key}
+            row={(r) => ({
+              lead: r.partner && !r.supplier ? <Building2 aria-hidden="true" /> : <Truck aria-hidden="true" />,
+              title: r.name,
+              // номер не розривати посередині
+              sub: [roleText(r), phoneText(r.phone).replace(/ /g, '\u00a0')].filter(Boolean).join(' · '),
+              value: r.weOwe ? <span className="text-destructive">{sums(r.supplier.ledger.debt, currencies, 1)}</span> : r.theyOwe ? theyOweText(r) : null,
+              valueSub: r.weOwe ? 'винні ми' : r.theyOwe ? (r.partner.debt.overdue > 0 ? 'прострочено' : 'винні нам') : null,
+              label: `${r.name} — показати`,
+              selected: r.key === selectedKey,
+              onClick: () => select(r.key),
             })}
           />
         )
@@ -259,44 +358,40 @@ export function SuppliersPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Постачальник</TableHead>
+              <TableHead>Контрагент</TableHead>
               <TableHead className="@max-[40rem]:hidden">Телефон</TableHead>
-              <TableHead className="text-right @max-[48rem]:hidden">Приходів</TableHead>
-              <TableHead className="text-right @max-[34rem]:hidden">Куплено</TableHead>
-              <TableHead className="@max-[58rem]:hidden">Останній прихід</TableHead>
-              <TableHead className="text-right @max-[52rem]:hidden">Замовлено</TableHead>
-              <TableHead className="text-right">Борг</TableHead>
+              <TableHead className="@max-[34rem]:hidden">Хто</TableHead>
+              <TableHead className="@max-[58rem]:hidden">Останній документ</TableHead>
+              {seeSuppliers && <TableHead className="text-right">Винні ми</TableHead>}
+              {seePartners && <TableHead className="text-right">Винні нам</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
             {shown.length === 0 ? (
-              <EmptyTableRow colSpan={7} icon={Truck} title={list.length === 0 ? 'Постачальників поки немає' : needle || filter !== 'all' ? 'Нічого не знайдено' : 'Ця точка ще нічого не купувала'} />
+              <EmptyTableRow colSpan={4 + Number(seeSuppliers) + Number(seePartners)} icon={Building2} title={empty} />
             ) : (
-              shown.map((s) => (
+              shown.map((r) => (
                 <TableRow
-                  key={s.id}
-                  data-row-id={s.id}
+                  key={r.key}
+                  data-row-id={r.key}
                   tabIndex={0}
-                  aria-label={`${s.name} — показати`}
-                  data-state={s.id === selectedId ? 'selected' : undefined}
+                  aria-label={`${r.name} — показати`}
+                  data-state={r.key === selectedKey ? 'selected' : undefined}
                   className="cursor-pointer"
-                  onClick={() => setSelectedId(s.id)}
-                  onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setSelectedId(s.id))}
+                  onClick={() => select(r.key)}
+                  onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), select(r.key))}
                 >
                   <TableCell className="whitespace-normal">
                     <span className="flex flex-col gap-1">
-                      <span className="font-medium">{s.name}</span>
-                      {s.phone && <span className="text-xs text-muted-foreground tabular-nums @min-[40rem]:hidden">{phoneText(s.phone)}</span>}
+                      <span className="font-medium [overflow-wrap:anywhere]">{r.name}</span>
+                      <span className="text-xs text-muted-foreground tabular-nums @min-[34rem]:hidden">{roleText(r)}</span>
                     </span>
                   </TableCell>
-                  <TableCell className="tabular-nums @max-[40rem]:hidden">{phoneText(s.phone) || '—'}</TableCell>
-                  <TableCell className="text-right tabular-nums @max-[48rem]:hidden">{s.ledger.receipts || '—'}</TableCell>
-                  <TableCell className="text-right tabular-nums @max-[34rem]:hidden">{s.ledger.bought.size ? sums(s.ledger.bought, currencies) : '—'}</TableCell>
-                  <TableCell className="tabular-nums @max-[58rem]:hidden">{s.ledger.last ? dateFormat.format(new Date(s.ledger.last)) : '—'}</TableCell>
-                  <TableCell className="text-right tabular-nums @max-[52rem]:hidden">{s.ledger.orders ? sums(s.ledger.expected, currencies) : '—'}</TableCell>
-                  <TableCell className="text-right font-medium tabular-nums">
-                    {owes(s.ledger) ? <span className="text-destructive">{sums(s.ledger.debt, currencies, 1)}</span> : overpaid(s.ledger) ? <span className="text-muted-foreground">переплата {sums(s.ledger.debt, currencies, -1)}</span> : '—'}
-                  </TableCell>
+                  <TableCell className="tabular-nums @max-[40rem]:hidden">{phoneText(r.phone) || '—'}</TableCell>
+                  <TableCell className="@max-[34rem]:hidden">{roleText(r)}</TableCell>
+                  <TableCell className="tabular-nums @max-[58rem]:hidden">{r.last ? dateFormat.format(new Date(r.last)) : '—'}</TableCell>
+                  {seeSuppliers && <TableCell className="text-right font-medium tabular-nums">{weOweText(r)}</TableCell>}
+                  {seePartners && <TableCell className="text-right font-medium tabular-nums">{theyOweText(r)}</TableCell>}
                 </TableRow>
               ))
             )}
@@ -305,12 +400,25 @@ export function SuppliersPage() {
       </div>
       )}
 
+      <NewCounterpartyDialog
+        open={dialog?.kind === 'new'}
+        network={network}
+        onOpenChange={(open) => !open && setDialog(null)}
+        onSaved={(kind, saved) => select(`${kind === 'supplier' ? 's' : 'c'}:${saved.id}`)}
+      />
       <SupplierDialog
         open={dialog?.kind === 'card'}
         supplier={dialog?.supplier ?? null}
         network={network}
         onOpenChange={(open) => !open && setDialog(null)}
-        onSaved={(s) => setSelectedId(s.id)}
+        onSaved={(s) => select(`s:${s.id}`)}
+      />
+      <PartnerDialog
+        open={dialog?.kind === 'partner'}
+        partner={dialog?.partner ?? null}
+        network={network}
+        onOpenChange={(open) => !open && setDialog(null)}
+        onSaved={(c) => !dialog?.partner && select(`c:${c.id}`)}
       />
       <MoneyDialog
         open={dialog?.kind === 'money'}
@@ -321,7 +429,47 @@ export function SuppliersPage() {
         defaultPlace={storeId}
         onOpenChange={(open) => !open && setDialog(null)}
       />
+      <PartnerPayDialog
+        open={dialog?.kind === 'pay'}
+        customer={dialog?.kind === 'pay' ? (list.find((r) => r.partner?.id === dialog.partner.id)?.partner ?? dialog.partner) : null}
+        network={network}
+        onOpenChange={(open) => !open && setDialog(null)}
+      />
     </StoreLayout>
+  )
+}
+
+/** Вікно «Новий контрагент»: угорі «Постачальник | Покупець», нижче — поля вибраного (одне вікно, без перескоку). */
+function NewCounterpartyDialog({ open, network, onOpenChange, onSaved }) {
+  const id = useId()
+  const [kind, setKind] = useState('supplier')
+  const [wasOpen, setWasOpen] = useState(false)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) setKind('supplier')
+  }
+  const done = (saved) => {
+    onSaved?.(kind, saved)
+    onOpenChange(false)
+  }
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Новий контрагент</DialogTitle>
+          <DialogDescription className="sr-only">Постачальник чи покупець-підприємець</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-6">
+          <Segmented label="Хто" showLabel options={ROLES} value={kind} onChange={setKind} />
+          {kind === 'supplier' ? <SupplierForm formId={`${id}-form`} supplier={null} network={network} onSaved={done} /> : <PartnerForm formId={`${id}-form`} partner={null} network={network} onSaved={done} />}
+        </div>
+        <DialogFooter>
+          <Button type="submit" form={`${id}-form`}>
+            Додати
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -482,28 +630,6 @@ const phoneText = (phone) => (isFullPhone(phone) ? phoneLabel(phone) : (phone ??
 /** Вікно «Новий постачальник» / «Зміна постачальника». */
 function SupplierDialog({ open, supplier, network, onOpenChange, onSaved }) {
   const id = useId()
-  const [form, setForm] = useState({})
-  const [errors, setErrors] = useState({})
-  const [wasOpen, setWasOpen] = useState(false)
-  if (open !== wasOpen) {
-    setWasOpen(open)
-    if (open) {
-      setForm({ name: supplier?.name ?? '', phone: phoneDigits(supplier?.phone), contact: supplier?.contact ?? '', taxId: supplier?.taxId ?? '', note: supplier?.note ?? '' })
-      setErrors({})
-    }
-  }
-  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }))
-  const submit = (event) => {
-    event.preventDefault()
-    try {
-      const saved = supplier ? updateSupplier(supplier.id, form) : createSupplier(network.id, form)
-      showNotice({ title: supplier ? 'Збережено' : 'Постачальника додано' })
-      onSaved?.(saved)
-      onOpenChange(false)
-    } catch (err) {
-      setErrors({ [err.field ?? 'root']: err.message })
-    }
-  }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -511,30 +637,17 @@ function SupplierDialog({ open, supplier, network, onOpenChange, onSaved }) {
           <DialogTitle>{supplier ? 'Зміна постачальника' : 'Новий постачальник'}</DialogTitle>
           <DialogDescription className="sr-only">Назва й контакти постачальника</DialogDescription>
         </DialogHeader>
-        <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-6">
-          <FormField id={`${id}-name`} label="Назва" error={errors.name}>
-            {(p) => <Input {...p} value={form.name ?? ''} onChange={set('name')} maxLength={100} autoComplete="off" />}
-          </FormField>
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 sm:gap-x-3">
-            <FormField id={`${id}-phone`} label="Телефон" optional error={errors.phone}>
-              {(p) => <PhoneInput {...p} value={form.phone ?? ''} invalid={Boolean(errors.phone)} onChange={(phone) => setForm((f) => ({ ...f, phone }))} />}
-            </FormField>
-            <FormField id={`${id}-contact`} label="Контакт" optional>
-              {(p) => <Input {...p} value={form.contact ?? ''} onChange={set('contact')} maxLength={100} autoComplete="off" placeholder="Ім’я менеджера" />}
-            </FormField>
-          </div>
-          <FormField id={`${id}-tax`} label="ЄДРПОУ / РНОКПП" optional error={errors.taxId}>
-            {(p) => <Input {...p} inputMode="numeric" value={form.taxId ?? ''} onChange={set('taxId')} maxLength={10} autoComplete="off" />}
-          </FormField>
-          <FormField id={`${id}-note`} label="Примітка" optional>
-            {(p) => <Input {...p} value={form.note ?? ''} onChange={set('note')} maxLength={300} autoComplete="off" placeholder="Напр. відстрочка 14 днів" />}
-          </FormField>
-          {errors.root && (
-            <p role="alert" className="text-sm text-destructive">
-              {errors.root}
-            </p>
-          )}
-        </form>
+        {open && (
+          <SupplierForm
+            formId={`${id}-form`}
+            supplier={supplier}
+            network={network}
+            onSaved={(saved) => {
+              onSaved?.(saved)
+              onOpenChange(false)
+            }}
+          />
+        )}
         <DialogFooter>
           <Button type="submit" form={`${id}-form`}>
             {supplier ? 'Зберегти' : 'Додати'}
@@ -542,6 +655,48 @@ function SupplierDialog({ open, supplier, network, onOpenChange, onSaved }) {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Поля постачальника: назва → ЄДРПОУ / РНОКПП → телефон → контакт → примітка (кнопка — у вікні, form={formId}). */
+function SupplierForm({ formId, supplier, network, onSaved }) {
+  const id = useId()
+  const [form, setForm] = useState(() => ({ name: supplier?.name ?? '', phone: phoneDigits(supplier?.phone), contact: supplier?.contact ?? '', taxId: supplier?.taxId ?? '', note: supplier?.note ?? '' }))
+  const [errors, setErrors] = useState({})
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }))
+  const submit = (event) => {
+    event.preventDefault()
+    try {
+      const saved = supplier ? updateSupplier(supplier.id, form) : createSupplier(network.id, form)
+      showNotice({ title: supplier ? 'Збережено' : 'Постачальника додано' })
+      onSaved?.(saved)
+    } catch (err) {
+      setErrors({ [err.field ?? 'root']: err.message })
+    }
+  }
+  return (
+    <form id={formId} noValidate onSubmit={submit} className="flex flex-col gap-6">
+      <FormField id={`${id}-name`} label="Назва" error={errors.name}>
+        {(p) => <Input {...p} value={form.name ?? ''} onChange={set('name')} maxLength={100} autoComplete="off" />}
+      </FormField>
+      <FormField id={`${id}-tax`} label="ЄДРПОУ або РНОКПП" optional error={errors.taxId}>
+        {(p) => <Input {...p} inputMode="numeric" value={form.taxId ?? ''} onChange={(e) => setForm((f) => ({ ...f, taxId: e.target.value.replace(/\D/g, '').slice(0, 10) }))} autoComplete="off" />}
+      </FormField>
+      <FormField id={`${id}-phone`} label="Телефон" optional error={errors.phone}>
+        {(p) => <PhoneInput {...p} value={form.phone ?? ''} invalid={Boolean(errors.phone)} onChange={(phone) => setForm((f) => ({ ...f, phone }))} />}
+      </FormField>
+      <FormField id={`${id}-contact`} label="Контакт" optional>
+        {(p) => <Input {...p} value={form.contact ?? ''} onChange={set('contact')} maxLength={100} autoComplete="off" placeholder="Ім’я менеджера" />}
+      </FormField>
+      <FormField id={`${id}-note`} label="Примітка" optional>
+        {(p) => <Input {...p} value={form.note ?? ''} onChange={set('note')} maxLength={300} autoComplete="off" placeholder="Напр. відстрочка 14 днів" />}
+      </FormField>
+      {errors.root && (
+        <p role="alert" className="text-sm text-destructive">
+          {errors.root}
+        </p>
+      )}
+    </form>
   )
 }
 

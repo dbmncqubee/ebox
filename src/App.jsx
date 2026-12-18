@@ -18,7 +18,7 @@ const PAGE_LOADERS = {
   ArchivePage: () => import('@/pages/archive-page'),
   JournalPage: () => import('@/pages/journal-page'),
   CustomersPage: () => import('@/pages/customers-page'),
-  SuppliersPage: () => import('@/pages/suppliers-page'),
+  CounterpartiesPage: () => import('@/pages/suppliers-page'),
   PointsPage: () => import('@/pages/points-page'),
   NetworksListPage: () => import('@/pages/networks-settings-page'),
   NetworkPage: () => import('@/pages/networks-settings-page'),
@@ -82,7 +82,7 @@ const page = (name) => {
 const ArchivePage = page('ArchivePage')
 const JournalPage = page('JournalPage')
 const CustomersPage = page('CustomersPage')
-const SuppliersPage = page('SuppliersPage')
+const CounterpartiesPage = page('CounterpartiesPage')
 const PointsPage = page('PointsPage')
 const NetworksListPage = page('NetworksListPage')
 const NetworkPage = page('NetworkPage')
@@ -124,7 +124,7 @@ const START_PAGES = [
   [/\/receipts$/, 'ReceiptsPage'],
   [/\/stock$/, 'StockPage'],
   [/\/customers$/, 'CustomersPage'],
-  [/\/suppliers$/, 'SuppliersPage'],
+  [/\/(suppliers|counterparties)$/, 'CounterpartiesPage'],
   [/\/schedule(\/|$)/, 'SchedulePage'],
   [/\/settings\/points$/, 'PointsPage'],
   [/\/settings\/networks$/, 'NetworksListPage'],
@@ -206,8 +206,9 @@ export default function App() {
           <Route path="/networks/:networkId/settings/:kind/:itemId/:part/:sub" element={<SettingsPage />} />
           {/* «Покупці» — свої в кожної мережі чи окремого магазину */}
           <Route path="/networks/:networkId/customers" element={<CustomersPage />} />
-          {/* «Постачальники» — правило мережі (lib/rules NETWORK_RULES) */}
-          <Route path="/networks/:networkId/suppliers" element={<SuppliersPage />} />
+          {/* «Контрагенти» (власник 2026-12-18): постачальники (правило мережі «Постачальники») і покупці-підприємці; …/suppliers — стара адреса */}
+          <Route path="/networks/:networkId/counterparties" element={<CounterpartiesPage />} />
+          <Route path="/networks/:networkId/suppliers" element={<CounterpartiesPage />} />
           {/* «Звіти» — підсумки продажу мережі чи магазину (власник 2026-12-12, варіант A; правило «Бачити виручку») */}
           <Route path="/networks/:networkId/reports" element={<ReportsPage />} />
           {/* «Графік» (власник 2026-12-13): свій графік; власнику — працівники й години роботи точок */}

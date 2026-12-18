@@ -9,8 +9,8 @@ export const networkPath = (networkId) => `/networks/${networkId}`
 export const journalPath = (networkId) => (networkId ? `/networks/${networkId}/settings/journal` : '/journal')
 /** «Покупці» мережі чи окремого магазину (база покупців — своя в кожного бізнесу). */
 export const customersPath = (networkId) => `/networks/${networkId}/customers`
-/** «Постачальники» мережі чи окремої точки: картки, борги, оплати. */
-export const suppliersPath = (networkId) => `/networks/${networkId}/suppliers`
+/** «Контрагенти» (власник 2026-12-18): постачальники й покупці-підприємці — картки, борги, оплати. Стара адреса …/suppliers теж веде сюди. */
+export const suppliersPath = (networkId) => `/networks/${networkId}/counterparties`
 /** «Звіти» мережі чи окремого магазину: виручка, прибуток, товари-лідери. */
 /** «Графік» (власник 2026-12-13): свій графік; власнику — …/people/:userId, …/places[/network | /:kind/:itemId]. */
 export const schedulePath = (networkId, ...rest) => [`/networks/${networkId}/schedule`, ...rest.filter(Boolean)].join('/')
