@@ -5,6 +5,7 @@ import { Check, ChevronDown, Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { useCustomers } from '@/hooks/use-customers'
+import { isPartner } from '@/lib/customer-debts'
 import { customerName, phoneLabel } from '@/lib/customers'
 import { smartMatch } from '@/lib/smart-search'
 import { cn } from '@/lib/utils'
@@ -16,15 +17,15 @@ const ROW =
 export const buyerName = (c) => String(c?.legalName ?? '').trim() || customerName(c)
 
 /**
- * Поле «Покупець» видаткової накладної — як «Постачальник» у приході: кнопка з назвою → список покупців мережі з пошуком
- * (назва, ім’я, телефон, код). Нового покупця додають на сторінці «Покупці» (там телефон, код і умови оптом).
+ * Поле «Покупець» видаткової накладної — як «Постачальник» у приході: кнопка з назвою → список ПАРТНЕРІВ мережі з пошуком
+ * (назва, ім’я, телефон, код). Партнера додають на сторінці «Покупці» з типом «Партнер» (там код, ціни й борг).
  * value — { id, name }; onChange(customer | null).
  */
 export function BuyerField({ id, network, value, onChange }) {
   const customers = useCustomers()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const own = customers.filter((c) => c.networkId === network.id).sort((a, b) => buyerName(a).localeCompare(buyerName(b), 'uk'))
+  const own = customers.filter((c) => c.networkId === network.id && isPartner(c)).sort((a, b) => buyerName(a).localeCompare(buyerName(b), 'uk'))
   const needle = query.trim()
   const shown = (needle ? own.filter((c) => smartMatch(needle, [buyerName(c), customerName(c), c.phone, c.taxId])) : own).slice(0, 100)
 
@@ -80,7 +81,7 @@ export function BuyerField({ id, network, value, onChange }) {
               {c.id === value.id && <Check aria-hidden="true" />}
             </button>
           ))}
-          {shown.length === 0 && <p className="px-2 py-2 text-sm text-muted-foreground">{needle ? 'Нічого не знайдено' : 'Покупців ще немає — додайте на сторінці «Покупці»'}</p>}
+          {shown.length === 0 && <p className="px-2 py-2 text-sm text-muted-foreground">{needle ? 'Нічого не знайдено' : 'Партнерів ще немає — додайте на сторінці «Покупці» з типом «Партнер»'}</p>}
         </div>
       </PopoverContent>
     </Popover>

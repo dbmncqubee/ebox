@@ -36,7 +36,7 @@ import { SupplierField } from '@/components/store/supplier-field'
 import { buyerName, BuyerField } from '@/components/store/buyer-field'
 import { DateField, isoOf, parseIso } from '@/components/date-picker'
 import { useCustomerMoney, useCustomers } from '@/hooks/use-customers'
-import { addDays, creditCheck, customerLedger, SALE_PRICE_MODES, saleDebtPart, salePriceFor, wholesaleOf } from '@/lib/customer-debts'
+import { addDays, creditCheck, customerLedger, pricesText, saleDebtPart, salePriceFor, wholesaleOf } from '@/lib/customer-debts'
 import { ProductDialog } from '@/components/products/product-dialogs'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { Segmented } from '@/components/segmented'
@@ -198,6 +198,13 @@ export function StockDocPage({ kind = 'stores' }) {
       setError(err?.message || 'Не вдалося зберегти документ.')
     }
   }
+  // ціни накладної — лише з картки партнера (власник 2026-12-18: «из облика удали выбор»): змінили умови в картці — чернетка перераховується
+  const buyerTerms = buyer ? wholesaleOf(buyer) : null
+  const termsDiffer = Boolean(sale && doc.status === 'draft' && buyerTerms && (buyerTerms.prices !== doc.priceMode || buyerTerms.discount !== (doc.discount ?? 0)))
+  useEffect(() => {
+    if (termsDiffer) save({ priceMode: buyerTerms.prices, discount: buyerTerms.discount, lines: repriceSale(buyerTerms.prices, buyerTerms.discount) })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [termsDiffer])
   const setLines = (lines) => save({ lines })
   const add = (product, step = 1) => {
     const existing = doc.lines.find((l) => l.productId === product.id)
@@ -388,7 +395,6 @@ export function StockDocPage({ kind = 'stores' }) {
               lines: repriceSale(terms.prices, terms.discount),
             })
           }}
-          onPrices={(priceMode, discount) => save({ priceMode, discount, lines: repriceSale(priceMode, discount) })}
         />
       ) : transfer ? (
         <TransferHeader doc={doc} mode={mode} networkId={network.id} hereId={store.id} onChange={save} />
@@ -895,25 +901,18 @@ function DocHeader({ doc, network, docs, onChange }) {
 const dueText = (day) => new Date(`${day}T12:00:00`).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' })
 
 /**
- * Шапка видаткової накладної (власник 2026-12-18, варіант Б): Покупець (борг і умови під полем) → Ціни (оптові / знижка % /
- * звичайні — перераховують рядки) → Оплата (у борг — лише з «Можна в борг» у покупця) → «Оплатити до». Не можна в борг, прострочено
+ * Шапка видаткової накладної (власник 2026-12-18, варіант Б): Покупець (ціни, борг і умови під полем; ціни — лише з картки партнера,
+ * вибору тут немає) → Оплата (у борг — лише з «Можна в борг» у покупця) → «Оплатити до». Не можна в борг, прострочено
  * при «Стоп», більше ліміту — пояснення над підсумком (понад ліміт проводить лише власник).
  */
-function SaleHeader({ doc, network, buyer, ledger, credit, onChange, onPick, onPrices }) {
+function SaleHeader({ doc, network, buyer, ledger, credit, onChange, onPick }) {
   const terms = buyer ? wholesaleOf(buyer) : null
-  const [discountText, setDiscountText] = useState(doc.discount ? fmt(doc.discount) : '')
-  // знижку змінив вибір покупця (його умови) чи інший пристрій — нове значення в поле, якщо людина саме його не редагує
-  const [typing, setTyping] = useState(false)
-  const [lastDiscount, setLastDiscount] = useState(doc.discount)
-  if (doc.discount !== lastDiscount) {
-    setLastDiscount(doc.discount)
-    if (!typing) setDiscountText(doc.discount ? fmt(doc.discount) : '')
-  }
   const payment = doc.payment ?? { mode: 'paid' }
   const owner = Boolean(network.access?.isOwner)
   const status = !buyer
     ? 'Оберіть, кому продаєте'
     : [
+        pricesText(terms),
         ledger?.debt > 0 ? `Борг ${formatUah(ledger.debt)}` : 'Боргу немає',
         ledger?.overdue > 0 && `прострочено ${formatUah(ledger.overdue)}`,
         terms.credit ? (terms.limit ? `ліміт ${formatUah(terms.limit)}` : 'у борг без ліміту') : 'у борг не можна',
@@ -935,33 +934,6 @@ function SaleHeader({ doc, network, buyer, ledger, credit, onChange, onPick, onP
         <BuyerField id="doc-customer" network={network} value={{ id: doc.customerId ?? null, name: doc.customer }} onChange={onPick} />
         <p className={cn('text-sm', ledger?.overdue > 0 ? 'text-destructive' : 'text-muted-foreground')}>{status}</p>
       </div>
-      <Segmented label="Ціни" showLabel options={SALE_PRICE_MODES} value={doc.priceMode ?? 'wholesale'} onChange={(mode) => onPrices(mode, doc.discount ?? 0)} />
-      {doc.priceMode === 'discount' && (
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="doc-discount">Знижка від звичайної ціни</Label>
-          <AddonField>
-            <AddonInput
-              id="doc-discount"
-              value={discountText}
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="0"
-              onFocus={() => setTyping(true)}
-              onBlur={() => {
-                setTyping(false)
-                setDiscountText(doc.discount ? fmt(doc.discount) : '')
-              }}
-              onChange={(event) => {
-                setDiscountText(event.target.value)
-                const value = toNumber(event.target.value)
-                if (event.target.value.trim() === '') onPrices('discount', 0)
-                else if (Number.isFinite(value) && value >= 0 && value <= 100) onPrices('discount', Math.round(value * 100) / 100)
-              }}
-            />
-            <AddonText>%</AddonText>
-          </AddonField>
-        </div>
-      )}
       <div className="flex flex-col gap-2">
         <PaymentFields doc={doc} currencies={network.currencies ?? []} allowDebt={Boolean(terms?.credit)} onChange={(patch) => onChange(patch.payment?.mode === 'paid' ? { ...patch, dueDate: null } : { ...patch, dueDate: doc.dueDate ?? addDays(terms?.days ?? 14) })} />
         {/* оплата готівкою чи карткою за накладну — ще й фіскальний чек (ПРРО) */}

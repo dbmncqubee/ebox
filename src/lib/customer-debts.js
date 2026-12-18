@@ -25,6 +25,24 @@ export const SALE_PRICE_MODES = [
   { value: 'retail', label: 'Звичайні' },
 ]
 
+/**
+ * Тип у картці (власник 2026-12-18: «переключатель покупатель или типа партнер»): покупець — людина з каси (телефон, ім’я, бонуси,
+ * знижка); партнер — ФОП чи компанія з договором (код, назва, адреса, ціни накладної, борг). У партнера ОДНА знижка — та сама
+ * і в накладній, і на касі; ціни накладної — лише з його картки, у «Обліку» вибору немає.
+ */
+export const CUSTOMER_KINDS = [
+  { value: 'buyer', label: 'Покупець' },
+  { value: 'partner', label: 'Партнер' },
+]
+export const isPartner = (customer) => customer?.kind === 'partner'
+
+/** «оптові ціни» · «знижка 10%» · «звичайні ціни» — як продаємо партнеру. */
+export function pricesText(terms) {
+  if (!terms) return ''
+  if (terms.prices === 'discount' && terms.discount > 0) return `знижка ${String(terms.discount).replace('.', ',')}%`
+  return terms.prices === 'wholesale' ? 'оптові ціни' : 'звичайні ціни'
+}
+
 /** Чим платить покупець. */
 export const CUSTOMER_PAY_METHODS = [
   { value: 'cash', label: 'Готівка' },
