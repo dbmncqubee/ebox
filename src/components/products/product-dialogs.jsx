@@ -58,7 +58,7 @@ import {
   updateProduct,
 } from '@/lib/products'
 import { SpecsTab } from '@/components/products/product-specs'
-import { ForAll, VariantAdd, VariantNav, VariantsSwitch } from '@/components/products/product-variants'
+import { ForAll, VariantAdd, VariantAddSection, VariantNav, VariantsSwitch } from '@/components/products/product-variants'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { plural, VARIANT_FORMS } from '@/lib/plural'
@@ -908,7 +908,8 @@ export function ProductDialog({
   const openedForm = useRef({ quantity: '', minStock: '', unit: 'pcs' })
   // варіанти: null — вимкнено; інакше { common, drafts, removed: [id] }. У формі — поля відкритої вкладки, решта — тут
   const [variants, setVariants] = useState(null)
-  const [tab, setTab] = useState('all') // 'all' | 'add' | key варіанта
+  const [tab, setTab] = useState('all') // 'all' | key варіанта
+  const [toAdd, setToAdd] = useState(false) // щойно ввімкнули варіанти — показати «Додати варіант» унизу «Загального»
   const [groupKey, setGroupKey] = useState(null) // groupId збереженого товару з варіантами
   const [seed, setSeed] = useState(null) // звичайний товар, у якому ввімкнули варіанти: його дані — першому варіанту
   const [restored, setRestored] = useState(null) // варіанти вимкнули, лишився один: { id, removed }
@@ -926,6 +927,7 @@ export function ProductDialog({
     if (!blank.codes?.length && blank.code) blank.codes = [blank.code]
     setSeed(null)
     setRestored(null)
+    setToAdd(false)
     setTouched(false)
     setBadTabs([])
     setBusy(false)
@@ -995,6 +997,16 @@ export function ProductDialog({
     setExpanded((list) => [...list, ...bad.filter((k) => !list.includes(k))])
   }
 
+  // увімкнули варіанти в товарі з назвою — одразу до «Додати варіант» (унизу «Загального»), курсор у перших значеннях
+  useEffect(() => {
+    if (!toAdd) return
+    setToAdd(false)
+    const section = document.getElementById(`${formId}-add`)
+    if (!section) return
+    section.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: no-preference)').matches ? 'smooth' : 'auto' })
+    section.querySelector('[data-addon-field] input')?.focus({ preventScroll: true })
+  }, [toAdd, formId])
+
   const close = () => onOpenChange(false)
   // кількість у редагуванні змінює лише той, хто може провести інвентаризацію в цій точці
   const canCorrect = can(network, store.id, 'inventory') && can(network, store.id, 'stockPost')
@@ -1016,7 +1028,6 @@ export function ProductDialog({
   const schema = useMemo(() => makeProductSchema(network.currencies ?? []), [network.currencies])
   // поля відкритої вкладки — назад у свій варіант (чи в загальне)
   const stashed = () => {
-    if (tab === 'add') return variants
     const values = { ...form.getValues() }
     if (tab === 'all') return { ...variants, common: pick(values, COMMON_KEYS) }
     return { ...variants, drafts: variants.drafts.map((d) => (d.key === tab ? { ...d, values } : d)) }
@@ -1032,6 +1043,8 @@ export function ProductDialog({
     if (isDirty) setTouched(true)
     setBadTabs((list) => list.filter((k) => k !== key))
     openTab(stashed(), key)
+    // «Загальне» довге («Додати варіант» унизу) — кожна вкладка відкривається з початку
+    document.getElementById(formId)?.closest('[data-slot=dialog-body]')?.scrollTo({ top: 0 })
   }
   const turnVariants = (on) => {
     setTouched(true)
@@ -1040,7 +1053,8 @@ export function ProductDialog({
       const values = { ...form.getValues() }
       setSeed({ id: restored ? restored.id : (shown?.id ?? null), values, stock: openedStock.current, opened: openedForm.current })
       setRestored(null)
-      openTab({ common: pick(values, COMMON_KEYS), drafts: [], removed: restored?.removed ?? [] }, values.name.trim() ? 'add' : 'all')
+      openTab({ common: pick(values, COMMON_KEYS), drafts: [], removed: restored?.removed ?? [] }, 'all')
+      setToAdd(Boolean(values.name.trim()))
       return
     }
     const { common, drafts, removed } = stashed()
@@ -1060,16 +1074,20 @@ export function ProductDialog({
     if (groupKey || removed.length || last.id !== (shown?.id ?? null)) setRestored({ id: last.id, removed })
   }
   const createVariants = (combos, copyFrom) => {
-    const source = variants.drafts.find((d) => d.key === copyFrom)?.values ?? seed?.values ?? EMPTY_PRODUCT
+    // «Загальне» з введеним — спершу у variants.common
+    const now = stashed()
+    const source = now.drafts.find((d) => d.key === copyFrom)?.values ?? seed?.values ?? EMPTY_PRODUCT
     // звичайний товар стає першим варіантом: його штрихкоди, артикул, залишок (і запис — з історією продажів)
-    const heir = seed && !variants.drafts.length ? seed : null
+    const heir = seed && !now.drafts.length ? seed : null
     const made = combos.map((options, i) =>
       heir && i === 0
         ? makeDraft(options, { ...EMPTY_PRODUCT, ...pick(source, COPY_KEYS), ...pick(heir.values, ['codes', 'sku', 'quantity', 'minStock']) }, heir)
         : makeDraft(options, { ...EMPTY_PRODUCT, ...pick(source, COPY_KEYS) })
     )
     setTouched(true)
-    openTab({ ...variants, drafts: [...variants.drafts, ...made], removed: variants.removed.filter((id) => id !== heir?.id) }, made[0].key)
+    openTab({ ...now, drafts: [...now.drafts, ...made], removed: now.removed.filter((id) => id !== heir?.id) }, made[0].key)
+    // «Додати варіант» — унизу довгого «Загального»: перший новий варіант — з початку
+    document.getElementById(formId)?.closest('[data-slot=dialog-body]')?.scrollTo({ top: 0 })
   }
   // видалили відкритий — відкриваємо сусідній; інший — лишаємось, де були
   const removeDraft = (key) => {
@@ -1368,7 +1386,7 @@ export function ProductDialog({
     <Dialog open={open} onOpenChange={(value) => !saving && onOpenChange(value)}>
       <DialogContent
         // з варіантами — ширше й сталої висоти: вкладки різної довжини, а вікно не стрибає
-        className={variants ? 'sm:h-[min(48rem,calc(100dvh-1.5rem))] sm:max-w-5xl' : 'sm:max-w-3xl'}
+        className={variants?.drafts.length ? 'sm:h-[min(48rem,calc(100dvh-1.5rem))] sm:max-w-5xl' : 'sm:max-w-3xl'}
         // Esc у розкритому розділі (фокус у його полях чи на його рядку) — згорнути розділ, а не закрити вікно з усім введеним
         onEscapeKeyDown={(event) => {
           const key = document.activeElement?.closest?.('[data-section]')?.dataset.section
@@ -1403,23 +1421,28 @@ export function ProductDialog({
             />
           )}
           {variants ? (
-            <div className={phone ? 'flex flex-col gap-6' : 'grid grid-cols-[17rem_minmax(0,1fr)] gap-3'}>
-              <VariantNav
-                phone={phone}
-                items={tabItems}
-                tab={tab}
-                onTab={goTab}
-                onRemove={(key) => {
-                  const draft = drafts.find((d) => d.key === key)
-                  setDeleting({ open: true, key, label: draftLabel(draft), saved: Boolean(draft.id && getProductById(draft.id)) })
-                }}
-                canAdd={canAdd}
-                panelId={`${formId}-panel`}
-                allSub={drafts.length ? [plural(drafts.length, VARIANT_FORMS), exact && `${qtyFormat.format(total)} ${unitShort}`].filter(Boolean).join(' · ') : 'Назва, група, фото'}
-              />
-              <div id={`${formId}-panel`} role="tabpanel" className="flex min-w-0 flex-col gap-6">
+            <div className={phone || !variants.drafts.length ? 'flex flex-col gap-6' : 'grid grid-cols-[17rem_minmax(0,1fr)] gap-3'}>
+              {variants.drafts.length > 0 && (
+                <VariantNav
+                  phone={phone}
+                  items={tabItems}
+                  tab={tab}
+                  onTab={goTab}
+                  onRemove={(key) => {
+                    const draft = drafts.find((d) => d.key === key)
+                    setDeleting({ open: true, key, label: draftLabel(draft), saved: Boolean(draft.id && getProductById(draft.id)) })
+                  }}
+                  panelId={`${formId}-panel`}
+                  allSub={[plural(drafts.length, VARIANT_FORMS), exact && `${qtyFormat.format(total)} ${unitShort}`].filter(Boolean).join(' · ')}
+                />
+              )}
+              <div id={`${formId}-panel`} role={drafts.length ? 'tabpanel' : undefined} className="flex min-w-0 flex-col gap-6">
                 {tab === 'all' && fields('common', { maxPhotos: MAX_PRODUCT_PHOTOS - Math.max(0, ...drafts.map((d) => d.values.photos?.length ?? 0)) })}
-                {tab === 'add' && <VariantAdd names={names} existing={drafts.map((d) => ({ key: d.key, label: draftLabel(d), options: d.options }))} firstNote={seedNote(seed, drafts)} onCreate={createVariants} />}
+                {tab === 'all' && canAdd && (
+                  <VariantAddSection id={`${formId}-add`}>
+                    <VariantAdd names={names} existing={drafts.map((d) => ({ key: d.key, label: draftLabel(d), options: d.options }))} firstNote={seedNote(seed, drafts)} onCreate={createVariants} />
+                  </VariantAddSection>
+                )}
                 {current &&
                   fields('variant', {
                     slots,

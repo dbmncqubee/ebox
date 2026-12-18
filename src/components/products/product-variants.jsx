@@ -15,8 +15,8 @@ import { combine, combineCount, labelOf, MAX_OPTIONS, MAX_VARIANTS, optionsKey }
 /*
  * Вікно товару з варіантами (власник 2026-12-16, варіант Б): «чтобы вариантный товар сперва нужно было включить … полное
  * перестроение окна что каждая вкладка отвечает за каждый свой вариант». Перемикач угорі вмикає варіанти; далі вікно —
- * вкладки: «Загальне» (назва, група, одиниця, загальні фото), кожен варіант зі своїми полями і «Додати варіант».
- * На ПК вкладки — стовпцем ліворуч, на телефоні — рядком угорі (лишається видно під час прокрутки).
+ * вкладки: «Загальне» (назва, група, одиниця, загальні фото й унизу «Додати варіант») і кожен варіант зі своїми полями.
+ * На ПК вкладки — стовпцем ліворуч, на телефоні — рядком угорі (лишається видно під час прокрутки). Варіантів ще немає — вкладок немає.
  * Стан варіантів і збереження — у product-dialogs.
  */
 
@@ -76,13 +76,17 @@ function SideTab({ selected, media, title, sub, dot, bad, onRemove, ...props }) 
 }
 
 /**
- * Вкладки. items — [{ key, label, sub, state: 'ok' | 'low' | 'out', photos, mainPhoto, bad, removable }]; tab — 'all' | 'add' | key.
- * onRemove(key) — корзинка: на ПК у рядку кожного варіанта, на телефоні — поруч із «+», для відкритого варіанта.
- * canAdd — є правило «Додавати товари»; allSub — підпис «Загального».
+ * Вкладки — лише коли варіанти вже є (власник 2026-12-18: «кнопку добавить варианты обьедени с загальное чтобы все на 1 вкладке
+ * было, а сами варианты показывай ниже»; «не хочу чтобы кнопки были в панели сделай просто как вкладки без панели раздели их
+ * текстом … как в панели слева»): «Загальне», під ним назва групи «Варіанти» і варіанти — без тла, як розділи лівої панелі;
+ * «Додати варіант» — унизу вкладки «Загальне», окремої вкладки немає.
+ * items — [{ key, label, sub, state: 'ok' | 'low' | 'out', photos, mainPhoto, bad, removable }]; tab — 'all' | key.
+ * onRemove(key) — корзинка: на ПК у рядку кожного варіанта, на телефоні — праворуч від рядка вкладок, для відкритого варіанта.
+ * allSub — підпис «Загального».
  */
-export function VariantNav({ phone, items, tab, onTab, onRemove, canAdd, allSub, panelId }) {
+export function VariantNav({ phone, items, tab, onTab, onRemove, allSub, panelId }) {
   const ref = useRef(null)
-  const keys = ['all', ...items.map((x) => x.key), ...(canAdd ? ['add'] : [])]
+  const keys = ['all', ...items.map((x) => x.key)]
   // вибрана вкладка — видно
   useEffect(() => {
     ref.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' })
@@ -102,7 +106,6 @@ export function VariantNav({ phone, items, tab, onTab, onRemove, canAdd, allSub,
     const opened = items.find((x) => x.key === tab)
     const pill = (key, text, extra) => (
       <button key={key} type="button" role="tab" aria-selected={tab === key} tabIndex={tab === key ? 0 : -1} {...common(key)} className={cn(PILL, tab === key ? PILL_ON : PILL_OFF, extra)}>
-        {key === 'add' && <Plus aria-hidden="true" className="size-4" />}
         {text}
       </button>
     )
@@ -111,45 +114,56 @@ export function VariantNav({ phone, items, tab, onTab, onRemove, canAdd, allSub,
         <div className="no-scrollbar flex min-w-0 flex-1 gap-3 overflow-x-auto">
           {pill('all', 'Загальне')}
           {items.map((x) => pill(x.key, x.label, x.bad && tab !== x.key && 'text-destructive'))}
-          {canAdd && !items.length && pill('add', 'Додати варіант')}
         </div>
         {opened?.removable && (
           <Button type="button" variant="danger" size="icon" aria-label={`Видалити варіант «${opened.label}»`} aria-haspopup="dialog" onClick={() => onRemove(opened.key)}>
             <Trash2 aria-hidden="true" />
           </Button>
         )}
-        {/* є варіанти — «+» завжди видно праворуч, а не в кінці довгого рядка */}
-        {canAdd && items.length > 0 && (
-          <Button type="button" role="tab" aria-selected={tab === 'add'} variant={tab === 'add' ? 'default' : 'secondary'} size="icon" aria-label="Додати варіант" {...common('add')}>
-            <Plus aria-hidden="true" />
-          </Button>
-        )}
       </div>
     )
   }
   return (
-    <div ref={ref} onKeyDown={onKeyDown} role="tablist" aria-label="Варіанти товару" aria-orientation="vertical" className="sticky top-0 flex max-h-[min(36rem,calc(100dvh-14rem))] flex-col gap-2 self-start rounded-md bg-gs-a100 p-2">
-      {/* багато варіантів — гортаються самі, «Загальне» й «Додати варіант» завжди на місці */}
+    // без тла, як ліва панель: між вкладками 12px, від назви групи до вкладок — теж 12px («отступы между названием группы и кнопками
+    // должно быть такое как между кнопками»)
+    <div ref={ref} onKeyDown={onKeyDown} role="tablist" aria-label="Варіанти товару" aria-orientation="vertical" className="sticky top-0 flex max-h-[min(40rem,calc(100dvh-12rem))] flex-col gap-3 self-start">
       <SideTab selected={tab === 'all'} {...common('all')} media={<Box aria-hidden="true" className="size-5" />} title="Загальне" sub={allSub} />
-      {items.length > 0 && (
-        <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
-          {items.map((x) => (
-            <SideTab
-              key={x.key}
-              selected={tab === x.key}
-              {...common(x.key)}
-              media={<ProductThumb product={{ id: x.key, name: x.label, photos: x.photos, mainPhoto: x.mainPhoto }} />}
-              title={x.label}
-              sub={x.sub}
-              bad={x.bad}
-              onRemove={x.removable ? () => onRemove(x.key) : undefined}
-              dot={x.state === 'out' ? 'bg-destructive' : x.state === 'low' ? 'bg-gs-amber' : null}
-            />
-          ))}
-        </div>
-      )}
-      {canAdd && <SideTab selected={tab === 'add'} {...common('add')} media={<Plus aria-hidden="true" className="size-5" />} title="Додати варіант" />}
+      <div aria-hidden="true" className="px-2 text-2xs font-bold tracking-wider text-muted-foreground uppercase">
+        Варіанти
+      </div>
+      {/* багато варіантів — гортаються самі, «Загальне» завжди на місці */}
+      <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+        {items.map((x) => (
+          <SideTab
+            key={x.key}
+            selected={tab === x.key}
+            {...common(x.key)}
+            media={<ProductThumb product={{ id: x.key, name: x.label, photos: x.photos, mainPhoto: x.mainPhoto }} />}
+            title={x.label}
+            sub={x.sub}
+            bad={x.bad}
+            onRemove={x.removable ? () => onRemove(x.key) : undefined}
+            dot={x.state === 'out' ? 'bg-destructive' : x.state === 'low' ? 'bg-gs-amber' : null}
+          />
+        ))}
+      </div>
     </div>
+  )
+}
+
+/** «Додати варіант» — унизу вкладки «Загальне»: заголовок, як у рядка розділу, і поля характеристик під ним. */
+export function VariantAddSection({ id, children }) {
+  return (
+    <section id={id} aria-labelledby={`${id}-title`} className="flex scroll-mt-3 flex-col gap-6">
+      <div className="flex min-h-10 items-center gap-3">
+        <Plus aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span id={`${id}-title`} className="text-sm font-medium">Додати варіант</span>
+          <span className="text-xs text-muted-foreground">Колір, розмір, об’єм — кожне поєднання значень стане варіантом</span>
+        </span>
+      </div>
+      {children}
+    </section>
   )
 }
 
@@ -304,7 +318,8 @@ export function VariantAdd({ names, existing, firstNote, onCreate }) {
         {fresh.length > 0 && !problem && firstNote && <p className="text-sm text-muted-foreground">{firstNote(labelOf(fresh[0]))}</p>}
       </div>
       <div className="flex justify-end">
-        <Button type="button" disabled={!fresh.length || Boolean(problem)} onClick={() => onCreate(fresh, copyFrom || null)}>
+        {/* у «Загальному» головна дія — «Зберегти» внизу вікна; ця — без тла */}
+        <Button type="button" variant="secondary" disabled={!fresh.length || Boolean(problem)} onClick={() => onCreate(fresh, copyFrom || null)}>
           {fresh.length ? `Створити ${plural(fresh.length, VARIANT_FORMS)}` : 'Створити варіанти'}
         </Button>
       </div>

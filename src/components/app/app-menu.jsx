@@ -266,9 +266,10 @@ function MenuLink({ item, pathname, count = 0, onNavigate }) {
 /** Розділи групами: з назвою — назва над пунктами, без назви — лінія; порожньої групи немає. */
 function MenuGroups({ groups, pathname, badge, onNavigate, line = false }) {
   return groups.map((group, i) => (
+    // згорнута панель виїхала — лінії немає, лишається сама назва групи (власник 2026-12-18: «разделитель удали когда меню открыто»)
     // пункти групи — через 12px, як і від краю панелі до кнопок (власник 2026-12-03: «відступи між кнопками такі самі, як від країв,
     // як було»; «Чіткі групи» стискали до 2px); група з назвою чи після іншої — з лінією згори і 12px під нею
-    <div key={group.key} role={group.title ? 'group' : undefined} aria-label={group.title} className={cn('relative flex flex-col gap-3', (group.title || i > 0 || line) && 'border-t border-gs-line pt-3')}>
+    <div key={group.key} role={group.title ? 'group' : undefined} aria-label={group.title} className={cn('relative flex flex-col gap-3', (group.title || i > 0 || line) && 'border-t border-gs-line pt-3 [[data-compact]:not([data-thin])_&]:border-transparent')}>
       {group.title && (
         <div aria-hidden="true" className={cn(GROUP_TITLE, GROUP_ON_LINE)}>
           {group.title}
