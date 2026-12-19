@@ -12,8 +12,8 @@ import { startReceiptJobs } from '@/lib/receipt-jobs'
 import '@/lib/desktop-update'
 // ширина смуги прокрутки цього пристрою → --scrollbar (рівні поля у вікнах, components/ui/dialog)
 import { measureScrollbar } from '@/lib/scrollbar-width'
-// шрифт інтерфейсу — Inter (кирилиця включно)
-import '@fontsource-variable/inter'
+// шрифт інтерфейсу — Inter (кирилиця включно); свої метрики — текст по оптичному центру рядка (src/inter.css)
+import '@/inter.css'
 // перевірка форм (zod) — без генерування коду рядком: сайт має обов’язкову CSP без 'unsafe-eval' (аудит 2026-12-08)
 import { config as zodConfig } from 'zod'
 import { StrictMode } from 'react'
