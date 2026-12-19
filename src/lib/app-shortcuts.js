@@ -5,6 +5,7 @@
  */
 import { can, soloOf } from '@/lib/networks'
 import { canSuppliers } from '@/lib/suppliers'
+import { canSeePartners } from '@/lib/customer-debts'
 import { createDraft, getStockDocsSnapshot } from '@/lib/stock-docs'
 import { getCurrentUser } from '@/lib/auth'
 import { formatShortName } from '@/lib/user-name'
@@ -37,7 +38,7 @@ export function shortcutPath(networks, go) {
   const place = placeOf(network)
   const home = homeOf(network, place?.kind === 'stores' ? place.id : null)
   if (go === 'sale') return place?.kind === 'stores' ? salePath(network.id, place.id) : networkSalePath(network.id)
-  if (go === 'suppliers') return canSuppliers(network) ? suppliersPath(network.id) : home
+  if (go === 'suppliers') return canSuppliers(network) || canSeePartners(network) ? suppliersPath(network.id) : home
   if (go === 'receipt') {
     // магазин ще не вибрано (кілька точок) — «Облік» мережі: там «Створити документ» → «Прихід» спитає, де
     if (!place) return networkStockPath(network.id)
