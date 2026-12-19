@@ -111,7 +111,7 @@ export function formatPhone(digits) {
 export const isFullPhone = (digits) => /^0\d{9}$/.test(digits)
 
 /** «+38 067 123 45 67». */
-export const phoneLabel = (digits) => `+38 ${formatPhone(digits)}`
+export const phoneLabel = (digits) => (digits ? `+38 ${formatPhone(digits)}` : '')
 
 // партнер (ФОП, компанія) може бути без імені контактної особи — тоді його назва
 export const customerName = (c) => [c?.firstName, c?.lastName].filter(Boolean).join(' ') || String(c?.legalName ?? '').trim()
@@ -211,12 +211,13 @@ function cleanFields(all, current, { kind, phone, firstName, lastName, note, dis
   // тип (власник 2026-12-18): покупець з каси чи партнер — ФОП / компанія з договором
   const partner = (kind ?? current?.kind) === 'partner'
   const digits = phoneDigits(phone)
-  if (!isFullPhone(digits)) throw new CustomerError('Введіть номер телефону повністю', { code: 'BAD_PHONE', field: 'phone' })
+  // у контрагента-підприємця телефон необов’язковий, як у постачальника (одна картка «Контрагент», власник 2026-12-19)
+  if ((!partner || digits) && !isFullPhone(digits)) throw new CustomerError('Введіть номер телефону повністю', { code: 'BAD_PHONE', field: 'phone' })
   const first = String(firstName ?? '').trim().slice(0, 60)
   const legal = String(legalName ?? current?.legalName ?? '').trim().slice(0, 200)
   if (partner && !legal) throw new CustomerError('Введіть назву партнера', { code: 'NO_NAME', field: 'legalName' })
   if (!partner && !first) throw new CustomerError('Введіть ім’я покупця', { code: 'NO_NAME', field: 'firstName' })
-  if (all.some((c) => c.id !== current?.id && c.networkId === current.networkId && c.phone === digits)) {
+  if (digits && all.some((c) => c.id !== current?.id && c.networkId === current.networkId && c.phone === digits)) {
     throw new CustomerError('Покупець із таким номером уже є', { code: 'EXISTS', field: 'phone' })
   }
   const pct = String(discount ?? '').trim() === '' ? 0 : Number(String(discount).replace(',', '.'))
