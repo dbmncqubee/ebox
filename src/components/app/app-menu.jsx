@@ -242,14 +242,16 @@ function useMenuSearch(input) {
 /* ---------- частини ---------- */
 
 // назва групи — 12px звичайними літерами, сірим; над групою — тонка лінія (вигляд «1 · Чіткі групи», рішення власника 2026-12-03)
-const GROUP_TITLE = 'flex h-8 shrink-0 items-end px-3.5 pb-1 group-data-[compact]/menu:px-3 text-2xs font-bold tracking-wider text-muted-foreground uppercase'
+// від назви до пункту над нею й під нею — однаково, 12px, як між пунктами (власник 2026-12-19: «отступы от категорий до елементов
+// сделай со всех сторон одинаковые»): рядок 12px заввишки, без власних полів
+const GROUP_TITLE = 'flex h-3 shrink-0 items-center px-3.5 group-data-[compact]/menu:px-3 text-2xs leading-none font-bold tracking-wider text-muted-foreground uppercase'
 
 // згорнута панель (data-thin): назви не видно (місця немає), але читач екрана їх чує. data-compact — той самий режим, і коли панель
 // виїхала: поле ліворуч 12px, а не 14 — значки стоять рівно там, де були
-// назва групи в режимі значків — не окремим рядком (у згорнутій на її місці була б порожнеча, власник 2026-12-17), а на лінії над
-// групою, як підпис рамки: висоти не забирає, тож значки не зсуваються, коли панель виїжджає; у згорнутій її немає зовсім
+// назва групи в режимі значків стоїть на місці лінії між групами (у згорнутій замість неї — лінія посередині рядка), тож значки не
+// зсуваються, коли панель виїжджає (власник 2026-12-17), а від назви до пунктів — по 12px згори й знизу
 const GROUP_ON_LINE =
-  'group-data-[compact]/menu:absolute group-data-[compact]/menu:-top-px group-data-[compact]/menu:left-0 group-data-[compact]/menu:h-auto group-data-[compact]/menu:-translate-y-1/2 group-data-[compact]/menu:bg-sidebar group-data-[compact]/menu:pb-0 group-data-[compact]/menu:pl-0 group-data-[compact]/menu:pr-2 group-data-[compact]/menu:leading-none group-data-[thin]/menu:hidden'
+  'group-data-[compact]/menu:absolute group-data-[compact]/menu:inset-x-0 group-data-[compact]/menu:top-0 group-data-[thin]/menu:overflow-hidden group-data-[thin]/menu:text-transparent group-data-[thin]/menu:before:absolute group-data-[thin]/menu:before:inset-x-0 group-data-[thin]/menu:before:top-1/2 group-data-[thin]/menu:before:h-px group-data-[thin]/menu:before:bg-gs-line'
 const THIN_HIDE = 'group-data-[thin]/menu:sr-only'
 
 function MenuLink({ item, pathname, count = 0, onNavigate }) {
@@ -271,7 +273,7 @@ function MenuGroups({ groups, pathname, badge, onNavigate, line = false }) {
     // згорнута панель виїхала — лінії немає, лишається сама назва групи (власник 2026-12-18: «разделитель удали когда меню открыто»)
     // пункти групи — через 12px, як і від краю панелі до кнопок (власник 2026-12-03: «відступи між кнопками такі самі, як від країв,
     // як було»; «Чіткі групи» стискали до 2px); група з назвою чи після іншої — з лінією згори і 12px під нею
-    <div key={group.key} role={group.title ? 'group' : undefined} aria-label={group.title} className={cn('relative flex flex-col gap-3', (group.title || i > 0 || line) && 'border-t border-gs-line pt-3 [[data-compact]:not([data-thin])_&]:border-transparent')}>
+    <div key={group.key} role={group.title ? 'group' : undefined} aria-label={group.title} className={cn('relative flex flex-col gap-3', group.title ? 'border-t border-gs-line pt-3 group-data-[compact]/menu:border-t-0 group-data-[compact]/menu:pt-6' : (i > 0 || line) && 'border-t border-gs-line pt-3 [[data-compact]:not([data-thin])_&]:border-transparent')}>
       {group.title && (
         <div aria-hidden="true" className={cn(GROUP_TITLE, GROUP_ON_LINE)}>
           {group.title}
@@ -875,7 +877,8 @@ const PHONE_ROW =
 // кнопки — прямо на шторці, без панелей-карток (власник 2026-12-10: «удали кнопки из панелей они сразу должны быть на окне
 // меню … оставь группы кнопок мережа продаж»): від краю шторки 12px і між кнопками 12px; групи — підписом над кнопками
 const PHONE_LIST = 'flex flex-col gap-3 text-card-foreground'
-const PHONE_LABEL = 'px-3.5 text-2xs font-bold tracking-wider text-muted-foreground uppercase'
+// назва групи — рядок 12px: від неї до пунктів згори й знизу однаково (власник 2026-12-19)
+const PHONE_LABEL = 'flex h-3 items-center px-3.5 text-2xs leading-none font-bold tracking-wider text-muted-foreground uppercase'
 
 function PhoneLink({ to, icon, label, sub, current, count = 0, onNavigate }) {
   return (
@@ -967,7 +970,7 @@ function PhoneMore({ more, badge, pathname, onNavigate }) {
       </div>
       {more.map((group) => (
         <div key={group.key} role={group.title ? 'group' : undefined} aria-label={group.title} className="flex flex-col gap-3">
-          {group.title && <div className={cn(PHONE_LABEL, 'pt-1')}>{group.title}</div>}
+          {group.title && <div className={PHONE_LABEL}>{group.title}</div>}
           <div className={PHONE_LIST}>
             {group.items.map((item) => (
               <PhoneLink key={item.key} to={item.to} icon={<item.icon aria-hidden="true" />} label={item.label} current={isCurrent(pathname, item)} count={badge(item)} onNavigate={onNavigate} />
