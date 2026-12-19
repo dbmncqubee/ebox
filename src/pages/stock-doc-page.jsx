@@ -3,7 +3,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternal
 import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { hasProductCode, productsByCode } from '@/lib/barcode'
-import { ArrowLeftRight, Check, ChevronLeft, CircleAlert, ListPlus, PackageOpen, PackagePlus, Plus, Send, Store, Tag, Warehouse, X } from 'lucide-react'
+import { ArrowLeftRight, ArrowRight, Check, ChevronLeft, CircleAlert, ListPlus, PackageOpen, PackagePlus, Plus, Send, Store, Tag, Warehouse, X } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -128,6 +128,8 @@ export function StockDocPage({ kind = 'stores' }) {
   const labelsAfter = useRef(false)
   const [rejecting, setRejecting] = useState(false)
   const [bulk, setBulk] = useState(false)
+  // видаткова накладна в два кроки, як кошик → «Оплата» на касі (власник 2026-12-19, варіант А): покупець і товари → оплата
+  const [payStep, setPayStep] = useState(false)
   // видаткова накладна: покупці й їхні оплати — борг, ліміт
   const customers = useCustomers()
   const customerMoney = useCustomerMoney()
@@ -356,6 +358,9 @@ export function StockDocPage({ kind = 'stores' }) {
     : receiving
       ? false
       : !doc.lines.some((l) => l.quantity > 0) || (mode === 'send' && !doc.toId) || (mode === 'request' && !doc.fromId)
+  // крок «Оплата» — лише коли є що оплачувати: покупець обраний, товар із кількістю й ціною
+  const goodsReady = sale && Boolean(doc.customerId) && doc.lines.some((l) => l.quantity > 0) && !doc.lines.some((l) => l.quantity > 0 && l.price == null)
+  const onPay = payStep && goodsReady
   const actionLabel = { send: 'Відправити', request: 'Надіслати запит', approve: 'Відправити', receive: 'Прийняти' }[mode] ?? 'Провести'
   const ActionIcon = mode === 'request' || mode === 'send' || mode === 'approve' ? Send : Check
   // власна чернетка (не чужий запит і не прийом переміщення) — її можна видалити
@@ -377,6 +382,7 @@ export function StockDocPage({ kind = 'stores' }) {
       )}
       {sale ? (
         <SaleHeader
+          step={onPay ? 'pay' : 'goods'}
           doc={doc}
           network={network}
           buyer={buyer}
@@ -401,7 +407,7 @@ export function StockDocPage({ kind = 'stores' }) {
       ) : (
         <DocHeader doc={doc} network={network} docs={docs} onChange={save} />
       )}
-      {doc.lines.length === 0 ? (
+      {onPay ? null : doc.lines.length === 0 ? (
         <EmptyState icon={PackageOpen} title={inventory ? 'Скануйте або оберіть товари' : 'Додайте товари'} />
       ) : (
         <ListBox as="ul" aria-label="Позиції документа">
@@ -459,7 +465,7 @@ export function StockDocPage({ kind = 'stores' }) {
             </span>
           </div>
         )}
-        {sale && credit && debtNow > 0 && (
+        {onPay && credit && debtNow > 0 && (
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm text-muted-foreground">Борг стане</span>
             <span className={cn('text-sm font-medium tabular-nums', credit.reason === 'limit' && 'text-destructive')}>{formatUah(credit.after)}</span>
@@ -474,7 +480,14 @@ export function StockDocPage({ kind = 'stores' }) {
             <PanelIconButton label="Відхилити" icon={X} aria-haspopup="dialog" onClick={() => setRejecting(true)} />
           )}
           {/* головна дія — кнопкою з текстом на всю ширину (рішення власника 2026-11-17: галочку в куті не помічали) */}
-          {canPost && (
+          {/* видаткова, крок 1 — «Далі — оплата» (провести — лише з кроку «Оплата») */}
+          {canPost && sale && !onPay && (
+            <Button type="button" size="xl" className="flex-1" disabled={!goodsReady} onClick={() => setPayStep(true)}>
+              Далі — оплата
+              <ArrowRight aria-hidden="true" />
+            </Button>
+          )}
+          {canPost && (!sale || onPay) && (
             <Button type="button" size="xl" className="flex-1" aria-haspopup="dialog" disabled={blocked} onClick={() => setPosting(true)}>
               <ActionIcon aria-hidden="true" />
               {mode ? actionLabel : (POST_LABELS[doc.type] ?? actionLabel)}
@@ -492,7 +505,9 @@ export function StockDocPage({ kind = 'stores' }) {
         <SidePanel
           open={wide || panelOpen}
           onOpenChange={setPanelOpen}
-          title={panelTitle}
+          title={onPay ? 'Оплата' : panelTitle}
+          onBack={onPay ? () => setPayStep(false) : undefined}
+          backLabel="Назад до товарів"
           closable={!wide}
           footer={panelFooter}
         >
@@ -901,11 +916,12 @@ function DocHeader({ doc, network, docs, onChange }) {
 const dueText = (day) => new Date(`${day}T12:00:00`).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' })
 
 /**
- * Шапка видаткової накладної (власник 2026-12-18, варіант Б): Покупець (ціни, борг і умови під полем; ціни — лише з картки партнера,
- * вибору тут немає) → Оплата (у борг — лише з «Можна в борг» у покупця) → «Оплатити до». Не можна в борг, прострочено
- * при «Стоп», більше ліміту — пояснення над підсумком (понад ліміт проводить лише власник).
+ * Шапка видаткової накладної (власник 2026-12-18, варіант Б; з 2026-12-19 — два кроки, варіант А, як кошик → «Оплата» на касі).
+ * Крок 1 (step 'goods'): Покупець (ціни, борг і умови під полем; ціни — лише з картки партнера, вибору тут немає), товари — під ним.
+ * Крок 2 (step 'pay'): коротко, що проводимо → Оплата (у борг — лише з «Можна в борг» у покупця) → «Оплатити до». Не можна в борг,
+ * прострочено при «Стоп», більше ліміту — пояснення над підсумком (понад ліміт проводить лише власник).
  */
-function SaleHeader({ doc, network, buyer, ledger, credit, onChange, onPick }) {
+function SaleHeader({ step, doc, network, buyer, ledger, credit, onChange, onPick }) {
   const terms = buyer ? wholesaleOf(buyer) : null
   const payment = doc.payment ?? { mode: 'paid' }
   const owner = Boolean(network.access?.isOwner)
@@ -927,13 +943,32 @@ function SaleHeader({ doc, network, buyer, ledger, credit, onChange, onPick }) {
           limit: `Борг стане ${formatUah(credit.after)} — більше ліміту ${formatUah(credit.limit)}. ${owner ? 'Ви власник — провести можна.' : 'Провести може лише власник.'}`,
         }[credit.reason]
       : null
-  return (
-    <div className="flex flex-col gap-3">
+  // крок 1: лише покупець (товари — під ним); крок 2 «Оплата»: коротко, що проводимо, → оплата → «Оплатити до»
+  if (step === 'goods')
+    return (
       <div className="flex min-w-0 flex-col gap-2">
         <Label htmlFor="doc-customer">Покупець</Label>
         <BuyerField id="doc-customer" network={network} value={{ id: doc.customerId ?? null, name: doc.customer }} onChange={onPick} />
         <p className={cn('text-sm', ledger?.overdue > 0 ? 'text-destructive' : 'text-muted-foreground')}>{status}</p>
       </div>
+    )
+  const rows = [
+    ['Покупець', doc.customer],
+    ['Ціни', pricesText(terms)],
+    ['Борг зараз', ledger?.debt > 0 ? formatUah(ledger.debt) : 'немає'],
+    ledger?.overdue > 0 && ['Прострочено', formatUah(ledger.overdue)],
+  ].filter(Boolean)
+  return (
+    <div className="flex flex-col gap-3">
+      {/* рядки — як підсумок унизу панелі: «підпис → значення», через 8px */}
+      <dl className="flex flex-col gap-2 text-sm">
+        {rows.map(([term, value]) => (
+          <div key={term} className="flex items-center justify-between gap-4">
+            <dt className="text-muted-foreground">{term}</dt>
+            <dd className={cn('min-w-0 text-right font-medium break-words', term === 'Прострочено' && 'text-destructive')}>{value}</dd>
+          </div>
+        ))}
+      </dl>
       <div className="flex flex-col gap-2">
         <PaymentFields doc={doc} currencies={network.currencies ?? []} allowDebt={Boolean(terms?.credit)} onChange={(patch) => onChange(patch.payment?.mode === 'paid' ? { ...patch, dueDate: null } : { ...patch, dueDate: doc.dueDate ?? addDays(terms?.days ?? 14) })} />
         {/* оплата готівкою чи карткою за накладну — ще й фіскальний чек (ПРРО) */}
