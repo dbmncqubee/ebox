@@ -12,5 +12,10 @@
     { "src": "/app-icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/app-icon-512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "/app-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Продаж", "short_name": "Продаж", "description": "Відкрити касу", "url": "/#/?go=sale", "icons": [{ "src": "/shortcut-sale.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Прихід", "short_name": "Прихід", "description": "Новий прихід товару", "url": "/#/?go=receipt", "icons": [{ "src": "/shortcut-receipt.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Борги", "short_name": "Борги", "description": "Борги постачальникам", "url": "/#/?go=suppliers", "icons": [{ "src": "/shortcut-debts.png", "sizes": "192x192", "type": "image/png" }] }
   ]
 }

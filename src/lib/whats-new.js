@@ -19,6 +19,14 @@ export const WHERE = {
 
 export const WHATS_NEW = [
   {
+    id: '2026-12-19-app-shortcuts',
+    date: '2026-12-19',
+    where: 'all',
+    icon: Zap,
+    title: 'Ярлики на значку EBox',
+    text: 'Затисніть значок EBox на телефоні Android (або натисніть правою кнопкою, якщо EBox встановлено з Chrome) — «Продаж», «Прихід» і «Борги» відкриваються одразу. На iPhone і комп’ютері на значку видно число сповіщень.',
+  },
+  {
     id: '2026-12-18-common-specs',
     date: '2026-12-18',
     where: 'all',
