@@ -253,11 +253,10 @@ function KeyForm({ user, onDone }) {
 }
 
 /**
- * Поля ключа — «Хто видав ключ» → «Файл ключа» → «Пароль ключа» → кнопка праворуч. Спільна для організації й ключа касира
- * (components/account/cashier-key-tab.jsx, pages/cashier-key-page.jsx). onSave({ file, password, ca }) — зберегти (помилки
- * KepError з field — під полем); onDone — після збереження.
+ * Поля ключа організації — «Хто видав ключ» → «Файл ключа» → «Пароль ключа» → кнопка праворуч. onSave({ file, password, ca }) —
+ * зберегти (помилки KepError з field — під полем); onDone — після збереження.
  */
-export function KepKeyForm({ id, onSave, onDone, submitLabel = 'Додати організацію', status, inline = false }) {
+function KepKeyForm({ id, onSave, onDone, inline = false }) {
   const formId = id
   const [ca, setCa] = useState('')
   const [cas, setCas] = useState([])
@@ -370,7 +369,7 @@ export function KepKeyForm({ id, onSave, onDone, submitLabel = 'Додати о�
           form={formId}
           inline={inline}
           status={
-            status ?? <>
+            <>
               {/* лише головне (власник 2026-12-09: «текст очень длинный сократи») */}
               Ключ зберігається зашифрованим і підписує лише чеки.{' '}
               <a href={legalUrl('terms') + '#kep'} target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-4">
@@ -381,7 +380,7 @@ export function KepKeyForm({ id, onSave, onDone, submitLabel = 'Додати о�
         >
           <Button type="submit" disabled={saving}>
             {saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : <FileUp aria-hidden="true" />}
-            {saving ? 'Перевіряємо ключ…' : submitLabel}
+            {saving ? 'Перевіряємо ключ…' : 'Додати організацію'}
           </Button>
         </ActionRow>
       </FormBox>

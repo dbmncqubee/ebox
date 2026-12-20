@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  Boxes, CalendarDays, Check, ClipboardList, Clock, Contact, CopyPlus, Eye, History, KeyRound, Loader2, MapPin, Network, Package, Receipt, Settings, Settings2, ShoppingCart, Store, Truck, UserCog, UserMinus, Users, Warehouse,
+  Boxes, CalendarDays, Check, ClipboardList, Clock, Contact, CopyPlus, Eye, History, Loader2, MapPin, Network, Package, Receipt, Settings, Settings2, ShoppingCart, Store, Truck, UserCog, UserMinus, Users, Warehouse,
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -26,7 +26,6 @@ import { NoteRow } from '@/components/list-box'
 import { SettingsDialog, SettingsLayout } from '@/components/settings-dialog'
 import { PAGE } from '@/components/networks/settings-blocks'
 import { MenuPreview } from '@/components/networks/menu-preview'
-import { CashierKeyTab, useCashierKeys } from '@/components/networks/cashier-key-tab'
 import { RolesDialog } from '@/components/networks/roles-dialog'
 import { useAuth } from '@/hooks/use-auth'
 import { setMemberStatus } from '@/lib/members'
@@ -104,9 +103,6 @@ function MemberEditor({ network, member, staffMember, onClose }) {
     })
   // робочий час людини змінює лише власник (сервер інших не приймає — server/access.js mergeNetwork)
   const withHours = staffMember && Boolean(network.access?.isOwner)
-  // «Ключ касира» — лише власник і лише працівник (не власник мережі)
-  const withKey = withHours && member.id !== network.ownerId
-  const [cashierKeys, reloadKeys] = useCashierKeys(network.id, withKey)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const dirty = !sameRules(draft, initial)
@@ -314,14 +310,6 @@ function MemberEditor({ network, member, staffMember, onClose }) {
           </div>
         </div>
       ),
-    },
-    withKey && {
-      value: 'key',
-      group: solo ? undefined : 'Мережа',
-      label: 'Ключ касира',
-      icon: KeyRound,
-      keywords: ['кеп', 'ключ', 'касир', 'від імені', 'чек'],
-      content: <CashierKeyTab network={network} person={member} name={name} data={cashierKeys} onChanged={reloadKeys} />,
     },
     {
       value: 'preview',

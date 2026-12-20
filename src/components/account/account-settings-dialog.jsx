@@ -1,13 +1,12 @@
 import { lazy, useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BellRing, FileKey, Info, KeyRound, LogOut, MonitorCog, Palette, ShieldCheck, UserRound, Volume2 } from 'lucide-react'
+import { BellRing, FileKey, Info, LogOut, MonitorCog, Palette, ShieldCheck, UserRound, Volume2 } from 'lucide-react'
 
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 // вкладки вантажаться, коли їх уперше відкрили (швидший старт програми; components/settings-dialog.jsx — Suspense)
 const named = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })))
 const AppearanceTab = named(() => import('@/components/account/appearance-tab'), 'AppearanceTab')
 const KepTab = named(() => import('@/components/account/kep-tab'), 'KepTab')
-const CashierKeyTab = named(() => import('@/components/account/cashier-key-tab'), 'CashierKeyTab')
 const NotificationsTab = named(() => import('@/components/account/notifications-tab'), 'NotificationsTab')
 const ProfileTab = named(() => import('@/components/account/profile-tab'), 'ProfileTab')
 const SecurityTab = named(() => import('@/components/account/security-tab'), 'SecurityTab')
@@ -18,7 +17,6 @@ const AboutTab = named(() => import('@/components/account/about-tab'), 'AboutTab
 const isDesktop = () => typeof window !== 'undefined' && typeof window.ebox?.system?.get === 'function'
 import { SettingsDialog, SettingsLayout } from '@/components/settings-dialog'
 import { CountBadge } from '@/components/count-badge'
-import { useMyCashierKey } from '@/lib/cashier-keys'
 import { useSettingsDots } from '@/hooks/use-notifications'
 import { useAuth } from '@/hooks/use-auth'
 import { AccountSettingsContext } from '@/lib/account-settings-context'
@@ -58,10 +56,7 @@ export function AccountSettingsProvider({ children }) {
     setOpen(false)
     navigate('/', { replace: true })
   })
-  // ключ касира (працівник): вкладка — поки власник просить ключ або ключ уже є; запит чекає — червона крапка
-  const cashierKey = useMyCashierKey()
-  const keyAsked = cashierKey.requests.length
-  // справа на вкладці (ключ касира, оновлення) — червона крапка біля її назви, і коли сповіщення сховали
+  // справа на вкладці (оновлення) — червона крапка біля її назви, і коли сповіщення сховали
   const dots = useSettingsDots().tabs
   const withDots = (tabs) => tabs.map((t) => (dots[t.value] && !t.badge ? { ...t, badge: <CountBadge count={dots[t.value]} dot className="static ml-auto ring-0" /> } : t))
 
@@ -116,18 +111,6 @@ export function AccountSettingsProvider({ children }) {
                 icon: BellRing,
                 content: <NotificationsTab />,
               },
-              ...(user.staffOf && (keyAsked || cashierKey.key)
-                ? [
-                    {
-                      value: 'cashier-key',
-                      group: 'Обліковий запис',
-                      label: 'Ключ касира',
-                      keywords: ['ключ', 'КЕП', 'касир', 'підпис', 'РНОКПП', 'ДПС'],
-                      icon: KeyRound,
-                      content: <CashierKeyTab />,
-                    },
-                  ]
-                : []),
               // організації (один ключ КЕП = одна організація) — лише власник бізнесу (рішення власника 2026-12-01); у працівника вкладки немає
               ...(user.staffOf
                 ? []

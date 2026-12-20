@@ -2,7 +2,7 @@ import { plural } from '@/lib/plural'
 import { cn } from '@/lib/utils'
 import { useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowDownToLine, ArrowUpFromLine, Bell, CalendarDays, Check, ChevronRight, Download, KeyRound, RefreshCw, RotateCw, Send, Sparkles, TriangleAlert, UserCheck, X } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, Bell, CalendarDays, Check, ChevronRight, Download, RefreshCw, RotateCw, Send, Sparkles, TriangleAlert, UserCheck, X } from 'lucide-react'
 
 import { PanelIconButton } from '@/components/panel-icon-button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -32,7 +32,6 @@ const ICONS = {
   'staff-request': UserCheck,
   'workplace-request': UserCheck,
   'workplace-outside': TriangleAlert,
-  'cashier-key': KeyRound,
   'sync-rejected': TriangleAlert,
   shift: CalendarDays,
 }
@@ -62,15 +61,6 @@ const subscribe = (listener) => {
  */
 const docPlace = (n) => `${locationStockPath(n.networkId, n.locationKind, n.locationId)}?doc=${n.docId}`
 const ACTIONS = {
-  // власник просить ключ касира — «Налаштування» → «Ключ касира» (там «Хто видав ключ» → файл → пароль)
-  'cashier-key': [
-    {
-      key: 'add',
-      label: 'Додати ключ',
-      icon: KeyRound,
-      run: async () => ({ notice: null, to: null, settingsTab: 'cashier-key' }),
-    },
-  ],
   // працівник просить продавати сьогодні в іншому магазині: «Відхилити» → «Дозволити на сьогодні»
   'workplace-request': [
     {
@@ -304,11 +294,10 @@ export function NotificationsDialog() {
                   if (n.settingsTab) openAccountSettings(n.settingsTab)
                   else if (n.to) navigate(n.to)
                 }}
-                onDone={(to, settingsTab) => {
-                  if (!to && !settingsTab) return
+                onDone={(to) => {
+                  if (!to) return
                   setOpen(false)
-                  if (settingsTab) openAccountSettings(settingsTab)
-                  else navigate(to)
+                  navigate(to)
                 }}
               />
             ))}
@@ -332,11 +321,11 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
     setBusy(action.key)
     setError('')
     try {
-      const { notice, to, settingsTab } = await action.run(n)
+      const { notice, to } = await action.run(n)
       // переносимо туди, де документ тепер (або сторінка мережі); лишаємось у вікні — кнопки знову доступні
       // (оновлення: «Завантажити» → смуга → «Перезапустити» одразу, без повторного відкриття вікна)
       setBusy(null)
-      onDone(to, settingsTab)
+      onDone(to)
       // після закриття вікна — «що сталося і де це»; вікно лишилось відкритим — не показуємо (рядок і так зник)
       if (notice) showNotice(notice)
     } catch (err) {

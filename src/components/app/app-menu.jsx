@@ -455,7 +455,7 @@ const ICON_BUTTON = cn(buttonVariants({ variant: 'secondary', size: 'icon' }), '
 /** Шестерня внизу — лише налаштування самої людини (рішення власника 2026-11-25). */
 function SettingsButton({ onNavigate, className, side = 'top', row = false }) {
   const openAccountSettings = useAccountSettings()
-  // справа в налаштуваннях (ключ касира, оновлення програми) — червона крапка, поки не зроблено (і коли сповіщення сховали)
+  // справа в налаштуваннях (оновлення програми) — червона крапка, поки не зроблено (і коли сповіщення сховали)
   const { total: dots, first } = useSettingsDots()
   const label = dots ? 'Мої налаштування · є що зробити' : 'Мої налаштування'
   const open = () => {
@@ -1017,7 +1017,7 @@ export function MobileTabBar() {
   const more = groups.map((g) => ({ ...g, items: g.items.filter((x) => moreItems.includes(x)) })).filter((g) => g.items.length)
   const moreActive = moreOpen || moreItems.some((item) => isCurrent(pathname, item))
   // крапка на «Ще» — і нові сповіщення (дзвіночка вгорі екрана на телефоні більше немає)
-  // і справи в «Налаштуваннях» (ключ касира) — рядок «Налаштування» в «Ще» теж з крапкою
+  // і справи в «Налаштуваннях» (оновлення) — рядок «Налаштування» в «Ще» теж з крапкою
   const moreCount = moreItems.reduce((n, item) => n + badge(item), 0) + notes.length + settingsDots
   // Смуга — «пігулка» над краєм екрана: у світлій темі біла з тонкою рамкою, як картки (власник 2026-12-09: варіант A),
   // рамка — від shadow-gs-menu (index.css); у темній — як була (#1c1c1f); вибраний пункт — акцентна «пігулка».

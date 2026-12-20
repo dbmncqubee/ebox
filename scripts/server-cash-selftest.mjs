@@ -1102,30 +1102,11 @@ try {
   await assert.rejects(api(nokey.token, 'POST', '/api/cash/open', base), (e) => e.code === 'NO_DPS' && /ключа КЕП/.test(e.message))
   ok('у касира каси немає ключа КЕП в EBox — зміна не відкривається, видно чому')
 
-  // свій ключ касира (власник 2026-12-10): працівник завантажив свій ключ, власник вибрав «від свого ключа» — зміна від його імені
-  const withAccess = (access) => ({ ...network, cashRegisters: [kasa1('owner')], prro: { ...network.prro, units: network.prro.units.map((u) => ({ ...u, registrars: u.registrars.map((r) => ({ ...r, ...(access ? { access } : {}) })) })) } })
-  await push(owner.token, put('networks', { ...withAccess({ 'cashier-2223334445': true }), ownKeySigners: [other.user.id, 'stranger'] }))
-  const ownSt = await api(other.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s1`)
-  assert.equal(ownSt.registers[0].cashier.cashierId, 'cashier-2223334445')
-  assert.equal(ownSt.registers[0].cashier.fiscal, true)
-  const ownShift = await api(other.token, 'POST', '/api/cash/open', base)
-  assert.equal(ownShift.shift.cashierId, 'cashier-2223334445')
-  assert.equal(ownShift.shift.signerId, `${other.user.id}|2223334445`)
-  const ownSale = await api(other.token, 'POST', '/api/cash/receipt', { ...base, receipt: receipt(12, 2) })
-  assert.ok(ownSale.receipt.fiscalNumber)
-  await api(other.token, 'POST', '/api/cash/close', base)
-  const others = await api(nokey.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s1`)
-  assert.equal(others.registers[0].cashier.cashierId, 'owner')
-  ok('свій ключ касира: зміна й чек від його імені; інші — від касира каси')
-  // ДПС сказала, що на ПРРО каси цього касира немає (чи ще не перевіряла) — касир каси
-  await push(owner.token, put('networks', { ...withAccess({ 'cashier-2223334445': false }), ownKeySigners: [other.user.id] }))
-  assert.equal((await api(other.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s1`)).registers[0].cashier.cashierId, 'owner')
-  await push(owner.token, put('networks', { ...withAccess(null), ownKeySigners: [other.user.id] }))
-  assert.equal((await api(other.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s1`)).registers[0].cashier.cashierId, 'owner')
-  // власник не вибрав «від свого ключа» — касир каси
-  await push(owner.token, put('networks', { ...withAccess({ 'cashier-2223334445': true }), ownKeySigners: [] }))
-  assert.equal((await api(other.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s1`)).registers[0].cashier.cashierId, 'owner')
-  ok('касира немає на ПРРО каси, ДПС ще не перевіряла чи власник не вибрав — від касира каси')
+  // ключа касира більше немає (власник 2026-12-20): людина з ключем КЕП, але каса — від організації, — продає від касира каси
+  await push(owner.token, put('networks', { ...network, cashRegisters: [kasa1('owner')] }))
+  const plainSt = await api(other.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s1`)
+  assert.equal(plainSt.registers[0].cashier.cashierId, 'owner')
+  ok('свого ключа касира немає — від касира каси')
 
   /* ---------- зміна закривається сама; ключ зникає — спершу Z (власник 2026-12-12) ---------- */
   await push(owner.token, put('networks', { ...network, cashRegisters: [kasa1('cashier-2223334445')] }))

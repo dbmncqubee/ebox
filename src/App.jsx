@@ -34,7 +34,6 @@ const PAGE_LOADERS = {
   NetworkStockPage: () => import('@/pages/stock-page'),
   StockDocPage: () => import('@/pages/stock-doc-page'),
   JoinPage: () => import('@/pages/join-page'),
-  CashierKeyPage: () => import('@/pages/cashier-key-page'),
   ReportsPage: () => import('@/pages/reports-page'),
   SchedulePage: () => import('@/pages/schedule-page'),
   WhatsNewPage: () => import('@/pages/whats-new-page'),
@@ -98,7 +97,6 @@ const StockPage = page('StockPage')
 const NetworkStockPage = page('NetworkStockPage')
 const StockDocPage = page('StockDocPage')
 const JoinPage = page('JoinPage')
-const CashierKeyPage = page('CashierKeyPage')
 const ReportsPage = page('ReportsPage')
 const SchedulePage = page('SchedulePage')
 const WhatsNewPage = page('WhatsNewPage')
@@ -264,7 +262,6 @@ export default function App() {
         />
         {/* працівник за одноразовим посиланням від власника: задати пароль і увійти (і на пристрої з іншим профілем) */}
         <Route path="/join" element={<JoinPage />} />
-        <Route path="/cashier-key" element={<CashierKeyPage />} />
         {/* «Забули пароль?» і посилання з листів (власник 2026-12-08): і без входу, і з ним (токен — у #, у журнали не йде) */}
         <Route path="/forgot" element={<ForgotPage />} />
         <Route path="/reset/:token" element={<ResetPage />} />

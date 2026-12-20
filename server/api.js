@@ -16,8 +16,7 @@ import { ApiError } from './auth.js'
 import { hasDb, migrate } from './db.js'
 import * as sync from './sync.js'
 import { adoptLegacyUnits, dropNetworkFops, fops } from './fops.js'
-import * as cashierKeys from './cashier-keys.js'
-import { kepDelete, kepOrgs, kepPeople, kepSave, kepSync } from './kep.js'
+import { kepDelete, kepOrgs, kepSave, kepSync } from './kep.js'
 import { licenses } from './licenses.js'
 import * as cash from './cash.js'
 import { listJournal, unreadJournal } from './journal.js'
@@ -183,7 +182,7 @@ export async function handleApi(req, res, url) {
     // фото товару за id (sha256) — без входу, щоб <img> працював (server/photos.js)
     if (req.method === 'GET' && url.pathname.startsWith('/api/photos/')) return await sendPhoto(req, res, url.pathname.slice('/api/photos/'.length), CORS), true
     // без входу й не для <img> — 60 за хвилину з адреси: запрошення, звіти про помилки, CSP (аудит 2026-12-08)
-    if (['GET /api/members/invite', 'POST /api/members/join', 'POST /api/kep/link/info', 'POST /api/kep/link', 'POST /api/auth/verify', 'POST /api/auth/resend', 'POST /api/auth/forgot', 'POST /api/auth/reset/check', 'POST /api/auth/reset', 'POST /api/auth/email/undo', 'POST /api/client-errors', 'POST /api/client-errors/csp'].includes(route) && overLimit(`public:${ip}`, LIMITS.publicPerIp)) {
+    if (['GET /api/members/invite', 'POST /api/members/join', 'POST /api/auth/verify', 'POST /api/auth/resend', 'POST /api/auth/forgot', 'POST /api/auth/reset/check', 'POST /api/auth/reset', 'POST /api/auth/email/undo', 'POST /api/client-errors', 'POST /api/client-errors/csp'].includes(route) && overLimit(`public:${ip}`, LIMITS.publicPerIp)) {
       throw new ApiError(429, 'Забагато запитів. Спробуйте за хвилину.', { code: 'TOO_MANY_REQUESTS' })
     }
     // код з листа, «Забули пароль?», «Це був не я» (server/email-auth.js) — без входу; ліміти листів — server/outbox.js
@@ -196,9 +195,6 @@ export async function handleApi(req, res, url) {
     // посилання для нового працівника (без входу): хто він і куди кличуть → створити пароль (server/members.js)
     if (route === 'GET /api/members/invite') return send(res, 200, await members.inviteInfo(url.searchParams.get('token'))), true
     if (route === 'POST /api/members/join') return send(res, 200, await members.acceptInvite(await readBody(req, SMALL_BODY))), true
-    // ключ касира за посиланням з листа (без входу): касир сам вибирає файл і вводить пароль (server/cashier-keys.js)
-    if (route === 'POST /api/kep/link/info') return send(res, 200, await cashierKeys.linkInfo((await readBody(req, SMALL_BODY))?.token)), true
-    if (route === 'POST /api/kep/link') return send(res, 200, await cashierKeys.linkUpload(await readBody(req))), true
 
     // звіти про помилки з пристроїв — і до входу (вхід, якщо є, додаємо до звіту)
     if (route === 'POST /api/client-errors') {
@@ -327,12 +323,6 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/sync/push') return send(res, 200, await sync.push(who, await body())), true
     // ключ КЕП акаунта (зашифрований на сервері; файл і пароль — лише власнику)
     if (route === 'GET /api/kep/orgs') return send(res, 200, await kepOrgs(who)), true
-    if (route === 'GET /api/kep/people') return send(res, 200, await kepPeople(who, url)), true
-    // запит ключа касира (власник) і «Ключ касира» у налаштуваннях працівника (server/cashier-keys.js)
-    if (route === 'POST /api/kep/request') return send(res, 200, await cashierKeys.requestKey(who, await body(SMALL_BODY))), true
-    if (route === 'POST /api/kep/request/cancel') return send(res, 200, await cashierKeys.cancelRequest(who, await body(SMALL_BODY))), true
-    if (route === 'GET /api/kep/mine') return send(res, 200, await cashierKeys.myRequests(who)), true
-    if (route === 'POST /api/kep/mine') return send(res, 200, await cashierKeys.myUpload(who, await body())), true
     // каса на сервері (server/cash.js): зміни й чеки — сервер як єдиний «пристрій» ПРРО
     if (route === 'GET /api/cash/status') return send(res, 200, await cash.status(who, url)), true
     if (route === 'POST /api/cash/open') return send(res, 200, await cash.openShift(who, await body())), true

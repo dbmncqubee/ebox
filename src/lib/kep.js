@@ -256,10 +256,9 @@ export async function saveKepKey({ file, password, certFile, ca }) {
 }
 
 /**
- * Перевірити ключ на пристрої (пароль — бібліотекою ІІТ) і підготувати для сервера → { info, material, ca }. Спільне для
- * організації (saveKepKey) і ключа касира (lib/cashier-keys.js: за посиланням чи зі своєї вкладки).
+ * Перевірити ключ організації на пристрої (пароль — бібліотекою ІІТ) і підготувати для сервера (saveKepKey) → { info, material, ca }.
  */
-export async function prepareKepKey({ file, password, certFile, ca }) {
+async function prepareKepKey({ file, password, certFile, ca }) {
   if (!ca) throw new KepError('Оберіть, хто видав ключ', { code: 'CA_REQUIRED', field: 'ca' })
   validateKeyFile(file)
   if (!password) {

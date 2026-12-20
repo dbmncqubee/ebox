@@ -356,8 +356,7 @@ export async function acceptInvite(body) {
 /**
  * Прибрати людину з мережі (звільнили чи вийшла сама). Акаунт працівника ЦІЄЇ мережі (users.staff_of) — видаляємо цілком
  * (рішення власника 2026-12-01): входи, кошики, запити, ключ КЕП. Ім’я лишається в чеках і журналі (там записане текстом).
- * Ключ касира при звільненні видаляється повністю й у старих акаунтів (власник 2026-12-10: «при увольнение ключ тоже полностью
- * удаляется») — крім тих, у кого своя мережа: там цей ключ — ключ його власної організації.
+ * Ключ КЕП старого акаунта (не staff_of) теж видаляється — крім тих, у кого своя мережа: там це ключ його власної організації.
  */
 async function removeMember(network, userId, actorId) {
   // відкриті зміни, які підписує ключ цієї людини, — спершу закрити (потім ключа не буде, і каса стане; власник 2026-12-12)
@@ -366,11 +365,9 @@ async function removeMember(network, userId, actorId) {
   await updateNetwork(network.id, actorId, (fresh) => {
     const { [userId]: _p, ...memberPermissions } = fresh.memberPermissions ?? {}
     const { [userId]: _a, ...staffAccess } = fresh.staffAccess ?? {}
-    const ownKeySigners = (fresh.ownKeySigners ?? []).filter((id) => id !== userId)
-    return { ...fresh, memberIds: memberIdsOf(fresh).filter((id) => id !== userId), memberPermissions, staffAccess, ownKeySigners }
+    return { ...fresh, memberIds: memberIdsOf(fresh).filter((id) => id !== userId), memberPermissions, staffAccess }
   })
   await pool.query('DELETE FROM staff_requests WHERE staff_id = $1 AND network_id = $2', [userId, network.id])
-  await pool.query('DELETE FROM cashier_key_requests WHERE user_id = $1 AND network_id = $2', [userId, network.id])
   await pool.query('DELETE FROM day_requests WHERE user_id = $1 AND network_id = $2', [userId, network.id])
   await (await import('./shift-swaps.js')).forgetPerson(network, userId)
   forgetRestrictions(userId)

@@ -145,7 +145,6 @@ export function PeoplePage() {
   const selectedId = search.get('who') ?? ''
   const selected = people.find((p) => p.id === selectedId) ?? null
   const select = (id) => setSearch(id ? { who: id } : {}, { replace: true })
-  // «Ключ касира» — вкладка вікна «Доступ» (власник 2026-12-10, варіант B), не в панелі
   const trimmed = query.trim()
   const shown = trimmed ? people.filter((p) => smartMatch(trimmed, [p.name, p.person.email, roleOf(p), p.places, p.seen, p.sections])) : people
   const frameRef = useRef(null)
