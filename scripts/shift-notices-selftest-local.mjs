@@ -11,7 +11,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 
 import { seedMembers } from './selftest-members.mjs'
-import { changedDays, changeText, knownDay, scheduleOf, SHIFT_NOTICES_SCHEMA, staffNotice, teamNotice, tomorrowNotice } from '../server/shift-notices.js'
+import { changedDays, changeText, knownDay, scheduleOf, SHIFT_NOTICES_SCHEMA, staffNotice, tomorrowNotice } from '../server/shift-notices.js'
 import { isPushEndpoint } from '../server/push.js'
 import { addDays, clockIn } from '../src/lib/work-hours.js'
 
@@ -116,26 +116,21 @@ same('зміна через два місяці — теж', diff(own(), own({ '
 check('минулі дні — не зміна', changedDays({ '2026-12-13': 'off' }, { '2026-12-13': 'vacation' }, '2026-12-14').length === 0)
 check('новий день у кінці вікна — не зміна', changedDays({ '2026-12-14': 'off' }, { '2026-12-14': 'off', '2026-12-15': 'off' }, '2026-12-14').length === 0)
 
-/* власнику: хто завтра працює, чий графік змінено (понеділок → вівторок) */
+/* власнику: його зміна завтра, чий графік змінено (понеділок → вівторок) */
 const two = (a, b, extra = {}) => ({
   ...net({}, extra), memberIds: ['u', 'v'],
   memberPermissions: { u: { v: 2, network: {}, locations: { s1: SELL } }, v: { v: 2, network: {}, locations: { s2: SELL } } },
   staffAccess: { u: { hoursAt: { s1: WEEKDAYS }, ...a }, v: { hoursAt: { s2: WEEKDAYS }, ...b } },
 })
 const NAMES = new Map([['u', 'Лисенко О.'], ['v', 'Бондар І.']])
-const team = (n, day = '2026-12-14', who = 'boss') => {
-  const r = teamNotice([n], who, day, NAMES)
+// власнику — лише його власна зміна (власник 2026-12-19: «кто работает завтра не нужно … только если он сам работает»)
+const boss = (n, day = '2026-12-14') => {
+  const r = tomorrowNotice([n], 'boss', day)
   return r && [r.title, r.body]
 }
-const OFF_TUE = { dates: { '2026-12-15': { off: 'off' } } }
-same('власнику — хто завтра працює', team(two()), ['Завтра працюють: 2', 'Центр: Лисенко О. 09:00–18:00\nЗахід: Бондар І. 09:00–18:00'])
-same('магазини зачинено в суботу — мовчимо', team(two({}, {}, { hours: WEEKDAYS }), '2026-12-18'), null)
-same('призупинений не працює', team(two({}, { paused: true })), ['Завтра працюють: 1', 'Центр: Лисенко О. 09:00–18:00'])
-same('точних годин не знаємо — не лякаємо', team(net()), null)
-NAMES.set('boss', 'Коваленко О.')
-same('власник без свого графіка — не в списку', team(two({}, {}, { ownerId: 'boss' }))?.[0], 'Завтра працюють: 2')
-same('власник зі своїм графіком — у списку', team({ ...two(), staffAccess: { ...two().staffAccess, boss: { dates: { '2026-12-15': { shifts: [{ at: 's1', from: '10:00', to: '14:00' }] } } } } }), ['Завтра працюють: 3', 'Центр: Лисенко О. 09:00–18:00, Коваленко О. 10:00–14:00\nЗахід: Бондар І. 09:00–18:00'])
-same('чужа мережа — нічого', team(two(), undefined, 'інший'), null)
+same('власнику без свого графіка — нічого, навіть коли люди працюють', boss(two()), null)
+same('власник зі своїм графіком — «Завтра на роботу», де й о котрій', boss({ ...two(), memberIds: ['u', 'v', 'boss'], staffAccess: { ...two().staffAccess, boss: { dates: { '2026-12-15': { shifts: [{ at: 's1', from: '10:00', to: '14:00' }] } } } } }), ['Завтра на роботу', '10:00–14:00 · Центр'])
+same('власник завтра не працює — мовчимо (вихідних власнику не рахуємо)', boss({ ...two(), staffAccess: { ...two().staffAccess, boss: { dates: { '2026-12-14': { shifts: [{ at: 's1', from: '10:00', to: '14:00' }] }, '2026-12-15': { off: 'off' } } } } }), null)
 same('змінено графік однієї людини', staffNotice({ id: 'n1' }, [{ userId: 'u', day: '2026-12-17', text: 'Чт, 17 грудня: вихідний' }], NAMES), { title: 'Графік змінено: Лисенко О.', body: 'Чт, 17 грудня: вихідний', networkId: 'n1', person: 'u', day: '2026-12-17' })
 same('…і двох разом', staffNotice({ id: 'n1' }, [{ userId: 'u', day: '2026-12-18', text: 'А' }, { userId: 'v', day: '2026-12-17', text: 'Б' }], NAMES), { title: 'Графік змінено: 2 людини', body: 'Лисенко О. — А\nБондар І. — Б', networkId: 'n1', person: null, day: '2026-12-17' })
 
@@ -303,12 +298,11 @@ try {
   /* власник */
   check('власник не вмикав — нічого', (await noticesOf(owner)).length === 0)
   await enable(owner, '/o')
-  const ownerPush = () => to('/o')[0]?.message
-  check('власнику — хто завтра працює', (await until(() => to('/o').length)) && ownerPush().title === 'Завтра працюють: 2' && /^Центр: b Т\. 09:00–18:00, a Т\. 10:00–16:00$/.test(ownerPush().body) && ownerPush().tag === 'shift-team', ownerPush())
-  await sleep(900)
-  check('раз на вечір, працівникам — ні', to('/o').length === 1 && (await noticesOf(a)).every((n) => n.kind !== 'team') && (await noticesOf(owner)).length === 1, await noticesOf(owner))
+  await sleep(1500)
+  // власник 2026-12-19: «владельцу не нужно присылать уведомление кто работает завтра» — свого графіка немає, тож і пушу немає
+  check('власнику «хто завтра працює» — ні', to('/o').length === 0 && (await noticesOf(owner)).every((n) => n.kind !== 'team'), await noticesOf(owner))
   await setAccess({ [a.user.id]: access(A2), [b.user.id]: access({ [d2]: { off: 'vacation' }, [d3]: { off: 'off' } }) })
-  check('власник сам змінив графік — людині кажемо, йому ні', (await until(async () => (await noticesOf(b, 'changed')).length === 2)) && to('/o').length === 1 && (await noticesOf(owner, 'staff')).length === 0, await noticesOf(owner))
+  check('власник сам змінив графік — людині кажемо, йому ні', (await until(async () => (await noticesOf(b, 'changed')).length === 2)) && to('/o').length === 0 && (await noticesOf(owner, 'staff')).length === 0, await noticesOf(owner))
 
   /* запит на вихідний (server/day-requests.js): просить → погодити / відхилити / запропонувати інше → згода */
   const letters = async () => Number((await db.query('SELECT count(*) AS n FROM mail_outbox')).rows[0].n)

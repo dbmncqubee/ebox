@@ -5,9 +5,11 @@
  *   tomorrow — о 20:00 за Києвом напередодні зміни: «Завтра на роботу». Перед першим вихідним — один раз на всі поспіль: «Вихідні 19–20 грудня»
  *              і коли наступна зміна; посеред вихідних мовчимо, доки завтра не на роботу. Відпустка й «не працює» — так само;
  *   changed  — графік людини змінили: одразу (за 20 секунд після останньої правки — кілька днів поспіль ідуть одним повідомленням).
- * Власнику мережі — про його людей (і про нього самого, якщо задав собі графік):
- *   team     — о 20:00: хто завтра працює, о котрій і де;
+ * Власнику мережі (власник 2026-12-19: «владельцу не нужно присылать уведомление кто работает завтра только если он сам работает
+ * присылаем ему где и во сколько он работает также присылаем запросы если сотрудники подменяют друг-друга»):
+ *   tomorrow — лише коли сам завтра працює (задав собі графік): о котрій і де; про вихідні власнику не кажемо;
  *   staff    — чий графік змінено, якщо змінив не він сам (про власні правки не кажемо).
+ *   Списку «хто завтра працює» (team) більше немає — старі записи лишаються в дзвіночку, доки не застаріють.
  * Запити на вихідний (server/day-requests.js) — ask, offer, answer — ідуть тим самим каналом (tell), одразу.
  *
  * ЛИШЕ пуш на пристрій — листів про роботу чи графік немає (власник 2026-12-17: «на почту приходить не должны только пуш на устрйове!
@@ -158,13 +160,17 @@ const working = (networks, userId) => networks.filter((n) => n.ownerId !== userI
 /**
  * Що сказати людині ввечері дня today про завтра: { state, title, body, networkId } або null.
  * Вільні дні — один раз, перед першим (сьогодні працює, завтра ні), з датами «від — до»; лікарняний — мовчимо, людина й так знає.
+ * Власник у своїй мережі — лише «Завтра на роботу», коли задав собі графік і завтра працює (вихідних власнику не рахуємо).
  */
 export function tomorrowNotice(networks, userId, today) {
   const mine = working(networks, userId).map((network) => ({ network, placeIds: placesOf(network, userId) }))
   const on = (key) => mine.map(({ network, placeIds }) => ({ network, ...knownDay(network, userId, placeIds, key) }))
   const tomorrow = addDays(today, 1)
   const next = on(tomorrow)
-  const works = next.filter((d) => d.kind === 'work')
+  const owned = networks
+    .filter((n) => n.ownerId === userId && hasOwnSchedule(n, userId))
+    .map((network) => ({ network, ...staffDayOf(network, userId, [], tomorrow) }))
+  const works = [...next, ...owned].filter((d) => d.kind === 'work')
   if (works.length) {
     return { state: 'work', title: titleOf('work'), body: shiftsText(works.flatMap((d) => named(d.network, d.shifts))), networkId: works[0].network.id }
   }
@@ -186,34 +192,6 @@ export function tomorrowNotice(networks, userId, today) {
     kinds.push(freeOf(days)?.kind ?? 'sick')
   }
   return notice
-}
-
-/** Працівники мережі, крім призупинених. */
-const activeStaff = (network) => (network.memberIds ?? []).filter((id) => id !== network.ownerId && !network.staffAccess?.[id]?.paused)
-
-/** Власнику про завтра: { title, body: «Центр: Лисенко О. 09:00–18:00, …», networkId } або null — нікого не знаємо. names — id → «Лисенко О.». */
-export function teamNotice(networks, ownerId, today, names) {
-  const tomorrow = addDays(today, 1)
-  const people = new Set()
-  const places = new Map() // точка → { name, list: [[з котрої, текст]] }
-  let first = null
-  for (const network of networks.filter((n) => n.ownerId === ownerId)) {
-    // власник, що задав графік і собі (власник 2026-12-17: «он же тоже может быть работником»), — у тому самому списку
-    for (const id of [...(hasOwnSchedule(network, ownerId) ? [ownerId] : []), ...activeStaff(network)]) {
-      const day = id === ownerId ? staffDayOf(network, id, [], tomorrow) : knownDay(network, id, placesOf(network, id), tomorrow)
-      if (day.kind !== 'work') continue
-      people.add(id)
-      first ??= network
-      for (const s of day.shifts) {
-        const place = `${network.id}/${s.at}`
-        if (!places.has(place)) places.set(place, { name: placeName(network, s.at), list: [] })
-        places.get(place).list.push([toMinutes(s.from), `${names.get(id) ?? '—'} ${s.from}–${s.to}`])
-      }
-    }
-  }
-  if (!people.size) return null
-  const body = [...places.values()].map((p) => [p.name, p.list.sort((a, b) => a[0] - b[0]).map(([, text]) => text).join(', ')].filter(Boolean).join(': ')).join('\n')
-  return { title: `Завтра працюють: ${people.size}`, body, networkId: first.id }
 }
 
 /** Власнику про змінений графік людей: changes — [{ userId, day, text }]. Одна людина — відкриває її графік на тому дні. */
@@ -335,13 +313,9 @@ export async function sendEvening(now = clockIn(TZ)) {
         ? (await pool.query('INSERT INTO shift_devices (session_id, sent) SELECT unnest($1::text[]), $2::date ON CONFLICT (session_id) DO UPDATE SET sent = EXCLUDED.sent WHERE shift_devices.sent IS DISTINCT FROM EXCLUDED.sent RETURNING session_id', [due, tomorrow])).rows.map((r) => r.session_id)
         : []
       if (due.length && !sessions.length) continue
-      const mine = networks.filter((n) => (n.memberIds ?? []).includes(userId))
-      const owned = networks.filter((n) => n.ownerId === userId)
-      const found = [
-        mine.length && ['tomorrow', tomorrowNotice(mine, userId, now.date)],
-        // власнику — лише коли ввімкнув на пристрої
-        owned.length && sessions.length && ['team', teamNotice(owned, userId, now.date, await namesOf([...new Set([userId, ...owned.flatMap((n) => n.memberIds ?? [])])]))],
-      ].filter(Boolean)
+      const mine = networks.filter((n) => n.ownerId === userId || (n.memberIds ?? []).includes(userId))
+      // власнику — лише його власна зміна (tomorrowNotice); «хто завтра працює» більше не шлемо
+      const found = [mine.length && ['tomorrow', tomorrowNotice(mine, userId, now.date)]].filter(Boolean)
       for (const [kind, notice] of found) {
         await keepEvening(userId, kind, tomorrow, notice)
         if (!notice) continue
