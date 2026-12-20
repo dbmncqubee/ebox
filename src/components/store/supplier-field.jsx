@@ -78,7 +78,7 @@ export function SupplierField({ id, network, value, onChange }) {
               if (shown.length) pick({ id: shown[0].id, name: shown[0].name })
               else if (canCreate) create()
             }}
-            placeholder="Знайти або створити"
+            placeholder="Знайти або додати"
             aria-label="Пошук постачальника"
             className="pl-9"
             maxLength={100}
@@ -101,10 +101,10 @@ export function SupplierField({ id, network, value, onChange }) {
           {canCreate && (
             <button type="button" className={ROW} onClick={create}>
               <Plus aria-hidden="true" />
-              <span className="min-w-0 flex-1 truncate">Створити «{needle}»</span>
+              <span className="min-w-0 flex-1 truncate">Додати «{needle}»</span>
             </button>
           )}
-          {shown.length === 0 && !canCreate && <p className="px-2 py-2 text-sm text-muted-foreground">{needle ? 'Нічого не знайдено' : 'Введіть назву — створиться картка'}</p>}
+          {shown.length === 0 && !canCreate && <p className="px-2 py-2 text-sm text-muted-foreground">{needle ? 'Нічого не знайдено' : 'Впишіть назву — додамо в «Контрагенти»'}</p>}
         </div>
         {error && (
           <p role="alert" className="px-2 text-sm text-destructive">

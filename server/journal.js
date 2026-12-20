@@ -23,7 +23,7 @@ import { pool } from './db.js'
 import { normalizeRules } from '../src/lib/rules.js'
 import { formatShortName } from '../src/lib/user-name.js'
 
-const DOC_LABEL = { receipt: 'прихід', writeoff: 'списання', inventory: 'інвентаризацію', transfer: 'переміщення', reprice: 'переоцінку', supplierReturn: 'повернення постачальнику', sale: 'видаткову накладну' }
+const DOC_LABEL = { receipt: 'прихід', writeoff: 'списання', inventory: 'інвентаризацію', transfer: 'переміщення', reprice: 'переоцінку', supplierReturn: 'повернення постачальнику', sale: 'відвантаження' }
 // більше стількох однакових дій з товарами за раз (імпорт з Excel, дія над кількома) — одним записом
 const COLLAPSE = 8
 

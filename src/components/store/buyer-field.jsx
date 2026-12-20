@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Popover as PopoverPrimitive } from 'radix-ui'
-import { Check, ChevronDown, Search } from 'lucide-react'
+import { Check, ChevronDown, Plus, Search } from 'lucide-react'
 
+import { CounterpartyAddDialog } from '@/components/counterparties/partner-parts'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { useCustomers } from '@/hooks/use-customers'
 import { isPartner } from '@/lib/customer-debts'
-import { customerName, phoneLabel } from '@/lib/customers'
+import { canCreateCustomers, customerName, phoneLabel } from '@/lib/customers'
 import { smartMatch } from '@/lib/smart-search'
 import { cn } from '@/lib/utils'
 
@@ -18,7 +19,8 @@ export const buyerName = (c) => String(c?.legalName ?? '').trim() || customerNam
 
 /**
  * Поле «Покупець» видаткової накладної — як «Постачальник» у приході: кнопка з назвою → список ПАРТНЕРІВ мережі з пошуком
- * (назва, ім’я, телефон, код). Покупця-підприємця додають на сторінці «Контрагенти» (там код, ціни й борг).
+ * (назва, ім’я, телефон, код). Немає такого — «Додати «…»» відкриває «Новий контрагент» (власник 2026-12-20, варіант А:
+ * нового покупця — не виходячи з відвантаження).
  * value — { id, name }; onChange(customer | null).
  */
 export function BuyerField({ id, network, value, onChange }) {
@@ -28,6 +30,12 @@ export function BuyerField({ id, network, value, onChange }) {
   const own = customers.filter((c) => c.networkId === network.id && isPartner(c)).sort((a, b) => buyerName(a).localeCompare(buyerName(b), 'uk'))
   const needle = query.trim()
   const shown = (needle ? own.filter((c) => smartMatch(needle, [buyerName(c), customerName(c), c.phone, c.taxId])) : own).slice(0, 100)
+  const [adding, setAdding] = useState(null) // що вписали → вікно «Новий контрагент»
+  const canAdd = Boolean(needle) && canCreateCustomers(network) && !own.some((c) => c.taxId === needle.replace(/\s/g, '') || buyerName(c).toLocaleLowerCase('uk') === needle.toLocaleLowerCase('uk'))
+  const add = () => {
+    setOpen(false)
+    setAdding(needle)
+  }
 
   const pick = (next) => {
     onChange(next)
@@ -60,9 +68,10 @@ export function BuyerField({ id, network, value, onChange }) {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key !== 'Enter' || !shown.length) return
+              if (event.key !== 'Enter' || !(shown.length || canAdd)) return
               event.preventDefault()
-              pick(shown[0])
+              if (shown.length) pick(shown[0])
+              else add()
             }}
             placeholder="Назва, телефон або код"
             aria-label="Пошук покупця"
@@ -81,9 +90,23 @@ export function BuyerField({ id, network, value, onChange }) {
               {c.id === value.id && <Check aria-hidden="true" />}
             </button>
           ))}
-          {shown.length === 0 && <p className="px-2 py-2 text-sm text-muted-foreground">{needle ? 'Нічого не знайдено' : 'Покупців-підприємців ще немає — додайте на сторінці «Контрагенти»'}</p>}
+          {canAdd && (
+            <button type="button" className={ROW} aria-haspopup="dialog" onClick={add}>
+              <Plus aria-hidden="true" />
+              <span className="min-w-0 flex-1 truncate">Додати «{needle}»</span>
+            </button>
+          )}
+          {shown.length === 0 && !canAdd && <p className="px-2 py-2 text-sm text-muted-foreground">{needle ? 'Нічого не знайдено' : 'Покупців ще немає — впишіть назву або код'}</p>}
         </div>
       </PopoverContent>
+      <CounterpartyAddDialog
+        open={adding !== null}
+        network={network}
+        initial={adding ?? ''}
+        needPartner
+        onOpenChange={(next) => !next && setAdding(null)}
+        onSaved={(saved) => saved.partner && onChange(saved.partner)}
+      />
     </Popover>
   )
 }

@@ -92,7 +92,8 @@ export function StoreLayout({ children, panel, hasPanel, header }) {
  * onBack — «‹» перед назвою (друга сторінка панелі, напр. «Оплата» кошика); backLabel — її назва для читачів екрана.
  * Без вмісту (children — null) панель — лише низ: він починається під шапкою й займає всю висоту (сторінка «Оплата»).
  */
-export function SidePanel({ open, onOpenChange, title, closable = true, locked = false, actions, footer, children, onBack, backLabel = 'Назад' }) {
+// label — назва словами, коли title не текст (шлях «Контрагент › Ціни»)
+export function SidePanel({ open, onOpenChange, title, label = typeof title === 'string' ? title : undefined, closable = true, locked = false, actions, footer, children, onBack, backLabel = 'Назад' }) {
   const wide = useWideScreen()
   const close = useRef(onOpenChange)
   close.current = onOpenChange
@@ -163,7 +164,7 @@ export function SidePanel({ open, onOpenChange, title, closable = true, locked =
     if (!open) return null
     return (
       <aside
-        aria-label={title}
+        aria-label={label}
         data-side-panel=""
         className="surface-host glass-panel flex h-full min-h-0 flex-col border-s border-gs-line text-card-foreground"
       >
@@ -185,7 +186,7 @@ export function SidePanel({ open, onOpenChange, title, closable = true, locked =
         data-side-panel=""
         className={cn('surface-host gap-0 bg-surface safe-bottom', phone ? 'h-[calc(100dvh-3rem-env(safe-area-inset-top))] rounded-t-window' : 'w-full safe-top sm:max-w-md')}
       >
-        <SheetTitle className="sr-only">{title}</SheetTitle>
+        <SheetTitle className="sr-only">{label ?? title}</SheetTitle>
         {phone ? (
           // «ручка» й шапка — те, за що тягнуть (кнопки в шапці натискаються як завжди)
           <div {...drag} className="flex shrink-0 cursor-grab touch-none flex-col active:cursor-grabbing">

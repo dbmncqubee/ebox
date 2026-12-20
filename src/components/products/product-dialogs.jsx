@@ -229,7 +229,7 @@ function ProductFields({ mode = 'plain', slots = {}, commonPhotos = 0, maxPhotos
     { maxLength: 200, placeholder: 'Наприклад: Молоко 2,5% 900 г' },
   )
   // оптова ціна — у валюті ціни продажу; для видаткових накладних (lib/customer-debts salePriceFor)
-  const wholesaleField = text('wholesalePrice', 'Оптова ціна', { inputMode: 'decimal', placeholder: '0,00' }, { description: 'Для покупців з оптовими цінами (у видатковій накладній). Порожньо — продаємо за ціною продажу.' })
+  const wholesaleField = text('wholesalePrice', 'Оптова ціна', { inputMode: 'decimal', placeholder: '0,00' }, { description: 'Для покупців з оптовими цінами (у відвантаженні). Порожньо — продаємо за ціною продажу.' })
   const salePriceField = <PriceField formId={formId} form={form} name="salePrice" currencyField="saleCurrency" label="Ціна продажу" currencies={currencies} rates={rates} />
   // ціна закупівлі — лише з правилом «Бачити ціну закупівлі»
   const purchaseField = showPurchase && <PriceField formId={formId} form={form} name="purchasePrice" currencyField="purchaseCurrency" label="Ціна закупівлі" currencies={currencies} rates={rates} />

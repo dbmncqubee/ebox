@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { Banknote, Building2, HandCoins, PackagePlus, Pencil, Plus, Trash2, Truck, Undo2, Wallet } from 'lucide-react'
+import { Banknote, Building2, ChevronRight, Clock, FileText, HandCoins, PackagePlus, Phone, Plus, Tag, Trash2, Truck, Undo2, Wallet } from 'lucide-react'
 
 import { AddonField, AddonInput, AddonSelect, AddonText } from '@/components/addon-field'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
@@ -30,7 +30,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useArrowSelect } from '@/hooks/use-arrow-select'
 import { useUrlQuery } from '@/hooks/use-url-action'
 import { useCustomerMoney, useCustomers } from '@/hooks/use-customers'
-import { CounterpartyDialog, creditText, PartnerHistory, PartnerPayDialog } from '@/components/counterparties/partner-parts'
+import { COUNTERPARTY_SECTIONS, CounterpartyAddDialog, CounterpartyForm, creditText, PartnerHistory, PartnerPayDialog } from '@/components/counterparties/partner-parts'
 import { buyerName } from '@/components/store/buyer-field'
 import { canSeePartners, canTakeCustomerPay, customerLedgers, isPartner, pricesText, wholesaleOf } from '@/lib/customer-debts'
 import { useNetwork } from '@/hooks/use-networks'
@@ -65,8 +65,9 @@ const PRODUCTS_SHOWN = 15
 const NO_PLACE = '__network' // оплата за всю мережу, не за точкою
 const FILTERS = [
   { value: 'all', label: 'Усі' },
-  { value: 'debt', label: 'Винні ми', supplier: true },
-  { value: 'owe', label: 'Винні нам', partner: true },
+  { value: 'owe', label: 'Нам винні', partner: true },
+  { value: 'debt', label: 'Ми винні', supplier: true },
+  { value: 'late', label: 'Прострочено', partner: true },
   { value: 'orders', label: 'Очікуємо товар', supplier: true },
 ]
 const METHOD = Object.fromEntries(PAY_METHODS.map((m) => [m.value, m.label.toLocaleLowerCase('uk')]))
@@ -96,8 +97,10 @@ const overpaid = (ledger) => [...ledger.debt.values()].some((v) => v < 0)
  * обома ролями. Картки й гроші лишаються своїми: постачальник — ebox.mock.suppliers (правило мережі «Постачальники»),
  * покупець — ebox.mock.customers kind 'partner' (правила покупців / «Видаткові накладні»).
  * У мережі — «Уся мережа» чи точка (борг постачальнику — за точками, рішення власника 2026-11-24); пошук → «Додати контрагента»;
- * «пігулки» Усі · Винні ми · Винні нам · Очікуємо товар (прострочене — червоним, переплата — сірим у «Винні ми»).
- * Таблиця: Контрагент · Телефон · Останній документ · Винні ми · Винні нам. Рядок — права панель: дані й обидва борги разом.
+ * «пігулки» Усі · Нам винні · Ми винні · Прострочено · Очікуємо товар.
+ * Варіант А (власник 2026-12-20: «сделай А и отгрузка»): «Додати контрагента» — одне поле (код або назва); таблиця
+ * Контрагент (код під назвою) · Хто це (з документів) · Останній документ · Баланс («нам …» зеленим / «ми …» червоним).
+ * Рядок — права панель: баланс → розділи «Ціни · У борг · Контакти · Реквізити» рядками (› — підсторінка в панелі) → історія.
  * Без поділу на ролі (власник 2026-12-19: «убери переключатель и сделай общие поля просто»): нова картка — і постачальник, і покупець.
  */
 export function CounterpartiesPage() {
@@ -115,7 +118,9 @@ export function CounterpartiesPage() {
   const [selectedKey, setSelectedKey] = useState(null)
   // контрагент з пошуку Ctrl+K (?q=…)
   useUrlQuery(setQuery)
-  const [dialog, setDialog] = useState(null) // { kind: 'card', row? } | { kind: 'money', type, supplier } | { kind: 'pay', partner }
+  const [dialog, setDialog] = useState(null) // { kind: 'add' } | { kind: 'money', type, supplier } | { kind: 'pay', partner }
+  // підсторінка розділу картки в панелі (COUNTERPARTY_SECTIONS) — «Ціни», «У борг», «Контакти», «Реквізити»
+  const [section, setSection] = useState(null)
 
   useEffect(() => {
     document.title = network ? `Контрагенти · ${placeName(network)} — EBox` : 'Контрагенти — EBox'
@@ -154,6 +159,9 @@ export function CounterpartiesPage() {
       r.taxId = r.supplier?.taxId || r.partner?.taxId || ''
       r.weOwe = Boolean(r.supplier && owes(r.supplier.ledger))
       r.theyOwe = (r.partner?.debt?.debt ?? 0) > 0
+      r.late = (r.partner?.debt?.overdue ?? 0) > 0
+      // хто це — з документів (власник 2026-12-20, варіант А): були приходи — постачальник, відвантаження — покупець
+      r.roles = [(r.supplier?.ledger.entries.length ?? 0) > 0 && 'Постачальник', (r.partner?.debt?.invoices.length ?? 0) > 0 && 'Покупець'].filter(Boolean)
       r.last = [r.supplier?.ledger.last, ...(r.partner?.debt?.invoices ?? []).map((i) => i.doc.postedAt)].filter(Boolean).sort().at(-1) ?? null
     }
     return rows.sort((a, b) => Number(b.weOwe || b.theyOwe) - Number(a.weOwe || a.theyOwe) || String(b.last ?? '').localeCompare(String(a.last ?? '')) || a.name.localeCompare(b.name, 'uk'))
@@ -173,6 +181,7 @@ export function CounterpartiesPage() {
   const shown = list.filter((r) => {
     if (filter === 'debt' && !r.weOwe) return false
     if (filter === 'owe' && !r.theyOwe) return false
+    if (filter === 'late' && !r.late) return false
     if (filter === 'orders' && !r.supplier?.ledger.orders) return false
     if (!needle && !worked(r)) return false
     return !needle || smartMatch(needle, [r.name, r.phone, phoneText(r.phone), r.supplier?.contact, r.taxId, r.supplier?.note, r.partner?.note, r.partner?.address, r.partner && customerName(r.partner)])
@@ -189,6 +198,7 @@ export function CounterpartiesPage() {
   // видалити — обидві картки, які дозволяють правила
   const canDelete = Boolean((supplier && seeSuppliers) || (partner && canEditPartner))
   const canEdit = seeSuppliers || canEditPartner
+  const sectionForm = `counterparty-${section}`
 
   const addFromDocs = () => {
     let added = 0
@@ -202,10 +212,38 @@ export function CounterpartiesPage() {
     }
     showNotice({ title: `Постачальників додано: ${added}`, text: 'Їхні старі приходи вже в історії й вважаються оплаченими.' })
   }
-  const select = setSelectedKey
-  const weOweText = (r) =>
-    r.weOwe ? <span className="text-destructive">{sums(r.supplier.ledger.debt, currencies, 1)}</span> : r.supplier && overpaid(r.supplier.ledger) ? <span className="text-muted-foreground">переплата {sums(r.supplier.ledger.debt, currencies, -1)}</span> : '—'
-  const theyOweText = (r) => (r.theyOwe ? <span className={cn(r.partner.debt.overdue > 0 && 'text-destructive')}>{formatUah(r.partner.debt.debt)}</span> : '—')
+  const select = (key) => {
+    setSelectedKey(key)
+    setSection(null)
+  }
+  // один «Баланс» (власник 2026-12-20, варіант А): «нам 1 255,00 ₴» зеленим, «ми 3 400,00 ₴» червоним; обидва — двома рядками
+  const balance = (r) => {
+    const parts = [
+      r.theyOwe && (
+        <span key="they" className="text-gs-green-fg">
+          нам {formatUah(r.partner.debt.debt)}
+        </span>
+      ),
+      r.weOwe && (
+        <span key="we" className="text-destructive">
+          ми {sums(r.supplier.ledger.debt, currencies, 1)}
+        </span>
+      ),
+      !r.weOwe && r.supplier && overpaid(r.supplier.ledger) && (
+        <span key="over" className="text-muted-foreground">
+          переплата {sums(r.supplier.ledger.debt, currencies, -1)}
+        </span>
+      ),
+    ].filter(Boolean)
+    if (!parts.length) return <span className="text-muted-foreground">0</span>
+    return (
+      <span className="inline-flex flex-col items-center gap-1">
+        {parts}
+        {r.late && <span className="text-xs font-normal text-destructive">прострочено</span>}
+      </span>
+    )
+  }
+  const codeText = (r) => (r.taxId ? `${r.taxId.length === 8 ? 'ЄДРПОУ' : 'РНОКПП'} ${r.taxId}` : phoneText(r.phone))
   const empty = list.length === 0 ? 'Контрагентів поки немає' : needle || filter !== 'all' ? 'Нічого не знайдено' : 'Ця точка ще нічого не купувала'
 
   return (
@@ -214,10 +252,32 @@ export function CounterpartiesPage() {
       panel={
         <SidePanel
           open={Boolean(selected)}
-          onOpenChange={(open) => !open && setSelectedKey(null)}
-          title={selected?.name ?? ''}
+          onOpenChange={(open) => !open && select(null)}
+          title={
+            section && selected ? (
+              // шлях: «ТОВ Агроопт › Ціни», назва натискається — назад до картки (правило 5)
+              <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+                <button type="button" className="min-w-0 truncate text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground" onClick={() => setSection(null)}>
+                  {selected.name}
+                </button>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span>{COUNTERPARTY_SECTIONS[section]}</span>
+              </span>
+            ) : (
+              (selected?.name ?? '')
+            )
+          }
+          label={section && selected ? `${selected.name} › ${COUNTERPARTY_SECTIONS[section]}` : (selected?.name ?? '')}
+          onBack={section ? () => setSection(null) : undefined}
+          backLabel={selected ? `Назад до ${quoted(selected.name)}` : 'Назад'}
           footer={
-            selected && (canDelete || canEdit || supplier || canPay) ? (
+            section ? (
+              <div className={PANEL_ACTIONS}>
+                <Button type="submit" form={sectionForm}>
+                  Зберегти
+                </Button>
+              </div>
+            ) : selected && (canDelete || canEdit || supplier || canPay) ? (
               // кнопки з текстом — без значків (власник 2026-12-17); не вміщаються — рядком нижче
               <div className={cn(PANEL_ACTIONS, '[&_button:not([data-size=icon])_svg]:hidden')}>
                 {canDelete && (
@@ -227,7 +287,7 @@ export function CounterpartiesPage() {
                     label="Видалити контрагента"
                     className="mr-auto"
                     title={`Видалити контрагента ${quoted(selected.name)}?`}
-                    description={`${supplier ? 'Картка й записані оплати постачальнику зникнуть' : 'Картка зникне'}${supplier && owes(supplier.ledger) ? `, борг ${sums(supplier.ledger.debt, currencies, 1)} більше не рахуватиметься` : ''}. Приходи, накладні й оплати покупця лишаться в «Обліку». Цю дію не можна скасувати.`}
+                    description={`${supplier ? 'Картка й записані оплати постачальнику зникнуть' : 'Картка зникне'}${supplier && owes(supplier.ledger) ? `, борг ${sums(supplier.ledger.debt, currencies, 1)} більше не рахуватиметься` : ''}. Приходи, відвантаження й оплати покупця лишаться в «Обліку». Цю дію не можна скасувати.`}
                     errorMessage="Не вдалося видалити контрагента. Спробуйте ще раз."
                     onDelete={async () => {
                       if (supplier && seeSuppliers) deleteSupplier(supplier.id)
@@ -236,7 +296,6 @@ export function CounterpartiesPage() {
                     onDeleted={() => setSelectedKey(null)}
                   />
                 )}
-                {canEdit && <PanelIconButton label="Змінити" icon={Pencil} aria-haspopup="dialog" onClick={() => setDialog({ kind: 'card', row: selected })} />}
                 {supplier && seeSuppliers && <PanelIconButton label="Додати борг постачальнику" text="Борг" icon={HandCoins} aria-haspopup="dialog" onClick={() => setDialog({ kind: 'money', type: 'debt', supplier })} />}
                 {supplier && seeSuppliers && (
                   <Button type="button" variant={canPay ? 'secondary' : 'default'} aria-haspopup="dialog" onClick={() => setDialog({ kind: 'money', type: 'pay', supplier })}>
@@ -254,7 +313,26 @@ export function CounterpartiesPage() {
             ) : null
           }
         >
-          {selected && <CounterpartyDetails row={selected} network={network} currencies={currencies} points={points} storeId={storeId} docs={docs} onPlace={setPlace} />}
+          {selected &&
+            (section ? (
+              <CounterpartyForm key={`${selected.key}-${section}`} formId={sectionForm} row={selected} network={network} section={section} onSaved={(saved) => {
+                setSection(null)
+                // покупця щойно створено для постачальника — рядок той самий (s:…), ключ не міняється
+                if (!selected.supplier && saved.supplier) setSelectedKey(`s:${saved.supplier.id}`)
+              }} />
+            ) : (
+              <CounterpartyDetails
+                row={selected}
+                network={network}
+                currencies={currencies}
+                points={points}
+                storeId={storeId}
+                docs={docs}
+                onPlace={setPlace}
+                onSection={canEdit ? setSection : null}
+                canTerms={canEditPartner}
+              />
+            ))}
         </SidePanel>
       }
     >
@@ -269,7 +347,7 @@ export function CounterpartiesPage() {
               <span className={PHONE_HIDE}>Додати з приходів</span> ({fromDocs.length})
             </Button>
           )}
-          <Button type="button" aria-haspopup="dialog" onClick={() => setDialog({ kind: 'card', row: null })}>
+          <Button type="button" aria-haspopup="dialog" onClick={() => setDialog({ kind: 'add' })}>
             <Plus aria-hidden="true" />
             Додати<span className={PHONE_HIDE}> контрагента</span>
           </Button>
@@ -285,16 +363,16 @@ export function CounterpartiesPage() {
         </PillRow>
         {(totalWeOwe.size > 0 || totalTheyOwe > 0) && (
           <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-muted-foreground">
-            {totalWeOwe.size > 0 && (
-              <span className="flex items-baseline gap-2">
-                {storeId ? 'Винна ця точка' : 'Винні ми'}
-                <span className="text-lg font-semibold text-foreground tabular-nums">{sums(totalWeOwe, currencies)}</span>
-              </span>
-            )}
             {totalTheyOwe > 0 && (
               <span className="flex items-baseline gap-2">
-                Винні нам
-                <span className="text-lg font-semibold text-foreground tabular-nums">{formatUah(totalTheyOwe)}</span>
+                Нам винні
+                <span className="text-lg font-semibold text-gs-green-fg tabular-nums">{formatUah(totalTheyOwe)}</span>
+              </span>
+            )}
+            {totalWeOwe.size > 0 && (
+              <span className="flex items-baseline gap-2">
+                {storeId ? 'Винна ця точка' : 'Ми винні'}
+                <span className="text-lg font-semibold text-destructive tabular-nums">{sums(totalWeOwe, currencies)}</span>
               </span>
             )}
           </span>
@@ -314,9 +392,9 @@ export function CounterpartiesPage() {
               lead: <Building2 aria-hidden="true" />,
               title: r.name,
               // номер не розривати посередині
-              sub: phoneText(r.phone).replace(/ /g, '\u00a0'),
-              value: r.weOwe ? <span className="text-destructive">{sums(r.supplier.ledger.debt, currencies, 1)}</span> : r.theyOwe ? theyOweText(r) : null,
-              valueSub: r.weOwe ? 'винні ми' : r.theyOwe ? (r.partner.debt.overdue > 0 ? 'прострочено' : 'винні нам') : null,
+              // код (номер) не розривати посередині
+              sub: codeText(r).replace(/ /g, '\u00a0'),
+              value: r.theyOwe || r.weOwe ? balance(r) : null,
               label: `${r.name} — показати`,
               selected: r.key === selectedKey,
               onClick: () => select(r.key),
@@ -329,15 +407,14 @@ export function CounterpartiesPage() {
           <TableHeader>
             <TableRow>
               <TableHead>Контрагент</TableHead>
-              <TableHead className="@max-[40rem]:hidden">Телефон</TableHead>
+              <TableHead className="@max-[40rem]:hidden">Хто це</TableHead>
               <TableHead className="@max-[58rem]:hidden">Останній документ</TableHead>
-              {seeSuppliers && <TableHead className="text-right">Винні ми</TableHead>}
-              {seePartners && <TableHead className="text-right">Винні нам</TableHead>}
+              <TableHead>Баланс</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {shown.length === 0 ? (
-              <EmptyTableRow colSpan={3 + Number(seeSuppliers) + Number(seePartners)} icon={Building2} title={empty} />
+              <EmptyTableRow colSpan={4} icon={Building2} title={empty} />
             ) : (
               shown.map((r) => (
                 <TableRow
@@ -353,13 +430,24 @@ export function CounterpartiesPage() {
                   <TableCell className="whitespace-normal">
                     <span className="flex flex-col gap-1">
                       <span className="font-medium [overflow-wrap:anywhere]">{r.name}</span>
-                      {r.phone && <span className="text-xs text-muted-foreground tabular-nums @min-[40rem]:hidden">{phoneText(r.phone)}</span>}
+                      {codeText(r) && <span className="text-xs text-muted-foreground tabular-nums">{codeText(r)}</span>}
                     </span>
                   </TableCell>
-                  <TableCell className="tabular-nums @max-[40rem]:hidden">{phoneText(r.phone) || '—'}</TableCell>
+                  <TableCell className="@max-[40rem]:hidden">
+                    {r.roles.length ? (
+                      <span className="inline-flex flex-wrap justify-center gap-1">
+                        {r.roles.map((role) => (
+                          <span key={role} className="rounded-full bg-gs-a100 px-2 py-0.5 text-xs font-medium text-gs-900">
+                            {role}
+                          </span>
+                        ))}
+                      </span>
+                    ) : (
+                      '—'
+                    )}
+                  </TableCell>
                   <TableCell className="tabular-nums @max-[58rem]:hidden">{r.last ? dateFormat.format(new Date(r.last)) : '—'}</TableCell>
-                  {seeSuppliers && <TableCell className="text-right font-medium tabular-nums">{weOweText(r)}</TableCell>}
-                  {seePartners && <TableCell className="text-right font-medium tabular-nums">{theyOweText(r)}</TableCell>}
+                  <TableCell className="font-medium tabular-nums">{balance(r)}</TableCell>
                 </TableRow>
               ))
             )}
@@ -368,10 +456,10 @@ export function CounterpartiesPage() {
       </div>
       )}
 
-      <CounterpartyDialog
-        open={dialog?.kind === 'card'}
-        row={dialog?.row ?? null}
+      <CounterpartyAddDialog
+        open={dialog?.kind === 'add'}
         network={network}
+        initial={dialog?.kind === 'add' ? query.trim() : ''}
         onOpenChange={(open) => !open && setDialog(null)}
         onSaved={(saved) => select(saved.supplier ? `s:${saved.supplier.id}` : `c:${saved.partner.id}`)}
       />
@@ -395,39 +483,49 @@ export function CounterpartiesPage() {
 }
 
 /**
- * Права панель контрагента: обидва борги → дані й умови → (постачальник) борг за точками, що беремо, приходи й оплати →
- * (покупець) накладні й оплати. Без перемикача ролей (власник 2026-12-19).
+ * Права панель контрагента (варіант А, власник 2026-12-20): баланс → розділи рядками «назва · стан · ›» (onSection — відкрити
+ * підсторінку; null — змінювати не можна, лише дані) → (постачальник) борг за точками, що беремо, приходи й оплати →
+ * (покупець) відвантаження й оплати. canTerms — ціни й борг змінює лише той, хто змінює покупців.
  */
-function CounterpartyDetails({ row, network, currencies, points, storeId, docs, onPlace }) {
+function CounterpartyDetails({ row, network, currencies, points, storeId, docs, onPlace, onSection, canTerms }) {
   const { supplier, partner } = row
   const ledger = supplier?.ledger
   const debt = partner?.debt ?? { debt: 0, overdue: 0, nextDue: null }
-  const terms = partner ? wholesaleOf(partner) : null
+  const terms = wholesaleOf(partner)
   const theyOwe = Math.max(0, debt.debt)
   const dueText = debt.overdue > 0 ? formatUah(debt.overdue) : debt.nextDue ? dateFormat.format(parseIso(debt.nextDue)) : ''
-  const weStat = supplier && (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-small text-muted-foreground">{overpaid(ledger) && !owes(ledger) ? 'Переплата' : 'Винні ми'}</span>
-      <span className={cn('text-2xl leading-none font-semibold tracking-tight tabular-nums', owes(ledger) && 'text-destructive')}>
-        {owes(ledger) ? sums(ledger.debt, currencies, 1) : overpaid(ledger) ? sums(ledger.debt, currencies, -1) : 'нічого'}
-      </span>
+  // баланс: сума великим, під нею — що це (власник 2026-12-20, варіант А: «нам винні · до 2 січня»)
+  const stat = (key, amount, tone, note) => (
+    <div key={key} className={cn('flex flex-col gap-1.5', key === 'we' && theyOwe > 0 && 'items-end text-right')}>
+      <span className={cn('text-2xl leading-none font-semibold tracking-tight tabular-nums', tone)}>{amount}</span>
+      <span className="text-small text-muted-foreground">{note}</span>
     </div>
   )
-  const theyStat = partner && (
-    <div className={cn('flex flex-col gap-1.5', supplier && 'items-end text-right')}>
-      <span className="text-small text-muted-foreground">Винні нам</span>
-      <span className={cn('text-2xl leading-none font-semibold tracking-tight tabular-nums', debt.overdue > 0 && 'text-destructive')}>{theyOwe > 0 ? formatUah(theyOwe) : 'нічого'}</span>
-    </div>
-  )
+  const stats = [
+    theyOwe > 0 && stat('they', formatUah(theyOwe), 'text-gs-green-fg', debt.overdue > 0 ? <span className="text-destructive">нам винні · прострочено {dueText}</span> : `нам винні${dueText ? ` · до ${dueText}` : ''}`),
+    supplier && owes(ledger) && stat('we', sums(ledger.debt, currencies, 1), 'text-destructive', 'ми винні'),
+    supplier && !owes(ledger) && overpaid(ledger) && stat('we', sums(ledger.debt, currencies, -1), '', 'переплата'),
+  ].filter(Boolean)
+  const contact = supplier?.contact || (partner && [partner.firstName, partner.lastName].filter(Boolean).join(' '))
+  const code = row.taxId ? `${row.taxId.length === 8 ? 'ЄДРПОУ' : 'РНОКПП'} ${row.taxId}` : ''
+  // розділи картки: стан праворуч, › — підсторінка; ціни й борг — лише тому, хто змінює покупців
+  const sections = onSection
+    ? [
+        canTerms && { key: 'prices', icon: Tag, value: pricesText(terms) },
+        canTerms && { key: 'credit', icon: Clock, value: creditText(terms) },
+        { key: 'contacts', icon: Phone, value: [contact, phoneText(row.phone)].filter(Boolean).join(' · ') || 'не вказано' },
+        { key: 'details', icon: FileText, value: code || partner?.address || 'не вказано' },
+      ].filter(Boolean)
+    : []
+  const shown = (key) => !sections.some((s) => s.key === key)
   const rows = [
-    [row.taxId?.length === 8 ? 'ЄДРПОУ' : 'РНОКПП', row.taxId],
-    ['Телефон', phoneText(row.phone)],
-    ['Контакт', supplier?.contact || (partner && [partner.firstName, partner.lastName].filter(Boolean).join(' '))],
-    ['Адреса', partner?.address],
-    ['Пошта', partner?.email],
-    [debt.overdue > 0 ? 'Прострочено' : 'Оплатити до', theyOwe > 0 && dueText],
-    ['Ціни', terms && pricesText(terms)],
-    ['У борг', terms && creditText(terms)],
+    [row.taxId?.length === 8 ? 'ЄДРПОУ' : 'РНОКПП', shown('details') && row.taxId],
+    ['Телефон', shown('contacts') && phoneText(row.phone)],
+    ['Контакт', shown('contacts') && contact],
+    ['Адреса', shown('details') && partner?.address],
+    ['Пошта', shown('contacts') && partner?.email],
+    ['Ціни', shown('prices') && partner && pricesText(terms)],
+    ['У борг', shown('credit') && partner && creditText(terms)],
     ['Куплено в них', ledger && ledger.bought.size > 0 && sums(ledger.bought, currencies)],
     ['Приходів', ledger?.receipts || ''],
     ['Очікуємо товару', ledger?.orders ? sums(ledger.expected, currencies) : ''],
@@ -437,9 +535,34 @@ function CounterpartyDetails({ row, network, currencies, points, storeId, docs, 
   return (
     <>
       <div className={PANEL_STATS}>
-        {weStat}
-        {theyStat}
+        {stats.length ? (
+          stats
+        ) : (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-2xl leading-none font-semibold tracking-tight tabular-nums">0</span>
+            <span className="text-small text-muted-foreground">боргів немає</span>
+          </div>
+        )}
       </div>
+      {sections.length > 0 && (
+        // pb-3 — лінія під списком на 12px нижче останнього рядка, як під балансом
+        <ListBox as="ul" className={cn(PANEL_LIST, 'pb-3')}>
+          {sections.map((s) => (
+            <li key={s.key}>
+              <button
+                type="button"
+                className="flex min-h-10 w-full items-center gap-3 py-2 text-left text-sm outline-none hover:bg-gs-a100 focus-visible:bg-gs-a100"
+                onClick={() => onSection(s.key)}
+              >
+                <s.icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span className="shrink-0 font-medium">{COUNTERPARTY_SECTIONS[s.key]}</span>
+                <span className="min-w-0 flex-1 truncate text-right text-muted-foreground">{s.value}</span>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ListBox>
+      )}
       {rows.length > 0 && (
         <dl className={PANEL_DL}>
           {rows.map(([term, value]) => (

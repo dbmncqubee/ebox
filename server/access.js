@@ -755,7 +755,7 @@ export function guardPut(access, collection, old, data) {
       return withoutPartial(mergeCustomer(access, old, data))
     case 'customerMoney':
       // оплату покупця записує той, хто змінює покупців чи оформлює видаткові накладні; записану не змінюють (лише власник)
-      if (old || !(access.any('customersEdit') || access.any('invoice'))) throw forbidden('Немає правила «Видаткові накладні»')
+      if (old || !(access.any('customersEdit') || access.any('invoice'))) throw forbidden('Немає правила «Відвантаження»')
       return data
     case 'suppliers':
       return withoutPartial(mergeSupplier(access, old, data))

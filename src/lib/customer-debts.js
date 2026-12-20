@@ -177,7 +177,7 @@ export const canSeePartners = (network) => canTakeCustomerPay(network)
 export function addCustomerPayment(networkId, customer, { amount, method = 'bank', date, note = '', storeId = '' }) {
   const user = getCurrentUser()
   if (!user) throw new DataError('Увійдіть в акаунт', { code: 'UNAUTHORIZED' })
-  if (!canTakeCustomerPay(networkOf(networkId))) throw new DataError('Немає правила «Видаткові накладні»', { code: 'FORBIDDEN' })
+  if (!canTakeCustomerPay(networkOf(networkId))) throw new DataError('Немає правила «Відвантаження»', { code: 'FORBIDDEN' })
   const value = round2(Number(amount))
   if (!Number.isFinite(value) || value <= 0) throw new DataError('Введіть суму', { code: 'NO_AMOUNT', field: 'amount' })
   if (value > 100_000_000) throw new DataError('Занадто велика сума', { code: 'BIG', field: 'amount' })

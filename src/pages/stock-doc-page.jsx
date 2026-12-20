@@ -87,7 +87,7 @@ import { PANEL_DL } from '@/components/panel-styles'
 import { RepriceAllDialog } from '@/components/store/reprice-all-dialog'
 
 /** Головна дія документа словами (знахідний відмінок). */
-const POST_LABELS = { receipt: 'Провести прихід', writeoff: 'Провести списання', inventory: 'Провести інвентаризацію', order: 'Замовлено', reprice: 'Провести переоцінку', supplierReturn: 'Провести повернення', sale: 'Провести накладну' }
+const POST_LABELS = { receipt: 'Провести прихід', writeoff: 'Провести списання', inventory: 'Провести інвентаризацію', order: 'Замовлено', reprice: 'Провести переоцінку', supplierReturn: 'Провести повернення', sale: 'Провести відвантаження' }
 
 const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 const toNumber = (text) => Number(String(text).trim().replace(',', '.'))
@@ -317,7 +317,7 @@ export function StockDocPage({ kind = 'stores' }) {
     } else {
       showNotice({
         // «Видаткову накладну … проведено» — знахідний відмінок, як «Провести накладну»
-        title: `${done.type === 'sale' ? 'Видаткову накладну' : DOC_TYPES[done.type].label} № ${done.number} проведено`,
+        title: `${DOC_TYPES[done.type].label} № ${done.number} проведено`,
         text: `Документ у ${where}. Залишки оновлено.${done.type === 'supplierReturn' && done.refund === 'debt' ? ` Борг «${done.supplier}» зменшено.` : ''}${done.type === 'sale' && debtNow > 0 ? ` Борг «${done.customer}» — ${formatUah(credit?.after ?? debtNow)}.` : ''}`,
       })
     }
@@ -651,7 +651,7 @@ export function StockDocPage({ kind = 'stores' }) {
                 : doc.type === 'order'
                   ? `Замовити${doc.supplier ? ` у ${quoted(doc.supplier)}` : ''}?`
                   : sale
-                    ? `Провести накладну для ${quoted(doc.customer)}?`
+                    ? `Провести відвантаження для ${quoted(doc.customer)}?`
                   : `Провести «${type.label}»?`
         }
         description={

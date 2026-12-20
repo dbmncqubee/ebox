@@ -214,7 +214,7 @@ const FILTERS = [
   { value: 'all', label: 'Усі' },
   { value: 'action', label: 'Чекають на вас' },
   { value: 'receipt', label: 'Приходи' },
-  { value: 'sale', label: 'Видаткові' },
+  { value: 'sale', label: 'Відвантаження' },
   { value: 'transfer', label: 'Переміщення' },
   { value: 'writeoff', label: 'Списання' },
   { value: 'inventory', label: 'Інвентаризації' },
@@ -933,5 +933,6 @@ function docLabel(doc, side) {
 /** Заголовок панелі документа: «Накладна на переміщення № ПМ-3» / «Запит товару від …». */
 function docTitle(doc) {
   if (doc.type === 'transfer' && !doc.number) return `Запит товару: ${doc.fromName} → ${doc.toName}`
-  return `${DOC_TYPES[doc.type].title} № ${doc.number}`
+  // heading — назва на екрані, коли друкована інша (відвантаження = «Видаткова накладна» на папері)
+  return `${DOC_TYPES[doc.type].heading ?? DOC_TYPES[doc.type].title} № ${doc.number}`
 }
