@@ -61,22 +61,22 @@ function withOwn(network, kind, next) {
 
 /**
  * Шлях у назві панелі: «Мельник О. › Магазин на Соборній › Каса» — кожен крок, крім останнього, натискається.
- * На телефоні — як шлях на сторінках сайту (components/breadcrumbs): дрібний шрифт, один рядок, довгі кроки скорочуються «…»
- * (власник 2026-12-20: «на телефоне путь очень большой сделай меньше в стиле сайта шрифт»).
+ * Як шлях на сторінках сайту (components/breadcrumbs): 14px, один рядок, довгі кроки скорочуються «…»
+ * (власник 2026-12-20: спершу на телефоні — «путь очень большой сделай меньше в стиле сайта шрифт», потім і на ПК — «текст слишком большой»).
  */
 export function AccessTitle({ steps }) {
   return (
-    <span className="flex min-w-0 flex-wrap items-center gap-x-2 max-sm:flex-nowrap max-sm:text-sm max-sm:font-medium max-sm:tracking-normal">
+    <span className="flex min-w-0 flex-nowrap items-center gap-x-2 text-sm font-medium tracking-normal">
       {/* «›» — разом із кроком після нього: переноситься «› Каса», а не самотня стрілка в кінці рядка */}
       {steps.map((step, i) => (
-        <span key={step.label} className={cn('flex min-w-0 items-center gap-x-2', i === steps.length - 1 ? 'max-sm:shrink-0 max-sm:max-w-[60%]' : 'max-sm:shrink')}>
+        <span key={step.label} className={cn('flex min-w-0 items-center gap-x-2', i === steps.length - 1 ? 'shrink-0 max-w-[60%]' : 'shrink')}>
           {i > 0 && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
           {i < steps.length - 1 ? (
             <button type="button" className="min-w-0 truncate text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground" onClick={step.onClick}>
               {step.label}
             </button>
           ) : (
-            <span className="min-w-0 break-words max-sm:truncate max-sm:text-gs-1000">{step.label}</span>
+            <span className="min-w-0 truncate text-gs-1000">{step.label}</span>
           )}
         </span>
       ))}
