@@ -461,8 +461,9 @@ export async function notices({ user, sessionId }) {
   const { rows } = await pool.query(
     `SELECT *, day::text AS day_text FROM shift_notices WHERE user_id = $1 AND title <> ''
         AND ((kind IN ('tomorrow', 'team') AND day >= $2) OR (kind IN ('changed', 'staff', 'answer') AND created_at > now() - interval '3 days')
-          -- «просить» і «пропонує» — доки на них чекають: запит той самий і з того часу не змінився (id = запит.rev)
-          OR (kind IN ('ask', 'offer') AND EXISTS (SELECT 1 FROM day_requests q WHERE q.id || '.' || q.rev = shift_notices.id AND q.status IN ('owner', 'staff') AND q.last_day >= $2))
+          -- «просить» і «пропонує» — доки на них чекають: запит той самий і з того часу не змінився (id = запит.rev; тим, хто має правило
+          -- «Графік», — запит.rev.людина)
+          OR (kind IN ('ask', 'offer') AND EXISTS (SELECT 1 FROM day_requests q WHERE (q.id || '.' || q.rev = shift_notices.id OR q.id || '.' || q.rev || '.' || shift_notices.user_id = shift_notices.id) AND q.status IN ('owner', 'staff') AND q.last_day >= $2))
           -- підміна (id = прохання.людина.rev): власнику — доки чекає його, колезі — доки не відповів і є дні, яких ніхто не взяв
           OR (kind = 'ask' AND EXISTS (SELECT 1 FROM shift_swaps w WHERE w.id = split_part(shift_notices.id, '.', 1) AND w.rev::text = split_part(shift_notices.id, '.', 3) AND w.status = 'owner' AND w.last_day >= $2))
           OR (kind = 'swap' AND EXISTS (SELECT 1 FROM shift_swaps w WHERE w.id = split_part(shift_notices.id, '.', 1) AND w.status = 'peers' AND w.peers->shift_notices.user_id->>'answer' IS NULL

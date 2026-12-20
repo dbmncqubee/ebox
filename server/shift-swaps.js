@@ -13,7 +13,7 @@
 import { randomUUID } from 'node:crypto'
 
 import { ApiError } from './auth.js'
-import { fullName, isDay, isMember, keysOf, locked, namesOfPlaces, ownDaysBusy, today } from './day-requests.js'
+import { deciders, fullName, isDay, isMember, keysOf, locked, namesOfPlaces, ownDaysBusy, today } from './day-requests.js'
 import { loadNetwork, pool } from './db.js'
 import { assertRate } from './login-guard.js'
 import { placesOf } from './members.js'
@@ -162,9 +162,12 @@ const save = async (client, swap, status) =>
 
 /** Пуш і дзвіночок. Прохання колезі («swap») і власнику («ask») видно, лише доки на них чекають (shift-notices.js: id — прохання.людина.rev). */
 const notify = (swap, network, { to, kind, title, body, day = daysIn(swap.days)[0] }) =>
-  tell({ id: `${swap.id}.${to}.${swap.rev}`, userId: to, networkId: network.id, kind, title, body, person: to === network.ownerId ? swap.user_id : null, day, tag: `shift-swap-${swap.id}` })
+  tell({ id: `${swap.id}.${to}.${swap.rev}`, userId: to, networkId: network.id, kind, title, body, person: bossesOf(swap, network).includes(to) ? swap.user_id : null, day, tag: `shift-swap-${swap.id}` })
 
-const announce = (swap, network) => announceScopes([...new Set([swap.user_id, network.ownerId, ...Object.keys(swap.peers)])].map((id) => `user:${id}`))
+/** Хто підтверджує підміну: власник і правило «Графік» — не той, хто просив, і не той, хто підміняє. */
+const bossesOf = (swap, network) => deciders(network, [swap.user_id, ...Object.keys(swap.peers ?? {})])
+
+const announce = (swap, network) => announceScopes([...new Set([swap.user_id, ...bossesOf(swap, network), ...Object.keys(swap.peers)])].map((id) => `user:${id}`))
 
 async function askPeers(swap, network, ids) {
   if (!ids.length) return
@@ -178,8 +181,9 @@ async function askPeers(swap, network, ids) {
 async function askOwner(swap, network) {
   const people = coverPeople(swap)
   const names = await namesOf([swap.user_id, ...people])
+  for (const to of bossesOf(swap, network))
   await notify(swap, network, {
-    to: network.ownerId,
+    to,
     kind: 'ask',
     title: `Підміна: ${names.get(swap.user_id)} → ${people.map((id) => names.get(id)).join(', ')}`,
     body: `${whatText(swap, network, daysIn(swap.cover))} · чекає вашого підтвердження`,
@@ -250,7 +254,7 @@ export async function create({ user }, body) {
  */
 async function viewOf(swap, network, userId) {
   const names = await namesOf([swap.user_id, ...Object.keys(swap.peers)])
-  const role = swap.user_id === userId ? 'asker' : network.ownerId === userId ? 'owner' : 'peer'
+  const role = swap.user_id === userId ? 'asker' : bossesOf(swap, network).includes(userId) ? 'owner' : 'peer'
   const me = swap.peers[userId]
   const agreed = role === 'peer' && me?.answer === 'yes'
   const mine = role !== 'peer' ? null : agreed ? daysOfPeer(swap, userId) : me && !me.answer && swap.status === 'peers' ? uncovered(swap, me.days) : []
@@ -278,11 +282,12 @@ async function viewOf(swap, network, userId) {
 /** Прохання, що чекають: свої, до мене й (власнику) на підтвердження. */
 export async function list({ user }) {
   const { rows } = await pool.query(
-    `SELECT w.*, n.data->>'ownerId' AS owner_id FROM shift_swaps w JOIN records n ON n.collection = 'networks' AND n.id = w.network_id AND NOT n.deleted
-      WHERE w.status IN ${OPEN} AND w.last_day >= $2 AND (w.user_id = $1 OR w.peers ? $1 OR n.data->>'ownerId' = $1) ORDER BY w.first_day, w.created_at`,
+    `SELECT w.*, n.data AS net FROM shift_swaps w JOIN records n ON n.collection = 'networks' AND n.id = w.network_id AND NOT n.deleted
+      WHERE w.status IN ${OPEN} AND w.last_day >= $2 AND (w.user_id = $1 OR w.peers ? $1 OR n.data->>'ownerId' = $1 OR n.data->'memberIds' ? $1) ORDER BY w.first_day, w.created_at`,
     [user.id, today()]
   )
-  return (await Promise.all(rows.map((r) => viewOf(r, { ownerId: r.owner_id }, user.id)))).filter(Boolean)
+  const mine = rows.filter((r) => r.user_id === user.id || r.peers?.[user.id] || bossesOf(r, r.net).includes(user.id))
+  return (await Promise.all(mine.map((r) => viewOf(r, r.net, user.id)))).filter(Boolean)
 }
 
 /* ---------- відповіді ---------- */
@@ -395,7 +400,7 @@ export async function answer({ user }, body) {
   const row = (await pool.query(`SELECT * FROM shift_swaps WHERE id = $1 AND status IN ${OPEN}`, [String(body?.id ?? '')])).rows[0]
   if (!row) throw gone()
   const network = await loadNetwork(row.network_id)
-  const owner = network.ownerId === user.id
+  const owner = bossesOf(row, network).includes(user.id)
   const asker = row.user_id === user.id
   const peer = !owner && !asker && Boolean(row.peers[user.id]) && isMember(network, user.id)
   if (!owner && !asker && !peer) throw gone() // чуже прохання — ніби його немає

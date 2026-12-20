@@ -30,7 +30,7 @@ import { useAuth } from '@/hooks/use-auth'
 import { useNetwork } from '@/hooks/use-networks'
 import { REQUEST_WANT, whatText } from '@/lib/day-request-text'
 import { firstDay, requestInside, requestOn, useDayRequests, waitsForMe } from '@/lib/day-requests'
-import { getNetworkPeople, schedulePlacesOf, setMemberPlan, soloOf, workPlacesOf } from '@/lib/networks'
+import { canNetwork, getNetworkPeople, schedulePlacesOf, setMemberPlan, soloOf, workPlacesOf } from '@/lib/networks'
 import { pluralWord } from '@/lib/plural'
 import { schedulePath } from '@/lib/routes'
 import { formatShortName } from '@/lib/user-name'
@@ -106,10 +106,15 @@ export function SchedulePage() {
   if (!network) return <NotFound title="Мережу не знайдено" />
   const owner = Boolean(network.access?.isOwner)
   const self = currentUser?.id ?? null
-  if (!owner) {
+  // правило мережі «Графік» (власник 2026-12-20): працівники й зміни — як у власника; свій графік — як у працівника (через запит),
+  // графіка власника й годин точок — немає
+  const manager = owner || canNetwork(network, 'schedule')
+  if (!manager) {
     if (section) return <Navigate to={schedulePath(network.id)} replace />
     return <MonthPage network={network} userId={self} self />
   }
+  if (!owner && section === 'people' && a === self) return <MonthPage network={network} userId={self} self />
+  if (!owner && (section === 'places' || (section === 'people' && a === network.ownerId))) return <Navigate to={schedulePath(network.id)} replace />
   if (section === 'people' && a) return <MonthPage network={network} userId={a} editable self={a === self} />
   if (section === 'places' && a === 'network' && !b) return <NetworkHoursPage network={network} />
   if (section === 'places' && (a === 'stores' || a === 'warehouses') && b) return <PointHoursPage network={network} kind={a} itemId={b} />
@@ -130,9 +135,11 @@ function OwnerTabs({ network, value }) {
       <Pill selected={value === 'shifts'} onClick={() => navigate(schedulePath(network.id, 'shifts'))}>
         Зміни
       </Pill>
-      <Pill selected={value === 'places'} onClick={() => navigate(schedulePath(network.id, 'places'))}>
-        {soloOf(network) ? (soloOf(network).kind === 'stores' ? 'Магазин' : 'Склад') : 'Магазини й склади'}
-      </Pill>
+      {network.access?.isOwner && (
+        <Pill selected={value === 'places'} onClick={() => navigate(schedulePath(network.id, 'places'))}>
+          {soloOf(network) ? (soloOf(network).kind === 'stores' ? 'Магазин' : 'Склад') : 'Магазини й склади'}
+        </Pill>
+      )}
     </PillRow>
   )
 }
@@ -188,7 +195,11 @@ function PeoplePage({ network }) {
   const now = useNow()
   const places = useMemo(() => placeMap(network), [network])
   const { owner, members } = getNetworkPeople(network)
-  const people = [owner, ...members.filter((p) => p.id !== network.ownerId)].filter(Boolean)
+  const me = useAuth().currentUser?.id ?? null
+  // з правилом «Графік» — без власника: спершу сам (свій графік — через запит), далі працівники
+  const people = network.access?.isOwner
+    ? [owner, ...members.filter((p) => p.id !== network.ownerId)].filter(Boolean)
+    : [...members.filter((p) => p.id === me), ...members.filter((p) => p.id !== me)]
   // запити на вихідний, що чекають власника, — над людьми (власник 2026-12-17)
   const waiting = useDayRequests(network.id).filter(waitsForMe)
   const placeNames = new Map([...places].map(([id, p]) => [id, p.name]))
@@ -207,14 +218,14 @@ function PeoplePage({ network }) {
               <SummaryRow
                 key={p.id}
                 media={<UserAvatar user={p} className="size-10" fallbackClassName="text-sm" />}
-                title={p.id === network.ownerId ? `${fullName(p)} (ви)` : fullName(p)}
+                title={p.id === me ? `${fullName(p)} (ви)` : fullName(p)}
                 status={p.id === network.ownerId && !hasOwnSchedule(network, p.id) ? 'Графік не задано' : todayStatus(network, p.id, now, places)}
                 to={schedulePath(network.id, 'people', p.id)}
               />
             ))}
           </SummaryList>
         )}
-        {!people.some((p) => p.id !== network.ownerId) && (
+        {!people.some((p) => p.id !== network.ownerId && p.id !== me) && (
           <EmptyState icon={Users} title="Працівників ще немає">Додайте людей у «Працівники» — тут з’явиться їхній графік.</EmptyState>
         )}
       </div>
@@ -739,7 +750,8 @@ function MonthPage({ network, userId, editable = false, self = false }) {
   const placeNow = useRef(null)
   // запити, що чекають відповіді: власнику — цієї людини, працівнику — його й колег, що просять підмінити (req — який саме відкрито)
   const networkRequests = useDayRequests(network.id)
-  const requests = useMemo(() => networkRequests.filter((r) => !editable || r.userId === userId), [networkRequests, editable, userId])
+  // свій графік з правилом «Графік»: чужі запити, що чекають відповіді, — не тут, а на сторінці «Працівники»
+  const requests = useMemo(() => networkRequests.filter((r) => (editable ? r.userId === userId : r.userId === userId || (r.swap && r.role !== 'owner'))), [networkRequests, editable, userId])
   // «Редагування» — теж в адресі: сповіщення відкриває свій день і закриває режим; sel — вибрані там дні; range — дні, які власник
   // саме пропонує замість запиту
   const edit = params.has('edit') && !blank

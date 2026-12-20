@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { Boxes, Check, ClipboardList, Contact, History, MapPin, Package, Receipt, Settings, Settings2, ShoppingCart, Store, Truck, Users, Warehouse } from 'lucide-react'
+import { Boxes, CalendarDays, Check, ClipboardList, Contact, History, MapPin, Package, Receipt, Settings, Settings2, ShoppingCart, Store, Truck, Users, Warehouse } from 'lucide-react'
 
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -23,7 +23,7 @@ export const SIGHTS = [
 
 export const SECTION_ICONS = {
   sale: ShoppingCart, receipts: Receipt, customers: Users, products: Package, stock: ClipboardList, place: Settings2,
-  networkStock: Boxes, suppliers: Truck, points: MapPin, people: Contact, journal: History, settings: Settings,
+  networkStock: Boxes, suppliers: Truck, points: MapPin, people: Contact, schedule: CalendarDays, journal: History, settings: Settings,
 }
 /** Розділи → [{ group, sections }] за порядком. */
 const byGroup = (sections) => [...new Set(sections.map((x) => x.group))].map((group) => ({ group, sections: sections.filter((x) => x.group === group) }))

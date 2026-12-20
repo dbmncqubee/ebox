@@ -16,6 +16,7 @@ import { ApiError, toAccount } from './auth.js'
 import { loadNetwork, pool } from './db.js'
 import { assertRate } from './login-guard.js'
 import { placesOf } from './members.js'
+import { normalizeRules } from '../src/lib/rules.js'
 import { scheduleOf, tell } from './shift-notices.js'
 import { announceScopes, writeServer } from './sync.js'
 import { agreedTitle, declinedTitle, MAX_COMMENT, MAX_REQUEST_AHEAD, MAX_REQUEST_DAYS, rangeText, REQUEST_KINDS, REQUEST_WANT, wantText, whatText } from '../src/lib/day-request-text.js'
@@ -51,6 +52,21 @@ const bad = (message, code = 'BAD_REQUEST') => new ApiError(400, message, { code
 const placesOfNetwork = (network) => [...(network.stores ?? []), ...(network.warehouses ?? [])]
 export const namesOfPlaces = (network) => new Map(placesOfNetwork(network).map((p) => [p.id, p.name]))
 export const isMember = (network, userId) => network.ownerId !== userId && (network.memberIds ?? []).includes(userId)
+
+/**
+ * Хто відповідає на запити графіка: власник і працівники з правилом мережі «Графік» (власник 2026-12-20) — крім самої людини, тих, хто
+ * в цій домовленості (except: хто підміняє), і призупинених.
+ */
+export function deciders(network, except = []) {
+  const full = { ...network, stores: network.stores ?? [], warehouses: network.warehouses ?? [] }
+  const ids = [network.ownerId]
+  for (const id of network.memberIds ?? []) {
+    if (network.staffAccess?.[id]?.paused) continue
+    if (normalizeRules(network.memberPermissions?.[id], full).network.schedule) ids.push(id)
+  }
+  return [...new Set(ids)].filter((id) => id && !except.includes(id))
+}
+export const decides = (network, userId, except = []) => deciders(network, except).includes(userId)
 const cap = (text) => text[0].toLocaleUpperCase('uk') + text.slice(1)
 export const today = () => clockIn(TZ).date
 
@@ -125,14 +141,16 @@ const requestOf = (row, name) => ({
 /** GET /api/day-requests → { requests } — що чекає відповіді: свої запити й запити людей у своїх мережах (минулі дні — вже ні). */
 export async function list({ user }) {
   const { rows } = await pool.query(
-    `SELECT q.*, n.data->>'ownerId' AS owner_id, u.id AS uid, u.email, u.profile FROM day_requests q
+    `SELECT q.*, n.data AS net, u.id AS uid, u.email, u.profile FROM day_requests q
        JOIN records n ON n.collection = 'networks' AND n.id = q.network_id AND NOT n.deleted
        JOIN users u ON u.id = q.user_id
-      WHERE q.status IN ${OPEN} AND q.last_day >= $2 AND (q.user_id = $1 OR n.data->>'ownerId' = $1)
+      WHERE q.status IN ${OPEN} AND q.last_day >= $2 AND (q.user_id = $1 OR n.data->>'ownerId' = $1 OR n.data->'memberIds' ? $1)
       ORDER BY q.first_day, q.created_at`,
     [user.id, today()]
   )
-  return { requests: rows.map((r) => requestOf(r, r.owner_id === user.id ? fullName({ ...r, id: r.uid }) : null)) }
+  // чужі — лише тому, хто на них відповідає (власник, правило «Графік»)
+  const seen = rows.filter((r) => r.user_id === user.id || decides(r.net, user.id, [r.user_id]))
+  return { requests: seen.map((r) => requestOf(r, r.user_id !== user.id ? fullName({ ...r, id: r.uid }) : null)) }
 }
 
 /** Чи чекає вже інший запит людини (чи її прохання підмінити — shift-swaps.js) на котрийсь із цих днів. */
@@ -171,13 +189,15 @@ export async function create({ user }, body) {
     if (open >= MAX_OPEN) throw new ApiError(409, 'Забагато запитів чекають відповіді', { code: 'TOO_MANY' })
     return (await client.query('INSERT INTO day_requests (id, network_id, user_id, ask, first_day, last_day) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *', [randomUUID(), network.id, user.id, JSON.stringify(ask), ask.from, ask.to])).rows[0]
   })
-  await notify(row, network, {
-    to: network.ownerId,
-    kind: 'ask',
-    title: `${await nameOf(user.id)} просить ${REQUEST_WANT[ask.kind]}`,
-    body: [whatText(ask, namesOfPlaces(network)), ask.comment && `«${ask.comment}»`].filter(Boolean).join(' · '),
-  })
-  await announceScopes([`user:${user.id}`]) // інші пристрої самої людини
+  const asker = await nameOf(user.id)
+  for (const to of deciders(network, [user.id]))
+    await notify(row, network, {
+      to,
+      kind: 'ask',
+      title: `${asker} просить ${REQUEST_WANT[ask.kind]}`,
+      body: [whatText(ask, namesOfPlaces(network)), ask.comment && `«${ask.comment}»`].filter(Boolean).join(' · '),
+    })
+  await announceScopes([`user:${user.id}`, ...deciders(network, [user.id]).map((id) => `user:${id}`)])
   return { request: requestOf(row) }
 }
 
@@ -219,7 +239,8 @@ async function close(row, status) {
 
 /** Пуш і дзвіночок одній людині. id — запит і його rev: «просить» і «пропонує» видно, лише доки на них чекають (shift-notices.js). */
 const notify = (row, network, { to, kind, title, body }) =>
-  tell({ id: `${row.id}.${row.rev}`, userId: to, networkId: network.id, kind, title, body, person: to === network.ownerId ? row.user_id : null, day: (row.offer ?? row.ask).from, tag: `day-request-${row.id}` })
+  // власнику й самій людині — запит.rev (як раніше); іншим, хто відповідає (правило «Графік»), — ще й .людина: id сповіщення унікальний
+  tell({ id: to === network.ownerId || to === row.user_id ? `${row.id}.${row.rev}` : `${row.id}.${row.rev}.${to}`, userId: to, networkId: network.id, kind, title, body, person: to !== row.user_id ? row.user_id : null, day: (row.offer ?? row.ask).from, tag: `day-request-${row.id}` })
 
 /**
  * POST /api/day-requests/answer { id, rev, action, … } → { request }.
@@ -230,8 +251,11 @@ export async function answer({ user }, body) {
   const gone = () => new ApiError(404, 'На цей запит уже відповіли', { code: 'NOT_FOUND' })
   if (!row) throw gone()
   const network = await loadNetwork(row.network_id)
-  const owner = network.ownerId === user.id
+  // owner — хто відповідає (власник чи правило «Графік»), не сама людина
+  const owner = row.user_id !== user.id && decides(network, user.id, [row.user_id])
   if (!owner && row.user_id !== user.id) throw gone() // чужий запит — ніби його немає
+  const boss = network.ownerId === user.id ? 'Власник' : await nameOf(user.id)
+  const bosses = deciders(network, [row.user_id])
   if (Number(body?.rev) !== row.rev) throw CHANGED()
   const names = namesOfPlaces(network)
   const action = String(body?.action ?? '')
@@ -257,19 +281,19 @@ export async function answer({ user }, body) {
     await notify(done, network, {
       to: row.user_id,
       kind: 'offer',
-      title: `Власник пропонує ${wantText(offer, names)}`,
+      title: `${boss} пропонує ${wantText(offer, names)}`,
       body: [`Замість: ${row.ask.kind === offer.kind ? whatText(row.ask, names) : wantText(row.ask, names)}`, offer.comment && `«${offer.comment}»`].filter(Boolean).join(' · '),
     })
   } else if (!owner && action === 'agree' && row.status === 'staff') {
     const { row: next, proposal } = await agree(row, network, 'agreed')
     done = next
-    await notify(done, network, { to: network.ownerId, kind: 'answer', title: `${person} погоджується`, body: `${cap(wantText(proposal, names))}. Графік уже змінено` })
+    for (const to of bosses) await notify(done, network, { to, kind: 'answer', title: `${person} погоджується`, body: `${cap(wantText(proposal, names))}. Графік уже змінено` })
   } else if (!owner && action === 'refuse' && row.status === 'staff') {
     done = await close(row, 'refused')
-    await notify(done, network, { to: network.ownerId, kind: 'answer', title: `${person} відмовляється`, body: `${cap(wantText(row.offer, names))}. Графік без змін` })
+    for (const to of bosses) await notify(done, network, { to, kind: 'answer', title: `${person} відмовляється`, body: `${cap(wantText(row.offer, names))}. Графік без змін` })
   } else if (!owner && action === 'withdraw') {
     done = await close(row, 'withdrawn')
   } else throw bad('Так відповісти на цей запит не можна')
-  await announceScopes([`user:${row.user_id}`, `user:${network.ownerId}`])
+  await announceScopes([...new Set([row.user_id, ...bosses])].map((id) => `user:${id}`))
   return { request: requestOf(done) }
 }

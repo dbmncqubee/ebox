@@ -438,6 +438,41 @@ try {
   check('…і лише одне поле networkId — ні', fails(await push(keeper, { type: 'put', collection: 'products', id: 'p1', data: { networkId: 'nk' }, fields: ['networkId'] })))
   const stays = find(await pull(owner), 'products', 'p1')
   check('…товар лишився в мережі з ціною закупівлі, у «своїй» його немає', stays?.networkId === 'n1' && !(await pull(keeper)).records.some((r) => r.collection === 'products' && r.data?.networkId === 'nk'), stays)
+
+  /* ---------- 2026-12-20: закупівля лише за правилом, зміни «без грошей», правило «Графік» ---------- */
+  const rulesFor = async (who, rules) => {
+    const n = find(await pull(owner), 'networks', 'n1')
+    return push(owner, put('networks', { ...n, memberPermissions: { ...n.memberPermissions, [id(who)]: rules } }))
+  }
+  await rulesFor(seller, { v: 2, r: 4, network: {}, locations: { s1: { ...SELL } } })
+  await rulesFor(guest, { v: 2, r: 4, network: {}, locations: { s1: { stockView: true, writeoff: true } } })
+  const light = await pull(guest)
+  check('списання без «Бачити ціну закупівлі» — товар без ціни закупівлі', find(light, 'products', 'p1') && !('purchasePrice' in find(light, 'products', 'p1')), find(light, 'products', 'p1'))
+  const sh6 = find(light, 'shiftsHistory', 'sh6')
+  check('«Облік»: закрита чужа зміна — лише товари й кількість, без сум', sh6?.light === true && sh6.receipts.length === 1 && sh6.receipts.every((r) => !('total' in r) && r.lines.every((l) => !('cost' in l))), sh6)
+  const sh6rx = await rx(guest)
+  check('…і чеками окремо (rx): чек без суми, шапка без чеків', find(sh6rx, 'receipts', 'c2s')?.light === true && !('total' in find(sh6rx, 'receipts', 'c2s')) && find(sh6rx, 'shiftsHistory', 'sh6')?.light === true, find(sh6rx, 'receipts', 'c2s'))
+  check('«Облік»: картки постачальників і покупців — ні', !find(light, 'suppliers', 'sup1') && !find(light, 'customers', 'c1'))
+  await rulesFor(guest, { v: 2, network: {}, locations: { s1: { stockView: true, writeoff: true } } })
+  const legacyP1 = find(await pull(guest), 'products', 'p1')
+  check('старий запис (до 2026-12-20) зі списанням — ціна закупівлі лишилась', Number(legacyP1?.purchasePrice) > 0, legacyP1)
+
+  await rulesFor(guest, { v: 2, r: 4, network: { schedule: true }, locations: { s1: { productsView: true } } })
+  const boss = find(await pull(guest), 'networks', 'n1')
+  const sellerWas = boss.staffAccess[id(seller)] ?? {}
+  check('«Графік»: графіки всіх і точки людей, але без чужих правил', Boolean(boss.staffAccess[id(keeper)]) && boss.workPlaces?.[id(seller)]?.join() === 's1' && !boss.memberPermissions[id(seller)], boss.workPlaces)
+  const plan = [{ from: '2030-01-01', to: null, tpl: 'week', days: [1, 2, 3] }]
+  check('«Графік»: графік колеги змінює', passes(await push(guest, put('networks', { ...boss, staffAccess: { ...boss.staffAccess, [id(seller)]: { ...boss.staffAccess[id(seller)], plans: plan }, [id(guest)]: { plans: plan } } }))))
+  const planned = find(await pull(owner), 'networks', 'n1').staffAccess
+  check('…у колеги — новий графік, години лишились; свій — ні (лише запитом)', planned[id(seller)]?.plans?.[0]?.from === '2030-01-01' && JSON.stringify({ ...planned[id(seller)], plans: undefined }) === JSON.stringify({ ...sellerWas, plans: undefined }) && !planned[id(guest)]?.plans, planned)
+
+  const day = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10)
+  const asked = await api('/api/day-requests', seller.token, { networkId: 'n1', kind: 'off', from: day, to: day })
+  check('продавець просить вихідний', asked?.request?.status === 'owner', asked)
+  const waiting = await api('/api/day-requests', guest.token)
+  check('«Графік»: бачить запит колеги, без правила — ні', waiting?.requests?.some((r) => r.id === asked.request.id) && !(await api('/api/day-requests', keeper.token))?.requests?.length, waiting)
+  const answered = await api('/api/day-requests/answer', guest.token, { id: asked.request.id, rev: asked.request.rev, action: 'decline' })
+  check('«Графік»: відповідає на запит колеги', answered?.request?.status === 'declined', answered)
 } finally {
   server.kill()
   await dbServer.stop().catch(() => {})

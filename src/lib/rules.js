@@ -136,6 +136,8 @@ export const NETWORK_RULES = [
   { key: 'createWarehouses', label: 'Створювати склади' },
   // довірений (grantedRules): дає лише те, що має сам; призначає довірених лише власник
   { key: 'members', label: 'Бачити працівників і давати їм правила, які має сам' },
+  // графік інших (не свій і не власника): змінювати й відповідати на запити вихідних і підміни (власник 2026-12-20)
+  { key: 'schedule', label: 'Графік працівників: змінювати й відповідати на запити вихідних' },
   { key: 'cash', label: 'Каси й касири ДПС' },
   { key: 'currencies', label: 'Валюти' },
   { key: 'bonuses', label: 'Бонусна програма' },
@@ -164,6 +166,7 @@ export const NETWORK_SECTIONS = [
   { key: 'suppliers', group: 'Гроші', label: 'Постачальники', rules: ['suppliers'], start: ['suppliers'] },
   { key: 'points', group: 'Керування', label: 'Нові точки', rules: ['createStores', 'createWarehouses'], start: ['createStores', 'createWarehouses'] },
   { key: 'people', group: 'Керування', label: 'Працівники', rules: ['members'], start: ['members'] },
+  { key: 'schedule', group: 'Керування', label: 'Графік', rules: ['schedule'], start: ['schedule'] },
   { key: 'journal', group: 'Керування', label: 'Журнал', rules: ['journal'], start: ['journal'] },
   { key: 'settings', group: 'Керування', label: 'Налаштування мережі', rules: ['cash', 'currencies', 'bonuses', 'print', 'productGroups'], start: ['currencies', 'bonuses', 'print', 'productGroups'] },
 ]
@@ -176,7 +179,7 @@ export const RULE_SHORT = {
   stockView: 'перегляд', receipt: 'прихід', supplierReturn: 'повернення постачальнику', writeoff: 'списання', invoice: 'відвантаження', inventory: 'інвентаризація', stockPost: 'проводити', transferSend: 'відправляти', transferReceive: 'приймати', transferRequest: 'просити товар',
   editLocation: 'назва й адреса', deleteLocation: 'видаляти',
   networkStock: 'товари й залишки всіх точок', suppliers: 'картки, борги й оплати', createStores: 'магазини', createWarehouses: 'склади',
-  members: 'давати свої правила іншим', journal: 'хто що зробив', cash: 'каси', currencies: 'валюти', bonuses: 'бонуси', print: 'друк', productGroups: 'групи й знижки',
+  members: 'давати свої правила іншим', schedule: 'графік і вихідні інших', journal: 'хто що зробив', cash: 'каси', currencies: 'валюти', bonuses: 'бонуси', print: 'друк', productGroups: 'групи й знижки',
 }
 const RULE_BY_KEY = new Map([...LOCATION_RULE_GROUPS.flatMap((g) => g.rules), ...NETWORK_RULES].map((r) => [r.key, r]))
 /** Правила розділу: [{ key, label, … }]. */
@@ -217,23 +220,30 @@ function cleanCashierId(value, network) {
  * Окремі правила з 2026-12-20 (власник: «чтобы … почти каждое [действие можно включать и отключать]»): раніше їх давало ширше правило.
  * Записи до того (немає r: RULES_REV) — з тим самим правилом, щоб у людей нічого не зникло; далі — окремо.
  */
-export const RULES_REV = 3
-const SPLIT = {
-  sell: ['cashInOut', 'xReport', 'deferCarts'],
-  refund: ['refundAll'],
-  productsEdit: ['priceChange', 'excelExport'],
-  reportsAll: ['excelExport'],
-  customersEdit: ['customersDelete'],
-  receipt: ['supplierReturn'],
-}
+export const RULES_REV = 4
+/** [ревізія, { старе правило: нові, що воно давало }] — запис ревізії r отримує всі поділи, новіші за r. */
+const SPLITS = [
+  [3, { sell: ['cashInOut', 'xReport', 'deferCarts'], refund: ['refundAll'], productsEdit: ['priceChange', 'excelExport'], reportsAll: ['excelExport'], customersEdit: ['customersDelete'], receipt: ['supplierReturn'] }],
+  // ціну закупівлі сервер віддавав усім, хто робить прихід, списання, інвентаризацію чи переміщення — тепер лише за правилом
+  // «Бачити ціну закупівлі» (власник 2026-12-20, «закрити, що видно зайве»); у тих, хто вже працює, вона лишається
+  [4, { receipt: ['purchasePrice'], writeoff: ['purchasePrice'], inventory: ['purchasePrice'], transferSend: ['purchasePrice'] }],
+]
+const splitsAfter = (rev) => SPLITS.filter(([r]) => r > (Number(rev) || 0)).map(([, split]) => split)
 /** Правила старого запису → з новими окремими (те, що людина могла й так). */
-function upgradeRules(rules) {
+function upgradeRules(rules, rev) {
   if (!rules || typeof rules !== 'object') return rules
   const out = { ...rules }
-  for (const [key, list] of Object.entries(SPLIT)) if (rules[key] === true) for (const x of list) out[x] = true
+  // «своє» поверх ролі — так само: увімкнене своє правило дає й нові окремі
+  const own = out.own && typeof out.own === 'object' ? { ...out.own } : null
+  for (const split of splitsAfter(rev))
+    for (const [key, list] of Object.entries(split)) {
+      if (out[key] === true) for (const x of list) out[x] = true
+      if (own?.[key] === true) for (const x of list) own[x] = true
+    }
+  if (own) out.own = own
   return out
 }
-const upgradeList = (list) => [...new Set(list.flatMap((k) => [k, ...(SPLIT[k] ?? [])]))]
+const upgradeList = (list, rev) => splitsAfter(rev).reduce((acc, split) => [...new Set(acc.flatMap((k) => [k, ...(split[k] ?? [])]))], list)
 
 const onKeys = (keys, allowed) => Object.fromEntries(keys.filter((k) => allowed.has(k)).map((k) => [k, true]))
 
@@ -257,7 +267,7 @@ export function normalizeRules(raw, network) {
     // Самі правила (true) зберігаються теж — на випадок, коли роль видалили: тоді лишаються як були.
     const legacy = raw.r !== RULES_REV
     const withRole = (id, given) => {
-      const rules = legacy ? upgradeRules(given) : given
+      const rules = legacy ? upgradeRules(given, raw.r) : given
       const allowed = keysAt(id)
       const flags = onKeys(Object.keys(rules).filter((k) => rules[k] === true), allowed)
       const kind = network ? (network.warehouses.some((w) => w.id === id) ? 'warehouses' : 'stores') : null
@@ -462,13 +472,13 @@ export function rolesOf(network) {
   const base = RULE_PRESETS.map((preset) => {
     const own = saved[preset.key]
     const label = cleanLabel(own?.label) || preset.label
-    const rules = Array.isArray(own?.rules) ? cleanRoleRules(own.r === RULES_REV ? own.rules : upgradeList(own.rules)) : preset.rules
+    const rules = Array.isArray(own?.rules) ? cleanRoleRules(own.r === RULES_REV ? own.rules : upgradeList(own.rules, own.r)) : preset.rules
     return { ...preset, rules, label, base: true, changed: label !== preset.label || !sameSet(rules, preset.rules) }
   })
   const custom = Object.entries(saved)
     .filter(([key, role]) => role?.custom && !RULE_PRESETS.some((p) => p.key === key) && cleanLabel(role.label))
     .map(([key, role]) => {
-      const rules = cleanRoleRules(role.r === RULES_REV ? role.rules : upgradeList(cleanRoleRules(role.rules)))
+      const rules = cleanRoleRules(role.r === RULES_REV ? role.rules : upgradeList(cleanRoleRules(role.rules), role.r))
       const kinds = KINDS.filter((kind) => ruleKeysFor(kind).some((k) => rules.includes(k)))
       return { key, label: cleanLabel(role.label), rules, kinds: kinds.length ? kinds : KINDS, custom: true }
     })

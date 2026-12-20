@@ -26,14 +26,24 @@ const PRODUCT_RULES = ['productsView', 'stockOthers', 'purchasePrice', 'products
 const PRODUCT_NET_RULES = ['networkStock', 'suppliers', 'productGroups', 'currencies', 'print', 'bonuses']
 /** Залишок своєї точки — усім, хто в ній щось робить із товаром (без нього продаж і документи рахували б від нуля). */
 const STOCK_AT_RULES = ['productsView', 'sell', 'refund', 'productsAdd', 'productsEdit', 'labelsPrint', 'stockPost', ...STOCK_RULES]
-/** Хто працює з цінами закупівлі в документах (накладна, акт списання, опис, переміщення) — бачить їх і в товарі. */
-const PURCHASE_RULES = ['purchasePrice', 'receipt', 'writeoff', 'inventory', 'transferSend']
+/**
+ * Ціну закупівлі — лише за правилом «Бачити ціну закупівлі» (власник 2026-12-20; раніше — й усім, хто робить прихід, списання, опис
+ * чи переміщення: їм ціни в документі ставить сервер, server/sync.js fillPrices). Хто вже працював, правило отримав (src/lib/rules.js SPLITS).
+ */
+const PURCHASE_RULES = ['purchasePrice']
 /** Зміни й чеки точки. */
 const SHIFT_RULES = ['sell', 'refund', 'closeOthersShift', 'reportsOwn', 'reportsAll', 'revenue', 'reprint', 'stockView', 'customersView', 'deleteLocation']
-/** Закриті зміни — усі; з рештою правил («Продавати», «Бачити свої чеки») — лише ті, де людина працювала. */
-const SHIFT_ALL_RULES = SHIFT_RULES.filter((r) => r !== 'sell' && r !== 'reportsOwn' && r !== 'deleteLocation')
-// invoice — видаткові накладні: покупця обирають у накладній
-const CUSTOMER_RULES = ['customersView', 'customersCreate', 'customersEdit', 'bonusSpend', 'refund', 'invoice']
+/** Закриті зміни — усі цілком; з «Продавати», «Бачити свої чеки» — лише ті, де людина працювала. */
+const SHIFT_ALL_RULES = ['refund', 'refundAll', 'closeOthersShift', 'reportsAll', 'revenue', 'reprint']
+/** Відкрита зміна точки цілком — хто в ній продає, повертає чи бачить чеки. */
+const SHIFT_OPEN_RULES = [...SHIFT_ALL_RULES, 'sell']
+/**
+ * «Рух товару» (stockView), покупки покупця (customersView), видалення точки — зміни лише «без грошей» (lightShift): чеки з товарами й
+ * кількістю, без виручки, оплат, внесень і продавця (власник 2026-12-20: «закрити, що видно зайве»).
+ */
+const SHIFT_LIGHT_RULES = ['stockView', 'customersView', 'deleteLocation']
+// invoice — відвантаження: покупця обирають у документі; повернення — без списку покупців (бонуси рахує сервер, server/cash.js bonusOf)
+const CUSTOMER_RULES = ['customersView', 'customersCreate', 'customersEdit', 'customersDelete', 'bonusSpend', 'invoice']
 
 export const forbidden = (message = 'Немає прав на цю дію') => new ApiError(403, message, { code: 'FORBIDDEN' })
 
@@ -88,17 +98,21 @@ export function accessOf(network, userId) {
     docsAt: at(STOCK_RULES),
     shiftsAt: at(SHIFT_RULES),
     shiftsAllAt: at(SHIFT_ALL_RULES),
+    shiftsOpenAt: at(SHIFT_OPEN_RULES),
+    shiftsLightAt: at(SHIFT_LIGHT_RULES),
+    customersLightAt: at(['customersView']),
     openShifts: net('cash'),
     products: any(...PRODUCT_RULES) || PRODUCT_NET_RULES.some(net),
     // «Не нижче ціни закупівлі» з правом на знижку: межа знижки й так каже ціну закупівлі — без неї межу не порахувати
     purchase: any(...PURCHASE_RULES) || net('suppliers') || (any('discount') && Boolean(network.discountPolicy?.notBelowCost)),
     customers: any(...CUSTOMER_RULES),
-    suppliers: any('receipt', 'stockView') || net('suppliers'),
+    // картки постачальників — хто вибирає постачальника в документі; «Облік» бачить назву з самого документа (doc.supplier)
+    suppliers: any('receipt', 'supplierReturn') || net('suppliers'),
   }
   const seen = [
-    ...['stockAt', 'docsAt', 'shiftsAt', 'shiftsAllAt'].map((key) => [...access[key]].sort()),
+    ...['stockAt', 'docsAt', 'shiftsAt', 'shiftsAllAt', 'shiftsOpenAt', 'shiftsLightAt', 'customersLightAt'].map((key) => [...access[key]].sort()),
     ...['openShifts', 'products', 'purchase', 'customers', 'suppliers'].map((key) => Boolean(access[key])),
-    ['suppliers', 'members'].map(net),
+    ['suppliers', 'members', 'schedule'].map(net),
     ...(haveAt.size ? [[...haveAt].sort()] : []),
   ]
   access.stamp = createHash('sha256').update(JSON.stringify(seen)).digest('hex').slice(0, 16)
@@ -136,9 +150,36 @@ export function shiftSight(access, shift, closed) {
   if (access.owner) return 'full'
   if (!closed && access.openShifts) return 'full'
   const store = shift.storeId
-  if (access.shiftsAt.has(store) && (!closed || access.shiftsAllAt.has(store) || workedIn(shift, access.userId))) return 'full'
+  if (access.shiftsAt.has(store)) {
+    if ((closed ? access.shiftsAllAt : access.shiftsOpenAt).has(store) || workedIn(shift, access.userId)) return 'full'
+    if (access.shiftsLightAt.has(store)) return 'light'
+  }
   return access.shiftsAt.size ? 'returns' : null
 }
+
+/**
+ * Чек «без грошей» (sight 'light'): що й скільки продали чи повернули — для «Руху товару»; з правилом «Покупці» в цьому магазині —
+ * ще покупець, сума й бонуси (покупки покупця). Без оплат, знижок, продавця й собівартості.
+ */
+export function lightReceipt(access, receipt) {
+  const { id, shiftId, registrarId, storeId, networkId, type, number, createdAt, mode, refundOf } = receipt
+  const lines = (receipt.lines ?? []).map(({ productId, name, unit, quantity }) => ({ productId, name, unit, quantity }))
+  const buyer = receipt.customer && access.customersLightAt?.has(receipt.storeId ?? storeId)
+  return {
+    ...Object.fromEntries(Object.entries({ id, shiftId, registrarId, storeId, networkId, type, number, createdAt, mode }).filter(([, v]) => v !== undefined)),
+    ...(refundOf ? { refundOf: { receiptId: refundOf.receiptId, storeId: refundOf.storeId, number: refundOf.number } } : {}),
+    ...(receipt.partPay ? { partPay: { kind: receipt.partPay.kind } } : {}),
+    lines,
+    ...(buyer ? { customer: receipt.customer, total: receipt.total, ...(receipt.bonus ? { bonus: receipt.bonus } : {}) } : {}),
+    light: true,
+  }
+}
+
+/** Зміна «без грошей»: шапка без внесень і підсумків, чеки — lightReceipt. */
+export const lightShift = (access, shift) => ({
+  ...partialShift(shift, (shift.receipts ?? []).map((r) => lightReceipt(access, { ...r, storeId: r.storeId ?? shift.storeId }))),
+  light: true,
+})
 
 /** Чек-повернення, який видно людині в чужій зміні (sight 'returns'). */
 export const seesForeignReturn = (access, receipt) => receipt?.type === 'return' && access.shiftsAt.has(receipt.refundOf?.storeId)
@@ -170,10 +211,22 @@ function viewShift(access, shift, closed) {
 function shiftFor(access, shift, closed) {
   const sight = shiftSight(access, shift, closed)
   if (sight === 'full') return shift
+  if (sight === 'light') return lightShift(access, shift)
   if (!sight) return null
   // чужий магазин: лише повернення за чеками СВОЇХ магазинів (щоб удруге не повернули те саме)
   const returns = (shift.receipts ?? []).filter((r) => seesForeignReturn(access, r))
   return returns.length ? partialShift(shift, returns) : null
+}
+
+/** Точки кожного працівника (є хоч одне правило) — як server/members.js placesOf. */
+function workPlacesAll(network) {
+  const full = { ...network, stores: network.stores ?? [], warehouses: network.warehouses ?? [] }
+  return Object.fromEntries(
+    (network.memberIds ?? []).map((id) => {
+      const rules = normalizeRules(network.memberPermissions?.[id], full)
+      return [id, Object.entries(rules.locations ?? {}).filter(([, r]) => Object.entries(r ?? {}).some(([k, v]) => k !== 'role' && k !== 'own' && v)).map(([place]) => place)]
+    })
+  )
 }
 
 const pausedOnly = (map) => Object.fromEntries(Object.entries(map ?? {}).filter(([, v]) => v?.paused).map(([id]) => [id, { paused: true }]))
@@ -189,8 +242,11 @@ function viewNetwork(access, network) {
     ...rest,
     memberPermissions: access.net('members') ? (memberPermissions ?? {}) : own(memberPermissions),
     // з правилом «Учасники» — ще й хто призупинений (меню «Призупинити / Відновити»; аудит 2026-12-04); графіки й дозволи — лише свої
-    staffAccess: access.net('members') ? { ...pausedOnly(staffAccess), ...own(staffAccess) } : own(staffAccess),
+    // з правилом «Графік» — графіки всіх (змінює чужі, server mergeNetwork); з «Учасники» — хто призупинений
+    staffAccess: access.net('schedule') ? (staffAccess ?? {}) : access.net('members') ? { ...pausedOnly(staffAccess), ...own(staffAccess) } : own(staffAccess),
     sellers,
+    // правило «Графік» без «Учасники»: чужих правил не видно — лише де хто працює (графік рахує години за точками; src/lib/networks.js workPlacesOf)
+    ...(access.net('schedule') && !access.net('members') ? { workPlaces: workPlacesAll(network) } : {}),
     // РНОКПП касирів ДПС — лише тим, хто налаштовує каси чи людей (вибір касира); решті — ім’я й id касира (аудит 2026-12-08)
     ...(rest.prro && !access.net('cash') && !access.net('members')
       ? { prro: { ...rest.prro, cashiers: (rest.prro.cashiers ?? []).map(({ taxId: _t, ...c }) => c) } }
@@ -475,6 +531,9 @@ function mergeSupplier(access, old, data) {
   throw forbidden('Немає правила «Постачальники»')
 }
 
+/** Поля графіка людини в staffAccess, які змінює правило «Графік» (src/lib/networks.js setMemberDates, setMemberPlan, setMemberAway). */
+const SCHEDULE_KEYS = ['dates', 'plans', 'away']
+
 // поля мережі за правилами мережі
 const NETWORK_FIELDS = {
   currencies: ['currencies', 'rounding'],
@@ -563,6 +622,28 @@ function mergeNetwork(access, old, data) {
       if (value !== undefined) map[id] = value
     }
     next.memberPermissions = map
+  }
+
+  // графік інших (правило «Графік», власник 2026-12-20): зміни-шаблони й у людей — дати, постійний графік, «Тимчасово не працює».
+  // Свій графік і графік власника — ні (свій — через запит); призупинення, «Дозволити сьогодні» й решта staffAccess — як на сервері
+  if (net('schedule')) {
+    allowed = true
+    if (data.shifts !== undefined) next.shifts = data.shifts
+    const was = old.staffAccess ?? {}
+    const asked = data.staffAccess ?? {}
+    const staff = { ...was }
+    // лише люди, яких пристрій надіслав (застарілий пристрій без чужих графіків нічого не стирає); порожній запис {} — графік прибрано
+    for (const [id, sent] of Object.entries(asked)) {
+      if (id === userId || !sent || typeof sent !== 'object' || !(old.memberIds ?? []).includes(id)) continue
+      const row = { ...(was[id] ?? {}) }
+      for (const key of SCHEDULE_KEYS) {
+        if (sent[key] !== undefined) row[key] = sent[key]
+        else delete row[key]
+      }
+      if (Object.keys(row).length) staff[id] = row
+      else delete staff[id]
+    }
+    next.staffAccess = staff
   }
 
   // точки: нові (правила «Створювати…»), назва й адреса, видалення чи архів

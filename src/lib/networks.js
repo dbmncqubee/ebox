@@ -750,7 +750,8 @@ function patchStaffAccess(network, userId, patch) {
   const { [userId]: entry = {}, ...others } = network.staffAccess ?? {}
   const next = { ...entry, ...patch }
   for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key]
-  return { ...network, staffAccess: Object.keys(next).length ? { ...others, [userId]: next } : others }
+  // порожній запис {} лишається: так сервер бачить, що графік людини прибрано (правило «Графік», server/access.js mergeNetwork)
+  return { ...network, staffAccess: { ...others, [userId]: next } }
 }
 
 /**
@@ -759,7 +760,7 @@ function patchStaffAccess(network, userId, patch) {
  */
 export function setMemberDates(networkId, userId, byKey) {
   const oldest = addDays(todayIn('Europe/Kyiv'), -62)
-  return updateOwnNetwork(networkId, (network) => {
+  return updateNetworkWithRule(networkId, 'schedule', (network) => {
     const { dates, away } = putDates(network.staffAccess?.[userId], byKey ?? {}, oldest)
     return patchStaffAccess(network, userId, { dates, away })
   })
@@ -772,7 +773,7 @@ export function setMemberDates(networkId, userId, byKey) {
  */
 export function setMemberPlan(networkId, userId, plan) {
   const oldest = addDays(todayIn('Europe/Kyiv'), -62)
-  return updateOwnNetwork(networkId, (network) => {
+  return updateNetworkWithRule(networkId, 'schedule', (network) => {
     const access = network.staffAccess?.[userId]
     const inside = (key) => key >= plan.from && (plan.to == null || key <= plan.to)
     const dates = Object.fromEntries(Object.entries(access?.dates ?? {}).filter(([key, day]) => key >= oldest && (!inside(key) || day?.off === 'vacation' || day?.off === 'sick')))
@@ -789,7 +790,7 @@ const fromTomorrow = () => addDays(todayIn('Europe/Kyiv'), 1)
  */
 export async function saveShift(networkId, shift) {
   const saved = { id: shift.id ?? newId(), at: shift.at, name: shift.name.trim(), from: shift.from, to: shift.to }
-  await updateOwnNetwork(networkId, (network) => {
+  await updateNetworkWithRule(networkId, 'schedule', (network) => {
     const list = shiftsOf(network)
     const taken = list.find((s) => s.id !== saved.id && sameShift(s, saved))
     if (taken) throw Object.assign(new Error(`Такі години вже має зміна «${taken.name}»`), { code: 'SHIFT_TAKEN' })
@@ -804,21 +805,21 @@ export async function saveShift(networkId, shift) {
 }
 
 /** Прибрати шаблон: графіки людей лишаються, як є. */
-export const removeShift = (networkId, id) => updateOwnNetwork(networkId, (network) => ({ ...network, shifts: shiftsOf(network).filter((s) => s.id !== id) }))
+export const removeShift = (networkId, id) => updateNetworkWithRule(networkId, 'schedule', (network) => ({ ...network, shifts: shiftsOf(network).filter((s) => s.id !== id) }))
 
 /** Поставити людей у зміну з завтра: робочі дні лишаються ті самі, години — цієї зміни. */
 export const assignShift = (networkId, shift, userIds) =>
-  updateOwnNetwork(networkId, (network) => userIds.reduce((next, id) => patchStaffAccess(next, id, { plans: plansWithShift(next, id, workPlacesOf(next, id), shift, fromTomorrow()) }), network))
+  updateNetworkWithRule(networkId, 'schedule', (network) => userIds.reduce((next, id) => patchStaffAccess(next, id, { plans: plansWithShift(next, id, workPlacesOf(next, id), shift, fromTomorrow()) }), network))
 
 /** «Тимчасово не працює» з from по to (null — без дати повернення): графік лишається й діє знову після періоду. */
 export function setMemberAway(networkId, userId, period) {
   const oldest = addDays(todayIn('Europe/Kyiv'), -62)
-  return updateOwnNetwork(networkId, (network) => patchStaffAccess(network, userId, { away: putAway(network.staffAccess?.[userId]?.away, period, oldest) }))
+  return updateNetworkWithRule(networkId, 'schedule', (network) => patchStaffAccess(network, userId, { away: putAway(network.staffAccess?.[userId]?.away, period, oldest) }))
 }
 
 /** «Знову працює» з дня key — за своїм графіком. */
 export function endMemberAway(networkId, userId, key) {
-  return updateOwnNetwork(networkId, (network) => {
+  return updateNetworkWithRule(networkId, 'schedule', (network) => {
     const away = endAway(network.staffAccess?.[userId]?.away, key)
     return patchStaffAccess(network, userId, { away: away.length ? away : undefined })
   })
@@ -833,9 +834,11 @@ export function schedulePlacesOf(network, userId) {
 
 /** Точки, де людина працює (є хоч одне правило) — як рахує сервер (server/members.js schedulesOf). */
 export function workPlacesOf(network, userId) {
+  // з правилом «Графік» без «Учасники» чужих правил не видно — сервер дає лише точки (server/access.js viewNetwork workPlaces)
+  if (!network.memberPermissions?.[userId] && Array.isArray(network.workPlaces?.[userId])) return network.workPlaces[userId]
   const rules = normalizeRules(network.memberPermissions?.[userId], { ...network, stores: network.stores ?? [], warehouses: network.warehouses ?? [] })
   return Object.entries(rules.locations ?? {})
-    .filter(([, r]) => r && Object.values(r).some(Boolean))
+    .filter(([, r]) => r && Object.entries(r).some(([k, v]) => k !== 'role' && k !== 'own' && v))
     .map(([id]) => id)
 }
 

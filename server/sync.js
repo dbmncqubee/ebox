@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto'
 import { underLocks } from './locks.js'
 import pg from 'pg'
 
-import { accessOf, forbidden, guardDelete, guardPut, hideCost, isOpening, partialShift, seesForeignReturn, seesHave, seesStock, shiftSight, viewReceipt, viewRecord, withoutPartial } from './access.js'
+import { accessOf, forbidden, guardDelete, guardPut, hideCost, isOpening, lightReceipt, lightShift, partialShift, seesForeignReturn, seesHave, seesStock, shiftSight, viewReceipt, viewRecord, withoutPartial } from './access.js'
 import { ApiError, toPublic } from './auth.js'
 import { nextSeq, pool, ssl } from './db.js'
 import { createJournal } from './journal.js'
@@ -103,6 +103,11 @@ function forPerson(row, access) {
 /* ---------- чеки й зміни для пристрою ---------- */
 
 const isShift = (collection) => collection === 'shifts' || collection === 'shiftsHistory'
+/** Шапка зміни нового виду «без грошей» — без чеків (вони приходять окремими записами). */
+const lightHeader = (access, shift) => {
+  const { receipts: _r, ...head } = lightShift(access, { ...shift, receipts: [] })
+  return { ...head, receiptsApart: true }
+}
 
 /**
  * Сторінка записів очима людини. Чеки окремими записами (server/receipts.js) видно так само, як їхню зміну (shiftSight): уся зміна —
@@ -116,10 +121,11 @@ async function viewRows(page, access, legacy) {
   const headers = await shiftHeaders(receiptRows.map((r) => r.data))
   // зміни, які віддаємо зібраними: shiftId → { header, open, seq, sight }
   const assemble = new Map()
+  // що видно більше: уся зміна > «без грошей» > лише повернення
+  const RANK = { full: 3, light: 2, returns: 1 }
   const want = (header, open, seq, sight) => {
     const was = assemble.get(header.id)
-    if (was && was.sight === 'full') return void (was.seq = Math.max(was.seq, seq))
-    assemble.set(header.id, { header, open, seq: Math.max(was?.seq ?? 0, seq), sight: was?.sight === 'full' ? 'full' : sight })
+    assemble.set(header.id, { header, open, seq: Math.max(was?.seq ?? 0, seq), sight: was && RANK[was.sight] >= RANK[sight] ? was.sight : sight })
   }
   const out = []
   for (const row of page) {
@@ -134,6 +140,9 @@ async function viewRows(page, access, legacy) {
       if (sight === 'full') {
         if (legacy) want(header, open, Number(row.seq), 'full')
         else out.push({ collection: RECEIPTS, id: row.id, deleted: false, seq: Number(row.seq), data: viewReceipt(a, row.data) })
+      } else if (sight === 'light') {
+        if (legacy) want(header, open, Number(row.seq), 'light')
+        else out.push({ collection: RECEIPTS, id: row.id, deleted: false, seq: Number(row.seq), data: { ...lightReceipt(a, row.data), partial: true } })
       } else if (sight === 'returns' && seesForeignReturn(a, row.data)) want(header, open, Number(row.seq), 'returns')
       continue
     }
@@ -143,6 +152,8 @@ async function viewRows(page, access, legacy) {
       const open = row.collection === 'shifts'
       const sight = shiftSight(a, row.data, !open)
       if (sight === 'full' && !legacy) out.push({ collection: row.collection, id: row.id, deleted: false, seq: Number(row.seq), data: row.data })
+      // шапка «без грошей» (чеки прийдуть окремо, кожен — lightReceipt)
+      else if (sight === 'light' && !legacy) out.push({ collection: row.collection, id: row.id, deleted: false, seq: Number(row.seq), data: lightHeader(a, row.data) })
       else if (sight) want(row.data, open, Number(row.seq), sight)
       continue
     }
@@ -158,6 +169,10 @@ async function viewRows(page, access, legacy) {
     if (sight === 'full') {
       const full = { ...header, receipts: all }
       out.push({ ...record, data: a.owner || a.purchase ? full : hideCost(full) })
+      continue
+    }
+    if (sight === 'light') {
+      out.push({ ...record, data: lightShift(a, { ...header, receipts: all }) })
       continue
     }
     const returns = all.filter((r) => seesForeignReturn(a, r))
