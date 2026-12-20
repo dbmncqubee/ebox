@@ -30,7 +30,7 @@ import {
 } from '@/lib/auth'
 import { BASE_CURRENCY, catalogCurrency, CUSTOM_CODE } from '@/lib/currencies'
 import { PRODUCTS_KEY, SAVED_CARTS_KEY, SHIFTS_KEY } from '@/lib/mock-keys'
-import { grantedRules, allRulesFor, normalizeRules, onlyHaveHere, viewOnlyRules } from '@/lib/rules'
+import { grantedRules, allRulesFor, normalizeRules, onlyHaveHere, rolesOf, viewOnlyRules } from '@/lib/rules'
 import { storeSellerIds } from '@/lib/sellers'
 import { moveStock } from '@/lib/stock-move'
 import { plural, PRODUCT_FORMS } from '@/lib/plural'
@@ -422,7 +422,30 @@ export async function updateNetworkWithRule(networkId, rule, updater) {
 }
 
 /** Ролі мережі («Працівники» → «Керувати ролями»; власник і правило «Працівники»): roles — network.roles повністю (lib/rules rolesOf). */
-export const saveNetworkRoles = (networkId, roles) => updateNetworkWithRule(networkId, 'members', (network) => ({ ...network, roles }))
+/**
+ * Ролі мережі. Роль у точці людини зберігається (lib/rules: role + own) — змінили роль, змінилось у всіх. Роль видалили — у людей
+ * лишається все, що вони могли, «Без ролі» (власник 2026-12-20).
+ */
+export const saveNetworkRoles = (networkId, roles) =>
+  updateNetworkWithRule(networkId, 'members', (network) => {
+    const keys = new Set(rolesOf({ ...network, roles }).map((r) => r.key))
+    const gone = (key) => typeof key === 'string' && !keys.has(key)
+    const memberPermissions = Object.fromEntries(
+      Object.entries(network.memberPermissions ?? {}).map(([id, raw]) => {
+        const rules = normalizeRules(raw, network)
+        if (!Object.values(rules.locations).some((l) => gone(l.role))) return [id, raw]
+        const locations = Object.fromEntries(
+          Object.entries(rules.locations).map(([place, l]) => {
+            if (!gone(l.role)) return [place, l]
+            const { own: _own, ...rest } = l
+            return [place, { ...rest, role: null }]
+          })
+        )
+        return [id, { ...rules, locations }]
+      })
+    )
+    return { ...network, roles, memberPermissions }
+  })
 
 /**
  * Змінити мережу від імені власника (для сусідніх сервісів, напр. каси ПРРО).

@@ -136,7 +136,7 @@ const hasFiscalKasa = (network) => (network?.stores ?? []).some((s) => kasyOf(ne
  * 'variant' — вкладка варіанта: усе решта. slots варіанта: top — значення характеристик, prices — під цінами,
  * section(ключ) — унизу розділу («Поставити всім»); commonPhotos — скільки загальних фото.
  */
-function ProductFields({ mode = 'plain', slots = {}, commonPhotos = 0, maxPhotos = MAX_PRODUCT_PHOTOS, formId, form, network, store, currencies, expanded, onToggle, onClose, quantityLocked = false, quantityPlaceholder = '0', quantityLabel = 'Кількість у магазині', showPurchase = true, specsSlot = null, specsSummary = '' }) {
+function ProductFields({ mode = 'plain', slots = {}, commonPhotos = 0, maxPhotos = MAX_PRODUCT_PHOTOS, formId, form, network, store, currencies, expanded, onToggle, onClose, quantityLocked = false, priceLocked = false, quantityPlaceholder = '0', quantityLabel = 'Кількість у магазині', showPurchase = true, specsSlot = null, specsSummary = '' }) {
   const rates = useRates()
   const {
     register,
@@ -229,8 +229,9 @@ function ProductFields({ mode = 'plain', slots = {}, commonPhotos = 0, maxPhotos
     { maxLength: 200, placeholder: 'Наприклад: Молоко 2,5% 900 г' },
   )
   // оптова ціна — у валюті ціни продажу; для видаткових накладних (lib/customer-debts salePriceFor)
-  const wholesaleField = text('wholesalePrice', 'Оптова ціна', { inputMode: 'decimal', placeholder: '0,00' }, { description: 'Для покупців з оптовими цінами (у відвантаженні). Порожньо — продаємо за ціною продажу.' })
-  const salePriceField = <PriceField formId={formId} form={form} name="salePrice" currencyField="saleCurrency" label="Ціна продажу" currencies={currencies} rates={rates} />
+  const lockedHint = 'Ціни змінює той, хто має правило «Змінювати ціни продажу».'
+  const wholesaleField = text('wholesalePrice', 'Оптова ціна', { inputMode: 'decimal', placeholder: '0,00', readOnly: priceLocked }, { description: priceLocked ? lockedHint : 'Для покупців з оптовими цінами (у відвантаженні). Порожньо — продаємо за ціною продажу.' })
+  const salePriceField = <PriceField formId={formId} form={form} name="salePrice" currencyField="saleCurrency" label="Ціна продажу" currencies={currencies} rates={rates} locked={priceLocked} lockedHint={lockedHint} />
   // ціна закупівлі — лише з правилом «Бачити ціну закупівлі»
   const purchaseField = showPurchase && <PriceField formId={formId} form={form} name="purchasePrice" currencyField="purchaseCurrency" label="Ціна закупівлі" currencies={currencies} rates={rates} />
   const photosField = (
@@ -741,7 +742,7 @@ function EmbeddedSelect({ control, name, label, options, mono = false }) {
  * Ціна + валюта — одне поле (валюта вбудована справа). Під полем — сума в гривнях за курсом
  * (обов’язково, якщо валюта не гривня). Якщо в мережі немає інших валют — знак «₴».
  */
-function PriceField({ formId, form, name, currencyField, label, currencies, rates }) {
+function PriceField({ formId, form, name, currencyField, label, currencies, rates, locked = false, lockedHint = '' }) {
   const {
     register,
     control,
@@ -768,7 +769,7 @@ function PriceField({ formId, form, name, currencyField, label, currencies, rate
     <FormField
       id={`${formId}-${name}`}
       label={label}
-      description={description}
+      description={locked ? lockedHint : description}
       error={errors[name]?.message ?? errors[currencyField]?.message}
     >
       {(fieldProps) => (
@@ -776,11 +777,14 @@ function PriceField({ formId, form, name, currencyField, label, currencies, rate
           <AddonInput
             {...fieldProps}
             {...register(name)}
+            readOnly={locked}
             inputMode="decimal"
             autoComplete="off"
             placeholder="0,00"
           />
-          {choices.length > 1 ? (
+          {locked ? (
+            <AddonText>{code && code !== BASE_CURRENCY ? code : '₴'}</AddonText>
+          ) : choices.length > 1 ? (
             <EmbeddedSelect
               control={control}
               name={currencyField}
@@ -1411,6 +1415,8 @@ export function ProductDialog({
       onToggle={toggleSection}
       onClose={close}
       quantityLocked={!isNew && !canCorrect}
+      // ціни продажу наявного товару — окреме правило (власник 2026-12-20); новий товар — з ціною, як і було
+      priceLocked={!isNew && !can(network, store?.id, 'priceChange')}
       quantityPlaceholder={quantityPlaceholder}
       showPurchase={showPurchase}
       quantityLabel={toDocument ? 'Кількість у приході' : undefined}

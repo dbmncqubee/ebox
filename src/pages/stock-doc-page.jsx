@@ -434,7 +434,7 @@ export function StockDocPage({ kind = 'stores' }) {
               mode={mode}
               currencies={currencies}
               rates={rates}
-              canSetPrice={can(network, store.id, 'productsEdit')}
+              canSetPrice={can(network, store.id, 'priceChange')}
               showPurchase={can(network, store.id, 'purchasePrice')}
               onChange={(patch) => setLine(line.productId, patch)}
               onRemove={() => removeLine(line.productId)}

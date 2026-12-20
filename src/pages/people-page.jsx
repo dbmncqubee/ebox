@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
-import { Contact, SlidersHorizontal } from 'lucide-react'
+import { Contact } from 'lucide-react'
 
 import { EmptyState, EmptyTableRow } from '@/components/empty-state'
 import { PhoneRows } from '@/components/phone-rows'
 import { useSidebar } from '@/components/ui/sidebar'
 import { ListBox } from '@/components/list-box'
-import { MemberPermissionsDialog } from '@/components/networks/member-permissions-dialog'
-import { menuLabels, MenuPreview } from '@/components/networks/menu-preview'
+import { AccessPage, AccessRows, AccessTitle, subHasForm, subLabel } from '@/components/networks/member-access'
+import { menuLabels } from '@/components/networks/menu-preview'
 import { RolesButton } from '@/components/networks/roles-dialog'
 import { InviteActions, InviteButton, StaffActions } from '@/components/networks/staff-controls'
 import { PageHeader, TOOLBAR, TOOLBAR_ACTIONS, TOOLBAR_SEARCH } from '@/components/page'
 import { NotFound } from '@/components/not-found'
-import { PANEL_HEADING } from '@/components/panel-styles'
+import { PANEL_ACTIONS } from '@/components/panel-styles'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { SearchField } from '@/components/store/store-header'
 import { TABLE_FRAME } from '@/components/table-frame'
@@ -46,7 +46,7 @@ const inviteMailText = (invite) =>
 
 /**
  * «Працівники» мережі чи окремої точки (рішення власника 2026-11-25): хто, де працює, які розділи бачить і стан. Натиснули — праворуч
- * подробиці, «Так бачить …» (його ліва панель) і вікно «Доступ» (components/networks/member-permissions-dialog).
+ * подробиці й доступ підсторінками панелі: точка → роль (не обов’язкова) → розділи з перемикачами (components/networks/member-access, власник 2026-12-20).
  * Бачать власник і довірені (правило мережі «Працівники»). Нових працівників реєструють посиланням (ПІБ і пошта — server/members.js), призупиняють і звільняють (акаунт працівника видаляється —
  * старий власний акаунт лише прибирається з мережі) власник і довірені; довірених і себе — лише власник; свої правила й правила
  * іншого довіреного довірений не змінює (lib/rules grantedRules).
@@ -58,7 +58,9 @@ export function PeoplePage() {
   const { currentUser } = useAuth()
   const [search, setSearch] = useSearchParams()
   const [query, setQuery] = useState('')
-  const [editing, setEditing] = useState(null) // людина, чиє вікно «Доступ» відкрито
+  // підсторінка доступу в панелі (components/networks/member-access): { place } | { place, section } | { network } | { preview }
+  const [sub, setSub] = useState(null)
+  const [subError, setSubError] = useState('')
   const isOwner = Boolean(network?.access?.isOwner)
   const requests = useAccessRequests()
   // посилання для нових працівників, які ще не створили пароль (server/members.js listInvites)
@@ -144,7 +146,11 @@ export function PeoplePage() {
 
   const selectedId = search.get('who') ?? ''
   const selected = people.find((p) => p.id === selectedId) ?? null
-  const select = (id) => setSearch(id ? { who: id } : {}, { replace: true })
+  const select = (id) => {
+    setSub(null)
+    setSubError('')
+    setSearch(id ? { who: id } : {}, { replace: true })
+  }
   const trimmed = query.trim()
   const shown = trimmed ? people.filter((p) => smartMatch(trimmed, [p.name, p.person.email, roleOf(p), p.places, p.seen, p.sections])) : people
   const frameRef = useRef(null)
@@ -167,6 +173,16 @@ export function PeoplePage() {
             ? 'Правила довіреного змінює лише власник.'
             : ''
   const state = selected ? stateOf(selected) : null
+  const open = (next) => {
+    setSubError('')
+    setSub(next)
+  }
+  const access = selected && !selected.owner && !selected.invite
+  const firstName = selected ? selected.person.firstName || selected.name : ''
+  const mine = isOwner ? null : normalizePermissions(network.memberPermissions?.[currentUser?.id], network)
+  const shownSub = access ? sub : null
+  const subSteps = shownSub ? subLabel(network, shownSub, firstName) : []
+  const formId = 'member-access-form'
   const hours = selected && !selected.invite && (!selected.owner || (isOwner && hasOwnSchedule(network, selected.id))) ? memberHoursText(network, selected.id) : null
 
   return (
@@ -176,10 +192,40 @@ export function PeoplePage() {
         <SidePanel
           open={Boolean(selected)}
           onOpenChange={(open) => !open && select(null)}
-          title={selected?.name ?? ''}
-          actions={canManage(selected) ? <StaffActions network={network} person={selected.person} request={requestBy.get(selected.id)} /> : null}
+          title={
+            subSteps.length ? (
+              <AccessTitle
+                steps={[
+                  { label: selected.name, onClick: () => open(null) },
+                  ...subSteps.map((label, i) => ({ label, onClick: i === 0 && shownSub.section ? () => open({ place: shownSub.place }) : undefined })),
+                ]}
+              />
+            ) : (
+              (selected?.name ?? '')
+            )
+          }
+          label={subSteps.length ? [selected.name, ...subSteps].join(' › ') : (selected?.name ?? '')}
+          onBack={shownSub ? () => open(shownSub.section ? { place: shownSub.place } : null) : undefined}
+          actions={!shownSub && canManage(selected) ? <StaffActions network={network} person={selected.person} request={requestBy.get(selected.id)} /> : null}
           footer={
-            selected?.invite ? (
+            shownSub ? (
+              subHasForm(shownSub) && !fixed ? (
+                <div className={PANEL_ACTIONS}>
+                  {subError && (
+                    <p role="alert" className="me-auto text-sm text-destructive">
+                      {subError}
+                    </p>
+                  )}
+                  <Button type="submit" form={formId}>
+                    Зберегти
+                  </Button>
+                </div>
+              ) : subError ? (
+                <p role="alert" className="text-sm text-destructive">
+                  {subError}
+                </p>
+              ) : null
+            ) : selected?.invite ? (
               // запрошення листом (власник 2026-12-08): «Надіслати лист ще раз» → «Скасувати запрошення»
               <InviteActions
                 key={selected.invite.id}
@@ -191,24 +237,18 @@ export function PeoplePage() {
                   reloadInvites()
                 }}
               />
-            ) : selected && !fixed ? (
-              // одне вікно «Доступ» — місце роботи, роль і дозволи в кожному магазині (власник 2026-12-10, варіант B)
-              <div className="flex justify-end">
-                <Button type="button" aria-haspopup="dialog" onClick={() => setEditing(selected)}>
-                  <SlidersHorizontal aria-hidden="true" />
-                  Доступ
-                </Button>
-              </div>
             ) : null
           }
         >
-          {selected && (
+          {shownSub ? (
+            <AccessPage network={network} member={selected.person} mine={mine} sub={shownSub} editable={!fixed} formId={formId} onOpen={open} onError={setSubError} />
+          ) : selected && (
             <>
               <ListBox as="dl">
                 <Info label="Хто" value={roleOf(selected)} />
                 {state && <Info label="Стан" value={selected.invite ? `${state.label} · ${inviteMailText(selected.invite)}` : state.label} />}
                 {selected.person.email && <Info label="Пошта" value={selected.person.email} />}
-                {!selected.owner && !solo && <Info label={selected.invite ? 'Де працюватиме' : 'Де працює'} value={selected.places.join(', ') || 'Ніде'} />}
+                {selected.invite && !solo && <Info label="Де працюватиме" value={selected.places.join(', ') || 'Ніде'} />}
                 {!selected.owner && selected.seen.length > 0 && <Info label={selected.invite ? 'Бачитиме залишки' : 'Бачить залишки'} value={selected.seen.join(', ')} />}
                 {selected.invite && <Info label="Роль" value={selected.sections[0]} />}
                 {selected.invite && <Info label="Посилання діє до" value={dayFormat.format(new Date(selected.invite.expiresAt))} />}
@@ -221,12 +261,7 @@ export function PeoplePage() {
                   посилання на 7 днів, старе перестане діяти.
                 </p>
               )}
-              {!selected.owner && !selected.invite && (
-                <section className="flex flex-col gap-3">
-                  <h3 className={PANEL_HEADING}>Так бачить {selected.person.firstName || selected.name}</h3>
-                  <MenuPreview network={network} rules={selected.rules} />
-                </section>
-              )}
+              {access && <AccessRows network={network} rules={selected.rules} firstName={firstName} onOpen={open} />}
             </>
           )}
         </SidePanel>
@@ -324,14 +359,6 @@ export function PeoplePage() {
         </Table>
       </div>
       )}
-
-      <MemberPermissionsDialog
-        network={network}
-        member={editing?.person ?? null}
-        open={Boolean(editing)}
-        staffMember={Boolean(editing && editing.id !== network.ownerId)}
-        onOpenChange={(open) => !open && setEditing(null)}
-      />
     </StoreLayout>
   )
 }

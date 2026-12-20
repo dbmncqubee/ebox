@@ -4,7 +4,7 @@ import { ChevronRight, Loader2, Plus, RotateCcw, Trash2, UserCog } from 'lucide-
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormField } from '@/components/form-field'
 import { ListBox, ListRow } from '@/components/list-box'
-import { Sections } from '@/components/networks/member-permissions-dialog'
+import { Sections } from '@/components/networks/rule-parts'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -20,7 +20,7 @@ const ROLE_SECTIONS = sectionsFor('stores')
  * «Налаштування ролей» — ОДНЕ вікно ролей (рішення власника 2026-11-29): кнопка на сторінці «Працівники» (ліворуч від «Запросити») і
  * в «Що бачить і може», пункт у кінці списку «Роль» у «Запросити працівника». Базові ролі (Продавець, Комірник, Адміністратор,
  * Бухгалтер) можна змінити й скинути до стандартних, видалити — ні; свої — додати, змінити, видалити.
- * Роль лише проставляє галочки (у запрошенні й у «Що бачить і може») — правила людей, що вже працюють, не змінюються.
+ * Роль у точці людини зберігається (з 2026-12-20, lib/rules role + own): змінили роль — змінилось у всіх з нею, крім їхнього «свого».
  */
 export const ROLES_TITLE = 'Налаштування ролей'
 
@@ -49,7 +49,7 @@ export function RolesDialog({ network, open, onOpenChange }) {
         <DialogContent className="sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>{ROLES_TITLE}</DialogTitle>
-            <DialogDescription>Роль проставляє галочки, коли запрошуєте людину чи міняєте, що їй можна. Змінили роль — у тих, хто вже працює, правила лишаються їхні.</DialogDescription>
+            <DialogDescription>Змінили роль — змінюється в усіх, хто з нею працює; «свої правила» людей лишаються. Роль не обов’язкова: людині можна дати лише свої правила.</DialogDescription>
           </DialogHeader>
           <ListBox as="ul" aria-label="Ролі">
             {roles.map((role) => (

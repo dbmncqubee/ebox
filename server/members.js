@@ -426,7 +426,7 @@ export async function leaveNetwork({ user }, body) {
  */
 export function placesOf(network, userId) {
   const rules = normalizeRules(network.memberPermissions?.[userId], { ...network, stores: network.stores ?? [], warehouses: network.warehouses ?? [] })
-  return Object.entries(rules.locations ?? {}).filter(([, r]) => r && Object.values(r).some(Boolean)).map(([id]) => id)
+  return Object.entries(rules.locations ?? {}).filter(([, r]) => r && Object.entries(r).some(([k, v]) => k !== 'role' && k !== 'own' && v)).map(([id]) => id)
 }
 const schedulesOf = (network, userId) => staffSchedules(network, userId, placesOf(network, userId))
 

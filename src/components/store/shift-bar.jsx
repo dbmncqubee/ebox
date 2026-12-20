@@ -249,7 +249,8 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', onSwi
             <DropdownMenuSeparator />
           </>
         )}
-        {/* проміжні підсумки зміни: зміну не закриває, у ДПС не йде (працює й офлайн) */}
+        {/* проміжні підсумки зміни: зміну не закриває, у ДПС не йде (працює й офлайн); окремі правила — власник 2026-12-20 */}
+        {can(network, store.id, 'xReport') && (
         <DropdownMenuItem
           onSelect={() => {
             setZReport({ doc: { kind: 'x', shift, at: new Date().toISOString() }, place: receiptPlace(network, store.id, registrar.id, shift.prroId ?? null) })
@@ -259,6 +260,9 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', onSwi
           <FileText aria-hidden="true" />
           X-звіт
         </DropdownMenuItem>
+        )}
+        {can(network, store.id, 'cashInOut') && (
+        <>
         <DropdownMenuItem onSelect={() => setServiceType('in')}>
           <ArrowDownToLine aria-hidden="true" />
           Службове внесення
@@ -267,6 +271,8 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', onSwi
           <ArrowUpFromLine aria-hidden="true" />
           Службова видача
         </DropdownMenuItem>
+        </>
+        )}
         <DropdownMenuSeparator />
         {canSwitch && (
           <DropdownMenuItem disabled={switchDisabled} onSelect={onSwitchTill}>

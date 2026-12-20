@@ -102,6 +102,13 @@ function inQueue(registrarId, action) {
 const isPerson = (network, userId) => network.ownerId === userId || (network.memberIds ?? []).includes(userId)
 const rulesOf = (network, userId) => normalizeRules(network.memberPermissions?.[userId], network)
 
+/** Повернення чужого чека (продав інший) — лише з правилом «Повертати чужі чеки» (власник 2026-12-20: окремі правила на кожну дію). */
+function requireRefundOf(network, user, storeId, original) {
+  if (original && original.sellerId && original.sellerId !== user.id && !hasRule(network, user.id, storeId, 'refundAll')) {
+    throw new ApiError(403, 'Повернути можна лише свій чек — немає правила «Повертати чужі чеки»', { code: 'FORBIDDEN' })
+  }
+}
+
 function hasRule(network, userId, storeId, rule) {
   if (network.ownerId === userId) return true
   if (!isPerson(network, userId)) return false
@@ -1239,6 +1246,7 @@ async function checkReturnDraft(network, user, storeId, registrarId, draft) {
   if (!hasRule(network, user.id, storeId, 'refund')) throw new ApiError(403, 'Немає правила «Оформлювати повернення»', { code: 'FORBIDDEN' })
   if (Array.isArray(draft.lines)) draft.lines = draft.lines.map((l) => ({ ...l, lineIndex: lineIndexOf(l?.lineIndex) }))
   const original = await findSale(network.id, draft.refundOf?.receiptId)
+  requireRefundOf(network, user, storeId, original)
   refundOfServer(draft, original)
   setVatPayer(draft, Boolean(original?.vatPayer))
   return inQueue(registrarId, () => underLocks(lockKeys(network, storeId, draft), async () => {
@@ -1283,6 +1291,7 @@ export async function addReceipt(who, body) {
   if (draft?.type === 'return' && Array.isArray(draft.lines)) draft.lines = draft.lines.map((l) => ({ ...l, lineIndex: lineIndexOf(l?.lineIndex) }))
   // повернення: «Продавець» — той, хто продав (чек продажу може бути з іншого магазину мережі)
   const original = draft?.type === 'return' ? await findSale(network.id, draft.refundOf?.receiptId) : null
+  if (draft?.type === 'return') requireRefundOf(network, user, storeId, original)
   refundOfServer(draft, original)
   // платник ПДВ — за даними ДПС магазину (продаж) чи як у чеку продажу (повернення), а не прапорець від пристрою
   setVatPayer(draft, draft?.type === 'return' ? Boolean(original?.vatPayer) : vatPayerOf(network, storeId))
@@ -1552,6 +1561,7 @@ export async function serviceCash(who, body) {
   const storeId = String(body?.storeId ?? '')
   const registrarId = String(body?.registrarId ?? '')
   await requireWorkplace(who, network, storeId)
+  if (!hasRule(network, user.id, storeId, 'cashInOut')) throw new ApiError(403, 'Немає правила «Службове внесення й видача готівки»', { code: 'FORBIDDEN' })
   return inQueue(registrarId, async () => {
     const { cashier, shift: opened } = await requireShiftSeller(network, user, storeId, registrarId)
     let shift = opened

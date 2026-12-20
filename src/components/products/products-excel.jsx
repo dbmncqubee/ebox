@@ -42,7 +42,8 @@ const urlFile = (blob, url) => new File([blob], url.split(/[?#]/)[0].split('/').
  * «Інвентаризація» і «Проводити документи» (інакше кількість у файлі пропускається).
  */
 export function ProductsExcelButton({ excel }) {
-  const { busy, canImport, onExport, onTemplate, pickFile } = excel
+  const { busy, canImport, canExport, onExport, onTemplate, pickFile } = excel
+  if (!canImport && !canExport) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -54,10 +55,12 @@ export function ProductsExcelButton({ excel }) {
       </DropdownMenuTrigger>
       {/* меню — за шириною пунктів, без підпису внизу (власник 2026-12-09: «сделай это окно меньше а текст снизу удали») */}
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onSelect={onExport}>
-          <Download aria-hidden="true" />
-          Вивантажити в Excel
-        </DropdownMenuItem>
+        {canExport && (
+          <DropdownMenuItem onSelect={onExport}>
+            <Download aria-hidden="true" />
+            Вивантажити в Excel
+          </DropdownMenuItem>
+        )}
         {canImport && (
           <DropdownMenuItem onSelect={pickFile}>
             <Upload aria-hidden="true" />
@@ -87,6 +90,8 @@ export function useProductsExcel({ network, store, products, exported = products
   const [preview, setPreview] = useState(null) // { items, errors, total, fileName }
   const [error, setError] = useState('')
   const canImport = can(network, store?.id, 'productsAdd') || can(network, store?.id, 'productsEdit')
+  // вивантаження — окреме правило «Вивантажувати в Excel» (власник 2026-12-20)
+  const canExport = can(network, store?.id, 'excelExport')
 
   const onExport = async () => {
     setBusy(true)
@@ -194,7 +199,7 @@ export function useProductsExcel({ network, store, products, exported = products
       />
     </>
   )
-  return { busy, canImport, onExport, onTemplate, pickFile: () => inputRef.current?.click(), elements }
+  return { busy, canImport, canExport, onExport, onTemplate, pickFile: () => inputRef.current?.click(), elements }
 }
 
 /*

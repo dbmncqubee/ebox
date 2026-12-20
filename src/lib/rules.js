@@ -34,9 +34,11 @@ export const LOCATION_RULE_GROUPS = [
       { key: 'stockOthers', label: 'Бачити залишки в інших точках мережі', places: true },
       { key: 'purchasePrice', label: 'Бачити ціну закупівлі' },
       { key: 'productsAdd', label: 'Додавати товари' },
-      { key: 'productsEdit', label: 'Змінювати товари (назва, ціни, коди, фото)' },
+      { key: 'productsEdit', label: 'Змінювати товари (назва, коди, фото, опис)' },
+      { key: 'priceChange', label: 'Змінювати ціни продажу й робити переоцінку' },
       { key: 'productsDelete', label: 'Видаляти товари' },
       { key: 'labelsPrint', label: 'Друкувати етикетки' },
+      { key: 'excelExport', label: 'Вивантажувати в Excel (товари, покупці)' },
     ],
   },
   {
@@ -51,7 +53,11 @@ export const LOCATION_RULE_GROUPS = [
       // у рядку кошика — поле ціни ліворуч від кількості; на позицію з ручною ціною не діє жодна знижка (рішення власника 2026-12-03)
       { key: 'priceEdit', label: 'Змінювати ціну товару в кошику (знижки на такий товар не діють)' },
       { key: 'refund', label: 'Оформлювати повернення' },
+      { key: 'refundAll', label: 'Повертати чужі чеки (не лише свої)' },
       { key: 'closeOthersShift', label: 'Закривати чужу зміну' },
+      { key: 'cashInOut', label: 'Службове внесення й видача готівки' },
+      { key: 'xReport', label: 'Бачити X-звіт (підсумки зміни)' },
+      { key: 'deferCarts', label: 'Відкладати чеки' },
       // «Продавати без фіскалізації» прибрано (власник 2026-12-12: для перевірок — тестовий режим каси); старе noFiscal у
       // збережених правилах normalizeRules відкидає саме — такого ключа більше немає
     ],
@@ -63,7 +69,8 @@ export const LOCATION_RULE_GROUPS = [
     rules: [
       { key: 'customersView', label: 'Шукати покупця за телефоном і бачити його бонуси' },
       { key: 'customersCreate', label: 'Створювати нових покупців' },
-      { key: 'customersEdit', label: 'Змінювати й видаляти покупців, задавати їм знижку' },
+      { key: 'customersEdit', label: 'Змінювати покупців, задавати їм знижку й умови боргу' },
+      { key: 'customersDelete', label: 'Видаляти покупців' },
       { key: 'bonusSpend', label: 'Списувати бонуси' },
     ],
   },
@@ -76,6 +83,7 @@ export const LOCATION_RULE_GROUPS = [
       { key: 'receipt', label: 'Прихід' },
       { key: 'writeoff', label: 'Списання' },
       { key: 'invoice', label: 'Відвантаження (продаж оптом, у борг)' },
+      { key: 'supplierReturn', label: 'Повернення постачальнику' },
       { key: 'inventory', label: 'Інвентаризація' },
       { key: 'stockPost', label: 'Проводити документи (без цього — лише чернетки)' },
       { key: 'transferSend', label: 'Переміщення: відправляти й схвалювати запити' },
@@ -119,7 +127,7 @@ export function viewOnlyRules(rules) {
   }
   // журнал дій і таблиця «Уся мережа» — лише перегляд, лишаються
   const network = Object.fromEntries(['journal', 'networkStock'].filter((k) => rules.network?.[k]).map((k) => [k, true]))
-  return { v: 2, network, locations }
+  return { v: 2, r: RULES_REV, network, locations }
 }
 
 /** Правила на всю мережу. */
@@ -144,11 +152,11 @@ export const NETWORK_RULES = [
  * short — слова для підпису увімкненого розділу.
  */
 export const LOCATION_SECTIONS = [
-  { key: 'sale', group: 'Продаж', label: 'Каса', kinds: ['stores'], rules: ['sell', 'cartRemove', 'discount', 'priceEdit', 'closeOthersShift'], start: ['sell', 'cartRemove'] },
-  { key: 'receipts', group: 'Продаж', label: 'Чеки', kinds: ['stores'], rules: ['reportsOwn', 'reportsAll', 'revenue', 'reprint', 'refund'], start: ['reportsOwn', 'reprint'] },
-  { key: 'customers', group: 'Продаж', label: 'Покупці', kinds: ['stores'], rules: ['customersView', 'customersCreate', 'customersEdit', 'bonusSpend'], start: ['customersView', 'customersCreate'] },
-  { key: 'products', group: 'Товар', label: 'Товари', kinds: ['stores', 'warehouses'], rules: ['productsView', 'stockOthers', 'purchasePrice', 'productsAdd', 'productsEdit', 'productsDelete', 'labelsPrint'], start: ['productsView', 'labelsPrint'] },
-  { key: 'stock', group: 'Товар', label: 'Облік', kinds: ['stores', 'warehouses'], rules: ['stockView', 'receipt', 'writeoff', 'invoice', 'inventory', 'stockPost', 'transferSend', 'transferReceive', 'transferRequest'], start: ['stockView'] },
+  { key: 'sale', group: 'Продаж', label: 'Каса', kinds: ['stores'], rules: ['sell', 'cartRemove', 'discount', 'priceEdit', 'cashInOut', 'xReport', 'deferCarts', 'closeOthersShift'], start: ['sell', 'cartRemove', 'cashInOut', 'xReport', 'deferCarts'] },
+  { key: 'receipts', group: 'Продаж', label: 'Чеки', kinds: ['stores'], rules: ['reportsOwn', 'reportsAll', 'revenue', 'reprint', 'refund', 'refundAll'], start: ['reportsOwn', 'reprint'] },
+  { key: 'customers', group: 'Продаж', label: 'Покупці', kinds: ['stores'], rules: ['customersView', 'customersCreate', 'customersEdit', 'customersDelete', 'bonusSpend'], start: ['customersView', 'customersCreate'] },
+  { key: 'products', group: 'Товар', label: 'Товари', kinds: ['stores', 'warehouses'], rules: ['productsView', 'stockOthers', 'purchasePrice', 'productsAdd', 'productsEdit', 'priceChange', 'productsDelete', 'labelsPrint', 'excelExport'], start: ['productsView', 'labelsPrint'] },
+  { key: 'stock', group: 'Товар', label: 'Облік', kinds: ['stores', 'warehouses'], rules: ['stockView', 'receipt', 'supplierReturn', 'writeoff', 'invoice', 'inventory', 'stockPost', 'transferSend', 'transferReceive', 'transferRequest'], start: ['stockView'] },
   { key: 'place', group: 'Точка', label: 'Налаштування точки', kinds: ['stores', 'warehouses'], rules: ['editLocation', 'deleteLocation'], start: ['editLocation'] },
 ]
 export const NETWORK_SECTIONS = [
@@ -161,11 +169,11 @@ export const NETWORK_SECTIONS = [
 ]
 /** Коротко про правило — для підпису розділу. */
 export const RULE_SHORT = {
-  sell: 'продаж', cartRemove: 'прибирати з кошика', discount: 'знижка', priceEdit: 'ціна вручну', closeOthersShift: 'чужі зміни',
-  reportsOwn: 'свої чеки', reportsAll: 'усі чеки', revenue: 'виручка', reprint: 'копії', refund: 'повернення',
-  customersView: 'пошук', customersCreate: 'нові', customersEdit: 'зміни', bonusSpend: 'бонуси',
-  productsView: 'перегляд', stockOthers: 'інші точки', purchasePrice: 'ціна закупівлі', productsAdd: 'додавати', productsEdit: 'змінювати', productsDelete: 'видаляти', labelsPrint: 'етикетки',
-  stockView: 'перегляд', receipt: 'прихід', writeoff: 'списання', invoice: 'відвантаження', inventory: 'інвентаризація', stockPost: 'проводити', transferSend: 'відправляти', transferReceive: 'приймати', transferRequest: 'просити товар',
+  sell: 'продаж', cartRemove: 'прибирати з кошика', discount: 'знижка', priceEdit: 'ціна вручну', closeOthersShift: 'чужі зміни', cashInOut: 'внесення й видача', xReport: 'X-звіт', deferCarts: 'відкладені чеки',
+  reportsOwn: 'свої чеки', reportsAll: 'усі чеки', revenue: 'виручка', reprint: 'копії', refund: 'повернення', refundAll: 'чужі повернення',
+  customersView: 'пошук', customersCreate: 'нові', customersEdit: 'зміни', customersDelete: 'видаляти', bonusSpend: 'бонуси',
+  productsView: 'перегляд', stockOthers: 'інші точки', purchasePrice: 'ціна закупівлі', productsAdd: 'додавати', productsEdit: 'змінювати', priceChange: 'ціни', productsDelete: 'видаляти', labelsPrint: 'етикетки', excelExport: 'Excel',
+  stockView: 'перегляд', receipt: 'прихід', supplierReturn: 'повернення постачальнику', writeoff: 'списання', invoice: 'відвантаження', inventory: 'інвентаризація', stockPost: 'проводити', transferSend: 'відправляти', transferReceive: 'приймати', transferRequest: 'просити товар',
   editLocation: 'назва й адреса', deleteLocation: 'видаляти',
   networkStock: 'товари й залишки всіх точок', suppliers: 'картки, борги й оплати', createStores: 'магазини', createWarehouses: 'склади',
   members: 'давати свої правила іншим', journal: 'хто що зробив', cash: 'каси', currencies: 'валюти', bonuses: 'бонуси', print: 'друк', productGroups: 'групи й знижки',
@@ -205,6 +213,28 @@ function cleanCashierId(value, network) {
   return value
 }
 
+/**
+ * Окремі правила з 2026-12-20 (власник: «чтобы … почти каждое [действие можно включать и отключать]»): раніше їх давало ширше правило.
+ * Записи до того (немає r: RULES_REV) — з тим самим правилом, щоб у людей нічого не зникло; далі — окремо.
+ */
+export const RULES_REV = 3
+const SPLIT = {
+  sell: ['cashInOut', 'xReport', 'deferCarts'],
+  refund: ['refundAll'],
+  productsEdit: ['priceChange', 'excelExport'],
+  reportsAll: ['excelExport'],
+  customersEdit: ['customersDelete'],
+  receipt: ['supplierReturn'],
+}
+/** Правила старого запису → з новими окремими (те, що людина могла й так). */
+function upgradeRules(rules) {
+  if (!rules || typeof rules !== 'object') return rules
+  const out = { ...rules }
+  for (const [key, list] of Object.entries(SPLIT)) if (rules[key] === true) for (const x of list) out[x] = true
+  return out
+}
+const upgradeList = (list) => [...new Set(list.flatMap((k) => [k, ...(SPLIT[k] ?? [])]))]
+
 const onKeys = (keys, allowed) => Object.fromEntries(keys.filter((k) => allowed.has(k)).map((k) => [k, true]))
 
 /**
@@ -221,8 +251,32 @@ export function normalizeRules(raw, network) {
   const keysAt = (id) => (!network ? ALL_LOCATION_KEYS : network.warehouses.some((w) => w.id === id) ? KIND_KEYS.warehouses : KIND_KEYS.stores)
   if (raw?.v === 2) {
     const locations = {}
+    // РОЛЬ У ТОЧЦІ (власник 2026-12-20: «вариант Б … роль не обязательная»): role — ключ ролі мережі, own — що в людини не як у ролі
+    // ({ правило: true | false }). Є роль — правила = роль ± own (змінили роль — змінилось у всіх, крім own); role: null — без ролі,
+    // лише свої правила (перемикачі); role немає зовсім (записи до 2026-12-20) — роль та, з якою правила збігаються точно, або без ролі.
+    // Самі правила (true) зберігаються теж — на випадок, коли роль видалили: тоді лишаються як були.
+    const legacy = raw.r !== RULES_REV
+    const withRole = (id, given) => {
+      const rules = legacy ? upgradeRules(given) : given
+      const allowed = keysAt(id)
+      const flags = onKeys(Object.keys(rules).filter((k) => rules[k] === true), allowed)
+      const kind = network ? (network.warehouses.some((w) => w.id === id) ? 'warehouses' : 'stores') : null
+      if (!kind) return flags
+      const role = rules.role === undefined ? matchingPreset(flags, kind, network) : typeof rules.role === 'string' ? (presetsFor(kind, network).find((r) => r.key === rules.role) ?? null) : null
+      if (!role) return rules.role === null ? { ...flags, role: null } : flags
+      const base = presetRules(role, kind)
+      const own = {}
+      const asked = rules.role === undefined ? null : rules.own && typeof rules.own === 'object' ? rules.own : {}
+      for (const key of allowed) {
+        const want = asked && typeof asked[key] === 'boolean' ? asked[key] : asked ? Boolean(base[key]) : Boolean(flags[key])
+        if (want !== Boolean(base[key])) own[key] = want
+      }
+      const out = { ...base }
+      for (const [key, on] of Object.entries(own)) if (on) out[key] = true; else delete out[key]
+      return { ...out, role: role.key, ...(Object.keys(own).length ? { own } : {}) }
+    }
     const clean = (id, rules) => {
-      const out = onKeys(Object.keys(rules).filter((k) => rules[k] === true), keysAt(id))
+      const out = withRole(id, rules)
       const cashierId = cleanCashierId(rules.cashierId, network)
       if (cashierId && isStore(id)) out.cashierId = cashierId
       const limit = Number(rules.discountLimit)
@@ -248,20 +302,11 @@ export function normalizeRules(raw, network) {
         if (before) locations[id].keep = clean(id, before)
         continue
       }
-      locations[id] = onKeys(Object.keys(rules).filter((k) => rules[k] === true), keysAt(id))
-      const cashierId = cleanCashierId(rules.cashierId, network)
-      if (cashierId && isStore(id)) locations[id].cashierId = cashierId
-      const limit = Number(rules.discountLimit)
-      if (locations[id].discount && Number.isFinite(limit) && limit > 0 && limit < 100) locations[id].discountLimit = Math.round(limit * 100) / 100
-      // «Бачити залишки в інших точках»: лише «є / немає» чи кількість
-      if (locations[id].stockOthers && rules.stockOthersMode === 'have') locations[id].stockOthersMode = 'have'
-      // …лише вибрані точки (ті, що ще є, без самої точки); немає списку — усі
-      if (locations[id].stockOthers && Array.isArray(rules.stockOthersIds)) {
-        locations[id].stockOthersIds = [...new Set(rules.stockOthersIds.map(String))].filter((x) => x !== id && keep(x)).slice(0, 500)
-      }
+      locations[id] = clean(id, rules)
     }
     return {
       v: 2,
+      r: RULES_REV,
       network: onKeys(Object.keys(raw.network ?? {}).filter((k) => raw.network[k] === true), NETWORK_KEYS),
       locations,
       ...(raw.outside === 'allow' || raw.outside === 'deny' ? { outside: raw.outside } : {}),
@@ -272,15 +317,16 @@ export function normalizeRules(raw, network) {
   for (const kind of ['stores', 'warehouses']) {
     for (const [id, level] of Object.entries(raw?.[kind] ?? {})) {
       if (!keep(id) || !LEGACY[level]) continue
-      locations[id] = { ...(locations[id] ?? {}), ...onKeys(LEGACY[level], network ? KIND_KEYS[kind] : ALL_LOCATION_KEYS) }
+      locations[id] = { ...(locations[id] ?? {}), ...onKeys(upgradeList(LEGACY[level]), network ? KIND_KEYS[kind] : ALL_LOCATION_KEYS) }
     }
   }
   for (const [id, on] of Object.entries(raw?.cashier ?? {})) {
     if (!keep(id) || on !== true) continue
-    locations[id] = { ...(locations[id] ?? {}), ...onKeys(LEGACY.cashier, ALL_LOCATION_KEYS) }
+    locations[id] = { ...(locations[id] ?? {}), ...onKeys(upgradeList(LEGACY.cashier), ALL_LOCATION_KEYS) }
   }
   return {
     v: 2,
+    r: RULES_REV,
     network: { ...(raw?.createStores ? { createStores: true } : {}), ...(raw?.createWarehouses ? { createWarehouses: true } : {}) },
     locations,
   }
@@ -337,18 +383,25 @@ export function grantedRules({ before, after, mine }) {
     // свій доступ тимчасовий — і дати можна лише до того часу
     const until = was && !was.until ? want?.until : earliest(want ? want.until : was?.until, own.until)
     if (until) rules.until = until
+    // роль: вийшло саме те, що просили, — роль і «своє» з запиту; як було — як було; інакше без ролі (лише перемикачі)
+    const sameFlags = (x) => x && [...ALL_LOCATION_KEYS].every((k) => Boolean(rules[k]) === Boolean(x[k]))
+    const from = want && 'role' in want && sameFlags(want) ? want : was && 'role' in was && sameFlags(was) ? was : null
+    if (from) {
+      rules.role = from.role
+      if (from.own) rules.own = from.own
+    } else if (want && 'role' in want) rules.role = null
     locations[id] = rules
   }
   const rank = (r) => OUTSIDE_RANK[r?.outside ?? 'notify']
   const outside = rank(after) <= Math.max(rank(mine), rank(before)) ? after.outside : before.outside
-  return { v: 2, network, locations, ...(outside ? { outside } : {}) }
+  return { v: 2, r: RULES_REV, network, locations, ...(outside ? { outside } : {}) }
 }
 
 /** Усі правила точки цього виду (для нової точки, яку створив сам учасник). */
 export const allRulesFor = (kind) => Object.fromEntries(ruleKeysFor(kind).map((k) => [k, true]))
 
 /** Розділи точки за правилами учасника (власник бачить усе). */
-export const STOCK_RULES = ['stockView', 'receipt', 'writeoff', 'invoice', 'inventory', 'transferSend', 'transferReceive', 'transferRequest']
+export const STOCK_RULES = ['stockView', 'receipt', 'supplierReturn', 'writeoff', 'invoice', 'inventory', 'transferSend', 'transferReceive', 'transferRequest']
 /** З цими правилами людина працює з обліком точки. */
 export const STOCK_EXACT_RULES = [...STOCK_RULES, 'stockPost']
 /** Залишок своєї точки лише «є / немає» — більше не буває (stockMode прибрано 2026-12-10): у своїй точці завжди кількість. */
@@ -365,15 +418,15 @@ export const RULE_PRESETS = [
     key: 'seller',
     label: 'Продавець',
     kinds: ['stores'],
-    rules: ['productsView', 'labelsPrint', 'sell', 'cartRemove', 'refund', 'customersView', 'customersCreate', 'bonusSpend', 'reportsOwn', 'reprint'],
+    rules: ['productsView', 'labelsPrint', 'sell', 'cartRemove', 'cashInOut', 'xReport', 'deferCarts', 'refund', 'refundAll', 'customersView', 'customersCreate', 'bonusSpend', 'reportsOwn', 'reprint'],
   },
   {
     key: 'keeper',
     label: 'Комірник',
     kinds: ['stores', 'warehouses'],
     rules: [
-      'productsView', 'purchasePrice', 'productsAdd', 'productsEdit', 'labelsPrint',
-      'stockView', 'receipt', 'writeoff', 'invoice', 'inventory', 'stockPost', 'transferSend', 'transferReceive', 'transferRequest',
+      'productsView', 'purchasePrice', 'productsAdd', 'productsEdit', 'priceChange', 'labelsPrint', 'excelExport',
+      'stockView', 'receipt', 'supplierReturn', 'writeoff', 'invoice', 'inventory', 'stockPost', 'transferSend', 'transferReceive', 'transferRequest',
     ],
   },
   {
@@ -387,7 +440,7 @@ export const RULE_PRESETS = [
     key: 'accountant',
     label: 'Бухгалтер',
     kinds: ['stores', 'warehouses'],
-    rules: ['productsView', 'stockOthers', 'purchasePrice', 'stockView', 'reportsOwn', 'reportsAll', 'revenue', 'reprint'],
+    rules: ['productsView', 'stockOthers', 'purchasePrice', 'excelExport', 'stockView', 'reportsOwn', 'reportsAll', 'revenue', 'reprint'],
   },
 ]
 
@@ -409,13 +462,13 @@ export function rolesOf(network) {
   const base = RULE_PRESETS.map((preset) => {
     const own = saved[preset.key]
     const label = cleanLabel(own?.label) || preset.label
-    const rules = Array.isArray(own?.rules) ? cleanRoleRules(own.rules) : preset.rules
+    const rules = Array.isArray(own?.rules) ? cleanRoleRules(own.r === RULES_REV ? own.rules : upgradeList(own.rules)) : preset.rules
     return { ...preset, rules, label, base: true, changed: label !== preset.label || !sameSet(rules, preset.rules) }
   })
   const custom = Object.entries(saved)
     .filter(([key, role]) => role?.custom && !RULE_PRESETS.some((p) => p.key === key) && cleanLabel(role.label))
     .map(([key, role]) => {
-      const rules = cleanRoleRules(role.rules)
+      const rules = cleanRoleRules(role.r === RULES_REV ? role.rules : upgradeList(cleanRoleRules(role.rules)))
       const kinds = KINDS.filter((kind) => ruleKeysFor(kind).some((k) => rules.includes(k)))
       return { key, label: cleanLabel(role.label), rules, kinds: kinds.length ? kinds : KINDS, custom: true }
     })
@@ -428,8 +481,8 @@ export function roleToSaved(role) {
   const rules = cleanRoleRules(role.rules)
   const label = cleanLabel(role.label)
   const preset = RULE_PRESETS.find((p) => p.key === role.key)
-  if (preset) return label === preset.label && sameSet(rules, preset.rules) ? null : { label: label || preset.label, rules }
-  return { label, rules, custom: true }
+  if (preset) return label === preset.label && sameSet(rules, preset.rules) ? null : { label: label || preset.label, rules, r: RULES_REV }
+  return { label, rules, custom: true, r: RULES_REV }
 }
 
 /** Набори (ролі мережі) для точки цього виду; без мережі — стандартні. */

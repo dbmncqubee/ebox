@@ -28,7 +28,8 @@ import { remoteTerminalFor } from '@/lib/terminal-remote'
 import { attemptFor, attemptKey, cardFor, finishAttempt, rememberCard } from '@/lib/pay-attempts'
 import { PAID_MANUALLY, useTerminalPay } from '@/components/store/terminal-pay'
 import { myShiftOf, pickRegistrar, useCashStatus } from '@/lib/cash'
-import { networkLocationsBrief } from '@/lib/networks'
+import { getCurrentUser } from '@/lib/auth'
+import { can, networkLocationsBrief } from '@/lib/networks'
 import { cashRoundingOn, findSaleElsewhere, openShift, refundAmount, refundBaseOf, roundCash, leftToReturn, refundReceipt, refundSplit, returnsByReceipt, returnState, storeEvents } from '@/lib/shifts'
 import { cn, round2 } from '@/lib/utils'
 import { EmptyState } from '@/components/empty-state'
@@ -201,7 +202,9 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
   const total = sale ? refundAmount(payer, linesSum) : 0
   const split = sale && total > 0 ? refundSplit(network.id, payer, total) : { cash: 0, card: 0 }
   // чек продажу повертають на касі того самого режиму (вимкнена / тестова / робоча)
-  const modeProblem = sale && cashMode && !returnModeOk(sale.receipt.mode, cashMode) ? returnModeText(sale.receipt.mode) : ''
+  const foreign = Boolean(sale?.receipt.sellerId) && sale.receipt.sellerId !== getCurrentUser()?.id && !can(network, store.id, 'refundAll')
+  // чужий чек — лише з правилом «Повертати чужі чеки» (власник 2026-12-20; так само вирішує сервер — server/cash.js requireRefundOf)
+  const modeProblem = foreign ? 'Це чек іншого продавця — повернути може той, хто має правило «Повертати чужі чеки».' : sale && cashMode && !returnModeOk(sale.receipt.mode, cashMode) ? returnModeText(sale.receipt.mode) : ''
   // термінал уже повернув на картку за цим чеком, видаткового чека ще немає (позначка на пристрої — і після перезапуску)
   const cardDone = sale && !busy ? cardFor(attemptKey({ refundOf: sale.id })) : null
   // позицію вибрано — можна повертати, навіть товар за 0 ₴ (сума 0: видатковий чек без виплати)

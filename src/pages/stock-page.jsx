@@ -465,7 +465,7 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
     [
       { key: 'receipt', icon: PackagePlus, label: DOC_TYPES.receipt.label, places: canAt('receipt'), run: (p) => create(p, 'receipt') },
       { key: 'order', icon: Truck, label: DOC_TYPES.order.title, places: canAt('receipt'), run: (p) => create(p, 'order') },
-      { key: 'supplierReturn', icon: Undo2, label: DOC_TYPES.supplierReturn.label, places: canAt('receipt'), run: (p) => create(p, 'supplierReturn') },
+      { key: 'supplierReturn', icon: Undo2, label: DOC_TYPES.supplierReturn.label, places: canAt('supplierReturn'), run: (p) => create(p, 'supplierReturn') },
     ],
     // продаж оптом: видаткова накладна покупцю (власник 2026-12-18, варіант Б)
     [{ key: 'sale', icon: FileOutput, label: DOC_TYPES.sale.label, places: canAt('invoice'), run: (p) => create(p, 'sale') }],
@@ -476,7 +476,7 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
     [
       { key: 'writeoff', icon: DOC_ICONS.writeoff, label: DOC_TYPES.writeoff.label, places: canAt('writeoff'), run: (p) => create(p, 'writeoff') },
       { key: 'inventory', icon: DOC_ICONS.inventory, label: DOC_TYPES.inventory.label, places: canAt('inventory'), run: (p) => create(p, 'inventory') },
-      { key: 'reprice', icon: Tag, label: DOC_TYPES.reprice.label, places: canAt('productsEdit'), run: (p) => create(p, 'reprice') },
+      { key: 'reprice', icon: Tag, label: DOC_TYPES.reprice.label, places: canAt('priceChange'), run: (p) => create(p, 'reprice') },
     ],
   ]
     .map((group) => group.filter((c) => c.places.length > 0))
@@ -509,7 +509,7 @@ function StockDocs({ network, points, picker = null, away = null, onPoint = null
     }
   }
   const postedReceipt = selected?.type === 'receipt' && selected.status === 'posted'
-  const pricier = postedReceipt && rule('productsEdit') && !allDocs.some((d) => d.type === 'reprice' && d.receiptId === selected.id && d.status === 'posted') ? pricesToReview(selected) : []
+  const pricier = postedReceipt && rule('priceChange') && !allDocs.some((d) => d.type === 'reprice' && d.receiptId === selected.id && d.status === 'posted') ? pricesToReview(selected) : []
   const openOrder = selected?.type === 'order' && selected.status === 'ordered' && rule('receipt')
   // переміщення «в дорозі» скасовує відправник (правило «Відправляти» в точці «звідки») і власник — товар повертається відправнику
   const onTheWay = selected?.type === 'transfer' && selected.status === 'sent' && can(network, selected.fromId, 'transferSend')

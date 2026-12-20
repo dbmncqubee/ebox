@@ -890,7 +890,8 @@ function StoreSale({ networkId, itemId, switching, onSwitching }) {
       costOf={costUah}
       savingAs={savingHere?.name ?? null}
       onCancelSaving={() => setPendingSave(null)}
-      onSave={() => setSaveDesk(desks.active)}
+      // відкласти новий — окреме правило «Відкладати чеки» (власник 2026-12-20); вже відкладений — повернути знову може той, хто продає
+      onSave={linkedSaved || can(network, store.id, 'deferCarts') ? () => setSaveDesk(desks.active) : undefined}
       saveLabel={linkedSaved ? 'Відкласти знову' : 'Відкласти'}
       onChangePart={() => setSaveDesk(desks.active)}
       step={saveStep ? 'save' : payStep ? 'pay' : 'cart'}

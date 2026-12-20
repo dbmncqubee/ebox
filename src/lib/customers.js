@@ -166,6 +166,16 @@ export function canEditCustomers(network) {
   return Boolean(network?.access?.isOwner || network?.stores?.some((s) => can(network, s.id, 'customersEdit')))
 }
 
+/** Видаляти покупців — окреме правило «Видаляти покупців» (власник 2026-12-20; сервер — server/access.js guardDelete). */
+export function canDeleteCustomers(network) {
+  return Boolean(network?.access?.isOwner || network?.stores?.some((s) => can(network, s.id, 'customersDelete')))
+}
+
+/** Вивантажувати покупців у Excel — правило «Вивантажувати в Excel» хоч в одному магазині. */
+export function canExportCustomers(network) {
+  return Boolean(network?.access?.isOwner || network?.stores?.some((s) => can(network, s.id, 'excelExport')))
+}
+
 /** Чи можна додати покупця (правило «Створювати нових покупців» чи «Змінювати…» хоч в одному магазині — як на сервері). */
 export function canCreateCustomers(network) {
   return canEditCustomers(network) || Boolean(network?.stores?.some((s) => can(network, s.id, 'customersCreate')))

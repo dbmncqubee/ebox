@@ -16,6 +16,7 @@ const STEPS = [
   { name: 'Фіскальні документи (контрольні числа, XML)', script: 'scripts/fiscal-selftest.mjs' },
   { name: 'Помилки ДПС людською мовою: що сталося й що робити', script: 'scripts/dps-errors-selftest.mjs' },
   { name: 'Робочий час: мережа, точки, працівники', script: 'scripts/work-hours-selftest.mjs' },
+  { name: 'Ролі в точках і свої правила', script: 'scripts/roles-selftest.mjs' },
   { name: 'Адреси магазинів і ДПС: скорочення, різні вулиці', script: 'scripts/address-match-selftest.mjs' },
   { name: 'Каса: робочі столи й продавець', script: 'scripts/carts-selftest.mjs' },
   { name: 'Каса: чек у фоні', script: 'scripts/receipt-jobs-selftest.mjs' },

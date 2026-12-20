@@ -252,6 +252,15 @@ export const seesHave = (access, locationId) => !access.owner && access.haveAt.h
 
 /* ---------- запис ---------- */
 
+/** Ціни продажу товару (правило «Змінювати ціни продажу»). */
+const SALE_PRICE_FIELDS = ['salePrice', 'saleCurrency', 'wholesalePrice']
+const keepFields = (next, old, keys) => {
+  for (const key of keys) {
+    if (key in old) next[key] = old[key]
+    else delete next[key]
+  }
+}
+
 function mergeProduct(access, old, data) {
   const { any, has, net } = access
   if (!old) {
@@ -260,6 +269,7 @@ function mergeProduct(access, old, data) {
   }
   const next = { ...old }
   let allowed = false
+  const prices = any('priceChange')
   if (any('productsEdit')) {
     allowed = true
     // мінімальний залишок — лише у своїх точках
@@ -279,7 +289,14 @@ function mergeProduct(access, old, data) {
       else delete next.purchasePrice
       if ('purchaseCurrency' in old) next.purchaseCurrency = old.purchaseCurrency
     }
-  } else if (access.purchase && !data.partial && places(access).some((id) => has(id, 'receipt') && has(id, 'stockPost'))) {
+    // ціни продажу — окреме правило (власник 2026-12-20): без нього лишаються, як були
+    if (!prices) keepFields(next, old, SALE_PRICE_FIELDS)
+  } else if (prices) {
+    // лише ціни (переоцінка, ціна в картці): решта товару — як була
+    allowed = true
+    for (const key of SALE_PRICE_FIELDS) if (key in data) next[key] = data[key]
+  }
+  if (!any('productsEdit') && access.purchase && !data.partial && places(access).some((id) => has(id, 'receipt') && has(id, 'stockPost'))) {
     // проведений прихід оновлює ціну закупівлі
     allowed = true
     if (data.purchasePrice !== undefined) next.purchasePrice = data.purchasePrice
@@ -313,9 +330,9 @@ function docStepRule(doc) {
     }
   }
   if (doc.type === 'order') return [[doc.storeId, 'receipt']]
-  // переоцінка — нові ціни продажу (самі ціни сервер приймає окремо, у записах товарів, з правилом «Змінювати товари»)
-  if (doc.type === 'reprice') return [[doc.storeId, 'productsEdit']]
-  if (doc.type === 'supplierReturn') return [[doc.storeId, 'receipt'], ...(doc.status === 'posted' ? [[doc.storeId, 'stockPost']] : [])]
+  // переоцінка — нові ціни продажу (самі ціни сервер приймає окремо, у записах товарів, з правилом «Змінювати ціни продажу»)
+  if (doc.type === 'reprice') return [[doc.storeId, 'priceChange']]
+  if (doc.type === 'supplierReturn') return [[doc.storeId, 'supplierReturn'], ...(doc.status === 'posted' ? [[doc.storeId, 'stockPost']] : [])]
   if (doc.type === 'sale') return [[doc.storeId, 'invoice'], ...(doc.status === 'posted' ? [[doc.storeId, 'stockPost']] : [])]
   if (!['receipt', 'writeoff', 'inventory'].includes(doc.type)) return null
   return [[doc.storeId, doc.type], ...(doc.status === 'posted' ? [[doc.storeId, 'stockPost']] : [])]
@@ -767,6 +784,7 @@ export function guardPut(access, collection, old, data) {
  */
 function guardSavedCart(access, old, data) {
   if (!data?.storeId || !access.has(data.storeId, 'sell')) throw forbidden('Немає правила «Продавати» в цьому магазині')
+  if (!old && !access.has(data.storeId, 'deferCarts')) throw forbidden('Немає правила «Відкладати чеки»')
   if (old && old.storeId !== data.storeId) throw forbidden()
   // порівнюємо поля, а не JSON-рядок: база (jsonb) міняє порядок ключів
   const paidKey = (p) => (p ? [p.receiptId, Number(p.amount), p.at, p.number ?? null, p.fiscalNumber ?? null].join('|') : '')
@@ -805,7 +823,7 @@ export function guardDelete(access, collection, old) {
   const { any, has, net } = access
   const ok = {
     products: () => any('productsDelete'),
-    customers: () => any('customersEdit'),
+    customers: () => any('customersDelete'),
     customerMoney: () => false,
     suppliers: () => net('suppliers'),
     shifts: () => has(old.storeId, 'sell'),

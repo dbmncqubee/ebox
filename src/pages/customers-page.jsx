@@ -31,7 +31,7 @@ import { useArrowSelect } from '@/hooks/use-arrow-select'
 import { useNetwork } from '@/hooks/use-networks'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import { formatUah } from '@/lib/currencies'
-import { addCustomer, canCreateCustomers, canEditCustomers, canSeeCustomers, customerDiscountOf, customerName, deleteCustomer, importCustomers, phoneLabel, updateCustomer } from '@/lib/customers'
+import { addCustomer, canCreateCustomers, canDeleteCustomers, canEditCustomers, canExportCustomers, canSeeCustomers, customerDiscountOf, customerName, deleteCustomer, importCustomers, phoneLabel, updateCustomer } from '@/lib/customers'
 import { customersTemplate, customerTitle, exportCustomersXlsx, parseCustomersFile } from '@/lib/customers-excel'
 import { TemplatePreview } from '@/components/template-preview'
 import { placeName } from '@/lib/networks'
@@ -176,6 +176,8 @@ export function CustomersPage() {
   const selected = list.find((c) => c.id === selectedId) ?? null
   const selectedNet = selected ? allowed.find((n) => n.id === selected.networkId) : null
   const canEdit = selected ? canEditCustomers(selectedNet) : false
+  const canDelete = selected ? canDeleteCustomers(selectedNet) : false
+  const canExport = allowed.some(canExportCustomers)
 
   const exportAll = async () => {
     setBusy(true)
@@ -213,8 +215,9 @@ export function CustomersPage() {
           title={selected ? customerTitle(selected) : ''}
           footer={
             selected &&
-            canEdit && (
+            (canEdit || canDelete) && (
               <div className="flex items-center justify-end gap-3">
+                {canDelete && (
                 <ConfirmDeleteButton
                   iconOnly
                   look="panelIcon"
@@ -226,7 +229,8 @@ export function CustomersPage() {
                   onDelete={() => deleteCustomer(selected.id)}
                   onDeleted={() => setSelectedId(null)}
                 />
-                <PanelIconButton label="Змінити" icon={Pencil} variant="default" aria-haspopup="dialog" onClick={() => setDialog({ kind: 'edit', customer: selected, network: selectedNet })} />
+                )}
+                {canEdit && <PanelIconButton label="Змінити" icon={Pencil} variant="default" aria-haspopup="dialog" onClick={() => setDialog({ kind: 'edit', customer: selected, network: selectedNet })} />}
               </div>
             )
           }
@@ -239,6 +243,7 @@ export function CustomersPage() {
       <div className={TOOLBAR}>
         <SearchField value={query} onChange={setQuery} placeholder="Ім’я, телефон або примітка" label="Пошук покупця" className={TOOLBAR_SEARCH} />
         <div className={TOOLBAR_ACTIONS}>
+          {(canExport || editable.length > 0) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button type="button" variant="secondary" disabled={busy}>
@@ -248,10 +253,12 @@ export function CustomersPage() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-56">
-              <DropdownMenuItem disabled={!shown.length} onSelect={exportAll}>
-                <Download aria-hidden="true" />
-                Вивантажити в Excel
-              </DropdownMenuItem>
+              {canExport && (
+                <DropdownMenuItem disabled={!shown.length} onSelect={exportAll}>
+                  <Download aria-hidden="true" />
+                  Вивантажити в Excel
+                </DropdownMenuItem>
+              )}
               {editable.length > 0 && (
                 <DropdownMenuItem disabled={!target} onSelect={() => fileRef.current?.click()}>
                   <Upload aria-hidden="true" />
@@ -272,6 +279,7 @@ export function CustomersPage() {
               )}
             </DropdownMenuContent>
           </DropdownMenu>
+          )}
           <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={pickFile} />
           {/* шаблон — спершу на весь екран (як має бути), звідти «Завантажити шаблон» */}
           <TemplatePreview
