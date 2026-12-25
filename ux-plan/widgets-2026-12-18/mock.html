@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<!-- Доски віджетів EBox для телефона й планшета (2026-12-18). Знімки: ./shoot.sh -->
+<style>
+@font-face { font-family: 'Inter Variable'; src: url('../../public/fonts/inter-cyrillic-wght-normal.woff2') format('woff2'); font-weight: 100 900; unicode-range: U+0400-045F, U+0490-0491, U+2116; }
+@font-face { font-family: 'Inter Variable'; src: url('../../public/fonts/inter-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Inter Variable', sans-serif; background: #e9ebef; color: #09090b; width: 1640px; height: 1040px; padding: 22px 20px; -webkit-font-smoothing: antialiased; overflow: hidden; }
+h1 { font-size: 26px; font-weight: 750; letter-spacing: -.01em; display: flex; align-items: center; gap: 12px; }
+.tag { font-size: 13px; font-weight: 650; padding: 5px 12px; border-radius: 14px; background: #fff; color: #3f3f46; }
+.tag.rec { background: linear-gradient(135deg, #3a8dff, #2457e6); color: #fff; }
+.lead { font-size: 15px; color: #3f3f46; margin: 8px 0 14px; line-height: 1.5; max-width: 1580px; }
+.row { display: flex; gap: 24px; align-items: flex-start; }
+.dev { display: flex; flex-direction: column; gap: 8px; }
+.cap { font-size: 13.5px; font-weight: 650; color: #3f3f46; display: flex; gap: 8px; align-items: center; height: 20px; }
+.cap span { font-weight: 500; color: #71717a; }
+.notes { background: #fff; border-radius: 20px; padding: 16px; font-size: 14px; line-height: 1.55; color: #27272a; }
+.notes h3 { font-size: 15px; margin: 14px 0 6px; } .notes h3:first-child { margin-top: 0; }
+.ok { color: #15803d; font-weight: 650; } .no { color: #b91c1c; font-weight: 650; } .mid { color: #a16207; font-weight: 650; }
+
+/* ——— пристрої ——— */
+.screen { position: relative; overflow: hidden; color: #fafafa; background: radial-gradient(120% 80% at 20% 0%, #1d2a4a 0%, #0d1222 45%, #07080d 100%); }
+.phone { width: 375px; height: 812px; border-radius: 40px; outline: 8px solid #18181b; margin: 8px; }
+.tab { width: 1180px; height: 820px; border-radius: 28px; outline: 8px solid #18181b; margin: 8px; }
+.sb { height: 36px; display: flex; align-items: center; justify-content: space-between; padding: 0 26px; font-size: 14px; font-weight: 600; }
+.sb i { font-style: normal; font-size: 12px; opacity: .85; letter-spacing: .05em; }
+.home { padding: 10px 16px 0; display: flex; flex-direction: column; gap: 18px; }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); row-gap: 18px; justify-items: center; }
+.app { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 76px; position: relative; }
+.app .ico { width: 58px; height: 58px; border-radius: 17px; background: #1c1c1f; display: grid; place-items: center; color: #a1a1aa; border: 1px solid #27272a; }
+.app .ico svg { width: 26px; height: 26px; }
+.app .ebox { border: 0; background: none; }
+.app .ebox svg { width: 58px; height: 58px; }
+.app b { font-size: 11.5px; font-weight: 500; color: #e4e4e7; white-space: nowrap; }
+.badge { position: absolute; top: -6px; right: 4px; min-width: 24px; height: 24px; border-radius: 12px; background: #ff3b30; color: #fff; font-size: 14px; font-weight: 650; display: grid; place-items: center; padding: 0 6px; }
+.dot { position: absolute; top: -2px; right: 10px; width: 14px; height: 14px; border-radius: 7px; background: #3b6cff; border: 2px solid #0d1222; }
+.dock { position: absolute; left: 12px; right: 12px; bottom: 18px; background: #18181b; border-radius: 30px; padding: 12px 6px; display: flex; justify-content: space-around; }
+.dock .app b { display: none; }
+.search { position: absolute; left: 20px; right: 20px; bottom: 112px; height: 48px; border-radius: 24px; background: #18181b; display: flex; align-items: center; gap: 10px; padding: 0 16px; color: #a1a1aa; font-size: 14px; }
+.search svg { width: 18px; height: 18px; }
+.tdock { position: absolute; left: 50%; transform: translateX(-50%); bottom: 18px; background: #18181b; border-radius: 30px; padding: 12px 14px; display: flex; gap: 14px; }
+.tdock .app b { display: none; }
+
+/* ——— віджети EBox: «Індиго» темна + «Бриз» ——— */
+.wg { background: #131316; border: 1px solid #27272a; border-radius: 20px; padding: 12px; display: flex; flex-direction: column; color: #fafafa; position: relative; }
+.w2 { width: 164px; height: 164px; }
+.w4 { width: 343px; height: 164px; }
+.w44 { width: 343px; height: 343px; }
+.bar { height: 6px; border-radius: 3px; background: #27272a; margin-top: auto; overflow: hidden; }
+.bar i { display: block; height: 100%; background: linear-gradient(135deg, #5aa9ff, #3b6cff); border-radius: 3px; }
+.wk { display: flex; gap: 4px; margin-top: 10px; flex: 1; }
+.wk > div { flex: 1; border-radius: 12px; background: #1c1c1f; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.wk span { font-size: 11.5px; color: #a1a1aa; } .wk b { font-size: 18px; font-weight: 700; } .wk em { font-style: normal; font-size: 11px; color: #d4d4d8; font-weight: 600; }
+.wk .today { background: linear-gradient(135deg, #5aa9ff, #3b6cff); } .wk .today span, .wk .today em { color: #fff; }
+.wk .off { background: none; border: 1px solid #27272a; } .wk .off b { color: #71717a; } .wk .off em, .wk .off span { color: #52525b; }
+.wl { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 12px; font-size: 13px; }
+.wl + .wl { margin-top: 6px; }
+.wl b { width: 46px; font-weight: 650; flex: none; } .wl span { font-weight: 600; flex: none; } .wl em { font-style: normal; color: #a1a1aa; margin-left: auto; font-size: 12px; white-space: nowrap; }
+.wl.today { background: linear-gradient(135deg, #5aa9ff, #3b6cff); } .wl.today em { color: #fff; }
+.wl.off { color: #71717a; } .wl.off span { font-weight: 500; }
+.wl:not(.today):not(.off) { background: #1c1c1f; }
+/* тиждень: нові варіанти */
+.v1 { display: flex; gap: 4px; margin-top: 8px; }
+.v1 > div { flex: 1; height: 40px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.v1 span { font-size: 10.5px; line-height: 1.2; } .v1 b { font-size: 14px; line-height: 1.15; font-weight: 700; }
+.v1 .work { background: #1e2f55; color: #fff; } .v1 .work span { color: #b7cff7; }
+.v1 .off { border: 1px dashed #3f3f46; color: #52525b; }
+.v1 .today { background: linear-gradient(135deg, #5aa9ff, #3b6cff); color: #fff; }
+.v1r, .v2r { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 10px; border-radius: 12px; font-size: 13px; background: #1c1c1f; margin-top: 6px; }
+.v1r b, .v2r b { width: 62px; flex: none; font-weight: 650; } .v1r span, .v2r span { font-weight: 650; }
+.v1r em, .v2r em, .v3 em { font-style: normal; font-weight: 600; margin-left: auto; font-size: 12.5px; white-space: nowrap; }
+.v1r.today, .v2r.today { background: linear-gradient(135deg, #5aa9ff, #3b6cff); }
+.v2r { height: 25px; margin-top: 5px; } .v2r b { width: 48px; }
+.v2r.past { background: none; color: #71717a; } .v2r.past em { opacity: .55; }
+.v3 { display: flex; gap: 4px; margin-top: 8px; flex: 1; }
+.v3 > div { border-radius: 12px; display: flex; flex-direction: column; justify-content: center; padding: 0 4px; gap: 3px; }
+.v3 .work, .v3 .today { flex: 1; min-width: 0; } .v3 .work { background: #1e2f55; }
+.v3 .today { background: linear-gradient(135deg, #5aa9ff, #3b6cff); }
+.v3 span { font-size: 11px; color: #b7cff7; white-space: nowrap; } .v3 .today span { color: #fff; }
+.v3 b { font-size: 15px; font-weight: 700; white-space: nowrap; }
+.v3 em { margin-left: 0; font-size: 10.5px; letter-spacing: -.02em; overflow: hidden; }
+.v3 i { font-style: normal; font-size: 10px; color: #f0b24a; }
+.v3 .past { opacity: .55; }
+.v3 .offc { width: 20px; padding: 0; align-items: center; border: 1px dashed #3f3f46; gap: 2px; }
+.v3 .offc span { color: #52525b; font-size: 10px; } .v3 .offc i { color: #52525b; font-size: 9px; writing-mode: vertical-rl; margin-top: 4px; }
+/* великий 4×4 у стилі варіанта 1 */
+.bg1 .v1 > div { height: 46px; gap: 1px; }
+.v1 .past { opacity: .5; }
+.sdot { width: 6px; height: 6px; border-radius: 3px; margin-top: 2px; }
+.today .sdot { background: #fff !important; }
+.bg1 .v1r { height: 30px; margin-top: 6px; } .bg1 .v1r:first-of-type { margin-top: 10px; }
+.mh { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 8px; font-size: 10.5px; color: #71717a; text-align: center; }
+.mg { display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: 1fr; gap: 4px; margin-top: 4px; flex: 1; }
+.mg > div { min-height: 30px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 13px; font-weight: 650; }
+.mg .work { background: #1e2f55; } .mg .off { border: 1px dashed #3f3f46; color: #52525b; font-weight: 500; }
+.mg .today { background: linear-gradient(135deg, #5aa9ff, #3b6cff); } .mg .past { opacity: .45; } .mg .none { visibility: hidden; }
+.mg .sdot { width: 5px; height: 5px; margin-top: 1px; }
+.leg { display: flex; gap: 12px; font-size: 11.5px; color: #a1a1aa; margin-top: 8px; } .leg span { display: inline-flex; align-items: center; gap: 5px; }
+.wh { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #a1a1aa; font-weight: 550; height: 18px; white-space: nowrap; }
+.wh svg.lg { width: 18px; height: 18px; flex: none; }
+.big { font-size: 28px; font-weight: 720; letter-spacing: -.02em; line-height: 1.1; margin-top: 10px; white-space: nowrap; }
+.mid2 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; margin-top: 10px; display: flex; align-items: center; gap: 8px; }
+.sub { font-size: 12.5px; color: #a1a1aa; margin-top: 4px; white-space: nowrap; }
+.g { color: #4ade80; } .a { color: #f0b24a; } .r { color: #f87171; }
+.foot { margin-top: auto; font-size: 11.5px; color: #71717a; white-space: nowrap; }
+.btn { height: 40px; border-radius: 20px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; font-weight: 620; margin-top: auto; }
+.btn svg { width: 18px; height: 18px; }
+.acc { background: linear-gradient(135deg, #5aa9ff, #3b6cff); color: #fff; }
+.cols { display: flex; gap: 12px; flex: 1; min-height: 0; }
+.cols > div { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.li { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 8px; border-radius: 12px; background: #1c1c1f; font-size: 13px; }
+.li + .li { margin-top: 8px; }
+.li svg { width: 16px; height: 16px; flex: none; }
+.li span { flex: 1; color: #d4d4d8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.li b { font-weight: 650; white-space: nowrap; }
+.qrow { display: flex; gap: 8px; margin-top: auto; }
+.q { flex: 1; height: 40px; border-radius: 20px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600; color: #e4e4e7; }
+.q svg { width: 17px; height: 17px; }
+.q.acc { color: #fff; flex: 1.5; }
+.st { display: inline-flex; align-items: center; gap: 6px; }
+.st::before { content: ''; width: 10px; height: 10px; border-radius: 5px; background: var(--c, #4ade80); }
+.mini { font-size: 12px; color: #a1a1aa; margin: 0 0 8px; }
+
+/* шорткати Android */
+.dim { position: absolute; inset: 0; background: #000000a6; z-index: 1; }
+.lift { z-index: 2; } .pop { z-index: 2; }
+.pop { position: absolute; background: #1c1c1f; border: 1px solid #27272a; border-radius: 20px; padding: 8px; width: 236px; color: #fafafa; }
+.pop .it { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 10px; border-radius: 12px; font-size: 15px; font-weight: 550; }
+.pop .it + .it { margin-top: 8px; }
+.pop .it .si { width: 30px; height: 30px; border-radius: 15px; background: #131316; display: grid; place-items: center; color: #7ab4ff; }
+.pop .it svg { width: 17px; height: 17px; }
+.pop .sep { height: 1px; background: #27272a; margin: 8px 4px; }
+.pop .it.sys { color: #a1a1aa; font-weight: 500; font-size: 14px; }
+
+/* сповіщення */
+.lock-time { text-align: center; margin-top: 40px; }
+.lock-time .d { font-size: 16px; font-weight: 550; color: #d4d4d8; }
+.lock-time .t { font-size: 84px; font-weight: 650; letter-spacing: -.03em; line-height: 1; margin-top: 4px; }
+.nt { margin: 0 12px; background: #1c1c1f; border: 1px solid #27272a; border-radius: 20px; padding: 12px; display: flex; gap: 10px; }
+.nt + .nt { margin-top: 8px; }
+.nt svg.lg { width: 36px; height: 36px; flex: none; }
+.nt .h { display: flex; justify-content: space-between; font-size: 13px; color: #a1a1aa; }
+.nt .h b { color: #fafafa; font-weight: 650; }
+.nt p { font-size: 14px; line-height: 1.4; margin-top: 2px; color: #e4e4e7; }
+.nt .new { font-size: 11px; color: #7ab4ff; font-weight: 650; }
+
+/* таблиця порівняння */
+table { table-layout: fixed; border-collapse: separate; border-spacing: 0; width: 100%; background: #fff; border-radius: 20px; padding: 6px 12px 12px; font-size: 14.5px; line-height: 1.45; }
+th { text-align: left; font-size: 16px; padding: 12px; border-bottom: 1px solid #e4e4e7; vertical-align: bottom; }
+th small { display: block; font-size: 12.5px; color: #71717a; font-weight: 500; margin-top: 2px; }
+td { padding: 9px 12px; vertical-align: top; color: #27272a; }
+td:first-child { font-weight: 650; color: #09090b; width: 190px; }
+tr.hl td { background: #eef4ff; }
+tr.hl td:first-child { border-radius: 12px 0 0 12px; } tr.hl td:last-child { border-radius: 0 12px 12px 0; }
+</style>
+<script src="icons.js"></script>
+</head><body><div id="root"></div>
+<script>
+let uid = 0
+const logo = (cls = 'lg') => { const id = 'g' + (uid++); return `<svg class="${cls}" viewBox="0 0 32 32"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4cc3ff"/><stop offset="1" stop-color="#2b63f0"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#${id})"/><ellipse cx="11.26" cy="13.63" rx="3.26" ry="4.15" fill="#fff"/><ellipse cx="21.33" cy="13.63" rx="3.26" ry="4.15" fill="#fff"/><circle cx="12.15" cy="14.52" r="1.78" fill="#0b1a3a"/><circle cx="22.22" cy="14.52" r="1.78" fill="#0b1a3a"/><path d="M11.26 21.93Q16.3 26.07 21.33 21.93" fill="none" stroke="#fff" stroke-width="1.78" stroke-linecap="round"/></svg>` }
+const ic = (n, style = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="${style}">${ICONS[n] || ''}</svg>`
+
+/* ——— віджети ——— */
+const W = {
+  A2: () => `<div class="wg w2"><div class="wh">${logo()}Виторг сьогодні</div>
+    <div class="big">12 480 ₴</div><div class="sub g">▲ 8% до вчора</div><div class="sub">47 чеків</div>
+    <div class="foot">Соборна · о 14:32</div></div>`,
+  A4: () => `<div class="wg w4"><div class="cols">
+    <div><div class="wh">${logo()}Виторг сьогодні</div><div class="big">12 480 ₴</div><div class="sub g">▲ 8% до вчора</div><div class="sub">47 чеків · сер. 266 ₴</div><div class="foot">Соборна · о 14:32</div></div>
+    <div><div class="mini" style="height:18px;line-height:18px">Потребує уваги</div>
+      <div class="li">${ic('wallet', 'color:#f87171')}<span>Борги</span><b class="r">3</b></div>
+      <div class="li">${ic('package', 'color:#f0b24a')}<span>Закінчується</span><b class="a">7</b></div>
+      <div class="li">${ic('calendar', 'color:#7ab4ff')}<span>Вихідні</span><b>1</b></div>
+    </div></div></div>`,
+  B2: (open = true) => `<div class="wg w2"><div class="wh">${logo()}Зміна · Каса 1</div>
+    <div class="mid2"><span class="st" style="--c:${open ? '#4ade80' : '#71717a'}">${open ? 'Відкрита' : 'Закрита'}</span></div>
+    <div class="sub">${open ? 'з 08:00 · 23 чеки' : 'остання до 20:04'}</div>
+    <div class="btn acc">${open ? ic('shopping-cart') + 'Продаж' : 'Відкрити зміну'}</div></div>`,
+  B4: () => `<div class="wg w4"><div class="wh">${logo()}Зміна · Каса 1 · Соборна</div>
+    <div class="mid2" style="margin-top:8px"><span class="st">Відкрита з 08:00</span></div>
+    <div class="sub">23 чеки · 6 840 ₴ · готівка в касі 3 120 ₴</div>
+    <div class="qrow"><div class="q acc">${ic('shopping-cart')}Продаж</div><div class="q">${ic('scan-line')}Скан</div><div class="q">${ic('undo-2')}Повернення</div></div></div>`,
+  C2: () => `<div class="wg w2"><div class="wh">${logo()}Прихід сьогодні</div>
+    <div class="big">214 од.</div><div class="sub">3 накладні · 18 950 ₴</div>
+    <div class="btn acc">${ic('package-plus')}Прихід</div></div>`,
+  C4: () => `<div class="wg w4"><div class="cols">
+    <div><div class="wh">${logo()}Прихід сьогодні</div><div class="big">214 од.</div><div class="sub">3 накладні · 18 950 ₴</div><div class="btn acc">${ic('package-plus')}Прихід</div></div>
+    <div><div class="mini" style="height:18px;line-height:18px">Закінчується · 7</div>
+      <div class="li"><span>Молоко 2,5% 900 г</span><b class="a">4</b></div>
+      <div class="li"><span>Хліб Український</span><b class="r">2</b></div>
+      <div class="li"><span>Цукор 1 кг</span><b class="a">6</b></div>
+    </div></div></div>`,
+  C2b: () => `<div class="wg w2"><div class="wh">${logo()}Закінчується</div>
+    <div class="big a">7</div><div class="sub">товарів</div><div class="sub r">2 — майже немає</div>
+    <div class="foot">відкрити список ›</div></div>`,
+  /* календар роботи: маленький — лише сьогодні, великий — тиждень (власник 2026-12-18) */
+  T2: (st = 'work') => st === 'off'
+    ? `<div class="wg w2"><div class="wh">${logo()}Сьогодні · пт 18</div>
+      <div class="mid2" style="color:#a1a1aa">Вихідний</div><div class="sub" style="margin-top:auto">Наступна зміна</div>
+      <div style="font-size:14px;font-weight:650;margin-top:2px">сб 19 · 10:00</div><div class="sub">Хрещатик</div></div>`
+    : `<div class="wg w2"><div class="wh">${logo()}Сьогодні · пт 18</div>
+      <div class="mid2" style="font-size:20px;white-space:nowrap;letter-spacing:-.02em">08:00–20:00</div><div class="sub">Соборна</div>
+      ${st === 'work' ? `<div class="bar"><i style="width:54%"></i></div><div class="sub" style="margin-top:6px"><span class="g">●</span> до кінця 5 год 28 хв</div>`
+        : `<div class="sub a" style="margin-top:auto;font-size:12px">● почнеться за 40 хв</div>`}</div>`,
+  WK: () => `<div class="wg w4"><div class="wh" style="justify-content:space-between"><span style="display:flex;gap:6px;align-items:center">${logo()}Графік</span><span>14–20 груд.</span></div>
+    <div class="wk">${WEEK.map(d => `<div class="${d.t ? 'today' : d.h ? '' : 'off'}"><span>${d.d}</span><b>${d.n}</b><em class="${d.sub && !d.t ? 'a' : ''}">${d.h ? d.s : 'вих.'}</em></div>`).join('')}</div></div>`,
+  WL: () => `<div class="wg w44"><div class="wh" style="justify-content:space-between"><span style="display:flex;gap:6px;align-items:center">${logo()}Графік · тиждень</span><span>14–20 груд.</span></div>
+    <div style="margin-top:10px">${WEEK.map(d => `<div class="wl${d.t ? ' today' : d.h ? '' : ' off'}"><b>${d.d} ${d.n}</b><span>${d.h || 'Вихідний'}</span><em class="${d.sub && !d.t ? 'a' : ''}">${d.h ? d.p + (d.sub ? ' · підміна' : '') : ''}</em></div>`).join('')}</div></div>`,
+  Z4: () => `<div class="wg w4"><div class="wh" style="justify-content:space-between"><span style="display:flex;gap:6px;align-items:center">${logo()}Закінчується · 7</span><span>ще 4 ›</span></div>
+    <div style="margin-top:8px">${[['Молоко 2,5% 900 г', 4, 'a'], ['Хліб Український', 2, 'r'], ['Цукор 1 кг', 6, 'a']].map(([n, q, c]) => `<div class="li" style="height:32px;margin-top:6px"><span>${n}</span><b class="${c}">${q} шт</b></div>`).join('')}</div></div>`,
+}
+const WEEK = [
+  { d: 'Пн', n: 14, h: '08:00–20:00', s: '8–20', p: 'Соборна' },
+  { d: 'Вт', n: 15, h: '08:00–20:00', s: '8–20', p: 'Соборна' },
+  { d: 'Ср', n: 16 }, { d: 'Чт', n: 17 },
+  { d: 'Пт', n: 18, h: '08:00–20:00', s: '8–20', p: 'Соборна', t: 1 },
+  { d: 'Сб', n: 19, h: '10:00–18:00', s: '10–18', p: 'Хрещатик', sub: 1 },
+  { d: 'Нд', n: 20 },
+]
+/* тиждень — нові варіанти (власник 2026-12-18 про полоску: «не видно где работаешь день не видно») */
+const SC = { 'Соборна': '#7ab4ff', 'Хрещатик': '#f0b24a' } /* колір магазину */
+const place = (d, today) => `<em style="color:${today ? '#fff' : SC[d.p]}">${d.p}${d.sub ? ' · підміна' : ''}</em>`
+const wkHead = (t, r) => `<div class="wh" style="justify-content:space-between"><span style="display:flex;gap:6px;align-items:center">${logo()}${t}</span><span>${r}</span></div>`
+Object.assign(W, {
+  /* 1 — полоска + сьогодні й наступна зміна з магазином */
+  V1: () => `<div class="wg w4">${wkHead('Графік', '14–20 груд.')}
+    <div class="v1">${WEEK.map(d => `<div class="${d.t ? 'today' : d.h ? 'work' : 'off'}"><span>${d.d}</span><b>${d.n}</b></div>`).join('')}</div>
+    <div class="v1r today"><b>Сьогодні</b><span>08:00–20:00</span>${place(WEEK[4], 1)}</div>
+    <div class="v1r"><b>Завтра</b><span>10:00–18:00</span>${place(WEEK[5])}</div></div>`,
+  /* 2 — лише робочі дні рядками */
+  V2: () => `<div class="wg w4">${wkHead('Графік · робочі дні', 'вихідні: ср, чт, нд')}
+    <div style="margin-top:8px">${WEEK.filter(d => d.h).map((d, i) => `<div class="v2r${d.t ? ' today' : i < 2 ? ' past' : ''}"><b>${d.d} ${d.n}</b><span>${d.h}</span>${place(d, d.t)}</div>`).join('')}</div></div>`,
+  /* 3 — плитки робочих днів, вихідні — вузькі */
+  V3: () => `<div class="wg w4">${wkHead('Графік', '14–20 груд.')}
+    <div class="v3">${[WEEK[0], WEEK[1], 'ср чт', WEEK[4], WEEK[5], 'нд'].map(d => typeof d === 'string'
+      ? `<div class="offc">${d.split(' ').map(x => `<span>${x}</span>`).join('')}<i>вих.</i></div>`
+      : `<div class="${d.t ? 'today' : 'work'}${!d.t && d.n < 18 ? ' past' : ''}"><span>${d.d} ${d.n}</span><b>${d.s}</b>${place(d, d.t).replace(' · підміна', '')}${d.sub ? '<i>підміна</i>' : ''}</div>`).join('')}</div></div>`,
+})
+
+/* ——— пристрої ——— */
+const APPS = [['phone', 'Телефон'], ['message-circle', 'Повідомл.'], ['camera', 'Камера'], ['image', 'Галерея'], ['calendar', 'Календар'], ['map', 'Карти'], ['mail', 'Пошта'], ['globe', 'Браузер'], ['calculator', 'Калькулятор'], ['cloud', 'Погода'], ['settings', 'Налаштув.'], ['clock', 'Годинник']]
+const app = ([n, l], extra = '') => `<div class="app"><div class="ico">${ic(n)}</div><b>${l}</b>${extra}</div>`
+const ebox = (extra = '', cls = '') => `<div class="app ${cls}"><div class="ico ebox">${logo('')}</div><b>EBox</b>${extra}</div>`
+const sb = (t = '14:32') => `<div class="sb">${t}<i>▂▄▆ ◔ 82%</i></div>`
+const dockP = () => `<div class="search">${ic('search')}Пошук</div><div class="dock">${app(APPS[0])}${app(APPS[1])}${app(APPS[7])}${app(APPS[2])}</div>`
+
+function phone(top, opts = {}) {
+  return `<div class="screen phone">${sb()}<div class="home">${top}</div>${opts.noDock ? '' : dockP()}${opts.over || ''}</div>`
+}
+function phoneHome(set) {
+  const s = W[set + '4']() + `<div style="display:flex;gap:15px">${W[set + '2']()}<div class="grid4" style="grid-template-columns:repeat(2,1fr);flex:1;row-gap:16px">${app(APPS[3])}${app(APPS[4])}${app(APPS[5])}${app(APPS[6])}</div></div>`
+    + `<div class="grid4">${ebox()}${app(APPS[8])}${app(APPS[9])}${app(APPS[10])}</div>`
+  return phone(s)
+}
+function tablet(left, opts = {}) {
+  const icons = [ebox(opts.badge || ''), ...APPS.slice(2).map(a => app(a))].concat([app(['store', 'Магазин']), app(['truck', 'Доставка']), app(['receipt', 'Нотатки']), app(['info', 'Поради']), app(['bell', 'Нагадув.'])])
+  return `<div class="screen tab">${sb('14:32  Пт 18 груд.')}
+    <div style="display:flex;gap:56px;padding:18px 48px 0">
+      ${left ? `<div style="display:flex;flex-direction:column;gap:15px;width:343px">${left}</div>` : ''}
+      <div class="grid4" style="flex:1;grid-template-columns:repeat(${left ? 5 : 7},1fr);row-gap:30px;align-content:start;padding-top:6px">${icons.join('')}</div>
+    </div>
+    <div class="tdock">${[APPS[0], APPS[1], APPS[7], APPS[6], APPS[2]].map(a => app(a)).join('')}</div></div>`
+}
+const tabletSet = (set, extra2) => tablet(W[set + '4']() + `<div style="display:flex;gap:15px">${W[set + '2']()}${extra2 || W[set + '2']()}</div>`)
+
+/* ——— дошки ——— */
+const head = (t, tag, lead, rec) => `<h1>${t}${tag ? `<span class="tag${rec ? ' rec' : ''}">${tag}</span>` : ''}</h1><p class="lead">${lead}</p>`
+const devRow = (p, t, pc = 'Телефон Android', tc = 'iPad') => `<div class="row"><div class="dev"><div class="cap">${pc} <span>375×812</span></div>${p}</div><div class="dev"><div class="cap">${tc} <span>1180×820 · на Android-планшеті так само</span></div>${t}</div></div>`
+
+const SETS = {
+  A: ['Набор A — владелец', 'деньги и что требует внимания', '<b>2×2:</b> выручка за сегодня и сравнение со вчера. <b>4×2:</b> выручка + «Потребує уваги»: просроченные долги, что заканчивается, запросы выходных. Нажатие на строку открывает нужный раздел EBox (Борги, Облік, Графік). На планшете второй маленький — выручка по всей сети.'],
+  B: ['Набор B — кассир', 'смена и быстрая продажа', '<b>2×2:</b> смена открыта/закрыта и большая кнопка «Продаж» (или «Відкрити зміну»). <b>4×2:</b> смена, чеки и наличные в кассе + «Продаж», «Скан» (сразу камера для штрихкода), «Повернення». Суммы видны только тем, кому разрешено правами.'],
+  C: ['Набор C — склад', 'приход и что заканчивается', '<b>2×2:</b> сколько пришло сегодня и кнопка «Прихід» — сразу новая накладная. <b>4×2:</b> то же + три товара, которые заканчиваются (красный — почти нет). Нажатие на товар открывает его карточку.'],
+}
+
+const BOARDS = {
+  now: () => head('Как сейчас', 'без виджетов', 'Сейчас EBox на телефоне и планшете — просто значок «вихованець» (сайт, добавленный на экран «Домой»). Долгое нажатие ничего своего не показывает, числа на значке нет. Уведомления — только о сменах (push, уже работает).')
+    + devRow(phone(`<div class="grid4">${APPS.slice(2, 10).map(a => app(a)).join('')}${ebox()}${app(APPS[10])}${app(APPS[11])}${app(['store', 'Магазин'])}</div>`), tablet('')),
+
+  tier1: () => head('Ступень 1 — без магазина приложений', 'бесплатно · 1–2 дня', 'Это делается на сайте как он есть: ярлыки по долгому нажатию, число на значке и push-уведомления. Настоящих виджетов на экране тут нет — их даёт только приложение из магазина (ступени 2 и 3).')
+    + `<div class="row">
+      <div class="dev"><div class="cap">Ярлыки по долгому нажатию <span>Android</span></div>${phone(`<div class="grid4">${APPS.slice(2, 10).map(a => app(a)).join('')}${app(APPS[10])}${app(APPS[11])}${app(['store', 'Магазин'])}${ebox('', 'lift')}</div>`, {
+        over: `<div class="dim"></div>
+        <div class="pop" style="left:115px;top:318px"><div class="it"><div class="si">${ic('shopping-cart')}</div>Продаж</div><div class="it"><div class="si">${ic('package-plus')}</div>Прихід</div><div class="it"><div class="si">${ic('wallet')}</div>Борги</div><div class="sep"></div><div class="it sys">${ic('info')}Про додаток</div></div>`
+      })}</div>
+      <div class="dev"><div class="cap">Число на значке <span>iPhone</span></div>${phone(`<div class="grid4">${APPS.slice(2, 10).map(a => app(a)).join('')}${ebox('<div class="badge">3</div>')}${app(APPS[10])}${app(APPS[11])}${app(['store', 'Магазин'])}</div>`)}</div>
+      <div class="dev"><div class="cap">Push-уведомления <span>экран блокировки</span></div><div class="screen phone">${sb('')}<div class="lock-time"><div class="d">п’ятниця, 18 грудня</div><div class="t">14:32</div></div><div style="margin-top:36px">
+        <div class="nt">${logo()}<div style="flex:1"><div class="h"><b>EBox</b>зараз</div><p>Закінчується «Молоко 2,5% 900 г» — лишилось 4 шт</p><div class="new">нове</div></div></div>
+        <div class="nt">${logo()}<div style="flex:1"><div class="h"><b>EBox</b>9 хв тому</div><p>Прострочено борг: «Колос», 4 200 ₴</p><div class="new">нове</div></div></div>
+        <div class="nt">${logo()}<div style="flex:1"><div class="h"><b>EBox</b>учора, 20:00</div><p>Завтра зміна 08:00–20:00, Соборна</p><div class="new" style="color:#a1a1aa">уже є</div></div></div>
+      </div></div></div>
+      <div class="notes" style="width:400px;margin-top:28px">
+        <h3>Ярлыки (manifest shortcuts)</h3><span class="ok">✓ Android</span> — Chrome, EBox установлен на экран.<br><span class="no">✗ iPhone / iPad</span> — Safari их не показывает.<br><span class="ok">✓ Windows</span> — в программе EBox, правый клик по значку.
+        <h3>Число на значке (Badging API)</h3><span class="ok">✓ iPhone / iPad с iOS 16.4</span> — если EBox добавлен на экран «Домой» и уведомления разрешены.<br><span class="mid">~ Android</span> — числа нет, только точка, пока есть непрочитанное уведомление.<br><span class="ok">✓ Windows / Mac</span>.<br>Что считать — решаете вы: например, просроченные долги или запросы выходных.
+        <h3>Push</h3><span class="ok">✓ Android</span> — уже работает.<br><span class="ok">✓ iPhone / iPad с 16.4</span> — только с экрана «Домой», не из вкладки Safari.<br>Сейчас приходят только смены; можно добавить «закінчується товар» и «прострочено борг».
+      </div></div>`,
+
+  compare: () => head('Сравнение ступеней', '', 'Ступени не исключают друг друга: первая — сразу и бесплатно, вторая и третья — настоящие виджеты на экране через приложение в магазине. Внутри приложения — тот же сайт EBox, изменения сайта приходят сами, как в программе для Windows.')
+    + `<table><tr><th style="width:190px"></th><th>Ступень 1 — сайт как есть<small>ярлыки, число на значке, push</small></th><th>Ступень 2 — Android<small>приложение в Google Play + виджеты (Kotlin)</small></th><th>Ступень 3 — iPhone / iPad<small>приложение в App Store + WidgetKit (Swift)</small></th></tr>
+      <tr><td>Настоящие виджеты</td><td><span class="no">нет</span> — только ярлыки, значок, уведомления</td><td><span class="ok">да</span> — 2×2, 4×2, на телефоне и планшете</td><td><span class="ok">да</span> — малый/средний, + на экране блокировки</td></tr>
+      <tr><td>Плата</td><td>0</td><td>25 $ один раз (Google Play)</td><td>99 $ каждый год (Apple Developer)</td></tr>
+      <tr><td>Срок</td><td>1–2 дня</td><td>~2 недели работы + 14 дней закрытого теста* + проверка Google (дни)</td><td>~3 недели работы + проверка Apple (1–7 дней), возможны отказы</td></tr>
+      <tr><td>Что нужно иметь</td><td>ничего</td><td>аккаунт Google Play (паспорт), телефон Android для проверки, 12 человек на закрытый тест*</td><td>аккаунт Apple, Mac или облачная сборка на Mac, iPhone для проверки</td></tr>
+      <tr><td>Как виджет берёт данные</td><td>—</td><td colspan="2">новый адрес на нашем сервере: короткая сводка (выручка, смена, приход, долги) по отдельному ключу «только чтение» для виджета, с теми же правами, что у человека. Обновление: Android — раз в 15–30 мин и сразу по push; iOS — когда разрешит система (~каждые 15–60 мин) и сразу при открытии EBox</td></tr>
+      <tr><td>Что поддерживать</td><td>список ярлыков и что считать на значке</td><td>ключ подписи приложения (хранить, как ключ Windows), раз в год — новое требование Google к версии Android, код виджетов на Kotlin</td><td>продлевать 99 $ (иначе приложение исчезнет из App Store), раз в год — новая iOS и Xcode, код виджетов на Swift</td></tr>
+      <tr><td>Риски</td><td>на iPhone нет ярлыков; на Android нет числа</td><td>закрытый тест надо пройти до выпуска</td><td>Apple отказывает «сайтам в обёртке» (правило 4.2) — виджеты помогают, но гарантии нет</td></tr>
+      <tr class="hl"><td>Советую</td><td><b>сделать сейчас</b></td><td><b>следующей</b> — в Украине большинство телефонов и планшетов на Android</td><td>потом, когда попросят пользователи iPhone/iPad</td></tr></table>
+      <p class="lead" style="margin-top:10px;font-size:13px">* Правило Google для новых личных аккаунтов разработчика: до выпуска в Play — закрытый тест, не меньше 12 человек 14 дней подряд. Можно и без Play — файл APK с ebox.org.ua, но тогда Android предупреждает о «неизвестном источнике», и ставить сложнее.</p>`,
+}
+for (const k of 'ABC') BOARDS[k] = () => head(SETS[k][0], SETS[k][1], SETS[k][2]) + devRow(phoneHome(k),
+  k === 'B' ? tabletSet('B', W.B2(false)) : k === 'A' ? tabletSet('A', W.A2().replace('Виторг сьогодні', 'Уся мережа').replace('12 480', '41 900').replace('47 чеків<', '4 магазини · 168 чеків<').replace('Соборна · о 14:32', 'о 14:32')) : tabletSet('C', W.C2b()))
+
+const icons4 = `<div class="grid4" style="grid-template-columns:repeat(2,1fr);flex:1;row-gap:16px">${app(APPS[3])}${app(APPS[4])}${app(APPS[5])}${app(APPS[6])}</div>`
+const darkBox = (html, cap) => `<div style="display:flex;flex-direction:column;gap:8px"><div class="screen" style="border-radius:24px;padding:16px">${html}</div><div style="font-size:13px;color:#3f3f46;text-align:center">${cap}</div></div>`
+BOARDS.cal = () => head('Календарь работы', 'маленький — сегодня, большой — неделя', 'Маленький (2×2) показывает только сегодняшний день: часы, магазин и сколько осталось. Большой — неделя; нарисовал два варианта, выберите один. Выходные серые, сегодня — синим, підміна — жёлтым. Нажатие открывает «Графік» в EBox на этом дне.')
+  + `<div class="row">
+    <div class="dev"><div class="cap">Вариант 1 — неделя полоской <span>4×2</span></div>${phone(W.WK() + `<div style="display:flex;gap:15px">${W.T2('work')}${icons4}</div><div class="grid4">${ebox()}${app(APPS[8])}${app(APPS[9])}${app(APPS[10])}</div>`)}</div>
+    <div class="dev"><div class="cap">Вариант 2 — неделя списком <span>4×4</span></div>${phone(W.WL() + `<div style="display:flex;gap:15px">${W.T2('work')}${icons4}</div>`, { noDock: true })}</div>
+    <div class="notes" style="width:760px;margin-top:28px">
+      <h3>Маленький — «Сьогодні», три состояния</h3>
+      <div style="display:flex;gap:16px;margin:10px 0 6px">${darkBox(W.T2('before'), 'до начала смены')}${darkBox(W.T2('work'), 'смена идёт')}${darkBox(W.T2('off'), 'выходной')}</div>
+      <h3>Что показывает</h3>
+      Каждый видит свои смены из «Графіку», вместе с підмінами. Владельцу, если он сам не стоит на кассе, этот виджет не нужен.<br>
+      Обновляется сам: при изменении графика или согласованном выходном приходит push, и виджет меняется сразу.
+      <h3>Нужно выбрать</h3>
+      Большой — <b>вариант 1</b> (полоска 4×2, места меньше) или <b>вариант 2</b> (список 4×4, видно магазин и часы каждого дня).
+    </div></div>`
+
+BOARDS.imp = () => head('Важные виджеты — итоговый набор', '5 виджетов', 'Только главное: <b>Сьогодні</b> и <b>Тиждень</b> (календарь работы), <b>Виторг сьогодні</b> (владелец), <b>Зміна + «Продаж»</b> (кассир), <b>Закінчується</b>. Неделя на телефоне — вариант 1 (полоска), на iPad — вариант 2 (список). Каждый видит только то, что разрешено правами: кассир без права видеть выручку этот виджет не получит.')
+  + devRow(phone(W.WK() + `<div style="display:flex;gap:15px">${W.T2('work')}${W.A2()}</div><div style="display:flex;gap:15px">${W.B2()}${icons4}</div>` + W.Z4(), { noDock: true }),
+    `<div class="screen tab">${sb('14:32  Пт 18 груд.')}
+      <div style="display:flex;gap:24px;padding:18px 48px 0">
+        <div style="display:flex;flex-direction:column;gap:15px;width:343px"><div style="display:flex;gap:15px">${W.T2('work')}${W.A2()}</div>${W.WL()}</div>
+        <div style="display:flex;flex-direction:column;gap:15px;width:343px"><div style="display:flex;gap:15px">${W.B2()}${W.B2(false).replace('Каса 1', 'Каса 2')}</div>${W.Z4()}</div>
+        <div class="grid4" style="flex:1;grid-template-columns:repeat(3,1fr);row-gap:30px;align-content:start;padding-top:6px">${[ebox(), ...APPS.slice(2, 10).map(a => app(a))].join('')}</div>
+      </div>
+      <div class="tdock">${[APPS[0], APPS[1], APPS[7], APPS[6], APPS[2]].map(a => app(a)).join('')}</div></div>`, 'Телефон Android', 'iPad')
+
+const wkPhone = w => phone(w + `<div style="display:flex;gap:15px">${W.T2('work')}${icons4}</div><div class="grid4">${ebox()}${app(APPS[8])}${app(APPS[9])}${app(APPS[10])}</div>`)
+BOARDS.wk = () => head('Неделя — по-новому', 'виджет 4×2', 'Теперь сразу видно, <b>в какие дни работаешь</b> (заливка) и <b>где</b> (название магазина, у каждого магазина свой цвет: Соборна — синий, Хрещатик — жёлтый). Выходные — пустые, пунктиром. Сегодня — синим. Прошедшие дни бледнее.')
+  + `<div class="row" style="gap:12px">${[['Как сейчас', 'не видно где и когда', W.WK()], ['Вариант 1', 'полоска + сегодня и завтра', W.V1()], ['Вариант 2', 'только рабочие дни строками', W.V2()], ['Вариант 3', 'плитки рабочих дней', W.V3()]]
+    .map(([t, s, w]) => `<div class="dev"><div class="cap">${t} <span>${s}</span></div>${wkPhone(w)}</div>`).join('')}</div>`
+BOARDS.wkt = () => head('Неделя — на планшете', 'iPad · на Android-планшете так же', 'Те же три варианта недели (4×2) на iPad рядом с «Сьогодні». Подписи над виджетами — только для этой картинки, на экране их не будет.')
+  + `<div class="dev"><div class="cap">iPad <span>1180×820</span></div><div class="screen tab">${sb('14:32  Пт 18 груд.')}
+    <div style="display:flex;gap:24px;padding:18px 48px 0">
+      <div style="display:flex;flex-direction:column;gap:10px;width:343px">${[['1', W.V1()], ['2', W.V2()], ['3', W.V3()]].map(([n, w]) => `<div class="cap" style="color:#a1a1aa">Вариант ${n}</div>${w}`).join('')}</div>
+      <div style="display:flex;flex-direction:column;gap:15px;width:343px;padding-top:28px"><div style="display:flex;gap:15px">${W.T2('work')}${W.T2('before').replace('Сьогодні · пт 18', 'Завтра · сб 19').replace('08:00–20:00', '10:00–18:00').replace('Соборна', 'Хрещатик').replace('● почнеться за 40 хв', '● підміна')}</div></div>
+      <div class="grid4" style="flex:1;grid-template-columns:repeat(3,1fr);row-gap:30px;align-content:start;padding-top:28px">${[ebox(), ...APPS.slice(2, 10).map(a => app(a))].join('')}</div>
+    </div>
+    <div class="tdock">${[APPS[0], APPS[1], APPS[7], APPS[6], APPS[2]].map(a => app(a)).join('')}</div></div></div>`
+
+/* ——— великий 4×4 у стилі варіанта 1 (власник 2026-12-18: «вариант 1 нравится … для самого большого … больше дней») ——— */
+const DN = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд']
+function shift(n) { /* грудень 2026: 1 грудня — вівторок */
+  const wd = (n + 0) % 7 /* 0 = Пн: 30 листопада — понеділок, тож (n) % 7 → n=7 → Пн */
+  if (n === 25) return null
+  if (n === 24) return { h: '14:00–20:00', p: 'Хрещатик', sub: 1 }
+  if (n === 19) return { h: '10:00–18:00', p: 'Хрещатик', sub: 1 }
+  if (wd === 0 || wd === 1 || wd === 4) return { h: '08:00–20:00', p: 'Соборна' }
+  if (wd === 5) return { h: '10:00–18:00', p: 'Соборна' }
+  return null
+}
+const dayName = n => DN[n % 7]
+const cell = (n, cls = '') => { const s = shift(n); return `<div class="${n === 18 ? 'today' : s ? 'work' : 'off'}${n < 18 ? ' past' : ''} ${cls}"><span>${dayName(n)}</span><b>${n}</b>${s ? `<i class="sdot" style="background:${SC[s.p]}"></i>` : '<i class="sdot"></i>'}</div>` }
+const sRow = (label, n, today) => { const s = shift(n); return `<div class="v1r${today ? ' today' : ''}"><b>${label}</b><span>${s.h}</span>${place({ p: s.p, sub: s.sub }, today)}</div>` }
+const legend = `<div class="leg"><span><i class="sdot" style="background:#7ab4ff;margin:0"></i>Соборна</span><span><i class="sdot" style="background:#f0b24a;margin:0"></i>Хрещатик</span><span style="margin-left:auto">пунктир — вихідний</span></div>`
+Object.assign(W, {
+  /* A — два тижні полоскою + найближчі зміни */
+  BA: () => `<div class="wg w44 bg1">${wkHead('Графік · 2 тижні', '14–27 груд.')}
+    <div class="v1">${[14, 15, 16, 17, 18, 19, 20].map(n => cell(n)).join('')}</div>
+    <div class="v1" style="margin-top:4px">${[21, 22, 23, 24, 25, 26, 27].map(n => cell(n)).join('')}</div>
+    ${sRow('Сьогодні', 18, 1)}${sRow('Завтра', 19)}${sRow('Пн 21', 21)}${sRow('Вт 22', 22)}${sRow('Чт 24', 24)}</div>`,
+  /* B — увесь місяць + сьогодні й завтра */
+  BB: () => `<div class="wg w44">${wkHead('Графік · грудень', Array.from({ length: 31 }, (_, i) => shift(i + 1)).filter(Boolean).length + ' змін')}
+    <div class="mh">${DN.map(d => `<span>${d}</span>`).join('')}</div>
+    <div class="mg">${Array.from({ length: 35 }, (_, i) => i).map(n => n < 1 || n > 31 ? '<div class="none"></div>'
+      : (s => `<div class="${n === 18 ? 'today' : s ? 'work' : 'off'}${n < 18 ? ' past' : ''}">${n}${s ? `<i class="sdot" style="background:${n === 18 ? '#fff' : SC[s.p]}"></i>` : ''}</div>`)(shift(n))).join('')}</div>
+    ${legend}
+    ${sRow('Сьогодні', 18, 1)}${sRow('Завтра', 19)}</div>`,
+})
+const bigPhone = w => phone(w + `<div style="display:flex;gap:15px">${W.T2('work')}${icons4}</div>`, { noDock: true })
+BOARDS.big = () => head('Большой календарь (4×4) — в стиле варианта 1', 'больше дней', 'Тот же стиль, что у выбранного варианта 1: рабочие дни закрашены, выходные пунктиром, сегодня синим, у магазина свой цвет (точка под датой). Внизу строками — ближайшие смены с часами и магазином. Два варианта: <b>A</b> — две недели, <b>B</b> — весь месяц.')
+  + `<div class="row">
+    <div class="dev"><div class="cap">Вариант A <span>2 недели + 5 ближайших смен</span></div>${bigPhone(W.BA())}</div>
+    <div class="dev"><div class="cap">Вариант B <span>весь месяц + сегодня и завтра</span></div>${bigPhone(W.BB())}</div>
+    <div class="notes" style="width:760px;margin-top:28px">
+      <h3>Вместе с выбранным вариантом 1 (4×2)</h3>
+      <div style="display:flex;gap:16px;margin:10px 0 6px">${darkBox(W.V1(), 'средний — неделя (вариант 1, выбран)')}</div>
+      <h3>Что видно</h3>
+      Точка под датой — магазин: <span style="color:#2457e6;font-weight:650">синяя — Соборна</span>, <span style="color:#a16207;font-weight:650">жёлтая — Хрещатик</span>. Строка с «підміна» — жёлтым.<br>
+      Прошедшие дни бледнее. Нажатие на день открывает этот день в «Графіку».
+      <h3>Нужно выбрать</h3>
+      <b>A</b> — две недели, крупнее и с 5 ближайшими сменами строками.<br><b>B</b> — весь месяц сразу, клетки мельче, строк только две.
+    </div></div>`
+BOARDS.bigt = () => head('Большой календарь на планшете', 'iPad · на Android-планшете так же', 'Оба больших варианта рядом с выбранной неделей (вариант 1) и «Сьогодні». Подписи над виджетами — только для этой картинки.')
+  + `<div class="dev"><div class="cap">iPad <span>1180×820</span></div><div class="screen tab">${sb('14:32  Пт 18 груд.')}
+    <div style="display:flex;gap:24px;padding:14px 48px 0">
+      <div style="display:flex;flex-direction:column;gap:10px;width:343px"><div class="cap" style="color:#a1a1aa">Вариант A</div>${W.BA()}<div style="display:flex;gap:15px;margin-top:5px">${W.T2('work')}${W.A2()}</div></div>
+      <div style="display:flex;flex-direction:column;gap:10px;width:343px"><div class="cap" style="color:#a1a1aa">Вариант B</div>${W.BB()}<div style="margin-top:5px">${W.V1()}</div></div>
+      <div class="grid4" style="flex:1;grid-template-columns:repeat(3,1fr);row-gap:30px;align-content:start;padding-top:30px">${[ebox(), ...APPS.slice(2, 10).map(a => app(a))].join('')}</div>
+    </div>
+    <div class="tdock" style="left:auto;right:48px;transform:none">${[APPS[0], APPS[1], APPS[7]].map(a => app(a)).join('')}</div></div></div>`
+
+/* ——— вибір власника 2026-12-18: маленький — сьогодні, середній — варіант 1, великий — B (місяць) ——— */
+BOARDS.final = () => head('Календарь работы — выбрано', 'итог', '<b>Маленький (2×2)</b> — только сегодня. <b>Средний (4×2)</b> — неделя полоской + «Сьогодні» и «Завтра» (вариант 1). <b>Большой (4×4)</b> — весь месяц + «Сьогодні» и «Завтра» (вариант B). Рабочие дни закрашены, выходные пунктиром, сегодня синим, точка — цвет магазина, підміна — жёлтым.')
+  + devRow(phone(W.BB() + `<div style="display:flex;gap:15px">${W.T2('work')}${icons4}</div>` + W.V1(), { noDock: true }),
+    `<div class="screen tab">${sb('14:32  Пт 18 груд.')}
+      <div style="display:flex;gap:24px;padding:18px 48px 0">
+        <div style="display:flex;flex-direction:column;gap:15px;width:343px">${W.BB()}${W.V1()}</div>
+        <div style="display:flex;flex-direction:column;gap:15px;width:343px"><div style="display:flex;gap:15px">${W.T2('work')}${W.T2('off').replace('Сьогодні · пт 18', 'Сьогодні · ср 16')}</div><div style="display:flex;gap:15px">${W.T2('before')}${W.A2()}</div></div>
+        <div class="grid4" style="flex:1;grid-template-columns:repeat(3,1fr);row-gap:30px;align-content:start;padding-top:6px">${[ebox(), ...APPS.slice(2, 8).map(a => app(a))].join('')}</div>
+      </div>
+      <div class="tdock" style="left:auto;right:48px;transform:none">${[APPS[0], APPS[1], APPS[7]].map(a => app(a)).join('')}</div></div>`)
+
+/* ——— інші віджети на вибір (власник 2026-12-18: «эти 3 виджета оставляем какие ещё варианты покажи») ——— */
+const hdr = (t, r = '') => `<div class="wh" style="justify-content:space-between"><span style="display:flex;gap:6px;align-items:center">${logo()}${t}</span><span>${r}</span></div>`
+const row = (l, r, extra = '') => `<div class="li" style="height:30px;margin-top:6px">${extra}<span>${l}</span><b>${r}</b></div>`
+const dot = c => `<i class="sdot" style="background:${c};margin:0;flex:none"></i>`
+Object.assign(W, {
+  STORES: () => `<div class="wg w4">${hdr('Виторг · уся мережа', '41 900 ₴')}<div style="margin-top:4px">
+    ${row('Хрещатик', '15 200 ₴', dot('#f0b24a'))}${row('Соборна', '12 480 ₴', dot('#7ab4ff'))}${row('Подол', '9 870 ₴', dot('#4ade80'))}</div></div>`,
+  WHO: () => `<div class="wg w4">${hdr('Сьогодні працюють · 5', 'ще 2 ›')}<div style="margin-top:4px">
+    ${row('Оксана · Соборна', '<span class="g">● з 07:58</span>')}${row('Андрій · Хрещатик', '<span class="g">● з 09:55</span>')}${row('Марія · Подол', '<span class="a">○ ще не відкрила</span>')}</div></div>`,
+  REQ: () => `<div class="wg w4">${hdr('Запити · 2', 'ще 1 ›')}
+    <div style="font-size:15px;font-weight:650;margin-top:10px">Оксана просить вихідний</div><div class="sub">сб 26 груд. · Соборна · замість неї ніхто</div>
+    <div class="qrow"><div class="q acc">${ic('check')}Погодити</div><div class="q">${ic('calendar')}Інші дні</div></div></div>`,
+  DEBT: () => `<div class="wg w2">${hdr('Борги')}<div class="big r" style="font-size:26px">4 200 ₴</div><div class="sub">прострочено</div><div class="sub">3 покупці</div><div class="foot">усього 26 300 ₴</div></div>`,
+  PRICE: () => `<div class="wg w2">${hdr('Ціна товару')}<div class="sub" style="margin-top:8px;color:#d4d4d8;overflow:hidden;text-overflow:ellipsis">Молоко 2,5% 900 г</div>
+    <div style="font-size:24px;font-weight:720;letter-spacing:-.02em">42,90 ₴</div><div class="sub">залишок 4 шт</div><div class="btn acc">${ic('scan-line')}Сканувати</div></div>`,
+  DPS: (off) => `<div class="wg w2">${hdr('Податкова')}${off
+    ? `<div class="mid2"><span class="st" style="--c:#f0b24a">Офлайн</span></div><div class="sub">3 чеки чекають</div><div class="sub">з 13:50</div><div class="foot">надішле сам</div>`
+    : `<div class="mid2"><span class="st">Надіслано</span></div><div class="sub">усі чеки</div><div class="sub">останній о 14:31</div><div class="foot">Каса 1 · Соборна</div>`}</div>`,
+  KEP: () => `<div class="wg w2">${hdr('Ключ КЕП')}<div class="big a">12 днів</div><div class="sub">діє до 30 груд.</div><div class="foot">ФОП Петренко · Каса 1</div></div>`,
+})
+const GAL = [
+  ['Владелец', [[1, 'Виторг сьогодні', W.A2()], [2, 'Виторг по магазинах', W.STORES()], [3, 'Хто сьогодні працює', W.WHO()], [4, 'Запити вихідних', W.REQ()], [5, 'Борги', W.DEBT()]]],
+  ['Касса и склад', [[6, 'Зміна + «Продаж»', W.B2()], [7, 'Швидкі кнопки', W.B4()], [8, 'Ціна товару (сканер)', W.PRICE()], [9, 'Прихід сьогодні', W.C2()], [10, 'Закінчується', W.Z4()]]],
+  ['Состояние', [[11, 'Податкова — усе гаразд', W.DPS()], [11, 'Податкова — офлайн', W.DPS(1)], [12, 'Ключ КЕП спливає', W.KEP()]]],
+]
+BOARDS.gal = () => head('Какие ещё виджеты можно добавить', 'календарь (3 виджета) остаётся', 'Каждый — в настоящем размере. Выберите номера нужных; остальное не делаем. Каждый видит только то, что разрешено правами (кассиру без права — без выручки и долгов).')
+  + GAL.map(([g, items]) => `<div style="margin-bottom:12px"><div class="cap" style="margin-bottom:6px">${g}</div><div class="screen" style="border-radius:24px;padding:14px 16px 10px;display:flex;gap:22px;align-items:flex-start">${items.map(([n, t, w]) => `<div style="display:flex;flex-direction:column;gap:8px">${w}<div style="font-size:13px;color:#d4d4d8;font-weight:600"><span style="display:inline-grid;place-items:center;width:22px;height:22px;border-radius:11px;background:linear-gradient(135deg,#5aa9ff,#3b6cff);color:#fff;font-size:12px;margin-right:6px">${n}</span>${t}</div></div>`).join('')}</div></div>`).join('')
+BOARDS.galp = () => head('Примеры экранов', 'телефон', 'Как это может выглядеть у разных людей. Календарь — у всех, кто работает по графику; остальное — по выбору.')
+  + `<div class="row">${[
+    ['Владелец', W.A2() + W.DEBT(), W.STORES() + W.WHO() + W.REQ()],
+    ['Кассир', W.T2('work') + W.B2(), W.V1() + W.B4() + `<div style="display:flex;gap:15px">${W.PRICE()}${W.DPS()}</div>`],
+    ['Склад', W.T2('work') + W.C2(), W.V1() + W.Z4() + `<div style="display:flex;gap:15px">${W.PRICE()}${icons4}</div>`],
+  ].map(([t, two, rest]) => `<div class="dev"><div class="cap">${t} <span>375×812</span></div>${phone(`<div style="display:flex;gap:15px">${two}</div>` + rest, { noDock: true })}</div>`).join('')}
+    <div class="notes" style="width:330px;margin-top:28px"><h3>Как читать</h3>Номера — как на доске «Какие ещё виджеты».<br><br><b>Владелец:</b> 1, 5, 2, 3, 4.<br><b>Кассир:</b> календарь, 6, 7, 8, 11.<br><b>Склад:</b> календарь, 9, 10, 8.<br><br>Это только примеры: на своём телефоне человек сам ставит нужные.</div></div>`
+BOARDS.galt = () => head('Пример на планшете', 'iPad · владелец', 'Планшет владельца: календарь месяца, выручка, кто работает, запросы, борги, податкова.')
+  + `<div class="dev"><div class="cap">iPad <span>1180×820 · на Android-планшеті так само</span></div><div class="screen tab">${sb('14:32  Пт 18 груд.')}
+    <div style="display:flex;gap:24px;padding:18px 48px 0">
+      <div style="display:flex;flex-direction:column;gap:15px;width:343px">${W.BB()}${W.STORES()}</div>
+      <div style="display:flex;flex-direction:column;gap:15px;width:343px"><div style="display:flex;gap:15px">${W.A2()}${W.DEBT()}</div>${W.WHO()}${W.REQ()}</div>
+      <div style="display:flex;flex-direction:column;gap:15px;width:164px">${W.DPS()}${W.KEP()}</div>
+      <div class="grid4" style="flex:1;grid-template-columns:repeat(1,1fr);row-gap:30px;align-content:start;padding-top:6px">${[ebox(), app(APPS[2]), app(APPS[3])].join('')}</div>
+    </div>
+    <div class="tdock">${[APPS[0], APPS[1], APPS[7], APPS[6], APPS[2]].map(a => app(a)).join('')}</div></div></div>`
+
+/* ——— вибір власника 2026-12-18: календар (3) + 1, 3, 4, 6, 8, 10 ——— */
+const num = n => `<span style="display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:linear-gradient(135deg,#5aa9ff,#3b6cff);color:#fff;font-size:12px;margin-right:6px">${n}</span>`
+const SEL = [
+  ['Календарь работы', [['К1', 'Сьогодні', W.T2('work')], ['К2', 'Тиждень', W.V1()], ['К3', 'Місяць', W.BB()]]],
+  ['Владелец', [[1, 'Виторг сьогодні', W.A2()], [3, 'Хто сьогодні працює', W.WHO()], [4, 'Запити вихідних', W.REQ()]]],
+  ['Касса и склад', [[6, 'Зміна + «Продаж»', W.B2()], [8, 'Ціна товару (сканер)', W.PRICE()], [10, 'Закінчується', W.Z4()]]],
+]
+BOARDS.sel = () => head('Выбрано — 9 виджетов', 'календарь + 1, 3, 4, 6, 8, 10', 'Всё, что будет: три виджета календаря и шесть выбранных. Каждый — в настоящем размере. Каждый видит только то, что разрешено правами: кассиру без права на выручку виджет «Виторг» не предлагается.')
+  + `<div style="display:flex;gap:16px;align-items:flex-start">${SEL.map(([g, items]) => `<div><div class="cap" style="margin-bottom:6px">${g}</div><div class="screen" style="border-radius:24px;padding:14px 16px 10px;display:flex;flex-direction:column;gap:14px;width:${g.startsWith('К') ? 375 : 375}px">${items.map(([n, t, w]) => `<div style="display:flex;flex-direction:column;gap:8px">${w}<div style="font-size:13px;color:#d4d4d8;font-weight:600">${num(n)}${t}</div></div>`).join('')}</div></div>`).join('')}
+    <div class="notes" style="width:330px;margin-top:28px"><h3>Размеры</h3><b>2×2</b> (маленький): Сьогодні, 1, 6, 8.<br><b>4×2</b> (средний): Тиждень, 3, 4, 10.<br><b>4×4</b> (большой): Місяць.<h3>Нажатие</h3>Календарь → «Графік» на этом дне.<br>1 → «Звіти».<br>3 → «Працівники».<br>4 — «Погодити» прямо на виджете, «Інші дні» открывает день в «Графіку».<br>6 → «Каса».<br>8 → камера для штрихкода.<br>10 → товар в «Товарах».<h3>Не делаем</h3>2, 5, 7, 9, 11, 12.</div></div>`
+BOARDS.selp = () => head('Выбранные виджеты на телефоне', 'примеры по ролям', 'Как это может стоять у разных людей. Человек сам ставит нужные на свой экран; здесь — только пример.')
+  + `<div class="row" style="gap:12px">${[
+    ['Владелец', W.A2() + W.T2('off'), W.WHO() + W.REQ() + W.Z4()],
+    ['Кассир', W.T2('work') + W.B2(), W.V1() + `<div style="display:flex;gap:15px">${W.PRICE()}${icons4}</div>`],
+    ['Склад', W.T2('work') + W.PRICE(), W.V1() + W.Z4()],
+    ['Кассир — большой календарь', W.T2('work') + W.B2(), W.BB()],
+  ].map(([t, two, rest]) => `<div class="dev"><div class="cap">${t} <span>375×812</span></div>${phone(`<div style="display:flex;gap:15px">${two}</div>` + rest, { noDock: true })}</div>`).join('')}</div>`
+BOARDS.selt = () => head('Выбранные виджеты на планшете', 'iPad · владелец', 'Планшет владельца: месяц и неделя, выручка, своя смена, кто работает и запросы выходных.')
+  + `<div class="row" style="gap:20px;flex-direction:column">${[
+    ['Владелец', `<div style="display:flex;flex-direction:column;gap:15px;width:343px">${W.BB()}${W.V1()}</div><div style="display:flex;flex-direction:column;gap:15px;width:343px"><div style="display:flex;gap:15px">${W.A2()}${W.T2('off')}</div>${W.WHO()}${W.REQ()}</div>`],
+  ].map(([t, cols]) => `<div class="dev"><div class="cap">${t} <span>1180×820</span></div><div class="screen tab">${sb('14:32  Пт 18 груд.')}
+    <div style="display:flex;gap:24px;padding:18px 48px 0">${cols}
+      <div class="grid4" style="flex:1;grid-template-columns:repeat(2,1fr);row-gap:30px;align-content:start;padding-top:6px">${[ebox(), ...APPS.slice(2, 7).map(a => app(a))].join('')}</div></div>
+    <div class="tdock">${[APPS[0], APPS[1], APPS[7], APPS[6], APPS[2]].map(a => app(a)).join('')}</div></div></div>`).join('')}</div>`
+BOARDS.selt2 = () => head('Выбранные виджеты на планшете', 'iPad · касса', 'Планшет на кассе: смена с «Продаж», цена по сканеру, что заканчивается и календарь кассира.')
+  + `<div class="dev"><div class="cap">Касса <span>1180×820 · на Android-планшеті так само</span></div><div class="screen tab">${sb('14:32  Пт 18 груд.')}
+    <div style="display:flex;gap:24px;padding:18px 48px 0">
+      <div style="display:flex;flex-direction:column;gap:15px;width:343px"><div style="display:flex;gap:15px">${W.B2()}${W.PRICE()}</div>${W.Z4()}${W.V1()}</div>
+      <div style="display:flex;flex-direction:column;gap:15px;width:343px"><div style="display:flex;gap:15px">${W.T2('work')}${W.B2(false).replace('Каса 1', 'Каса 2')}</div></div>
+      <div class="grid4" style="flex:1;grid-template-columns:repeat(2,1fr);row-gap:30px;align-content:start;padding-top:6px">${[ebox(), ...APPS.slice(2, 7).map(a => app(a))].join('')}</div></div>
+    <div class="tdock">${[APPS[0], APPS[1], APPS[7], APPS[6], APPS[2]].map(a => app(a)).join('')}</div></div></div>`
+
+const key = location.hash.slice(1) || 'now'
+document.getElementById('root').innerHTML = BOARDS[key]()
+</script></body></html>

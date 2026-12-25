@@ -1,0 +1,3 @@
+import{open}from'./srv2.mjs';import{writeFileSync}from'node:fs'
+const ts=process.argv[3].split(',').map(Number),cols=+(process.argv[4]||8),{b,p,s}=await open()
+writeFileSync(process.argv[2],Buffer.from(await p.evaluate(([ts,cols])=>{const w=1920/cols|0,hh=w*16/9|0,o=document.createElement('canvas');o.width=cols*w;o.height=Math.ceil(ts.length/cols)*hh;const g=o.getContext('2d');ts.forEach((t,i)=>{setTime(t);const x=i%cols*w,y=Math.floor(i/cols)*hh;g.drawImage(cv,x,y,w-4,hh-4);g.fillStyle='#0f0';g.font='bold 16px sans-serif';g.fillText(t,x+6,y+18)});return o.toDataURL('image/jpeg',.88).split(',')[1]},[ts,cols]),'base64'));await b.close();s.close()

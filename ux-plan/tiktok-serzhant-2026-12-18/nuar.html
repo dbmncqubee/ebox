@@ -1,0 +1,78 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:#111;font-family:'Segoe UI',Arial,sans-serif;color:#fff}
+.row{display:flex;gap:12px;padding:12px 12px 0}
+.lab{width:150px;display:flex;flex-direction:column;justify-content:center;font-size:22px;font-weight:800;line-height:1.15}
+.lab small{font-size:14px;font-weight:500;color:#aaa;margin-top:8px}
+svg{display:block;border-radius:14px}
+</style></head><body><div id="o"></div><script>
+const W=360,H=640;
+const V={
+ bw:{name:'Н1. Чорно-білий',sub:'класичний нуар: сіре, лампа, жалюзі, дощ, плівка'},
+ blue:{name:'Н2. Нуар + синій',sub:'усе сіре, кольоровий лише Боксик і все EBox — синім'},
+ ink:{name:'Н3. Чорнило',sub:'лише чорне й біле, без сірого, як графічний роман'}};
+const BL='#3a8dff';
+function defs(k){return `<defs>
+<radialGradient id="lamp${k}" cx=".5" cy="0" r="1"><stop offset="0" stop-color="#fff" stop-opacity="${k==='ink'?1:.55}"/><stop offset=".55" stop-color="#fff" stop-opacity="${k==='ink'?1:.12}"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<linearGradient id="bx${k}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4cc3ff"/><stop offset="1" stop-color="#2b63f0"/></linearGradient>
+<linearGradient id="wall${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2a2a"/><stop offset="1" stop-color="#050505"/></linearGradient>
+<filter id="gr${k}"><feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="7"/><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .2 0"/></filter>
+<filter id="gl${k}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<filter id="sm${k}"><feGaussianBlur stdDeviation="14"/></filter>
+<filter id="gs${k}"><feColorMatrix type="saturate" values="0"/></filter>
+<clipPath id="fr${k}"><rect width="${W}" height="${H}"/></clipPath></defs>`}
+function room(k,lampX,lampY){let g='';
+ if(k==='ink'){g+=`<rect width="${W}" height="${H}" fill="#000"/>`;for(let i=0;i<7;i++)g+=`<path d="M${-60+i*34} 0 L${10+i*34} 0 L${250+i*34} 460 L${200+i*34} 460Z" fill="#fff" opacity="1" transform="skewX(0)" clip-path="inset(0)" ${i%2?'':''}/>`.replace('fill="#fff"',`fill="${i%2?'#000':'#fff'}"`);
+  g=`<rect width="${W}" height="${H}" fill="#000"/>`;for(let i=0;i<8;i++)g+=`<path d="M${150+i*28} 40 L${168+i*28} 40 L${360} ${210+i*40} L360 ${232+i*40}Z" fill="#fff"/>`;
+  g+=`<path d="M${lampX} ${lampY} L${lampX-150} 640 L${lampX+150} 640Z" fill="#fff"/>`;return g}
+ g+=`<rect width="${W}" height="${H}" fill="url(#wall${k})"/>`;
+ // вікно з дощем і жалюзі
+ g+=`<rect x="200" y="40" width="140" height="250" fill="#1a1a1a"/>`;for(let i=0;i<60;i++){const x=205+(i*53)%130,y=45+(i*97)%240;g+=`<line x1="${x}" y1="${y}" x2="${x-4}" y2="${y+16}" stroke="#bbb" stroke-opacity=".5"/>`}
+ for(let i=0;i<12;i++)g+=`<rect x="200" y="${44+i*21}" width="140" height="10" fill="#0c0c0c"/>`;
+ // смуги світла від жалюзі на стіні
+ g+=`<g opacity=".16">`;for(let i=0;i<9;i++)g+=`<path d="M-20 ${120+i*34} L170 ${70+i*34} L170 ${84+i*34} L-20 ${134+i*34}Z" fill="#fff"/>`;g+='</g>';
+ g+=`<path d="M${lampX} ${lampY} L${lampX-170} 640 L${lampX+170} 640Z" fill="url(#lamp${k})"/>`;
+ return g}
+function lamp(k,x,y){return `<line x1="${x}" y1="0" x2="${x}" y2="${y-24}" stroke="${k==='ink'?'#fff':'#444'}" stroke-width="3"/><path d="M${x-38} ${y} Q${x} ${y-52} ${x+38} ${y}Z" fill="${k==='ink'?'#000':'#222'}" stroke="${k==='ink'?'#fff':'#555'}" stroke-width="3"/><ellipse cx="${x}" cy="${y}" rx="22" ry="7" fill="#fff" filter="url(#gl${k})"/>`}
+function smoke(k,x,y){if(k==='ink')return `<path d="M${x} ${y} q-14 -30 6 -55 q20 -25 0 -55" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/>`;return `<g filter="url(#sm${k})" opacity=".35"><ellipse cx="${x}" cy="${y-40}" rx="30" ry="50" fill="#ddd"/><ellipse cx="${x+30}" cy="${y-110}" rx="40" ry="40" fill="#bbb"/></g>`}
+function boks(k,x,y,z,mouth,cig){const ink=k==='ink';let g=`<g transform="translate(${x} ${y}) scale(${z})">`;
+ const body=k==='blue'?`url(#bx${k})`:ink?'#000':'#161616',edge=k==='blue'?'none':ink?'#fff':'#9a9a9a';
+ // руки
+ g+=`<path d="M70 10 Q120 -20 130 -80" stroke="${ink?'#fff':k==='blue'?'#2b63f0':'#111'}" stroke-width="${ink?22:16}" fill="none" stroke-linecap="round"/>`+(ink?`<path d="M70 10 Q120 -20 130 -80" stroke="#000" stroke-width="12" fill="none" stroke-linecap="round"/>`:'');
+ g+=`<circle cx="132" cy="-92" r="20" fill="${ink?'#000':k==='blue'?'#2b63f0':'#111'}" stroke="${ink?'#fff':'none'}" stroke-width="5"/>`;
+ g+=`<rect x="-70" y="-70" width="140" height="140" rx="38" fill="${body}" stroke="${edge}" stroke-width="${ink?6:3}"/>`;
+ if(k==='bw')g+=`<path d="M-62 -40 Q-60 -66 -30 -68 H30" stroke="#eee" stroke-width="5" fill="none" stroke-linecap="round" opacity=".8"/>`;
+ // кепка
+ const cc=ink?'#000':k==='blue'?'#3a3a3a':'#2c2c2c',cs=ink?'stroke="#fff" stroke-width="5"':'stroke="#666" stroke-width="2"';
+ g+=`<path d="M-82 -58 Q0 -150 82 -58 Z" fill="${cc}" ${cs}/><path d="M-96 -60 H96 Q60 -40 -96 -60Z" fill="${cc}" ${cs}/><path d="M0 -112 l6 13 14 1 -11 9 4 14 -13 -8 -13 8 4 -14 -11 -9 14 -1Z" fill="${k==='blue'?BL:'#ddd'}"/>`;
+ g+=`<path d="M-44 -36 L-12 -24" stroke="#fff" stroke-width="9" stroke-linecap="round"/><path d="M44 -36 L12 -24" stroke="#fff" stroke-width="9" stroke-linecap="round"/>`;
+ g+=`<circle cx="-26" cy="-4" r="16" fill="#fff"/><circle cx="26" cy="-4" r="16" fill="#fff"/><circle cx="-23" cy="-1" r="7" fill="#000"/><circle cx="23" cy="-1" r="7" fill="#000"/>`;
+ g+= mouth?`<ellipse cx="0" cy="38" rx="26" ry="20" fill="#000" stroke="${ink?'#fff':'none'}" stroke-width="4"/><rect x="-16" y="20" width="32" height="8" rx="3" fill="#fff"/>`:`<path d="M-26 32 Q0 46 26 32" stroke="#fff" stroke-width="8" fill="none" stroke-linecap="round"/>`;
+ if(cig)g+=`<rect x="18" y="32" width="44" height="7" rx="3" fill="#eee" transform="rotate(-12 18 32)"/><circle cx="62" cy="23" r="4" fill="${k==='bw'||k==='ink'?'#fff':'#ff6a3a'}"/>`;
+ g+=`<path d="M-70 10 Q-110 40 -100 90" stroke="${ink?'#fff':k==='blue'?'#2b63f0':'#111'}" stroke-width="16" fill="none" stroke-linecap="round"/>`;
+ return g+'</g>'}
+function recruit(k){const rim=k==='ink'?'#fff':'#bbb';return `<g><path d='M-40 640 Q-40 548 40 540 Q75 536 95 548 Q140 560 150 640Z' fill='#000'/><path d='M8 470 Q8 408 62 404 Q112 402 114 460 Q116 500 96 522 Q62 548 30 526 Q8 506 8 470Z' fill='#000'/><path d='M14 452 Q24 410 62 406 Q100 404 112 440' stroke='${rim}' stroke-width='4' fill='none'/><path d='M100 552 Q132 566 144 610' stroke='${rim}' stroke-width='4' fill='none'/></g>`}function _old(k){const f='#000';return `<g><circle cx="70" cy="470" r="62" fill="${f}" stroke="${k==='ink'?'#fff':'#555'}" stroke-width="${k==='ink'?5:2}"/><path d="M-60 640 Q-50 520 70 525 Q200 520 210 640Z" fill="${f}" stroke="${k==='ink'?'#fff':'#555'}" stroke-width="${k==='ink'?5:2}"/></g>`}
+function table(k,y){return k==='ink'?`<path d="M0 ${y} H360 V640 H0Z" fill="#000"/><line x1="0" y1="${y}" x2="360" y2="${y}" stroke="#fff" stroke-width="5"/>`:`<path d="M-10 ${y} H370 V640 H-10Z" fill="#0e0e0e"/><line x1="0" y1="${y}" x2="360" y2="${y}" stroke="#6a6a6a" stroke-width="2"/>`}
+function t(x,y,s,o={}){return `<text x="${x}" y="${y}" style="font:${o.w||600} ${o.s||13}px 'Segoe UI',Arial" fill="${o.c||'#111'}" text-anchor="${o.a||'start'}">${s}</text>`}
+function phone(k,x,y,rot){const ok=k==='blue'?BL:k==='ink'?'#000':'#333',f=k==='ink'?'#fff':'#eceff3';let g=`<g transform="translate(${x} ${y}) rotate(${rot})"><rect x="-95" y="-185" width="190" height="370" rx="28" fill="#0d0d0d" stroke="${k==='ink'?'#fff':'#444'}" stroke-width="${k==='ink'?6:3}"/><rect x="-84" y="-170" width="168" height="340" rx="18" fill="#fff"/>`;
+ g+=t(-70,-130,'ПРРО',{s:18,w:800})+(k==='ink'?`<rect x="-70" y="-112" width="140" height="44" rx="10" fill="#fff" stroke="#000" stroke-width="2"/>`:`<rect x="-70" y="-112" width="140" height="44" rx="10" fill="${f}"/>`)+t(-62,-94,'Ключ КЕП',{s:12,w:700})+t(-62,-78,'Key-6.dat · завантажено',{s:10,c:'#555'});
+ g+=(k==='ink'?`<rect x="-70" y="-60" width="140" height="44" rx="10" fill="#fff" stroke="#000" stroke-width="2"/>`:`<rect x="-70" y="-60" width="140" height="44" rx="10" fill="${f}"/>`)+t(-62,-42,'Каса з ДПС',{s:12,w:700})+t(-62,-26,'№ 4000123456',{s:10,c:'#555'});
+ g+=`<circle cx="0" cy="44" r="38" fill="${ok}"/><path d="M-17 44 L-4 57 L19 31" stroke="#fff" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`+t(0,108,'Підключено',{s:15,w:800,a:'middle',c:ok});
+ return g+'</g>'}
+function receipt(k,x,y){let g=`<g transform="translate(${x} ${y}) rotate(-6)"><path d="M-80 -150 H80 V140 l-10 8 -10 -8 -10 8 -10 -8 -10 8 -10 -8 -10 8 -10 -8 -10 8 -10 -8 -10 8 -10 -8 -10 8 -10 -8 -10 8 -10 -8Z" fill="#f4f1ea" stroke="${k==='ink'?'#000':'none'}" stroke-width="4"/>`;
+ const T=(yy,a,b,o={})=>t(-64,yy,a,o)+(b?t(64,yy,b,{...o,a:'end'}):'');
+ g+=t(0,-120,'Кава на Соборній',{s:13,w:800,a:'middle'})+t(0,-104,'ФІСКАЛЬНИЙ ЧЕК',{s:10,a:'middle',c:'#555'})+T(-76,'Кава зернова','420,00')+T(-56,'Круасан','65,00')+T(-36,'Молоко','48,00')+`<line x1="-64" y1="-22" x2="64" y2="-22" stroke="#111" stroke-dasharray="4 3"/>`+T(0,'СУМА','533,00',{s:16,w:900});
+ for(let i=0;i<26;i++)g+=`<rect x="${-60+i*4.6}" y="30" width="${i%3?2:3.4}" height="46" fill="#111"/>`;
+ return g+t(0,100,'ФН 4000123456',{s:10,a:'middle',c:'#555'})+'</g>'}
+function cap(k,y,a,b){const f=`font-family:Georgia,'Times New Roman',serif;font-weight:900;letter-spacing:3px`;const c2=k==='blue'?BL:'#fff';
+ const one=(s,yy,sz,col,it)=>k==='ink'?`<text x="180" y="${yy}" text-anchor="middle" style="${f};font-size:${sz}px;${it?'font-style:italic':''}" fill="${col}" stroke="#000" stroke-width="8" paint-order="stroke">${s}</text>`:`<text x="180" y="${yy}" text-anchor="middle" style="${f};font-size:${sz}px;${it?'font-style:italic':''}" fill="${col}">${s}</text>`;
+ return one(a,y,40,'#fff')+(b?one(b,y+40,b.length>12?26:30,c2,1):'')}
+function bars(){return `<rect width="${W}" height="34" fill="#000"/><rect y="${H-34}" width="${W}" height="34" fill="#000"/>`}
+function bleep(k,x,y,w){return `<rect x="${x}" y="${y}" width="${w}" height="32" fill="${k==='blue'?BL:'#fff'}"/><text x="${x+w/2}" y="${y+23}" text-anchor="middle" style="font:900 17px Georgia" fill="${k==='blue'?'#fff':'#000'}">БІП</text>`}
+function fin(k){let g='';if(k!=='ink')g+=`<rect width="${W}" height="${H}" filter="url(#gr${k})"/><rect width="${W}" height="${H}" fill="none" stroke="#000" stroke-width="90" opacity=".6" style="filter:blur(30px)"/>`;else g+=`<rect width="${W}" height="${H}" filter="url(#gr${k})" opacity=".5"/>`;return g+bars()}
+function frame(k,i){let g=defs(k);
+ if(i===0){g+=room(k,180,96)+lamp(k,180,96)+boks(k,180,300,1.1,true,false)+table(k,430)+recruit(k)+bleep(k,248,150,66)+cap(k,540,'РЯДОВИЙ!','НА ЧОМУ КАСА?')}
+ if(i===1){g+=room(k,180,70)+lamp(k,180,70)+table(k,520);g+=`<g ${k==='blue'?'':''}>${phone(k,180,330,-8)}</g>`;if(k!=='ink')g+=`<ellipse cx="180" cy="525" rx="150" ry="14" fill="#000" opacity=".6"/>`;g+=smoke(k,300,470)+cap(k,540,'ПРРО.','ВИКОНАНО.')}
+ if(i===2){g+=room(k,150,80)+lamp(k,150,80)+table(k,500)+receipt(k,150,300)+boks(k,292,470,.62,false,true)+smoke(k,330,420)+cap(k,540,'ВІЛЬНО.','КАСА ГОТОВА.')}
+ return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><g clip-path="url(#fr${k})">${g+fin(k)}</g></svg>`}
+document.getElementById('o').innerHTML=Object.keys(V).map(k=>`<div class="row"><div class="lab">${V[k].name}<small>${V[k].sub}</small></div>${[0,1,2].map(i=>frame(k,i)).join('')}</div>`).join('')+'<div style="height:12px"></div>';
+</script></body></html>

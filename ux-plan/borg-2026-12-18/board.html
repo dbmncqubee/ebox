@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<style>
+@font-face { font-family: 'Inter Variable'; src: url('../../public/fonts/inter-cyrillic-wght-normal.woff2') format('woff2'); font-weight: 100 900; unicode-range: U+0400-045F, U+0490-0491, U+2116; }
+@font-face { font-family: 'Inter Variable'; src: url('../../public/fonts/inter-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Inter Variable', sans-serif; background: #e9ebef; color: #09090b; width: 1360px; padding: 24px 20px 28px; -webkit-font-smoothing: antialiased; }
+h1 { font-size: 26px; font-weight: 750; letter-spacing: -.01em; display: flex; align-items: center; gap: 12px; }
+.tag { font-size: 13px; font-weight: 650; padding: 5px 12px; border-radius: 14px; background: #fff; color: #3f3f46; }
+.tag.rec { background: linear-gradient(135deg, #3a8dff, #2457e6); color: #fff; }
+.lead { font-size: 15px; color: #3f3f46; margin: 8px 0 16px; line-height: 1.5; max-width: 1300px; }
+.pm { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px; }
+.pm div { background: #fff; border-radius: 16px; padding: 12px 14px; font-size: 13.5px; line-height: 1.5; }
+.pm b { display: block; font-size: 13px; margin-bottom: 4px; }
+.plus b { color: #15803d; } .minus b { color: #b45309; }
+.row { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 20px; align-items: flex-start; }
+.shot { display: flex; flex-direction: column; gap: 8px; }
+.cap { font-size: 13px; font-weight: 600; color: #3f3f46; }
+.cap span { font-weight: 500; color: #71717a; }
+.frame { overflow: hidden; border-radius: 14px; background: #fff; box-shadow: 0 1px 2px #0000000f, 0 6px 20px -8px #00000026; position: relative; }
+.frame iframe { border: 0; transform-origin: top left; position: absolute; top: 0; left: 0; }
+.steps { background: #fff; border-radius: 16px; padding: 14px 16px; font-size: 13.5px; line-height: 1.5; flex: 1; min-width: 300px; align-self: stretch; }
+.steps h3 { font-size: 15px; margin-bottom: 8px; }
+.steps ol { padding-left: 20px; display: flex; flex-direction: column; gap: 5px; }
+.steps p { margin-top: 10px; color: #3f3f46; }
+</style></head>
+<body><script>
+const PC = (id, cap, s = 0.5) => `<div class="shot"><div class="cap">${cap}</div><div class="frame" style="width:${1280 * s}px;height:${800 * s}px"><iframe src="mock.html#${id}" width="1280" height="800" style="transform:scale(${s})"></iframe></div></div>`
+const PH = (id, cap, s = 0.6) => `<div class="shot"><div class="cap">${cap}</div><div class="frame" style="width:${375 * s}px;height:${812 * s}px;border-radius:20px"><iframe src="mock.html#${id}" width="375" height="812" style="transform:scale(${s})"></iframe></div></div>`
+const pm = (plus, minus) => `<div class="pm"><div class="plus"><b>Плюсы</b>${plus}</div><div class="minus"><b>Минусы</b>${minus}</div></div>`
+
+const BOARDS = {
+  now: `<h1>Как сейчас <span class="tag">для сравнения</span></h1>
+    <p class="lead">Отдать товар в долг покупателю нельзя: на кассе только «Готівка · Картка · Змішана», в «Покупцях» нет ни долга, ни лимита, в «Обліку» нет документа продажи оптовику. Долг есть только с другой стороны — <b>мы должны поставщикам</b> (приход «У борг», «Оплата», история). Его и берём за образец.</p>
+    <div class="row">${PC('now-pc', 'ПК · Покупці <span>— долга нет</span>')}${PC('now-pay-pc', 'ПК · Каса → Оплата <span>— «У борг» нет</span>')}</div>
+    <div class="row">${PH('now-phone', 'Телефон · Покупці')}</div>`,
+
+  a: `<h1>Вариант A — «У борг» прямо на кассе <span class="tag">как Square, Odoo, Poster-подобные</span></h1>
+    <p class="lead">Продаёте как обычно: товары в корзину, выбрали покупателя → в «Способі оплати» появляется четвёртый пункт <b>«У борг»</b> (только если в карточке покупателя разрешено). Видно, сколько он уже должен, сколько станет и лимит. Вместо фискального чека печатается накладная с подписью. В «Покупцях» — колонка «Борг», пилюли «Винні нам» и «Прострочено», в панели — «Прийняти оплату» (готівка/картка → фискальный чек, на рахунок — без чека). Оптовая цена = скидка покупателя, которая уже есть.</p>
+    ${pm('Ничего нового учить — та же касса. Делается быстрее всех. Подходит, когда «свои» берут понемногу и часто.', 'Нет полноценной видаткової накладної с реквизитами и оптовых цен по каждому товару (только % скидки). Крупный опт на 50–100 позиций на кассе неудобен. Нет акта сверки.')}
+    <div class="row">${PC('a-pay-pc', 'ПК · Каса → Оплата → «У борг»')}${PC('a-cust-pc', 'ПК · Покупці → кто должен')}</div>
+    <div class="row">${PH('a-pay-phone', 'Телефон · Оплата «У борг»')}${PH('a-cust-phone', 'Телефон · «Прийняти оплату» шторкой')}</div>`,
+
+  b: `<h1>Вариант B — документ «Видаткова накладна» <span class="tag rec">советую</span></h1>
+    <p class="lead">Как у оптовиков в BAS/1С и МойСклад, и <b>зеркально нашему «Приходу» от поставщика</b>: в «Обліку» → «Створити документ ⌄» → «Видаткова накладна» (ВН-12). Покупатель, <b>оптові ціни</b> (вторая цена в карточке товара), товары сканером или из Excel, оплата «Оплачено · Частково · У борг» и «Оплатити до» (отсрочка из карточки покупателя). «Провести» — остатки списываются, долг покупателя растёт, накладная печатается в 2 экземплярах. В «Покупцях» — долг, лимит, просрочка, «Прийняти оплату» и <b>«Акт звірки»</b>.</p>
+    ${pm('Настоящая накладная с реквизитами и подписями — то, что ждёт оптовый покупатель. Оптовые цены по товарам. Акт сверки. Всё как у поставщиков — учиться нечему, а в коде повторяем уже готовое (оплата прихода, «Борг», история).', 'Не на кассе — оформляется в «Обліку». Мелкий «запиши на меня» на кассе позже можно добавить из варианта A одной кнопкой.')}
+    <div class="row">${PC('b-doc-pc', 'ПК · Облік → Видаткова накладна (черновик)')}${PC('b-print-pc', 'ПК · Проведено → печать накладной')}</div>
+    <div class="row">${PC('b-cust-pc', 'ПК · Покупці → долг, «Акт звірки», «Прийняти оплату»')}
+      <div class="steps"><h3>Как оформить видаткову накладну — по шагам</h3><ol>
+        <li><b>Облік → «Створити документ ⌄» → «Видаткова накладна».</b> Номер ВН-… ставится сам, склад — текущий.</li>
+        <li><b>Покупець.</b> Сразу видно его долг и лимит; цены подставятся оптовые, если так указано в карточке.</li>
+        <li><b>Товары</b> — сканером, поиском или из Excel; видно остаток и розничную цену рядом с оптовой.</li>
+        <li><b>Оплата:</b> «Оплачено» / «Частково» (сколько дал сейчас) / «У борг» + «Оплатити до».</li>
+        <li><b>«Провести й друкувати»</b> — остатки списаны, долг вырос, 2 экземпляра: «Відвантажив» и «Отримав» подписывают оба.</li>
+        <li><b>Покупатель платит</b> — «Прийняти оплату»: готівкою/карткою — фискальный чек, на рахунок ФОП — без чека.</li>
+        <li><b>Акт звірки</b> — за период: все накладные и оплаты, сальдо на начало и конец, печать/PDF.</li></ol>
+        <p>Товар в долг — это накладная, а не чек: фискальный чек нужен, когда приходят наличные или карта. Перевод на счёт от ФОП/ТОВ — без чека. (Перед запуском сверим с бухгалтером.)</p></div></div>
+    <div class="row">${PH('b-doc-phone', 'Телефон · Накладная')}${PH('b-print-phone', 'Телефон · Печать / PDF')}${PH('b-cust-phone', 'Телефон · Покупатель → долг')}</div>`,
+
+  c: `<h1>Вариант C — отдельный раздел «Борги» <span class="tag">A + B + контроль</span></h1>
+    <p class="lead">Всё из A и B (и «У борг» на кассе, и видаткова накладна) плюс <b>новый пункт меню «Борги»</b> в «ГРОШІ»: сверху «Нам винні / Ми винні» (поставщики переезжают сюда же), плитки «Нам винні · Прострочено · Мають віддати за 7 днів · Ми винні», список с полосой лимита и кнопкой «Нагадати» (готовый текст в Viber/Telegram). В карточке покупателя — подстраница «Борг і ціни»: разрешить долг, лимит (выше — продажа в долг останавливается, разрешает только владелец), отсрочка, оптовые цены, push-напоминание владельцу в день оплаты.</p>
+    ${pm('Все долги в одном месте — и наши, и нам. Лимит реально защищает от «должника, который не платит». Напоминания.', 'Самый большой объём работы. Новый раздел в меню. Для магазина без опта — лишний пункт (можно скрывать, пока долгов нет).')}
+    <div class="row">${PC('c-debts-pc', 'ПК · Борги → Нам винні')}${PC('c-limit-pc', 'ПК · Покупці → Колосок → Борг і ціни')}</div>
+    <div class="row">${PH('c-debts-phone', 'Телефон · Борги')}${PH('c-limit-phone', 'Телефон · Борг і ціни')}</div>`,
+}
+document.body.innerHTML = BOARDS[location.hash.slice(1) || 'b']
+</script></body></html>

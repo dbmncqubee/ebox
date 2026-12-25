@@ -1,0 +1,55 @@
+- [Mockups PC + phone](mockups-pc-and-mobile.md) — design proposals: always show before/after for both PC and phone
+- [Tables centered](tables-centered.md) — all EBox tables centered; left-aligned only: «Товар» (Товари, Каса), «Працівник» (Працівники), «Документ» (Облік)
+- [Keep color themes](keep-color-themes.md) — palettes are owner-only; greys «Індиго» + «Бриз» accent (2026-12-06); icon = «pet» face (2026-12-09)
+- [One control height](one-control-height.md) — every field, button and segmented switch is 40px, no exceptions
+- [No button fill at rest](buttons-no-rest-background.md) — since the evening of 2026-12-17: only accent buttons have a background, all others, incl. store/network/profile pickers, get it on hover/press
+- [Solid borders, equal paddings](solid-borders-equal-paddings.md) — no semi-transparent borders anywhere; 12px from card edge on all sides
+- [Rows without lines (variant C)](tables-card-look.md) — since 2026-12-10: no row lines, gap between rows = gap from edge, rounded 12px hover
+- [Mantine layout rules](mantine-layout-rules.md) — ebox-mantine: buttons per Mantine docs; settings = label left, control right rows
+- [Summary → sub-page, one full-width column](layout-card-grid.md) — since 2026-12-09: summary rows open pages with breadcrumbs; variant B one column full width, never two halves
+- [Staff hours per store](staff-hours-per-store.md) — no common staff schedule; store hours unless own per store
+- [Server wiped 2026-12-04](server-wiped-2026-12-04.md) — prod emptied (again 2026-12-08, installer kept); DB access via ~/.ssh/railway_ebox key
+- [Windows release only for shell](desktop-release-only-shell.md) — site changes reach the app via web.json; installer only when electron/ changes
+- [Sessions never expire](sessions-never-expire.md) — no expiry; only exception: password change/reset signs out OTHER devices (2026-12-08)
+- [Beat competitors](goal-beat-competitors.md) — EBox must clearly outclass Checkbox, 1С/BAS, TorgSoft
+- [ПРРО legal status](prro-legal-status.md) — no certification needed; server-held КЕП is the main legal gap (2026-12-06)
+- [Scope: stock + selling](product-scope-stock-and-selling.md) — no ДПС form filing, no accountant reports/declarations/M.E.Doc/BAS export
+- [No DB backups yet](no-db-backups-yet.md) — owner declined backups 2026-12-08; don't set up or re-push
+- [Product email via Resend](product-email-m365.md) — codes/links via Resend from noreply@; Microsoft 365 and «Підтримка» dropped (2026-12-09)
+- [Install in user folder](install-in-user-folder.md) — since 0.1.52 per-user %LOCALAPPDATA%\Programs\EBox, no UAC on updates (2026-12-08)
+- [Email codes plan](email-codes-plan.md) — codes for signup/new device, reset link, email change, staff invite; password change = email code, only from a device trusted ≥7 days
+- [Font Inter](font-inter.md) — Inter everywhere incl. emails (2026-12-09); radius is now 20px, see Round everything
+- [Summary → page + breadcrumbs](summary-pages-breadcrumbs.md) — 2026-12-09 points: summary rows open pages with path on top; old row forms rejected
+- [Equal spacing, nothing singled out](equal-spacing-no-singled-out.md) — same gaps edge/between everywhere; Каса = normal row; landing blocks one screen each; fix his asks, not my audits
+- [Form buttons right](form-buttons-right.md) — buttons under fields on the right; no indent under switches; add via dialog; short hints (2026-12-09)
+- [Free during testing](pricing-free-during-testing.md) — say «безкоштовно, поки програма повністю не вийшла», never «forever»; data export always, no lock-in
+- [Terminal only for fiscal](terminal-only-fiscal.md) — card amount goes to terminal only on fiscal receipts; owner kept it 2026-12-10
+- [Legal: non-commercial, no FOP](legal-noncommercial-no-fop.md) — provider = private person while free (2026-12-11); no contact email yet, domain has no MX
+- [No hidden buttons](no-hidden-buttons.md) — toolbar actions stay visible, no «⋯»; only exception: Облік = one «Створити документ ⌄» (his idea 2026-12-16)
+- [New features = variant A](new-features-variant-a.md) — reports, repricing, supplier return as variant A; scales postponed (2026-12-12)
+- [«Що нового» feed](whats-new-feed.md) — one update page (variant A, 2026-12-12); add entry to src/lib/whats-new.js on each visible deploy
+- [TikTok video rules](tiktok-video-rules.md) — hook in 2 s, named hero, tuned voice, frame = what is said, cliffhanger end (2026-12-12)
+- [No competitor names in videos](videos-no-competitor-names.md) — never say/show Checkbox, 1С etc. in TikTok voice or captions (2026-12-12); one exception he asked for: «1С» broken in two in the phonk ending (2026-12-17) and the «Допит» sequel (2026-12-19)
+- [Startup time findings](startup-time-findings.md) — codeCache not worth it; start cost = reading IndexedDB rows; packs copy halves it (2026-12-15)
+- [Till choice](till-choice-window.md) — store in the network menu; till changed from the shift button («Змінити касу»): PC full page, phone bottom sheet; any receipt returnable by number (2026-12-16)
+- [Receipt look, opening cash](receipt-look-and-opening-cash.md) — receipt variant B (narrow font, less paper); preview 1:1 with print; no opening-cash prompt, owner declined (2026-12-16)
+- [Shift notifications](shift-notifications.md) — push only, never e-mail; one on/off switch per device, fixed 20:00, days off = one message with from–to dates, no button in «Графік» (2026-12-17 evening); owner — only his own shift + requests, no «хто працює» (2026-12-19); real phones untested
+- [Product variants = B with a switch](product-variants-b.md) — switch on first, «Додати варіант» inside «Загальне», tabs without panel under label «Варіанти» (live 2026-12-18)
+- [Whole network only by rule](network-access-rule.md) — «Доступ до всієї мережі» opens «Уся мережа» to employees, with «Попросити» (2026-12-16)
+- [Store shows only its goods](store-own-products.md) — chosen store = its goods only; «Чеки»/«Облік» have no store picker, only the current store (2026-12-16)
+- [Round everything, variant A](round-controls-wish.md) — owner chose A for all 19 items (2026-12-16): 20px radius everywhere, return in the shift menu; live 2026-12-17; main folder may lag behind origin/master, check before deploying
+- [TikTok dark 2D style](tiktok-dark-2d-style.md) — not realism: simple dark 2D silhouettes like motivational edits, the «Mist» N0ID remix file from his Music folder, build-up first, drop = PC smash, flying 3D camera (approved), after the smash only functions in 1–3 words each, no story; agree style by stills before paid generation (2026-12-17)
+- [Phone menu «Ще»](phone-menu-variant-c.md) — one button per row, grouped, no search; store row pinned on top, profile/bell/gear pinned at the bottom (2026-12-17 evening)
+- [Shift button always «Зміна»](shift-button-always-zmina.md) — same name open or closed, only the dot shows state (2026-12-17)
+- [Schedule variant B](schedule-variant-b.md) — template tiles, endless by default, calendar day click changes only that day (2026-12-17)
+- [No «Скасувати» in windows](no-cancel-buttons.md) — windows close only with the × top right, never a cancel button (2026-12-17)
+- [Icons centered in tiles](icons-centered-in-tiles.md) — icon beside multi-line text is centered to the element height, never at the first line (2026-12-17)
+- [Day-off requests A](day-off-requests-a.md) — employee asks in the day panel, owner agrees / sends other days back; schedule changes only after both agree (2026-12-17)
+- [Right panel shifts the page](right-panel-over-page.md) — opening panels narrow the centre so everything fits, close only with ×, never on scroll; days off grey (late 2026-12-17, reverses «over the page»)
+- [Schedule edit mode](schedule-edit-mode.md) — «Редагувати» button, days picked in the calendar, × to exit; «Підміна» tile only for colleagues on a day off; shift templates per store (live 2026-12-17)
+- [Left menu collapses, variant C](left-menu-compact-c.md) — button right of search → 64px icons, full menu slides over on hover, icons stay in place, per device (2026-12-17)
+- [No sync button](no-sync-button.md) — sync runs silently; only server-refused changes show, as a notification (2026-12-17)
+- [Same everywhere: Б, Б, А, А](same-everywhere-2026-12-18.md) — 2026-12-18: phone windows = bottom sheets, list pages without title (search+buttons on top), phone lists = card rows, same choice = same tiles/words
+- [Widgets: calendar + picks](widgets-calendar-choice.md) — 2026-12-18: small = today, medium = week strip var. 1, large = month (B), plus 1, 3, 4, 6, 8, 10 (9 total); stages: 1 (site) then 2 (Android)
+- [Контрагенти A + «Відвантаження»](counterparties-variant-a.md) — one-field add, one «Баланс», card rows → panel sub-pages; sale doc = «Відвантаження» on screen, «Видаткова накладна» on paper (2026-12-20)
+- [Access: role optional + own rules](access-role-optional-own-rules.md) — 2026-12-20 live: role per point optional, own switches per action, panel sub-pages; «Графік» rule, server sends only what rules allow

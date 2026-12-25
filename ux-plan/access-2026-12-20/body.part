@@ -1,0 +1,126 @@
+Object.assign(P, {
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  people: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M16 3.1a4 4 0 0 1 0 7.8M22 21a7 7 0 0 0-5-6.7"/>',
+  mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>', plusC: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+  ware: '<path d="M22 8.4V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.4a2 2 0 0 1 1.2-1.8l8-3.5a2 2 0 0 1 1.6 0l8 3.5A2 2 0 0 1 22 8.4Z"/><path d="M6 18h12M6 14h12"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>', percent: '<path d="M19 5 5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
+  coins: '<circle cx="8" cy="8" r="6"/><path d="M18.1 10.4A6 6 0 1 1 10.3 18M7 6h1v4"/>',
+})
+const railP = () => rail().replace('it on', 'it').replace(`<div class="it">${ic('chart')}Звіти</div>`, `<div class="it">${ic('chart')}Звіти</div><div class="sep"></div><div class="it on">${ic('people')}Працівники</div>`)
+const PEOPLE = [
+  { av: 'ОТ', name: 'Тестовий Олег', role: 'Власник', where: 'Уся мережа', today: '—', owner: true },
+  { av: 'ІК', name: 'Коваль Ірина', role: 'Керуючий', where: 'Соборна, Склад', today: '9:00–18:00' },
+  { av: 'ОМ', name: 'Мельник Оксана', role: 'Продавець', where: 'Соборна', today: '9:00–18:00' },
+  { av: 'АБ', name: 'Бойко Андрій', role: 'Продавець', where: 'Соборна, Садова', today: 'вихідний' },
+  { av: 'ПТ', name: 'Ткач Петро', role: 'Комірник', where: 'Склад', today: '8:00–17:00' },
+  { av: 'ОШ', name: 'Шевчук Олена', role: 'Бухгалтер', where: 'Уся мережа', today: '—' },
+]
+const ROLES = [
+  { name: 'Керуючий', n: 1, what: 'Усе у своїх точках: каса, облік, ціни, працівники, графік, підміни й вихідні' },
+  { name: 'Старший касир', n: 0, what: 'Каса, повернення, знижки, чужа зміна, виручка' },
+  { name: 'Продавець', n: 2, what: 'Продавати, свої чеки, покупці, повернення' },
+  { name: 'Комірник', n: 1, what: 'Товари й облік: прихід, переміщення, інвентаризація' },
+  { name: 'Бухгалтер', n: 1, what: 'Лише бачить: чеки, звіти, контрагенти, журнал' },
+]
+const roleTag = (r) => `<span class="tag" style="${r === 'Власник' ? 'background:#eaf1ff;color:#2457e6' : ''}">${r}</span>`
+const peopleTable = (sel = 2, roleCol = true) => `<div class="main">
+  <div class="bar"><div class="search">${ic('search', 's')}Ім’я, пошта, роль або магазин</div>${roleCol ? `<div class="qbtn">${ic('shield', 's')}Ролі</div>` : ''}<div class="btn">${ic('plus', 's')}Новий працівник</div></div>
+  ${roleCol ? `<div class="pills"><span class="on">Усі</span><span>Керуючі</span><span>Продавці</span><span>Комірники</span><span>Бухгалтери</span></div>` : ''}
+  <table><tr><th style="text-align:left">Працівник</th><th>${roleCol ? 'Роль' : 'Хто'}</th><th>Де працює</th><th>Сьогодні</th></tr>
+  ${PEOPLE.map((p, i) => `<tr class="${i === sel ? 'sel' : ''}"><td style="text-align:left"><div style="display:flex;align-items:center;gap:10px"><div class="av">${p.av}</div><span class="nm">${p.name}</span></div></td><td>${roleTag(p.role)}</td><td>${p.where}</td><td class="${p.today === 'вихідний' ? 'muted' : ''}">${p.today}</td></tr>`).join('')}</table></div>`
+const sumRow = (icon, k, v, chev = true, sw = null) => `<div class="lrow" style="padding:0 4px">${ic(icon, 's')}<div class="grow" style="font-weight:500">${k}</div><span class="muted" style="text-align:right">${v}</span>${sw !== null ? `<span class="sw ${sw ? 'on' : ''}"></span>` : chev ? `<span class="muted">${ic('chevR', 's')}</span>` : ''}</div>`
+const box = (rows) => `<div style="border:1px solid var(--line);border-radius:20px;padding:8px;display:flex;flex-direction:column;gap:8px">${rows.join('')}</div>`
+const can = (list) => `<div><div class="sect" style="margin-bottom:8px">Що може</div><div style="display:flex;flex-wrap:wrap;gap:6px">${list.map((t) => `<span class="tag" style="height:28px;padding:0 10px;border-radius:14px;font-size:13px">${t}</span>`).join('')}</div></div>`
+const panelHead = (t, sub = '') => `<div class="ptitle"><div class="av">ОМ</div><div style="flex:1"><div class="tt" style="font-size:18px">${t}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div><span class="ib">${ic('dots', 's')}</span><span class="ib">${ic('x', 's')}</span></div>`
+const crumbs = (...parts) => `<div style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);min-height:20px">${parts.map((p, i) => i === parts.length - 1 ? `<b style="color:var(--fg)">${p}</b>` : `<span>${p}</span>${ic('chevR', 's')}`).join('')}</div>`
+const SELLER_CAN = ['Продавати', 'Повернення', 'Свої чеки', 'Покупці й бонуси', 'Бачити товари', 'Етикетки']
+
+/* ---------- А · Живі ролі ---------- */
+const cardA = () => `<div class="panel">${panelHead('Мельник Оксана', 'oksana@gmail.com · працює з 02.12.26')}
+  ${box([sumRow('shield', 'Роль', 'Продавець'), sumRow('store', 'Де працює', 'Магазин на Соборній'), sumRow('plusC', 'Додатково', 'знижка до 5%'), sumRow('days', 'Графік', 'Пн–Пт 9:00–18:00')])}
+  ${can(SELLER_CAN.concat('Знижка до 5%'))}
+  <div class="hint" style="margin:0">Роль — спільна: змінили «Продавець» — змінилось у всіх продавців. «Додатково» — лише в Оксани.</div></div>`
+const rolesPage = () => `<div class="main">${crumbs('Працівники', 'Ролі')}
+  <div class="bar"><div class="search">${ic('search', 's')}Знайти роль</div><div class="btn">${ic('plus', 's')}Нова роль</div></div>
+  <table><tr><th style="text-align:left">Роль</th><th>Що може</th><th>Людей</th></tr>
+  ${ROLES.map((r, i) => `<tr class="${i === 2 ? 'sel' : ''}"><td style="text-align:left" class="nm">${r.name}</td><td style="max-width:440px">${r.what}</td><td>${r.n}</td></tr>`).join('')}</table></div>`
+const roleCard = () => `<div class="panel"><div class="ptitle"><span class="tt">Продавець</span><span class="ib">${ic('dots', 's')}</span><span class="ib">${ic('x', 's')}</span></div>
+  <div class="sub" style="margin-top:-8px">2 людини: Мельник Оксана, Бойко Андрій</div>
+  ${box([sumRow('cart', 'Каса', 'продавати, кошик'), sumRow('undo', 'Повернення', '', false, true), sumRow('percent', 'Знижки', 'ні'), sumRow('rec', 'Чеки', 'лише свої'), sumRow('users', 'Покупці', 'шукати, створювати'), sumRow('box', 'Товари', 'бачити, етикетки'), sumRow('clip', 'Облік', 'ні'), sumRow('people', 'Працівники й графік', 'ні')])}
+  <div class="hint" style="margin:0">Рядок відкриває розділ з перемикачами — лише його, не всі 50.</div></div>`
+const roleSection = () => `<div class="panel">${crumbs('Продавець', 'Каса')}
+  <div class="ptitle" style="min-height:0"><span class="tt">Каса</span></div>
+  ${box([sumRow('cart', 'Продавати й закривати свою зміну', '', false, true), sumRow('x', 'Прибирати товар з кошика', '', false, true), sumRow('tag', 'Змінювати ціну в кошику', '', false, false), sumRow('coins', 'Службове внесення й видача', '', false, false), sumRow('rec', 'X-звіт', '', false, true), sumRow('clock', 'Закривати чужу зміну', '', false, false)])}
+  <div style="display:flex;justify-content:flex-end"><div class="btn">Зберегти</div></div></div>`
+const roleTiles = (sel = 'Продавець') => ROLES.map((r) => `<div style="border:1px solid ${r.name === sel ? '#2f6df0' : 'var(--line)'};border-radius:20px;padding:12px;display:flex;gap:12px;align-items:center;${r.name === sel ? 'background:#f3f7ff' : ''}"><span style="width:20px;height:20px;border-radius:10px;border:2px solid ${r.name === sel ? '#2f6df0' : '#a1a1aa'};display:flex;align-items:center;justify-content:center;flex-shrink:0">${r.name === sel ? '<span style="width:10px;height:10px;border-radius:5px;background:#2f6df0"></span>' : ''}</span><div><div class="nm">${r.name}</div><div class="sub" style="font-size:13px">${r.what}</div></div></div>`).join('')
+const phCard = (inner, title = 'Мельник Оксана') => `<div class="ph"><div class="phhead"><span class="ib">${ic('chev')}</span><div style="flex:1;font-weight:700;font-size:17px">${title}</div><span class="ib">${ic('dots', 's')}</span></div><div style="padding:12px;display:flex;flex-direction:column;gap:14px">${inner}</div></div>`
+const phSheet = (base, title, inner) => `<div class="ph">${base}<div class="dim"></div><div class="sheet" style="top:150px"><div class="grab"></div><div class="ptitle"><span class="tt">${title}</span><span class="ib">${ic('x', 's')}</span></div>${inner}</div></div>`
+const phCardA = () => phCard(`${box([sumRow('shield', 'Роль', 'Продавець'), sumRow('store', 'Де працює', 'Соборна'), sumRow('plusC', 'Додатково', 'знижка до 5%'), sumRow('days', 'Графік', 'Пн–Пт 9–18')])}${can(SELLER_CAN.concat('Знижка до 5%'))}`)
+
+/* ---------- Б · Роль у кожній точці ---------- */
+const placeRow = (icon, place, role) => `<div class="lrow" style="padding:0 4px">${ic(icon, 's')}<div class="grow" style="font-weight:500">${place}</div><div class="field" style="width:170px;height:40px;padding:0 12px"><span style="${role === 'Без доступу' ? 'color:var(--muted)' : ''}">${role}</span>${ic('down', 's')}</div></div>`
+const cardB = () => `<div class="panel">${panelHead('Бойко Андрій', 'andrii@gmail.com · працює з 05.12.26').replace('>ОМ<', '>АБ<')}
+  <div><div class="sect" style="margin-bottom:8px">Де працює й ким</div>${box([placeRow('store', 'Магазин на Соборній', 'Продавець'), placeRow('store', 'Магазин на Садовій', 'Старший касир'), placeRow('ware', 'Склад', 'Без доступу')])}</div>
+  ${box([sumRow('plusC', 'Додатково', 'немає'), sumRow('days', 'Графік', 'Пн, Ср, Пт · Сб')])}
+  <div class="hint" style="margin:0">На Соборній Андрій — продавець, на Садовій — старший касир. Ролі спільні, як в А.</div></div>`
+const phCardB = () => phCard(`<div><div class="sect" style="margin-bottom:8px">Де працює й ким</div>${box([placeRow('store', 'Соборна', 'Продавець').replace('width:170px', 'width:150px'), placeRow('store', 'Садова', 'Ст. касир').replace('width:170px', 'width:150px'), placeRow('ware', 'Склад', 'Без доступу').replace('width:170px', 'width:150px')])}</div>${box([sumRow('plusC', 'Додатково', 'немає'), sumRow('days', 'Графік', 'Пн, Ср, Пт')])}`, 'Бойко Андрій')
+
+/* ---------- В · Рівні без ролей ---------- */
+const LEVELS = [['Продавець', 'каса й свої чеки'], ['Старший', '+ повернення, знижки, чужа зміна'], ['Комірник', 'товари й облік'], ['Керуючий', 'усе в точці + люди й графік']]
+const levelTiles = (sel = 0, cols = 2) => `<div style="display:grid;grid-template-columns:repeat(${cols},1fr);gap:8px">${LEVELS.map(([n, d], i) => `<div style="border:1px solid ${i === sel ? '#2f6df0' : 'var(--line)'};${i === sel ? 'background:#f3f7ff;' : ''}border-radius:20px;padding:10px 12px"><div class="nm">${n}</div><div class="sub" style="font-size:12.5px">${d}</div></div>`).join('')}</div>`
+const extraSw = [['percent', 'Давати знижку', 'до 5%', true], ['undo', 'Повернення', '', true], ['coins', 'Бачити ціну закупівлі', '', false], ['chart', 'Бачити виручку', '', false], ['clock', 'Закривати чужу зміну', '', false]]
+const cardC = () => `<div class="panel">${panelHead('Мельник Оксана', 'oksana@gmail.com · працює з 02.12.26')}
+  <div><div class="lbl">Рівень</div>${levelTiles(0)}</div>
+  <div><div class="lbl">Дозволити ще</div>${box(extraSw.map(([i, k, v, on]) => sumRow(i, k, v, false, on)))}</div>
+  ${box([sumRow('store', 'Де працює', 'Магазин на Соборній')])}</div>`
+const phCardC = () => phCard(`<div><div class="lbl">Рівень</div>${levelTiles(0)}</div><div><div class="lbl">Дозволити ще</div>${box(extraSw.map(([i, k, v, on]) => sumRow(i, k, v, false, on)))}</div>`)
+
+/* ---------- як зараз (справжні знімки) ---------- */
+const img = (f, w, h, r = 14) => `<img src="shots/${f}" style="width:${w}px;height:${h}px;border-radius:${r}px;box-shadow:0 10px 40px rgba(0,0,0,.12);display:block">`
+
+const BOARDS = {
+  now: () => `<h1>Як зараз <small>доступ працівника — перемикачі по кожному магазину й складу</small></h1>
+    <div class="row"><div>${cap('', 'ПК — «Доступ»: роль, потім 32 перемикачі')}${img('now-pc-2-access.png', 1280, 800)}</div><div>${cap('', 'Телефон')}${img('now-ph-2-access.png', 375, 812, 28)}</div></div>
+    <div class="row"><div>${cap('', 'ПК — прокрутили: ще перемикачі й картки')}${img('now-pc-3-access-scroll.png', 1280, 800)}</div>
+    <div class="notes"><h2>Що не так</h2><ul>
+      <li>Роль лише один раз ставить перемикачі й забувається: у списку людей ролі не видно, змінили роль — у людей нічого не змінилось.</li>
+      <li>Чіпнули один перемикач — людина стала «Свої правила».</li>
+      <li>По 32 перемикачі на кожен магазин і 18 на склад; 5 магазинів і склад — понад 170 перемикачів на людину.</li>
+      <li>Підміни, вихідні, «дозвольте працювати» й графік — лише власник. Керуючого магазину зробити не можна.</li>
+      <li>Частина перемикачів каже «у цьому магазині», а діє на всю мережу (товари, покупці), частина — лише ховає на екрані.</li>
+      <li>Службове внесення й видача, X-звіт, вивантаження в Excel — без жодного правила.</li></ul></div></div>`,
+  A: () => `<h1>А · Живі ролі <span class="rec">раджу</span><small>людина = роль + де працює; роль змінили — змінилось у всіх</small></h1>
+    <div class="row"><div>${cap(1, 'Працівники: роль видно й можна відібрати')}${pc(peopleTable(2), cardA(), railP)}</div><div>${cap(2, 'Ролі: список → роль → розділ')}${pc(rolesPage(), roleCard(), railP)}</div></div>
+    <div class="row"><div>${cap(3, 'Розділ ролі — лише його перемикачі')}${pc(rolesPage(), roleSection(), railP)}</div>
+    <div>${cap(1, 'Телефон — працівник')}${phCardA()}</div><div>${cap(4, 'Телефон — вибрати роль')}${phSheet(phCardA().replace('<div class="ph">', '<div>'), 'Роль', roleTiles())}</div></div>
+    <div class="notes" style="width:1200px;padding-top:0"><h2>Як працює</h2><ul>
+      <li>У людини — одна роль і точки, де працює. Готові ролі: Керуючий, Старший касир, Продавець, Комірник, Бухгалтер; можна змінити чи додати свою.</li>
+      <li>Роль спільна: дозволили продавцям знижки — дозволено всім продавцям одразу.</li>
+      <li>Рідкісне особисте — «Додатково» (наприклад, лише Оксані знижка до 5%), не ламає роль.</li>
+      <li>Роль відкривається розділами («Каса · продавати, кошик ›»), а не одним полотном.</li></ul></div>`,
+  B: () => `<h1>Б · Роль у кожній точці <small>як А, але в кожному магазині й на складі — своя роль</small></h1>
+    <div class="row"><div>${cap(1, 'Працівник: точка — роль')}${pc(peopleTable(3), cardB(), railP)}</div><div>${cap(1, 'Телефон')}${phCardB()}</div>
+    <div class="notes"><h2>Як працює</h2><ul>
+      <li>Для мереж, де одна людина в різних точках робить різне: на Соборній — продавець, на Садовій — старший касир.</li>
+      <li>Ролі такі самі живі й спільні, як в А, — сторінка «Ролі» та сама.</li>
+      <li>Мінус: на один вибір більше для кожної точки; у більшості магазинів роль у людини одна.</li></ul></div></div>`,
+  C: () => `<h1>В · Рівні без ролей <small>4 готові рівні + кілька перемикачів «Дозволити ще»</small></h1>
+    <div class="row"><div>${cap(1, 'Працівник: рівень і 5 перемикачів')}${pc(peopleTable(2, false).replace(/<td><span class="tag"[^>]*>Власник<\/span><\/td>/, '<td>Власник</td>'), cardC(), railP)}</div><div>${cap(1, 'Телефон')}${phCardC()}</div>
+    <div class="notes"><h2>Як працює</h2><ul>
+      <li>Найпростіше: вибрали рівень — і все. Сторінки «Ролі» немає зовсім.</li>
+      <li>Найчастіші винятки — перемикачами прямо в людини.</li>
+      <li>Мінус: свою роль (напр. «Бухгалтер», «Мерчандайзер») не зробити; рідкісні дозволи доведеться додавати в код.</li></ul></div></div>`,
+  common: () => `<h1>Що виправлю в правах у будь-якому варіанті</h1>
+    <div class="notes" style="width:1400px;padding-top:0;font-size:19px"><ul>
+      <li><b>Керуючий веде свій магазин:</b> запити на підміну, вихідні, «дозвольте працювати» й «доступ на сьогодні» приходять власнику <i>і</i> керуючому цієї точки — відповідає, хто перший; графік своїх людей керуючий змінює сам.</li>
+      <li><b>Нові правила там, де їх не було:</b> службове внесення й видача, X-звіт, вивантаження товарів і покупців в Excel.</li>
+      <li><b>Чесні назви:</b> що діє на всю мережу (товари, ціни, покупці) — назване «у мережі», а не «у магазині».</li>
+      <li><b>Сервер не віддає зайвого:</b> ціну закупівлі й виручку отримує лише той, кому їх дозволено бачити (зараз частину лише ховає екран).</li>
+      <li><b>Кнопки, які не спрацюють, не показуємо:</b> довіреній людині зараз видно «Дозволити», а сервер відмовляє.</li>
+      <li>Ключа касира в доступі більше немає — його прибрано повністю.</li></ul></div>`,
+}
+const key = location.hash.slice(1) || 'A'
+document.getElementById('root').innerHTML = `<div class="board">${BOARDS[key]()}</div>`
+</script>
+</body>
+</html>

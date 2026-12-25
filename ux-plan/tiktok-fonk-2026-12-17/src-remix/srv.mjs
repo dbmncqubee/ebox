@@ -1,0 +1,4 @@
+import http from 'node:http';import{readFileSync}from'node:fs';import{chromium}from'playwright-core'
+const T={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',png:'image/png',woff2:'font/woff2',mp3:'audio/mpeg'}
+export async function open(){const s=http.createServer((q,r)=>{try{const p=decodeURIComponent(q.url.slice(1));const b=readFileSync(p);r.writeHead(200,{'content-type':T[p.split('.').pop()]||'application/octet-stream'});r.end(b)}catch{r.writeHead(404);r.end()}}).listen(0,'127.0.0.1');await new Promise(r=>s.on('listening',r))
+const b=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});const p=await b.newPage({viewport:{width:1080,height:1920}});p.on('pageerror',e=>console.log('ПОМИЛКА',e.message));p.on('console',m=>m.type()==='error'&&console.log('консоль',m.text()));const u=`http://127.0.0.1:${s.address().port}/`;await p.goto(u+'scene.html');await p.evaluate(()=>window.ready);return{b,p,s,u}}

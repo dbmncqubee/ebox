@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><style>@font-face{font-family:Inter;src:url(inter-cyrillic-wght-normal.woff2);font-weight:100 900;unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}@font-face{font-family:Inter;src:url(inter-latin-wght-normal.woff2);font-weight:100 900;unicode-range:U+0000-00FF,U+2000-206F}@font-face{font-family:Inter;src:url(inter-latin-ext-wght-normal.woff2);font-weight:100 900;unicode-range:U+0100-02FF,U+20A0-20C0}body{margin:0;background:#000}</style><canvas id="c" width="1080" height="1920"></canvas><script>
+const PET = (p) => `<svg style="width:100%;height:100%;overflow:visible" viewBox="0 0 120 120"><defs><linearGradient id="${p}g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4cc3ff"/><stop offset="1" stop-color="#2b63f0"/></linearGradient></defs>
+    <rect x="6" y="6" width="108" height="108" rx="32" fill="url(#${p}g)"/>
+    <g id="${p}N"><ellipse cx="44" cy="52" rx="11" ry="14" fill="#fff"/><ellipse cx="78" cy="52" rx="11" ry="14" fill="#fff"/></g>
+    <g id="${p}NP"><circle cx="46" cy="54" r="6" fill="#0b1a3a"/><circle cx="80" cy="54" r="6" fill="#0b1a3a"/></g>
+    <g id="${p}B"><ellipse cx="43" cy="50" rx="15" ry="19" fill="#fff"/><ellipse cx="79" cy="50" rx="15" ry="19" fill="#fff"/></g>
+    <g id="${p}BP"><circle cx="43" cy="51" r="4.5" fill="#0b1a3a"/><circle cx="79" cy="51" r="4.5" fill="#0b1a3a"/></g>
+    <g id="${p}Z" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"><path d="M32 44 L51 53 L32 62"/><path d="M90 44 L71 53 L90 62"/></g>
+    <g id="${p}H" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"><path d="M33 56 Q44 42 55 56"/><path d="M67 56 Q78 42 89 56"/></g>
+    <g id="${p}L"><path d="M30 51 L58 51 L58 34 L30 34Z" fill="url(#${p}g)"/><path d="M64 51 L92 51 L92 34 L64 34Z" fill="url(#${p}g)"/><path d="M32 51 L56 51 M66 51 L90 51" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/></g>
+    <g id="${p}W" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"><path d="M27 33 Q40 30 54 21"/><path d="M68 21 Q82 30 95 33"/></g>
+    <g id="${p}R" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"><path d="M31 32 L55 32"/><path d="M67 25 Q81 13 95 22"/></g>
+    <path id="${p}F" d="M48 85 L74 85" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+    <ellipse id="${p}O" cx="61" cy="89" rx="8.5" ry="11" fill="#0b1a3a" stroke="#fff" stroke-width="5.5"/>
+    <path id="${p}WB" d="M42 87 Q48 80 54 87 Q60 94 66 87 Q72 80 80 87" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/>
+    <path id="${p}M" d="M44 80 Q61 94 78 80" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+    <path id="${p}C" d="M47 85 Q54 91 61 85 Q68 91 75 85" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+    <path id="${p}SM" d="M47 87 Q63 93 78 79" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+    <g id="${p}S" fill="#cfeeff" stroke="#fff" stroke-width="1.5"><path d="M103 30 C109 40 111 46 105 49 C99 46 100 40 103 30Z"/><path d="M14 40 C18 47 19 51 15 53 C11 51 11 47 14 40Z"/></g>
+    <g id="${p}T" fill="#cfeeff"><path id="${p}T1" d="M37 66 C33 77 33 85 37 88 C42 85 41 77 37 66Z"/><path id="${p}T2" d="M85 66 C81 77 81 85 85 88 C90 85 89 77 85 66Z"/></g>
+    <path id="${p}D" opacity="0" d="M100 18 C105 27 107 32 102 35 C97 32 97 27 100 18Z" fill="#cfeeff" stroke="#fff" stroke-width="1.2"/></svg>`
+
+</script><script src="scene.js"></script>
