@@ -9,6 +9,7 @@ import { ErrorBoundary } from '@/components/error-boundary'
 import { NotificationsDialog } from '@/components/notifications-dialog'
 import { PageError } from '@/components/page-error'
 import { useShiftAutoClose } from '@/hooks/use-shift-auto-close'
+import { useAppBadge } from '@/hooks/use-app-badge'
 import { LockScreen } from '@/components/lock-screen'
 import { useLock } from '@/lib/lock'
 import { useAuth } from '@/hooks/use-auth'
@@ -42,6 +43,8 @@ function AppShell() {
   const { pathname } = useLocation()
   // зміни закриваються самі в час із налаштування «Автозакриття зміни» мережі (і поки пристрій заблоковано)
   useShiftAutoClose()
+  // число на значку EBox — скільки сповіщень чекає (hooks/use-app-badge.js)
+  useAppBadge()
   const { locked } = useLock()
   const { currentUser } = useAuth()
   const dataReady = useFirstPull(currentUser?.id)

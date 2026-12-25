@@ -1,0 +1,19 @@
+# Graphify: що НЕ потрапляє в карту проєкту (доповнює .gitignore)
+.claude/
+.impeccable/
+.design-preview/
+.local-db/
+.env*
+resume/
+tata-export/
+term/
+ux-plan/
+updates/
+build/
+graphify-out/
+*.png
+*.jpg
+*.bmp
+*.ico
+*.pdf
+*.xlsx

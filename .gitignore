@@ -22,3 +22,6 @@ resume/
 
 # «Видалити EBox.exe» — збирається з build/uninstaller/Uninstall.cs (scripts/make-uninstaller.cjs)
 build/uninstaller/out/
+
+# карта проєкту Graphify — лише локально
+graphify-out/

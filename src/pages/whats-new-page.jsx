@@ -77,20 +77,24 @@ export function WhatsNewPage() {
           </Pill>
         ))}
       </PillRow>
-      {/* день — картка: 12px від рамки з усіх боків і 12px між записами й між картками; ліній між рядками немає (варіант C) */}
-      {days.map((day) => (
-        <section key={day.date} aria-label={dayLabel(day.date)} className="glass-card flex flex-col gap-3 p-3">
-          <div className="flex min-h-6 items-center justify-between gap-3">
-            <h2 className="text-base font-semibold">{dayLabel(day.date)}</h2>
-            {day.items.some((x) => freshIds.has(x.id)) && <NewTag />}
-          </div>
-          <ul className="flex flex-col gap-3">
-            {day.items.map((item) => (
-              <Entry key={item.id} item={item} />
-            ))}
-          </ul>
-        </section>
-      ))}
+      {/* «пігулки» — верхня панель, закріплена (власник 2026-12-12: «закрепи эти елементы вверху сделай верхнюю панель»):
+          дні — тіло скла (data-glass-body), картки заходять під панель і розмиваються, як у «Звітах» і таблицях */}
+      <div data-glass-body="" className="flex flex-col gap-3">
+        {/* день — картка: 12px від рамки з усіх боків і 12px між записами й між картками; ліній між рядками немає (варіант C) */}
+        {days.map((day) => (
+          <section key={day.date} aria-label={dayLabel(day.date)} className="glass-card flex flex-col gap-3 p-3">
+            <div className="flex min-h-6 items-center justify-between gap-3">
+              <h2 className="text-base font-semibold">{dayLabel(day.date)}</h2>
+              {day.items.some((x) => freshIds.has(x.id)) && <NewTag />}
+            </div>
+            <ul className="flex flex-col gap-3">
+              {day.items.map((item) => (
+                <Entry key={item.id} item={item} />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
     </StoreLayout>
   )
 }

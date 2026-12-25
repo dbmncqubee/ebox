@@ -38,6 +38,7 @@ const PAGE_LOADERS = {
   ReportsPage: () => import('@/pages/reports-page'),
   SchedulePage: () => import('@/pages/schedule-page'),
   WhatsNewPage: () => import('@/pages/whats-new-page'),
+  MockScalesPage: () => import('@/pages/mock-scales-page'),
   ReceiptPublicPage: () => import('@/pages/receipt-public-page'),
   RegisterPage: () => import('@/pages/register-page'),
   ForgotPage: () => import('@/pages/password-reset-pages'),
@@ -102,6 +103,7 @@ const CashierKeyPage = page('CashierKeyPage')
 const ReportsPage = page('ReportsPage')
 const SchedulePage = page('SchedulePage')
 const WhatsNewPage = page('WhatsNewPage')
+const MockScalesPage = page('MockScalesPage')
 const ReceiptPublicPage = page('ReceiptPublicPage')
 const RegisterPage = page('RegisterPage')
 const ForgotPage = page('ForgotPage')
@@ -205,6 +207,7 @@ export default function App() {
           {/* сторінка всередині підсторінки: ліцензія магазину (…/excise/:id) */}
           <Route path="/networks/:networkId/settings/:kind/:itemId/:part/:sub" element={<SettingsPage />} />
           {/* «Покупці» — свої в кожної мережі чи окремого магазину */}
+          <Route path="/networks/:networkId/mock-scales" element={<MockScalesPage />} />
           <Route path="/networks/:networkId/customers" element={<CustomersPage />} />
           {/* «Постачальники» — правило мережі (lib/rules NETWORK_RULES) */}
           <Route path="/networks/:networkId/suppliers" element={<SuppliersPage />} />

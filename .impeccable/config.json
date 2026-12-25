@@ -47,6 +47,12 @@
         ],
         "createdAt": "2026-12-06T21:09:06.727Z",
         "reason": "Claude: ux-plan is an internal archive of old planning pages and mockups, not shipped EBox UI"
+      },
+      {
+        "rule": "overused-font",
+        "value": "arial",
+        "createdAt": "2026-12-09T17:30:38.692Z",
+        "reason": "Printed A4 test sheet (sampleA4), moved unchanged from printers-tab.jsx; print fallback font, not UI type; UI font Inter is owner-mandated (CLAUDE.md)"
       }
     ]
   }

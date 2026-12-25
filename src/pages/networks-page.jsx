@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { NoAccess } from '@/components/app/app-menu'
 import { Button } from '@/components/ui/button'
 import { Building2, Plus, Store, Warehouse } from 'lucide-react'
@@ -20,6 +20,7 @@ import { storeCashState } from '@/lib/prro'
 import { networkPath } from '@/lib/routes'
 import { homeOf } from '@/lib/settings-menu'
 import { TodaySummary } from '@/components/today-summary'
+import { shortcutPath } from '@/lib/app-shortcuts'
 
 function summary(network, isOwner) {
   const stores = network.stores.length
@@ -33,6 +34,19 @@ function summary(network, isOwner) {
     .join(' · ')
 }
 
+/** Ярлик значка (lib/app-shortcuts.js): одразу на його сторінку; не зрозуміло куди — звичайна «Головна». */
+function ShortcutRedirect({ networks, go }) {
+  const navigate = useNavigate()
+  // уже відкрили (у розробці StrictMode запускає ефект двічі — «Прихід» не має створити дві чернетки)
+  const opened = useRef(false)
+  useEffect(() => {
+    if (opened.current) return
+    opened.current = true
+    navigate(shortcutPath(networks, go) ?? '/', { replace: true })
+  }, [go, networks, navigate])
+  return null
+}
+
 /**
  * «Головна» — усі мережі людини, коли їх кілька (одна — одразу її перший розділ): «Сьогодні» і плитки мереж, останньою — «Створити
  * мережу». Мережа є завжди, а що в ній — один магазин, один склад чи кілька точок — вирішує власник (рішення 2026-11-25).
@@ -43,11 +57,15 @@ export function NetworksPage() {
   const { currentUser } = useAuth()
   const navigate = useNavigate()
   const [creatingNetwork, setCreatingNetwork] = useState(false)
+  const go = useSearchParams()[0].get('go')
   const title = 'Головна'
 
   useEffect(() => {
     document.title = `${title} — EBox`
   }, [title])
+
+  // ярлик значка EBox («Продаж», «Прихід», «Борги» — public/site.webmanifest)
+  if (go && networks.length > 0) return <ShortcutRedirect networks={networks} go={go} />
 
   // один-єдиний бізнес — одразу його перший розділ (рішення власника 2026-11-25); розділів немає — «Доступу ще немає»
   if (networks.length === 1) {

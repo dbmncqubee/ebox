@@ -263,6 +263,24 @@
   }
 
   /*
+   * Поля дати й часу на iPhone (Safari): вбудований вигляд має свою мінімальну ширину й не стискається — поле вилазило за
+   * край екрана й розтягувало все вікно («Нова ліцензія», власник 2026-12-10). Лише на iOS (-webkit-touch-callout є тільки там):
+   * без вбудованого вигляду поле — як інші, а дата — ліворуч, як текст у полях.
+   */
+  @supports (-webkit-touch-callout: none) {
+    input[type="date"],
+    input[type="time"],
+    input[type="datetime-local"] {
+      -webkit-appearance: none;
+      appearance: none;
+      min-width: 0;
+    }
+    input::-webkit-date-and-time-value {
+      text-align: left;
+    }
+  }
+
+  /*
    * Кнопки й поля скрізь однакові (рішення власника 2026-11-29): висота 36px, текст 14px / рядок 20px.
    * Сторінки керування (settings-blocks.jsx, PAGE) збільшують --text-sm до 16px для тексту — кнопкам і полям повертаємо 14:
    * 16px у полі 36px з дробовим рядком (22,86px) округлювався на 1–2px вище центру (Chromium, перевірено по пікселях).
